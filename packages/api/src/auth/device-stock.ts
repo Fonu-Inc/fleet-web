@@ -93,7 +93,7 @@ export async function getCustomerStock(id: string, token: string) {
   return (await onboardingInstance.get<Res<StockWaitlistRow & { offers: StockOffer[] }>>(customerPath(id), stockAuth(token))).data.data;
 }
 export async function payStockOffer(id: string, token: string, offerId: string, amountKobo: number) {
-  return (await onboardingInstance.post<Res<{authorizationUrl: string}>>(`${customerPath(id)}/${encoded(offerId)}/checkout`,{amountKobo}, stockAuth(token))).data.data;
+  return (await onboardingInstance.post<Res<{authorizationUrl: string; autoPaid?: false} | {authorizationUrl: null; autoPaid: true}>>(`${customerPath(id)}/${encoded(offerId)}/checkout`,{amountKobo}, stockAuth(token))).data.data;
 }
 export async function verifyStockOffer(id: string, token: string) {
   return (await onboardingInstance.post<Res<Awaited<ReturnType<typeof getCustomerStock>>>>(`${customerPath(id)}/verify`,{}, stockAuth(token))).data.data;

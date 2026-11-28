@@ -210,7 +210,7 @@ export function DeviceSetupRequestsQueue() {
     paymentVerification.mutate({ id: request.id }, {
       onSuccess: result => {
         if (result.data.verified)
-          toast.success("A payment was verified with the provider.");
+          toast.success("Payment is confirmed.");
         else
           toast.info("No successful payment has been verified yet.");
       },

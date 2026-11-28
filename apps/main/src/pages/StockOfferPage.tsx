@@ -9,6 +9,7 @@ import {
   useEffect, useState,
 } from "react";
 import { useParams } from "react-router";
+import { toast } from "sonner";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/shadcn/alert-dialog";
@@ -64,7 +65,16 @@ export default function StockOfferPage() {
       offer.id,
       offer.amountKobo!,
     ),
-    onSuccess: data => location.assign(data.authorizationUrl),
+    onSuccess: async (data) => {
+      if (data.autoPaid) {
+        setSelectedOffer(undefined);
+        toast.success("Test payment confirmed. No money was charged.");
+        await qc.invalidateQueries({ queryKey: key });
+      }
+      else {
+        location.assign(data.authorizationUrl);
+      }
+    },
   });
   const verify = useMutation({
     mutationFn: () => verifyStockOffer(
