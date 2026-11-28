@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { OnboardingStockReview, StockSelection } from "@truckmoov/api/auth/device-stock";
+import type { DeviceStockReview, OnboardingStockReview, StockSelection } from "@truckmoov/api/auth/device-stock";
 
 const money = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" });
 const action = "rounded-md border bg-background px-3 py-2 font-medium text-foreground hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary";
@@ -10,7 +10,7 @@ const primaryAction = "rounded-md bg-primary px-3 py-2 font-medium text-primary-
 type Line = OnboardingStockReview["lines"][number];
 
 export function OnboardingStockReviewPanel({ review, selections, onSelectionsChange, onEditingChange }: {
-  review: OnboardingStockReview;
+  review: DeviceStockReview & { order?: OnboardingStockReview["order"] };
   selections: StockSelection[];
   onSelectionsChange: (choices: StockSelection[]) => void;
   onEditingChange: (editing: boolean) => void;
@@ -54,7 +54,7 @@ export function OnboardingStockReviewPanel({ review, selections, onSelectionsCha
         return <label key={item.modelId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
           <span className="space-y-1">
             <strong className="block">{item.manufacturer} {item.model}</strong>
-            <span className="block text-muted-foreground">{item.available} available · {money.format(review.order.perDeviceNgn)} device and plan · {money.format(review.order.installationPerDeviceNgn)} installation per unit</span>
+            <span className="block text-muted-foreground">{item.available} available{review.order && ` · ${money.format(review.order.perDeviceNgn)} device and plan · ${money.format(review.order.installationPerDeviceNgn)} installation per unit`}</span>
           </span>
           <span className="flex items-center gap-2">
             Quantity
@@ -75,7 +75,7 @@ export function OnboardingStockReviewPanel({ review, selections, onSelectionsCha
   return <section className="space-y-4 rounded-xl border bg-card p-4 text-sm sm:p-5" aria-label="Device availability review">
     <div className="space-y-1">
       <h3 className="text-base font-semibold">Review device availability</h3>
-      <p className="text-muted-foreground">Only available devices and alternatives you choose are payable today.</p>
+      <p className="text-muted-foreground">{review.order ? "Only available devices and alternatives you choose are payable today." : "No payment is taken now. If the request is approved, you can pay for units that are reserved."}</p>
     </div>
     {changed && <p className="rounded-md border bg-muted p-2" role="status">Stock changed. Review the updated quantities and total before continuing.</p>}
     {review.lines.map(entry => <div key={entry.requestId} className="space-y-2 border-b pb-4">
@@ -91,7 +91,7 @@ export function OnboardingStockReviewPanel({ review, selections, onSelectionsCha
       {entry.replacements.length > 0 && <ul className="list-inside list-disc text-muted-foreground">
         {entry.replacements.map(item => <li key={item.modelId}>{item.manufacturer} {item.model} × {item.quantity}</li>)}
       </ul>}
-      {entry.waiting > 0 && <p className="text-muted-foreground">Waitlisted devices are not charged today.</p>}
+      {entry.waiting > 0 && <p className="text-muted-foreground">Waitlisted devices are not charged.</p>}
       {entry.originalNow < entry.requested && entry.options.length > 0 && <>
         <p className="text-muted-foreground">{entry.originalNow === 0
           ? `${entry.model} is out of stock for ${entry.manufacturer}.`
@@ -104,9 +104,9 @@ export function OnboardingStockReviewPanel({ review, selections, onSelectionsCha
         </div>
       </>}
     </div>)}
-    <div className="flex items-center justify-between gap-3 font-semibold">
+    {review.order && <div className="flex items-center justify-between gap-3 font-semibold">
       <span>{review.order.deviceCount} payable today</span>
       <span>{money.format(review.order.totalNgn)}</span>
-    </div>
+    </div>}
   </section>;
 }

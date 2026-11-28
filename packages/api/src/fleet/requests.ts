@@ -610,6 +610,13 @@ export async function getDeviceSetupRequests(payload?: DeviceSetupRequestsQuery)
   return data
 }
 
+export async function reviewDeviceSetupStock(input: {
+  modelId: string; quantity: number; useCase: string; selections: import("../auth/device-stock").StockSelection[]
+}) {
+  const { data } = await axiosInstance.post<{ data: import("../auth/device-stock").DeviceStockReview }>('/fleet/device-setup-requests/review-stock', input)
+  return data.data
+}
+
 export async function createDeviceSetupRequest({ data: body }: CreateDeviceSetupRequestPayload) {
   const { data } = await axiosInstance.post<DeviceSetupRequestResponse>('/fleet/device-setup-requests', body)
   return data

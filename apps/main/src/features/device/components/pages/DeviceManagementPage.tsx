@@ -1,6 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type {
-  DeviceTrackerType, FleetDevice,
+  FleetDevice,
 } from "@truckmoov/api/fleet";
 import type {
   IoTDevice, SIMCard,
@@ -93,7 +93,7 @@ import { DeviceDetailsSheet } from "@/features/device/components/ui/DeviceDetail
 import { DeviceFormDialog } from "@/features/device/components/ui/DeviceFormDialog";
 import { DeviceProvisionBadge } from "@/features/device/components/ui/DeviceProvisionBadge";
 import { DeviceRequestsTracker } from "@/features/device/components/ui/DeviceRequestsTracker";
-import { RequestDeviceDialog } from "@/features/device/components/ui/RequestDeviceDialog";
+import { RequestDeviceDialog, type RequestDevicePayload } from "@/features/device/components/ui/RequestDeviceDialog";
 import { InstallationGate } from "@/features/get-started/components/ui/InstallationGate";
 import { useInstallationPending } from "@/features/get-started/hooks/useInstallationPending";
 import { onboardingInProgressMessage } from "@/features/get-started/utils/installationProgress";
@@ -384,19 +384,7 @@ export default function DeviceManagement() {
     }
   };
 
-  const handleCreateDeviceSetupRequest = async (data: {
-    quantity: number;
-    useCase: string;
-    notes?: string;
-    pickupLocationId: string;
-    state?: string;
-    city?: string;
-    preferredDate?: string;
-    preferredTime?: string;
-    manufacturer?: string;
-    model?: string;
-    trackerType?: DeviceTrackerType;
-  }) => {
+  const handleCreateDeviceSetupRequest = async (data: RequestDevicePayload) => {
     try {
       const result = await createDeviceSetupRequest.mutateAsync({
         data: {

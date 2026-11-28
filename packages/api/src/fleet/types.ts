@@ -310,6 +310,10 @@ export type SetGeofenceVehiclesPayload = {
 
 export type CreateDeviceSetupRequestPayload = {
   data: {
+    stockModelId?: string
+    stockFingerprint?: string
+    stockSelections?: import("../auth/device-stock").StockSelection[]
+    waitForRemainder?: boolean
     /** Optional: the platform picks the hardware when it fulfils the request. */
     manufacturer?: string
     model?: string

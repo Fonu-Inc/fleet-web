@@ -61,7 +61,8 @@ import { DeviceBulkUploadDialog } from "@/features/device/components/ui/DeviceBu
 import { DeviceDetailsSheet } from "@/features/device/components/ui/DeviceDetailsSheet";
 import { DeviceFormDialog } from "@/features/device/components/ui/DeviceFormDialog";
 import { DeviceRequestsTracker } from "@/features/device/components/ui/DeviceRequestsTracker";
-import { DeviceSetupRequestDialog } from "@/features/device/components/ui/DeviceSetupRequestDialog";
+import { RequestDeviceDialog } from "@/features/device/components/ui/RequestDeviceDialog";
+import { useCreateDeviceSetupRequest } from "@truckmoov/api/fleet";
 import { DeviceSetupRequestsQueue } from "@/features/device/components/ui/DeviceSetupRequestsQueue";
 import { useDevicePermissions } from "@/hooks/useDevicePermissions";
 import { useDeviceTelemetry } from "@/hooks/useDeviceTelemetry";
@@ -96,8 +97,7 @@ export default function DispatcherDevices() {
   const setupLoading = false;
   const refetchSetup = async (..._args: any[]) => {};
   const updateRequestStatus = async (..._args: any[]) => {};
-  const createRequest = async (..._args: any[]) => null;
-  const uploadFile = async (..._args: any[]) => null;
+  const createRequest = useCreateDeviceSetupRequest();
 
   const [
     searchQuery,
@@ -684,18 +684,17 @@ export default function DispatcherDevices() {
         title="Register New Device"
       />
 
-      <DeviceSetupRequestDialog
+      <RequestDeviceDialog
         open={isRequestDialogOpen}
         onOpenChange={setIsRequestDialogOpen}
         onSubmit={async (data) => {
-          const res = await createRequest(data);
-          if (res) {
-            setIsRequestDialogOpen(false);
-            refetchSetup();
+          try {
+            return await createRequest.mutateAsync({ data });
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Could not submit device request.");
+            return null;
           }
-          return res;
         }}
-        onUploadFile={uploadFile}
       />
 
       <DeviceFormDialog

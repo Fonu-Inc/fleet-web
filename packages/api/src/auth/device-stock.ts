@@ -24,9 +24,9 @@ export type StockWaitlistDetail = StockWaitlistRow & {
 export type ApplicationStockRow = StockWaitlistRow & { availableNow: number; offerUrl: string | null };
 
 export type StockSelection = { requestId: string; modelId: string; quantity: number };
-export type OnboardingStockReview = {
+export type DeviceStockReview = {
   fingerprint: string;
-  order: OnboardingOrder;
+  deviceCount?: number;
   lines: (Omit<StockModel,"id"> & {
     modelId: string; requestId: string; requested: number; originalNow: number; waiting: number;
     alternativeKind: "models" | "manufacturers" | null;
@@ -34,6 +34,8 @@ export type OnboardingStockReview = {
     replacements: { modelId: string; manufacturer: string; model: string; quantity: number }[];
   })[];
 };
+
+export type OnboardingStockReview = DeviceStockReview & { order: OnboardingOrder };
 
 type Res<T> = { status: boolean; message: string; data: T };
 const admin = "/auth/system/device-stock";

@@ -1,3 +1,4 @@
+import { isPendingReview } from "./deviceSetupConfig";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { SystemDeviceSetupRequest } from "@truckmoov/api/auth";
 import {
@@ -20,6 +21,7 @@ type Actions = {
   onView: (request: SystemDeviceSetupRequest) => void;
   onApprove: (request: SystemDeviceSetupRequest) => void;
   onReject: (request: SystemDeviceSetupRequest) => void;
+  onVerify: (request: SystemDeviceSetupRequest) => void;
   onAssign: (request: SystemDeviceSetupRequest) => void;
 };
 
@@ -75,8 +77,8 @@ export function getDeviceSetupColumns(actions: Actions): ColumnDef<SystemDeviceS
       header: () => <div className="text-right">Actions</div>,
       cell: ({ row }) => {
         const request = row.original;
-        const isPending = request.status === "pending_review";
-        const isApproved = request.status === "approved";
+        const isPending = isPendingReview(request.status);
+        const ready = request.status === "ready_for_installation";
         return (
           <div className="flex items-center justify-end gap-2">
             <Button
@@ -114,7 +116,12 @@ export function getDeviceSetupColumns(actions: Actions): ColumnDef<SystemDeviceS
                 </Button>
               </>
             )}
-            {isApproved && (
+            {request.status === "awaiting_payment" && (
+              <Button size="sm" variant="outline" disabled={actions.isMutating} onClick={() => actions.onVerify(request)}>
+                Verify Payment
+              </Button>
+            )}
+            {ready && (
               <Button
                 size="sm"
                 variant="outline"
@@ -125,7 +132,7 @@ export function getDeviceSetupColumns(actions: Actions): ColumnDef<SystemDeviceS
                 {actions.assigningId === request.id
                   ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                   : <UserPlus className="mr-1.5 h-3.5 w-3.5" />}
-                Assign to Me
+                Assign Installer
               </Button>
             )}
           </div>

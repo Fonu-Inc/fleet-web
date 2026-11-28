@@ -14,6 +14,7 @@ import {
   getCapabilities,
   approveSystemDeviceSetupRequest,
   assignSystemDeviceSetupRequest,
+  verifySystemDeviceSetupPayment,
   assignSystemDevices,
   importPlatformStock,
   retryDeviceProvisioning,
@@ -2708,6 +2709,17 @@ export function getSystemDeviceSetupSummaryQueryOptions() {
 
 export function useSystemDeviceSetupSummary() {
   return useQuery(getSystemDeviceSetupSummaryQueryOptions())
+}
+
+export function useVerifySystemDeviceSetupPayment() {
+  return useMutation({
+    mutationFn: verifySystemDeviceSetupPayment,
+    onSuccess: (_, { id }) => {
+      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.systemDeviceSetupRequests() })
+      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.systemDeviceSetupRequest(id) })
+      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.systemDeviceSetupSummary })
+    },
+  })
 }
 
 export function useAssignSystemDeviceSetupRequest() {

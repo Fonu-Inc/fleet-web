@@ -27,6 +27,21 @@ export const KYC_STATUS_CONFIG: Record<string, {
 export const STATUS_CONFIG: Record<SystemDeviceSetupStatus, {
   label: string; className: string;
 }> = {
+  under_review: {
+    label: "Pending Review", className: "bg-warning/10 text-warning border-warning/30",
+  },
+  awaiting_payment: {
+    label: "Awaiting Payment", className: "bg-warning/10 text-warning border-warning/30",
+  },
+  ready_for_installation: {
+    label: "Ready for Installation", className: "bg-success/10 text-success border-success/30",
+  },
+  installation_in_progress: {
+    label: "Installation in Progress", className: "bg-info/10 text-info border-info/30",
+  },
+  completed: {
+    label: "Completed", className: "bg-success/10 text-success border-success/30",
+  },
   pending_review: {
     label: "Pending Review",
     className: "bg-warning/10 text-warning border-warning/30",
@@ -73,7 +88,10 @@ export const STATUS_OPTIONS: {
   },
 ];
 
+export const isPendingReview = (status: SystemDeviceSetupStatus | undefined) => status === "under_review" || status === "pending_review";
+
 const APPROVED_STATUSES: SystemDeviceSetupStatus[] = [
+  "awaiting_payment", "ready_for_installation", "installation_in_progress", "completed",
   "approved",
   "in_progress",
   "provisioned",
@@ -81,7 +99,7 @@ const APPROVED_STATUSES: SystemDeviceSetupStatus[] = [
 ];
 
 export function getStatusBucket(status: SystemDeviceSetupStatus): string {
-  return APPROVED_STATUSES.includes(status) ? "approved" : status;
+  return isPendingReview(status) ? "pending_review" : APPROVED_STATUSES.includes(status) ? "approved" : status;
 }
 
 export type DeviceSetupFilters = {

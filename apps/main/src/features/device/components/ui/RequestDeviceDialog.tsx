@@ -1,5 +1,7 @@
-import type { StockModel } from "@truckmoov/api/auth/device-stock";
+import type { DeviceStockReview, StockModel, StockSelection } from "@truckmoov/api/auth/device-stock";
 import type { DeviceTrackerType } from "@truckmoov/api/fleet";
+import { reviewDeviceSetupStock } from "@truckmoov/api/fleet";
+import { OnboardingStockReviewPanel } from "@truckmoov/reusables/components/onboarding-stock-review";
 import { useQuery } from "@tanstack/react-query";
 import { getPickupLocationsQueryOptions } from "@truckmoov/api/auth";
 import { DeviceStockModelSelects } from "@truckmoov/reusables/components/devices-stock-model-selects";
@@ -22,6 +24,10 @@ import { Textarea } from "@/components/shadcn/textarea";
 import { cn } from "@/lib/utils";
 
 export type RequestDevicePayload = {
+  stockModelId: string;
+  stockFingerprint: string;
+  stockSelections: StockSelection[];
+  waitForRemainder: boolean;
   quantity: number;
   useCase: string;
   notes?: string;
@@ -67,7 +73,7 @@ export function RequestDeviceDialog({
   const [
     step,
     setStep,
-  ] = useState<"details" | "fulfilment">("details");
+  ] = useState<"details" | "stock" | "fulfilment">("details");
   const [
     form,
     setForm,
@@ -77,12 +83,23 @@ export function RequestDeviceDialog({
     setIsSubmitting,
   ] = useState(false);
 
+  const [review, setReview] = useState<DeviceStockReview | null>(null);
+  const [selections, setSelections] = useState<StockSelection[]>([]);
+  const [editing, setEditing] = useState(false);
+  const [waitForRemainder, setWaitForRemainder] = useState(false);
+  const [stockError, setStockError] = useState("");
+
   useEffect(
     () => {
       if (open) {
         setStep("details");
         setForm(EMPTY);
         setStockModel(null);
+        setReview(null);
+        setSelections([]);
+        setEditing(false);
+        setWaitForRemainder(false);
+        setStockError("");
       }
     },
     [open],
@@ -92,7 +109,7 @@ export function RequestDeviceDialog({
     ...f, [key]: value,
   }));
   const quantity = Number(form.quantity);
-  const detailsValid = Number.isInteger(quantity) && quantity > 0 && form.useCase.trim().length > 0 && !!stockModel;
+  const detailsValid = Number.isInteger(quantity) && quantity > 0 && quantity <= 500 && form.useCase.trim().length > 0 && !!stockModel;
 
   const locationsQuery = useQuery({
     ...getPickupLocationsQueryOptions(),
@@ -103,12 +120,49 @@ export function RequestDeviceDialog({
   const shown = form.state ? locations.filter(location => location.state === form.state) : locations;
   const pickup = locations.find(location => location.id === form.pickupLocationId);
 
+  const checkStock = async (choices: StockSelection[]) => {
+    if (!detailsValid || !stockModel || isSubmitting)
+      return;
+    setIsSubmitting(true);
+    setStockError("");
+    setReview(null);
+    setWaitForRemainder(false);
+    setEditing(false);
+    setSelections(choices);
+    setStep("stock");
+    try {
+      const checked = await reviewDeviceSetupStock({
+        modelId: stockModel.id, quantity, useCase: form.useCase.trim(), selections: choices,
+      });
+      setReview(checked);
+      setSelections(checked.lines.flatMap(line => line.replacements.map(item => ({
+        requestId: line.requestId, modelId: item.modelId, quantity: item.quantity,
+      }))));
+      if (choices.some(choice => !checked.lines.some(line => line.replacements.some(item =>
+        item.modelId === choice.modelId && item.quantity === choice.quantity,
+      ))))
+        setStockError("Availability changed. Review the updated quantities before continuing.");
+    }
+    catch (error) {
+      setStockError(error instanceof Error ? error.message : "Could not check inventory. Try again.");
+    }
+    finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const waiting = review?.lines.reduce((n, line) => n + line.waiting, 0) ?? 0;
+
   const submit = async () => {
-    if (!detailsValid || !pickup || !stockModel)
+    if (!detailsValid || !pickup || !stockModel || !review || (waiting > 0 && !waitForRemainder))
       return;
     setIsSubmitting(true);
     const result = await onSubmit({
       quantity,
+      stockModelId: stockModel.id,
+      stockFingerprint: review.fingerprint,
+      stockSelections: selections,
+      waitForRemainder,
       manufacturer: stockModel.manufacturer,
       model: stockModel.model,
       useCase: form.useCase.trim(),
@@ -120,20 +174,26 @@ export function RequestDeviceDialog({
     setIsSubmitting(false);
     if (result)
       onOpenChange(false);
+    else {
+      setStep("stock");
+      setReview(null);
+      setWaitForRemainder(false);
+      setStockError("Request not submitted. Recheck availability before trying again.");
+    }
   };
 
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={next => { if (!isSubmitting) onOpenChange(next); }}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Request Device</DialogTitle>
           <DialogDescription>
             {step === "details"
               ? "Tell us how many devices you need and how you will use them. Next, choose how you will receive them."
-              : "Select where you will collect your requested devices. Your request will be sent for approval after you submit."}
+              : step === "stock" ? "Check availability and choose what to do about any shortage." : "Select where you will collect your requested devices. Your request will be sent for approval after you submit."}
           </DialogDescription>
         </DialogHeader>
 
@@ -155,6 +215,7 @@ export function RequestDeviceDialog({
                     id="req-qty"
                     type="number"
                     min={1}
+                    max={500}
                     value={form.quantity}
                     onChange={e => set(
                       "quantity",
@@ -193,12 +254,23 @@ export function RequestDeviceDialog({
                 </div>
               </div>
             )
-          : (
+          : step === "stock"
+            ? (
+                <div className="space-y-4">
+                  {isSubmitting && <p role="status">Checking device stock…</p>}
+                  {stockError && <p role="alert" className="text-sm text-destructive">{stockError}</p>}
+                  {review && <>
+                    <OnboardingStockReviewPanel review={review} selections={selections}
+                      onSelectionsChange={choices => void checkStock(choices)} onEditingChange={setEditing} />
+                    {!editing && waiting > 0 && <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={waitForRemainder} onChange={event => setWaitForRemainder(event.target.checked)} />
+                      Join the waitlist for the remaining {waiting} {waiting === 1 ? "device" : "devices"}
+                    </label>}
+                  </>}
+                </div>
+              )
+            : (
               <div className="space-y-4">
-                <DeviceStockModelSelects
-                  value={stockModel?.id}
-                  onChange={setStockModel}
-                />
                 <div className="space-y-2">
                   <Label>State</Label>
                   <Select
@@ -284,11 +356,11 @@ export function RequestDeviceDialog({
             )}
 
         <DialogFooter>
-          {step === "fulfilment" && (
+          {step !== "details" && !editing && (
             <Button
               type="button"
               variant="ghost"
-              onClick={() => setStep("details")}
+              onClick={() => setStep(step === "fulfilment" ? "stock" : "details")}
               disabled={isSubmitting}
             >
               <ArrowLeft className="mr-2 h-4 w-4" />
@@ -308,12 +380,16 @@ export function RequestDeviceDialog({
                 <Button
                   type="button"
                   disabled={!detailsValid}
-                  onClick={() => setStep("fulfilment")}
+                  onClick={() => void checkStock([])}
                 >
-                  Continue to Fulfillment
+                  Check Availability
                 </Button>
               )
-            : (
+            : step === "stock"
+              ? !editing && (review
+                ? <Button type="button" disabled={isSubmitting || (waiting > 0 && !waitForRemainder)} onClick={() => setStep("fulfilment")}>Continue to Pickup</Button>
+                : <Button type="button" disabled={isSubmitting} onClick={() => void checkStock(selections)}>Check Availability</Button>)
+              : (
                 <Button
                   type="button"
                   disabled={isSubmitting || !pickup}

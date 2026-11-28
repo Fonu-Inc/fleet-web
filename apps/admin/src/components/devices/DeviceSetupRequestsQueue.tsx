@@ -1,3 +1,4 @@
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
 import type {
   SystemDeviceSetupRequest,
   SystemDeviceSetupRequestsQuery,
@@ -8,6 +9,8 @@ import {
 } from "@tanstack/react-query";
 import {
   getSystemDeviceSetupRequestQueryOptions,
+  getSystemInstallersQueryOptions,
+  useVerifySystemDeviceSetupPayment,
   getSystemDeviceSetupRequestsExportQueryOptions,
   getSystemDeviceSetupRequestsQueryOptions,
   useApproveSystemDeviceSetupRequest,
@@ -129,6 +132,13 @@ export function DeviceSetupRequestsQueue() {
     350,
   );
 
+  const [installerTarget, setInstallerTarget] = useState<SystemDeviceSetupRequest | null>(null);
+  const [installerId, setInstallerId] = useState("");
+  const installerQuery = useQuery({
+    ...getSystemInstallersQueryOptions({ status: "active", page: 1, limit: 100 }),
+    enabled: !!installerTarget,
+  });
+  const paymentVerification = useVerifySystemDeviceSetupPayment();
   const approveRequest = useApproveSystemDeviceSetupRequest();
   const assignRequest = useAssignSystemDeviceSetupRequest();
   const rejectRequest = useRejectSystemDeviceSetupRequest();
@@ -177,7 +187,7 @@ export function DeviceSetupRequestsQueue() {
   const hasActiveFilters = Boolean(debouncedSearch)
     || statusFilter !== ALL_STATUSES
     || countActiveFilters(filters) > 0;
-  const isMutating = approveRequest.isPending || assignRequest.isPending || rejectRequest.isPending;
+  const isMutating = approveRequest.isPending || assignRequest.isPending || rejectRequest.isPending || paymentVerification.isPending;
 
   function handleApprove(request: SystemDeviceSetupRequest, note?: string) {
     setApprovingId(request.id);
@@ -196,12 +206,28 @@ export function DeviceSetupRequestsQueue() {
     );
   }
 
+  function handleVerify(request: SystemDeviceSetupRequest) {
+    paymentVerification.mutate({ id: request.id }, {
+      onSuccess: result => {
+        if (result.data.verified)
+          toast.success("A payment was verified with the provider.");
+        else
+          toast.info("No successful payment has been verified yet.");
+      },
+      onError: error => toast.error(error.message),
+    });
+  }
   function handleAssign(request: SystemDeviceSetupRequest) {
+    if (!installerId)
+      return;
     setAssigningId(request.id);
     assignRequest.mutate(
-      { id: request.id },
+      { id: request.id, installerId },
       {
-        onSuccess: () => toast.success("Device setup request assigned"),
+        onSuccess: () => {
+          setInstallerTarget(null);
+          toast.success("Device setup request assigned to installer");
+        },
         onError: error => toast.error(error.message),
         onSettled: () => setAssigningId(null),
       },
@@ -255,7 +281,11 @@ export function DeviceSetupRequestsQueue() {
     onView: setSelectedRequest,
     onApprove: request => handleApprove(request),
     onReject: openReject,
-    onAssign: handleAssign,
+    onVerify: handleVerify,
+    onAssign: request => {
+      setInstallerId("");
+      setInstallerTarget(request);
+    },
   });
 
   const emptyState = (message: string) => (
@@ -376,6 +406,26 @@ export function DeviceSetupRequestsQueue() {
           </div>
         </CardContent>
       </Card>
+
+      <Dialog open={!!installerTarget} onOpenChange={open => { if (!open && !assignRequest.isPending) setInstallerTarget(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Assign Installer</DialogTitle>
+            <DialogDescription>Choose who will handle installation for this paid request.</DialogDescription>
+          </DialogHeader>
+          {installerQuery.isError && <p role="alert">Could not load active installers.</p>}
+          {installerQuery.isSuccess && !installerQuery.data?.data.items.length && <p>No active installers found.</p>}
+          <Select value={installerId} onValueChange={setInstallerId} disabled={installerQuery.isLoading || assignRequest.isPending}>
+            <SelectTrigger aria-label="Installer"><SelectValue placeholder="Select an active installer" /></SelectTrigger>
+            <SelectContent>
+              {installerQuery.data?.data.items.map(installer => <SelectItem key={installer.id} value={installer.id}>{installer.fullName} ({installer.code})</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <DialogFooter>
+            <Button disabled={!installerId || assignRequest.isPending} onClick={() => installerTarget && handleAssign(installerTarget)}>Assign Installer</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <RejectDeviceSetupRequestDialog
         open={!!rejectTarget}

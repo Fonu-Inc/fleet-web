@@ -2008,8 +2008,13 @@ export async function getSystemDeviceSetupRequest({ id }: SystemDeviceSetupReque
   return data
 }
 
-export async function assignSystemDeviceSetupRequest({ id }: SystemDeviceSetupRequestPayload) {
-  const { data } = await axiosInstance.patch<SystemDeviceSetupRequestResponse>(`/auth/system/support/device-setup/${id}/assign`)
+export async function verifySystemDeviceSetupPayment({ id }: SystemDeviceSetupRequestPayload) {
+  const { data } = await axiosInstance.patch<ServerResponse<{ verified: boolean }>>(`/auth/system/support/device-setup/${id}/verify-payment`)
+  return data
+}
+
+export async function assignSystemDeviceSetupRequest({ id, installerId }: SystemDeviceSetupRequestPayload & { installerId: string }) {
+  const { data } = await axiosInstance.patch<SystemDeviceSetupRequestResponse>(`/auth/system/support/device-setup/${id}/assign`, { installerId })
   return data
 }
 

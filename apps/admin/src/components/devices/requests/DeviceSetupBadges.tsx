@@ -25,7 +25,7 @@ export function DeviceSetupStatusBadge({
 }) {
   const bucket = getStatusBucket(status as SystemDeviceSetupStatus);
   const Icon = withIcon ? STATUS_ICONS[bucket as keyof typeof STATUS_ICONS] : undefined;
-  const config = STATUS_CONFIG[getStatusBucket(status as SystemDeviceSetupStatus) as keyof typeof STATUS_CONFIG] ?? {
+  const config = STATUS_CONFIG[status as keyof typeof STATUS_CONFIG] ?? {
     label: formatStatusLabel(status),
     className: "bg-muted text-muted-foreground border-border",
   };

@@ -1688,7 +1688,7 @@ export type SystemSupportEscalatedResponse = ServerResponse<{
 }>
 
 // TRU-FE-5 § 2 — new status vocabulary: pending_review → approved → in_progress → provisioned → assigned; rejected/cancelled at any point.
-export type SystemDeviceSetupStatus = 'pending_review' | 'approved' | 'in_progress' | 'provisioned' | 'assigned' | 'rejected' | 'cancelled'
+export type SystemDeviceSetupStatus = 'under_review' | 'awaiting_payment' | 'ready_for_installation' | 'installation_in_progress' | 'completed' | 'pending_review' | 'approved' | 'in_progress' | 'provisioned' | 'assigned' | 'rejected' | 'cancelled'
 
 export type SystemDeviceSetupKycStatus = 'verified' | 'pending' | 'rejected' | null
 
@@ -1756,6 +1756,7 @@ export type SystemDeviceSetupRequest = {
   useCase: string | null
   notes: string | null
   status: SystemDeviceSetupStatus
+  stockReview?: { mix: { manufacturer: string; model: string; quantity: number }[]; waitForRemainder: boolean } | null
   kycStatus: SystemDeviceSetupKycStatus
   assignedTo: string | null
   decidedBy: string | null
