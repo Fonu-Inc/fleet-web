@@ -15,6 +15,7 @@ import {
 import {
   BookOpen,
   Download,
+  PackagePlus,
   Plus,
   Search,
 } from "lucide-react";
@@ -47,6 +48,7 @@ import {
   CATALOG_STATUSES,
   STATUS_LABEL,
 } from "./catalog/catalogShared";
+import { ImportPlatformStockDialog } from "./management/ImportPlatformStockDialog";
 
 export function DeviceCatalogManager() {
   const queryClient = useQueryClient();
@@ -73,6 +75,10 @@ export function DeviceCatalogManager() {
     editingModel,
     setEditingModel,
   ] = useState<SystemDeviceCatalogModel | null>(null);
+  const [
+    importOpen,
+    setImportOpen,
+  ] = useState(false);
   const [
     isExporting,
     setIsExporting,
@@ -225,6 +231,14 @@ export function DeviceCatalogManager() {
       </div>
 
       <PageActions>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setImportOpen(true)}
+        >
+          <PackagePlus className="mr-2 h-4 w-4" />
+          Import stock
+        </Button>
         <Button onClick={openCreate}>
           <Plus className="mr-2 h-4 w-4" />
           Add Device Model
@@ -305,6 +319,10 @@ export function DeviceCatalogManager() {
         open={dialogOpen}
         model={editingModel}
         onOpenChange={handleDialogChange}
+      />
+      <ImportPlatformStockDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
       />
       {confirmDialog}
     </>

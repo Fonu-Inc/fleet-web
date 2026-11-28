@@ -30,7 +30,6 @@ import {
   Download,
   Eye,
   MoreHorizontal,
-  PackagePlus,
   Pencil,
   PowerOff,
   Radio,
@@ -94,7 +93,6 @@ import {
   statusLabels,
 } from "./management/deviceStatus";
 import { EditDeviceDialog } from "./management/EditDeviceDialog";
-import { ImportPlatformStockDialog } from "./management/ImportPlatformStockDialog";
 import { RecordDeviceAssignmentDialog } from "./management/RecordDeviceAssignmentDialog";
 import { SendTestTelemetryDialog } from "./management/SendTestTelemetryDialog";
 
@@ -175,10 +173,6 @@ export function PlatformDeviceManagement() {
   const [
     assignmentOpen,
     setAssignmentOpen,
-  ] = useState(false);
-  const [
-    importOpen,
-    setImportOpen,
   ] = useState(false);
   const [
     telemetryOpen,
@@ -557,14 +551,6 @@ export function PlatformDeviceManagement() {
         <Button
           size="sm"
           variant="outline"
-          onClick={() => setImportOpen(true)}
-        >
-          <PackagePlus className="mr-2 h-4 w-4" />
-          Import stock
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
           disabled={retryMutation.isPending || noFailed}
           onClick={handleRetryAllFailed}
         >
@@ -792,10 +778,6 @@ export function PlatformDeviceManagement() {
       <RecordDeviceAssignmentDialog
         open={assignmentOpen}
         onOpenChange={setAssignmentOpen}
-      />
-      <ImportPlatformStockDialog
-        open={importOpen}
-        onOpenChange={setImportOpen}
       />
       <SendTestTelemetryDialog
         open={telemetryOpen}
