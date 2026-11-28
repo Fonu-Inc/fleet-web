@@ -12,10 +12,23 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      "@/components/shadcn": path.resolve(
+        __dirname,
+        "../../packages/reusables/src/components/shadcn",
+      ),
+      "@/lib/utils": path.resolve(
+        __dirname,
+        "../../packages/reusables/src/lib/utils.ts",
+      ),
       "@": path.resolve(
         __dirname,
         "./src",
       ),
     },
+    dedupe: [
+      "react",
+      "react-dom",
+      "react/jsx-runtime",
+    ],
   },
 });

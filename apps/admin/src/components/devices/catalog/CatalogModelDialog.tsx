@@ -2,7 +2,6 @@ import type { SystemDeviceCatalogModel } from "@truckmoov/api/auth";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   DEVICE_CATALOG_PROTOCOLS,
-  useCreateDeviceCatalogEntry,
   useUpdateDeviceCatalogEntry,
 } from "@truckmoov/api/auth";
 import { useEffect } from "react";
@@ -99,17 +98,17 @@ function toFormValues(model: SystemDeviceCatalogModel | null): FormValues {
 
 type CatalogModelDialogProps = {
   open: boolean;
-  model: SystemDeviceCatalogModel | null;
+  model: SystemDeviceCatalogModel;
+  availability: string;
   onOpenChange: (open: boolean) => void;
 };
 
 export function CatalogModelDialog({
   open,
   model,
+  availability,
   onOpenChange,
 }: CatalogModelDialogProps) {
-  const isEdit = model !== null;
-  const createEntry = useCreateDeviceCatalogEntry();
   const updateEntry = useUpdateDeviceCatalogEntry();
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -139,27 +138,15 @@ export function CatalogModelDialog({
       status: values.status,
     };
     const onSuccess = () => {
-      toast.success(isEdit ? "Device model updated" : "Device model added");
+      toast.success("Device model updated");
       onOpenChange(false);
     };
 
-    if (isEdit) {
-      updateEntry.mutate(
-        {
-          id: model.id, data: {
-            ...data, configurationInstructions: instructions ?? "",
-          },
-        },
-        {
-          onSuccess, onError: error => toast.error(error.message),
-        },
-      );
-      return;
-    }
-    createEntry.mutate(
+    updateEntry.mutate(
       {
+        id: model.id,
         data: {
-          ...data, configurationInstructions: instructions || undefined,
+          ...data, configurationInstructions: instructions ?? "",
         },
       },
       {
@@ -175,12 +162,16 @@ export function CatalogModelDialog({
     >
       <DialogContent className="sm:max-w-[550px]">
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Edit Device Model" : "Add Device Model"}</DialogTitle>
+          <DialogTitle>Edit Device Model</DialogTitle>
           <DialogDescription>
-            {isEdit ? "Update the device model configuration." : "Add a new device model to the catalog."}
+            Update the device model configuration.
           </DialogDescription>
         </DialogHeader>
 
+        <p className="text-sm text-muted-foreground">
+          {availability}
+          . Use Add Manufacturer to upload additional units.
+        </p>
         <Form {...form}>
           <form
             id={FORM_ID}
@@ -379,9 +370,9 @@ export function CatalogModelDialog({
           <Button
             type="submit"
             form={FORM_ID}
-            loading={createEntry.isPending || updateEntry.isPending}
+            loading={updateEntry.isPending}
           >
-            {isEdit ? "Save Changes" : "Add Model"}
+            Save Changes
           </Button>
         </DialogFooter>
       </DialogContent>

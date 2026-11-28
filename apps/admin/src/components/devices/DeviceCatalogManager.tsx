@@ -8,15 +8,16 @@ import {
 import {
   getSystemDevicesCatalogExportQueryOptions,
   getSystemDevicesCatalogQueryOptions,
+  getSystemDevicesQueryOptions,
   getSystemDevicesSummaryQueryOptions,
   useDeleteDeviceCatalogEntry,
   useUpdateDeviceCatalogEntry,
 } from "@truckmoov/api/auth";
+import { deviceInventoryModels } from "@truckmoov/api/auth/device-stock";
 import {
   BookOpen,
   Download,
   PackagePlus,
-  Plus,
   Search,
 } from "lucide-react";
 import {
@@ -48,7 +49,7 @@ import {
   CATALOG_STATUSES,
   STATUS_LABEL,
 } from "./catalog/catalogShared";
-import { ImportPlatformStockDialog } from "./management/ImportPlatformStockDialog";
+import { ManufacturerStockDialog } from "./catalog/ManufacturerStockDialog";
 
 export function DeviceCatalogManager() {
   const queryClient = useQueryClient();
@@ -110,6 +111,37 @@ export function DeviceCatalogManager() {
     : undefined;
   const catalogQuery = useQuery(getSystemDevicesCatalogQueryOptions(queryPayload));
   const summaryQuery = useQuery(getSystemDevicesSummaryQueryOptions());
+  const stockQuery = useQuery({
+    queryKey: [
+      "platform-device-stock",
+      "models-in-inventory",
+    ],
+    queryFn: deviceInventoryModels,
+    refetchInterval: 30_000,
+  });
+  const stockKey = (manufacturer: string, model: string) => JSON.stringify([
+    manufacturer.trim().toLowerCase(),
+    model.trim().toLowerCase(),
+  ]);
+  const counts = new Map(stockQuery.data?.map(row => [
+    stockKey(
+      row.manufacturer,
+      row.model,
+    ),
+    row.available,
+  ]));
+  const availability = (entry: SystemDeviceCatalogModel) => {
+    if (entry.status !== "supported")
+      return "Not available to customers";
+    if (stockQuery.isError)
+      return "Stock unavailable";
+    if (!stockQuery.isSuccess)
+      return "Checking stock…";
+    return `${counts.get(stockKey(
+      entry.manufacturer,
+      entry.model,
+    )) ?? 0} available`;
+  };
   const summary = summaryQuery.data?.data;
   const models = catalogQuery.data?.data.models ?? [];
   const stats = [
@@ -129,11 +161,6 @@ export function DeviceCatalogManager() {
 
   function refreshSummary() {
     queryClient.invalidateQueries({ queryKey: getSystemDevicesSummaryQueryOptions().queryKey });
-  }
-
-  function openCreate() {
-    setEditingModel(null);
-    setDialogOpen(true);
   }
 
   function openEdit(model: SystemDeviceCatalogModel) {
@@ -211,6 +238,7 @@ export function DeviceCatalogManager() {
 
   const columns = getCatalogColumns({
     busy: updateEntry.isPending,
+    availability,
     onEdit: openEdit,
     onStatusChange: changeStatus,
     onDelete: requestDelete,
@@ -237,11 +265,7 @@ export function DeviceCatalogManager() {
           onClick={() => setImportOpen(true)}
         >
           <PackagePlus className="mr-2 h-4 w-4" />
-          Import stock
-        </Button>
-        <Button onClick={openCreate}>
-          <Plus className="mr-2 h-4 w-4" />
-          Add Device Model
+          Add Manufacturer
         </Button>
       </PageActions>
 
@@ -315,14 +339,24 @@ export function DeviceCatalogManager() {
         </CardContent>
       </Card>
 
-      <CatalogModelDialog
-        open={dialogOpen}
-        model={editingModel}
-        onOpenChange={handleDialogChange}
-      />
-      <ImportPlatformStockDialog
+      {editingModel && (
+        <CatalogModelDialog
+          open={dialogOpen}
+          model={editingModel}
+          availability={availability(editingModel)}
+          onOpenChange={handleDialogChange}
+        />
+      )}
+      <ManufacturerStockDialog
         open={importOpen}
         onOpenChange={setImportOpen}
+        onImported={() => {
+          void queryClient.invalidateQueries({ queryKey: getSystemDevicesCatalogQueryOptions().queryKey });
+          void queryClient.invalidateQueries({ queryKey: ["platform-device-stock"] });
+          void queryClient.invalidateQueries({ queryKey: getSystemDevicesQueryOptions().queryKey });
+          void queryClient.invalidateQueries({ queryKey: ["supported-device-stock-models"] });
+          refreshSummary();
+        }}
       />
       {confirmDialog}
     </>

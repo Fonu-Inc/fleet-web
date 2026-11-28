@@ -4,14 +4,14 @@ import type { OnboardingOrder } from "./types";
 
 export type StockModel = { id: string; manufacturer: string; model: string };
 export type StockBuckets = { available: number; held: number; paid: number };
-export type StockStatus = "Waiting for stock" | "Stock offered" | "Payment pending" | "Paid, ready to assign" | "Partially fulfilled" | "Fulfilled" | "Opted out";
+export type StockStatus = "Waiting for stock" | "Stock offered" | "Payment pending" | "Paid, assigning devices" | "Auto-assignment failed" | "Partially fulfilled" | "Fulfilled" | "Opted out";
 export const STOCK_WAITLIST_STATUSES: StockStatus[] = [
-  "Waiting for stock", "Stock offered", "Payment pending", "Paid, ready to assign", "Partially fulfilled", "Fulfilled", "Opted out",
+  "Waiting for stock", "Stock offered", "Payment pending", "Paid, assigning devices", "Auto-assignment failed", "Partially fulfilled", "Fulfilled", "Opted out",
 ];
 export type StockWaitlistRow = {
   id: string; reference: string; organisation: string; manufacturer: string; model: string;
   requested: number; offered: number; paid: number; assigned: number; ready: number; waiting: number;
-  joinedAt: string | null; emailStatus: "Pending" | "Sent" | "Failed" | null; optedOut: boolean; status: StockStatus;
+  manualAssignmentRequired: boolean; joinedAt: string | null; emailStatus: "Pending" | "Sent" | "Failed" | null; optedOut: boolean; status: StockStatus;
 };
 export type StockOffer = {
   id: string; quantity: number; state: "held" | "paid" | "cancelled"; initialCheckout: boolean;

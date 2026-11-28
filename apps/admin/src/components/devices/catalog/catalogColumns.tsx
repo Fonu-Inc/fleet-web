@@ -28,6 +28,7 @@ import {
 
 type CatalogColumnHandlers = {
   busy: boolean;
+  availability: (model: SystemDeviceCatalogModel) => string;
   onEdit: (model: SystemDeviceCatalogModel) => void;
   onStatusChange: (model: SystemDeviceCatalogModel, status: DeviceCatalogStatus) => void;
   onDelete: (model: SystemDeviceCatalogModel) => void;
@@ -37,6 +38,7 @@ const badgeBase = "h-6 rounded-md px-2 text-xs font-bold";
 
 export function getCatalogColumns({
   busy,
+  availability,
   onEdit,
   onStatusChange,
   onDelete,
@@ -52,7 +54,12 @@ export function getCatalogColumns({
       accessorKey: "model",
       header: "Model",
       meta: { className: "px-5" },
-      cell: ({ row }) => row.original.model,
+      cell: ({ row }) => (
+        <div>
+          <span>{row.original.model}</span>
+          <span className="block text-xs text-muted-foreground">{availability(row.original)}</span>
+        </div>
+      ),
     },
     {
       accessorKey: "protocolType",

@@ -282,7 +282,7 @@ export function DeviceStockWaitlist() {
             value={counts.offersAwaitingPayment}
           />
           <Kpi
-            label="Paid, Ready to Assign"
+            label="Units Needing Manual Assignment"
             value={counts.paidReadyToAssign}
           />
         </div>
@@ -406,11 +406,12 @@ function WaitlistWindow({
   const {
     data, isPending, isError, refetch,
   } = useQuery({
-    queryKey: key, queryFn: () => stockWaitlistDetail(id),
+    queryKey: key, queryFn: () => stockWaitlistDetail(id), refetchInterval: 30_000,
   });
   const refresh = () => Promise.all([
     qc.invalidateQueries({ queryKey: queueKey }),
     qc.invalidateQueries({ queryKey: stockKey }),
+    qc.invalidateQueries({ queryKey: key }),
   ]);
   const resend = useMutation({
     mutationFn: (emailId: string) => resendStockEmail(
@@ -421,7 +422,7 @@ function WaitlistWindow({
   const assign = useMutation({
     mutationFn: () => assignPaidStock(
       id,
-      picked,
+      picked.filter(id => data?.paidUnits.some(unit => unit.id === id)),
     ), onSuccess: async () => {
       setPicked([]);
       setPicking(false);
@@ -548,8 +549,15 @@ function WaitlistWindow({
                 </p>
               )}
             </section>
-            {!!data.paidUnits.length && !picking && <Button onClick={() => setPicking(true)}>Assign devices</Button>}
-            {picking && (
+            {data.manualAssignmentRequired && (
+              <p className="text-sm text-muted-foreground">
+                {data.paidUnits.length
+                  ? "Automatic assignment failed. You can assign the eligible paid devices manually."
+                  : "Automatic assignment failed. No paid devices are currently eligible for manual assignment. Check the held units in inventory."}
+              </p>
+            )}
+            {data.manualAssignmentRequired && !!data.paidUnits.length && !picking && <Button onClick={() => setPicking(true)}>Assign devices</Button>}
+            {data.manualAssignmentRequired && !!data.paidUnits.length && picking && (
               <section className="space-y-2 rounded-lg border p-4">
                 <h3 className="font-semibold">Select paid devices held for this order</h3>
                 {data.paidUnits.map(u => (
@@ -571,7 +579,7 @@ function WaitlistWindow({
                   </label>
                 ))}
                 <Button
-                  disabled={!picked.length || assign.isPending}
+                  disabled={!picked.some(id => data.paidUnits.some(unit => unit.id === id)) || assign.isPending}
                   onClick={() => assign.mutate()}
                 >
                   Confirm assignment
