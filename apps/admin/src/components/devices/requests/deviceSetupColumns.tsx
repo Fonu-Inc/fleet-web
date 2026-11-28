@@ -1,4 +1,3 @@
-import { isPendingReview } from "./deviceSetupConfig";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { SystemDeviceSetupRequest } from "@truckmoov/api/auth";
 import {
@@ -13,6 +12,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/shadcn/button";
 import { DeviceSetupStatusBadge } from "./DeviceSetupBadges";
+import { isPendingReview } from "./deviceSetupConfig";
 
 type Actions = {
   isMutating: boolean;
@@ -117,7 +117,12 @@ export function getDeviceSetupColumns(actions: Actions): ColumnDef<SystemDeviceS
               </>
             )}
             {request.status === "awaiting_payment" && (
-              <Button size="sm" variant="outline" disabled={actions.isMutating} onClick={() => actions.onVerify(request)}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={actions.isMutating}
+                onClick={() => actions.onVerify(request)}
+              >
                 Verify Payment
               </Button>
             )}

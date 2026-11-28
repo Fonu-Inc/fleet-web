@@ -1,4 +1,3 @@
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
 import type {
   SystemDeviceSetupRequest,
   SystemDeviceSetupRequestsQuery,
@@ -9,14 +8,14 @@ import {
 } from "@tanstack/react-query";
 import {
   getSystemDeviceSetupRequestQueryOptions,
-  getSystemInstallersQueryOptions,
-  useVerifySystemDeviceSetupPayment,
   getSystemDeviceSetupRequestsExportQueryOptions,
   getSystemDeviceSetupRequestsQueryOptions,
+  getSystemInstallersQueryOptions,
   useApproveSystemDeviceSetupRequest,
   useAssignSystemDeviceSetupRequest,
   useRejectSystemDeviceSetupRequest,
   useSystemDeviceSetupSummary,
+  useVerifySystemDeviceSetupPayment,
 } from "@truckmoov/api/auth";
 import {
   CheckCircle2,
@@ -41,6 +40,9 @@ import {
   CardTitle,
 } from "@/components/shadcn/card";
 import { DataTable } from "@/components/shadcn/data-table";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/shadcn/dialog";
 import { Input } from "@/components/shadcn/input";
 import {
   Select,
@@ -132,10 +134,18 @@ export function DeviceSetupRequestsQueue() {
     350,
   );
 
-  const [installerTarget, setInstallerTarget] = useState<SystemDeviceSetupRequest | null>(null);
-  const [installerId, setInstallerId] = useState("");
+  const [
+    installerTarget,
+    setInstallerTarget,
+  ] = useState<SystemDeviceSetupRequest | null>(null);
+  const [
+    installerId,
+    setInstallerId,
+  ] = useState("");
   const installerQuery = useQuery({
-    ...getSystemInstallersQueryOptions({ status: "active", page: 1, limit: 100 }),
+    ...getSystemInstallersQueryOptions({
+      status: "active", page: 1, limit: 100,
+    }),
     enabled: !!installerTarget,
   });
   const paymentVerification = useVerifySystemDeviceSetupPayment();
@@ -207,22 +217,27 @@ export function DeviceSetupRequestsQueue() {
   }
 
   function handleVerify(request: SystemDeviceSetupRequest) {
-    paymentVerification.mutate({ id: request.id }, {
-      onSuccess: result => {
-        if (result.data.verified)
-          toast.success("Payment is confirmed.");
-        else
-          toast.info("No successful payment has been verified yet.");
+    paymentVerification.mutate(
+      { id: request.id },
+      {
+        onSuccess: (result) => {
+          if (result.data.verified)
+            toast.success("Payment is confirmed.");
+          else
+            toast.info("No successful payment has been verified yet.");
+        },
+        onError: error => toast.error(error.message),
       },
-      onError: error => toast.error(error.message),
-    });
+    );
   }
   function handleAssign(request: SystemDeviceSetupRequest) {
     if (!installerId)
       return;
     setAssigningId(request.id);
     assignRequest.mutate(
-      { id: request.id, installerId },
+      {
+        id: request.id, installerId,
+      },
       {
         onSuccess: () => {
           setInstallerTarget(null);
@@ -282,7 +297,7 @@ export function DeviceSetupRequestsQueue() {
     onApprove: request => handleApprove(request),
     onReject: openReject,
     onVerify: handleVerify,
-    onAssign: request => {
+    onAssign: (request) => {
       setInstallerId("");
       setInstallerTarget(request);
     },
@@ -407,7 +422,13 @@ export function DeviceSetupRequestsQueue() {
         </CardContent>
       </Card>
 
-      <Dialog open={!!installerTarget} onOpenChange={open => { if (!open && !assignRequest.isPending) setInstallerTarget(null); }}>
+      <Dialog
+        open={!!installerTarget}
+        onOpenChange={(open) => {
+          if (!open && !assignRequest.isPending)
+            setInstallerTarget(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Assign Installer</DialogTitle>
@@ -415,14 +436,34 @@ export function DeviceSetupRequestsQueue() {
           </DialogHeader>
           {installerQuery.isError && <p role="alert">Could not load active installers.</p>}
           {installerQuery.isSuccess && !installerQuery.data?.data.items.length && <p>No active installers found.</p>}
-          <Select value={installerId} onValueChange={setInstallerId} disabled={installerQuery.isLoading || assignRequest.isPending}>
+          <Select
+            value={installerId}
+            onValueChange={setInstallerId}
+            disabled={installerQuery.isLoading || assignRequest.isPending}
+          >
             <SelectTrigger aria-label="Installer"><SelectValue placeholder="Select an active installer" /></SelectTrigger>
             <SelectContent>
-              {installerQuery.data?.data.items.map(installer => <SelectItem key={installer.id} value={installer.id}>{installer.fullName} ({installer.code})</SelectItem>)}
+              {installerQuery.data?.data.items.map(installer => (
+                <SelectItem
+                  key={installer.id}
+                  value={installer.id}
+                >
+                  {installer.fullName}
+                  {" "}
+                  (
+                  {installer.code}
+                  )
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
           <DialogFooter>
-            <Button disabled={!installerId || assignRequest.isPending} onClick={() => installerTarget && handleAssign(installerTarget)}>Assign Installer</Button>
+            <Button
+              disabled={!installerId || assignRequest.isPending}
+              onClick={() => installerTarget && handleAssign(installerTarget)}
+            >
+              Assign Installer
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

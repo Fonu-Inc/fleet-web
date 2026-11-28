@@ -1,4 +1,3 @@
-import { isPendingReview } from "./deviceSetupConfig";
 import type { SystemDeviceSetupRequest } from "@truckmoov/api/auth";
 import { formatWithPattern } from "@truckmoov/app-core/utils/time-utils";
 import {
@@ -27,7 +26,9 @@ import { Textarea } from "@/components/shadcn/textarea";
 import {
   DeviceSetupKycBadge, DeviceSetupStatusBadge,
 } from "./DeviceSetupBadges";
-import { TRACKER_TYPE_LABELS } from "./deviceSetupConfig";
+import {
+  isPendingReview, TRACKER_TYPE_LABELS,
+} from "./deviceSetupConfig";
 
 type Props = {
   request: SystemDeviceSetupRequest | null;
@@ -234,16 +235,34 @@ export function DeviceSetupRequestDetailsDialog({
                 </p>
               </div>
 
-              {request.stockReview && <div className="space-y-1 text-sm">
-                <h3 className="font-medium">Customer's stock review</h3>
-                {request.stockReview.mix.length > 0
-                  ? <ul className="list-inside list-disc">
-                    {request.stockReview.mix.map(item => <li key={JSON.stringify([item.manufacturer, item.model])}>{item.manufacturer} {item.model} × {item.quantity}</li>)}
-                    </ul>
-                  : <p>No units were available when the customer reviewed stock.</p>}
-                {request.stockReview.waitForRemainder && <p>The customer opted to wait for any remaining units.</p>}
-                <p className="text-muted-foreground">Stock is rechecked when you approve.</p>
-              </div>}
+              {request.stockReview && (
+                <div className="space-y-1 text-sm">
+                  <h3 className="font-medium">Customer's stock review</h3>
+                  {request.stockReview.mix.length > 0
+                    ? (
+                        <ul className="list-inside list-disc">
+                          {request.stockReview.mix.map(item => (
+                            <li key={JSON.stringify([
+                              item.manufacturer,
+                              item.model,
+                            ])}
+                            >
+                              {item.manufacturer}
+                              {" "}
+                              {item.model}
+                              {" "}
+                              ×
+                              {" "}
+                              {item.quantity}
+                            </li>
+                          ))}
+                        </ul>
+                      )
+                    : <p>No units were available when the customer reviewed stock.</p>}
+                  {request.stockReview.waitForRemainder && <p>The customer opted to wait for any remaining units.</p>}
+                  <p className="text-muted-foreground">Stock is rechecked when you approve.</p>
+                </div>
+              )}
 
               {request.decisionReason && (
                 <>

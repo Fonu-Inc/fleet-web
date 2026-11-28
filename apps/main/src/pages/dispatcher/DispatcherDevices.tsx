@@ -2,7 +2,9 @@ import type { ColumnDef } from "@tanstack/react-table";
 import type { DeviceWithTelemetry } from "@/hooks/useDeviceTelemetry";
 import type { IoTDevice } from "@/types";
 import { useQueryClient } from "@tanstack/react-query";
-import { getValidateDeviceAssignmentQueryOptions } from "@truckmoov/api/fleet";
+import {
+  getValidateDeviceAssignmentQueryOptions, useCreateDeviceSetupRequest,
+} from "@truckmoov/api/fleet";
 import { formatRelative } from "@truckmoov/app-core/utils/time-utils";
 import {
   Cpu,
@@ -61,9 +63,8 @@ import { DeviceBulkUploadDialog } from "@/features/device/components/ui/DeviceBu
 import { DeviceDetailsSheet } from "@/features/device/components/ui/DeviceDetailsSheet";
 import { DeviceFormDialog } from "@/features/device/components/ui/DeviceFormDialog";
 import { DeviceRequestsTracker } from "@/features/device/components/ui/DeviceRequestsTracker";
-import { RequestDeviceDialog } from "@/features/device/components/ui/RequestDeviceDialog";
-import { useCreateDeviceSetupRequest } from "@truckmoov/api/fleet";
 import { DeviceSetupRequestsQueue } from "@/features/device/components/ui/DeviceSetupRequestsQueue";
+import { RequestDeviceDialog } from "@/features/device/components/ui/RequestDeviceDialog";
 import { useDevicePermissions } from "@/hooks/useDevicePermissions";
 import { useDeviceTelemetry } from "@/hooks/useDeviceTelemetry";
 import { useRequireSubscription } from "@/hooks/useRequireSubscription";
@@ -690,7 +691,8 @@ export default function DispatcherDevices() {
         onSubmit={async (data) => {
           try {
             return await createRequest.mutateAsync({ data });
-          } catch (error) {
+          }
+          catch (error) {
             toast.error(error instanceof Error ? error.message : "Could not submit device request.");
             return null;
           }

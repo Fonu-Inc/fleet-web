@@ -1,7 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import type {
-  FleetDevice,
-} from "@truckmoov/api/fleet";
+import type { FleetDevice } from "@truckmoov/api/fleet";
+import type { RequestDevicePayload } from "@/features/device/components/ui/RequestDeviceDialog";
 import type {
   IoTDevice, SIMCard,
 } from "@/types";
@@ -93,7 +92,7 @@ import { DeviceDetailsSheet } from "@/features/device/components/ui/DeviceDetail
 import { DeviceFormDialog } from "@/features/device/components/ui/DeviceFormDialog";
 import { DeviceProvisionBadge } from "@/features/device/components/ui/DeviceProvisionBadge";
 import { DeviceRequestsTracker } from "@/features/device/components/ui/DeviceRequestsTracker";
-import { RequestDeviceDialog, type RequestDevicePayload } from "@/features/device/components/ui/RequestDeviceDialog";
+import { RequestDeviceDialog } from "@/features/device/components/ui/RequestDeviceDialog";
 import { InstallationGate } from "@/features/get-started/components/ui/InstallationGate";
 import { useInstallationPending } from "@/features/get-started/hooks/useInstallationPending";
 import { onboardingInProgressMessage } from "@/features/get-started/utils/installationProgress";

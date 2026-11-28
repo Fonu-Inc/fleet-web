@@ -1,10 +1,12 @@
-import type { DeviceStockReview, StockModel, StockSelection } from "@truckmoov/api/auth/device-stock";
+import type {
+  DeviceStockReview, StockModel, StockSelection,
+} from "@truckmoov/api/auth/device-stock";
 import type { DeviceTrackerType } from "@truckmoov/api/fleet";
-import { reviewDeviceSetupStock } from "@truckmoov/api/fleet";
-import { OnboardingStockReviewPanel } from "@truckmoov/reusables/components/onboarding-stock-review";
 import { useQuery } from "@tanstack/react-query";
 import { getPickupLocationsQueryOptions } from "@truckmoov/api/auth";
+import { reviewDeviceSetupStock } from "@truckmoov/api/fleet";
 import { DeviceStockModelSelects } from "@truckmoov/reusables/components/devices-stock-model-selects";
+import { OnboardingStockReviewPanel } from "@truckmoov/reusables/components/onboarding-stock-review";
 import {
   ArrowLeft, Loader2, MapPin, Send,
 } from "lucide-react";
@@ -83,11 +85,26 @@ export function RequestDeviceDialog({
     setIsSubmitting,
   ] = useState(false);
 
-  const [review, setReview] = useState<DeviceStockReview | null>(null);
-  const [selections, setSelections] = useState<StockSelection[]>([]);
-  const [editing, setEditing] = useState(false);
-  const [waitForRemainder, setWaitForRemainder] = useState(false);
-  const [stockError, setStockError] = useState("");
+  const [
+    review,
+    setReview,
+  ] = useState<DeviceStockReview | null>(null);
+  const [
+    selections,
+    setSelections,
+  ] = useState<StockSelection[]>([]);
+  const [
+    editing,
+    setEditing,
+  ] = useState(false);
+  const [
+    waitForRemainder,
+    setWaitForRemainder,
+  ] = useState(false);
+  const [
+    stockError,
+    setStockError,
+  ] = useState("");
 
   useEffect(
     () => {
@@ -139,9 +156,9 @@ export function RequestDeviceDialog({
         requestId: line.requestId, modelId: item.modelId, quantity: item.quantity,
       }))));
       if (choices.some(choice => !checked.lines.some(line => line.replacements.some(item =>
-        item.modelId === choice.modelId && item.quantity === choice.quantity,
-      ))))
+        item.modelId === choice.modelId && item.quantity === choice.quantity)))) {
         setStockError("Availability changed. Review the updated quantities before continuing.");
+      }
     }
     catch (error) {
       setStockError(error instanceof Error ? error.message : "Could not check inventory. Try again.");
@@ -151,7 +168,10 @@ export function RequestDeviceDialog({
     }
   };
 
-  const waiting = review?.lines.reduce((n, line) => n + line.waiting, 0) ?? 0;
+  const waiting = review?.lines.reduce(
+    (n, line) => n + line.waiting,
+    0,
+  ) ?? 0;
 
   const submit = async () => {
     if (!detailsValid || !pickup || !stockModel || !review || (waiting > 0 && !waitForRemainder))
@@ -172,8 +192,9 @@ export function RequestDeviceDialog({
       city: pickup.area,
     });
     setIsSubmitting(false);
-    if (result)
+    if (result) {
       onOpenChange(false);
+    }
     else {
       setStep("stock");
       setReview(null);
@@ -185,7 +206,10 @@ export function RequestDeviceDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={next => { if (!isSubmitting) onOpenChange(next); }}
+      onOpenChange={(next) => {
+        if (!isSubmitting)
+          onOpenChange(next);
+      }}
     >
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
@@ -258,102 +282,125 @@ export function RequestDeviceDialog({
             ? (
                 <div className="space-y-4">
                   {isSubmitting && <p role="status">Checking device stock…</p>}
-                  {stockError && <p role="alert" className="text-sm text-destructive">{stockError}</p>}
-                  {review && <>
-                    <OnboardingStockReviewPanel review={review} selections={selections}
-                      onSelectionsChange={choices => void checkStock(choices)} onEditingChange={setEditing} />
-                    {!editing && waiting > 0 && <label className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" checked={waitForRemainder} onChange={event => setWaitForRemainder(event.target.checked)} />
-                      Join the waitlist for the remaining {waiting} {waiting === 1 ? "device" : "devices"}
-                    </label>}
-                  </>}
+                  {stockError && (
+                    <p
+                      role="alert"
+                      className="text-sm text-destructive"
+                    >
+                      {stockError}
+                    </p>
+                  )}
+                  {review && (
+                    <>
+                      <OnboardingStockReviewPanel
+                        review={review}
+                        selections={selections}
+                        onSelectionsChange={choices => void checkStock(choices)}
+                        onEditingChange={setEditing}
+                      />
+                      {!editing && waiting > 0 && (
+                        <label className="flex items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            checked={waitForRemainder}
+                            onChange={event => setWaitForRemainder(event.target.checked)}
+                          />
+                          Join the waitlist for the remaining
+                          {" "}
+                          {waiting}
+                          {" "}
+                          {waiting === 1 ? "device" : "devices"}
+                        </label>
+                      )}
+                    </>
+                  )}
                 </div>
               )
             : (
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label>State</Label>
-                  <Select
-                    value={form.state}
-                    onValueChange={value => set(
-                      "state",
-                      value,
-                    )}
-                    disabled={states.length === 0}
-                  >
-                    <SelectTrigger><SelectValue placeholder="All states" /></SelectTrigger>
-                    <SelectContent>
-                      {states.map(state => (
-                        <SelectItem
-                          key={state}
-                          value={state}
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Label>State</Label>
+                    <Select
+                      value={form.state}
+                      onValueChange={value => set(
+                        "state",
+                        value,
+                      )}
+                      disabled={states.length === 0}
+                    >
+                      <SelectTrigger><SelectValue placeholder="All states" /></SelectTrigger>
+                      <SelectContent>
+                        {states.map(state => (
+                          <SelectItem
+                            key={state}
+                            value={state}
+                          >
+                            {state}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label required>
+                      MTN Connect Store / Service Centre
+                    </Label>
+                    {locationsQuery.isLoading && <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />}
+                    {locationsQuery.isError && (
+                      <p className="text-sm text-destructive">
+                        Pickup points couldn't be loaded.
+                        {" "}
+                        <button
+                          type="button"
+                          className="font-medium underline"
+                          onClick={() => void locationsQuery.refetch()}
                         >
-                          {state}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label required>
-                    MTN Connect Store / Service Centre
-                  </Label>
-                  {locationsQuery.isLoading && <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />}
-                  {locationsQuery.isError && (
-                    <p className="text-sm text-destructive">
-                      Pickup points couldn't be loaded.
-                      {" "}
-                      <button
-                        type="button"
-                        className="font-medium underline"
-                        onClick={() => void locationsQuery.refetch()}
-                      >
-                        Try again
-                      </button>
-                    </p>
-                  )}
-                  {locationsQuery.isSuccess && shown.length === 0 && (
-                    <p className="text-sm text-muted-foreground">No pickup points are available yet.</p>
-                  )}
-                  <div
-                    role="radiogroup"
-                    aria-label="Pickup point"
-                    className="max-h-64 space-y-2 overflow-y-auto"
-                  >
-                    {shown.map(location => (
-                      <button
-                        key={location.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={form.pickupLocationId === location.id}
-                        onClick={() => set(
-                          "pickupLocationId",
-                          location.id,
-                        )}
-                        className={cn(
-                          "flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors",
-                          form.pickupLocationId === location.id
-                            ? "border-primary bg-primary/5 ring-2 ring-primary/20"
-                            : "border-border/70 hover:border-primary/40",
-                        )}
-                      >
-                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                        <span>
-                          <span className="block text-sm font-semibold">{location.name}</span>
-                          <span className="block text-xs text-muted-foreground">
-                            {[
-                              location.address,
-                              location.area,
-                              location.state,
-                            ].filter(Boolean).join(", ")}
+                          Try again
+                        </button>
+                      </p>
+                    )}
+                    {locationsQuery.isSuccess && shown.length === 0 && (
+                      <p className="text-sm text-muted-foreground">No pickup points are available yet.</p>
+                    )}
+                    <div
+                      role="radiogroup"
+                      aria-label="Pickup point"
+                      className="max-h-64 space-y-2 overflow-y-auto"
+                    >
+                      {shown.map(location => (
+                        <button
+                          key={location.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={form.pickupLocationId === location.id}
+                          onClick={() => set(
+                            "pickupLocationId",
+                            location.id,
+                          )}
+                          className={cn(
+                            "flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors",
+                            form.pickupLocationId === location.id
+                              ? "border-primary bg-primary/5 ring-2 ring-primary/20"
+                              : "border-border/70 hover:border-primary/40",
+                          )}
+                        >
+                          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                          <span>
+                            <span className="block text-sm font-semibold">{location.name}</span>
+                            <span className="block text-xs text-muted-foreground">
+                              {[
+                                location.address,
+                                location.area,
+                                location.state,
+                              ].filter(Boolean).join(", ")}
+                            </span>
                           </span>
-                        </span>
-                      </button>
-                    ))}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
 
         <DialogFooter>
           {step !== "details" && !editing && (
@@ -387,18 +434,34 @@ export function RequestDeviceDialog({
               )
             : step === "stock"
               ? !editing && (review
-                ? <Button type="button" disabled={isSubmitting || (waiting > 0 && !waitForRemainder)} onClick={() => setStep("fulfilment")}>Continue to Pickup</Button>
-                : <Button type="button" disabled={isSubmitting} onClick={() => void checkStock(selections)}>Check Availability</Button>)
+                  ? (
+                      <Button
+                        type="button"
+                        disabled={isSubmitting || (waiting > 0 && !waitForRemainder)}
+                        onClick={() => setStep("fulfilment")}
+                      >
+                        Continue to Pickup
+                      </Button>
+                    )
+                  : (
+                      <Button
+                        type="button"
+                        disabled={isSubmitting}
+                        onClick={() => void checkStock(selections)}
+                      >
+                        Check Availability
+                      </Button>
+                    ))
               : (
-                <Button
-                  type="button"
-                  disabled={isSubmitting || !pickup}
-                  onClick={() => void submit()}
-                >
-                  {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                  Submit Request
-                </Button>
-              )}
+                  <Button
+                    type="button"
+                    disabled={isSubmitting || !pickup}
+                    onClick={() => void submit()}
+                  >
+                    {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                    Submit Request
+                  </Button>
+                )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

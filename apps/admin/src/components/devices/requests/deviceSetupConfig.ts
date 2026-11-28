@@ -91,7 +91,10 @@ export const STATUS_OPTIONS: {
 export const isPendingReview = (status: SystemDeviceSetupStatus | undefined) => status === "under_review" || status === "pending_review";
 
 const APPROVED_STATUSES: SystemDeviceSetupStatus[] = [
-  "awaiting_payment", "ready_for_installation", "installation_in_progress", "completed",
+  "awaiting_payment",
+  "ready_for_installation",
+  "installation_in_progress",
+  "completed",
   "approved",
   "in_progress",
   "provisioned",
