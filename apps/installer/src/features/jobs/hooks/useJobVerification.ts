@@ -17,18 +17,18 @@ const POLL_MS = 5000;
 const FALLBACK_REASON = "No signal arrived in time. Check the tracker’s power, SIM and settings.";
 
 /**
- * Verification state for every device on the job. While one is waiting and the job is in
- * progress the monitor is polled; the job is re-read once when the monitor and the job disagree
+ * Verification state for every device on the job. The monitor is polled while any bound device
+ * on an in-progress job is unverified; the job is re-read once when the monitor and the job disagree
  * (typically waiting -> verified), because the checklist gate reads the job.
  */
 export function useJobVerification(job: InstallerJobDetail) {
   const jobId = job.id;
   const active = job.status === "in_progress";
   const hasDevice = job.units.some(u => u.device);
-  const waiting = job.units.some(u => u.device?.verificationStatus === "waiting");
+  const unverified = job.units.some(u => u.device && u.device.verificationStatus !== "verified");
   const monitor = useInstallerDeviceVerification({
     enabled: active && hasDevice,
-    refetchInterval: active && waiting ? POLL_MS : false,
+    refetchInterval: active && unverified ? POLL_MS : false,
   });
   const [
     checking,
@@ -61,11 +61,12 @@ export function useJobVerification(job: InstallerJobDetail) {
 
   async function checkStatus() {
     setChecking(true);
-    await Promise.allSettled([
-      monitor.refetch(),
-      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.installerJob(jobId) }),
-    ]);
-    setChecking(false);
+    try {
+      await monitor.refetch();
+    }
+    finally {
+      setChecking(false);
+    }
   }
 
   return {
