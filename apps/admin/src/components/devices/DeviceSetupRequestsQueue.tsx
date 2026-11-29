@@ -7,6 +7,7 @@ import {
   useQuery, useQueryClient,
 } from "@tanstack/react-query";
 import {
+  getOnboardingM2mPlansQueryOptions,
   getSystemDeviceSetupRequestQueryOptions,
   getSystemDeviceSetupRequestsExportQueryOptions,
   getSystemDeviceSetupRequestsQueryOptions,
@@ -148,6 +149,20 @@ export function DeviceSetupRequestsQueue() {
     }),
     enabled: !!installerTarget,
   });
+  const [
+    firstPlanTarget,
+    setFirstPlanTarget,
+  ] = useState<{
+    request: SystemDeviceSetupRequest; note?: string;
+  } | null>(null);
+  const [
+    firstPlanCode,
+    setFirstPlanCode,
+  ] = useState("");
+  const firstPlans = useQuery({
+    ...getOnboardingM2mPlansQueryOptions(),
+    enabled: !!firstPlanTarget,
+  });
   const paymentVerification = useVerifySystemDeviceSetupPayment();
   const approveRequest = useApproveSystemDeviceSetupRequest();
   const assignRequest = useAssignSystemDeviceSetupRequest();
@@ -199,18 +214,31 @@ export function DeviceSetupRequestsQueue() {
     || countActiveFilters(filters) > 0;
   const isMutating = approveRequest.isPending || assignRequest.isPending || rejectRequest.isPending || paymentVerification.isPending;
 
-  function handleApprove(request: SystemDeviceSetupRequest, note?: string) {
+  function handleApprove(request: SystemDeviceSetupRequest, note?: string, m2mPlanCode?: string) {
     setApprovingId(request.id);
     approveRequest.mutate(
       {
-        id: request.id, data: note?.trim() ? { note: note.trim() } : undefined,
+        id: request.id, data: {
+          note: note?.trim() || undefined, m2mPlanCode,
+        },
       },
       {
         onSuccess: () => {
           toast.success("Request approved");
+          setFirstPlanTarget(null);
           setSelectedRequest(null);
         },
-        onError: error => toast.error(error.message),
+        onError: (error) => {
+          if ("code" in error && error.code === "FIRST_M2M_PLAN_REQUIRED") {
+            setFirstPlanCode("");
+            setFirstPlanTarget({
+              request, note,
+            });
+          }
+          else {
+            toast.error(error.message);
+          }
+        },
         onSettled: () => setApprovingId(null),
       },
     );
@@ -476,8 +504,62 @@ export function DeviceSetupRequestsQueue() {
         onSubmit={handleReject}
       />
 
+      <Dialog
+        open={!!firstPlanTarget}
+        onOpenChange={(open) => {
+          if (!open && !approveRequest.isPending)
+            setFirstPlanTarget(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Confirm first M2M plan</DialogTitle>
+            <DialogDescription>
+              This tenant onboarded without an M2M plan. Select only the plan the customer confirmed.
+              Approval prices the available devices. The licence becomes active after payment.
+            </DialogDescription>
+          </DialogHeader>
+          {firstPlans.isError && <p role="alert">Could not load M2M plans. Close and try again.</p>}
+          {firstPlans.isSuccess && !firstPlans.data?.data.plans.length && <p>No M2M plans are available.</p>}
+          <Select
+            value={firstPlanCode}
+            onValueChange={setFirstPlanCode}
+            disabled={!firstPlans.data?.data.plans.length || approveRequest.isPending}
+          >
+            <SelectTrigger aria-label="Customer’s confirmed M2M plan">
+              <SelectValue placeholder="Select a confirmed plan" />
+            </SelectTrigger>
+            <SelectContent>
+              {firstPlans.data?.data.plans.map(plan => (
+                <SelectItem
+                  key={plan.code}
+                  value={plan.code}
+                >
+                  {plan.name}
+                  : ₦
+                  {plan.perDeviceYear1Ngn.toLocaleString("en-NG")}
+                  {" per device (year one)"}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <DialogFooter>
+            <Button
+              disabled={!firstPlanCode || approveRequest.isPending}
+              onClick={() => firstPlanTarget && handleApprove(
+                firstPlanTarget.request,
+                firstPlanTarget.note,
+                firstPlanCode,
+              )}
+            >
+              Save plan and approve
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <DeviceSetupRequestDetailsDialog
-        request={detailRequest}
+        request={firstPlanTarget ? null : detailRequest}
         isLoading={detailQuery.isLoading}
         isError={detailQuery.isError}
         isBusy={isMutating}

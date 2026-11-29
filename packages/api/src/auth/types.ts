@@ -1724,6 +1724,7 @@ export type ApproveSystemDeviceSetupRequestPayload = {
   id: string
   data?: {
     note?: string
+    m2mPlanCode?: string
   }
 }
 
