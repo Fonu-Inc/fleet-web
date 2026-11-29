@@ -214,14 +214,18 @@ export function DeviceSetupRequestDetailsDialog({
                       )
                     : "-"}
                 </Field>
-                <Field label="Decided By">{request.decidedBy ?? "-"}</Field>
+                <Field label="Decided By">
+                  {request.decidedByName ?? (request.decidedBy ? (isLoading ? "Loading…" : "Name unavailable") : "-")}
+                </Field>
                 <Field label="Decided">
                   {request.decidedAt ? formatWithPattern(
                     request.decidedAt,
                     "dd MMM yyyy HH:mm",
                   ) : "-"}
                 </Field>
-                <Field label="Assigned To">{request.assignedTo ?? "-"}</Field>
+                <Field label="Assigned To">
+                  {request.assignedToName ?? (request.assignedTo ? (isLoading ? "Loading…" : "Name unavailable") : "-")}
+                </Field>
               </div>
 
               <Separator />

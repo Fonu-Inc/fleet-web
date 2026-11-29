@@ -1761,7 +1761,9 @@ export type SystemDeviceSetupRequest = {
   stockReview?: { mix: { manufacturer: string; model: string; quantity: number }[]; waitForRemainder: boolean } | null
   kycStatus: SystemDeviceSetupKycStatus
   assignedTo: string | null
+  assignedToName?: string | null
   decidedBy: string | null
+  decidedByName?: string | null
   decidedAt: string | null
   decisionReason: string | null
   timeline: SystemDeviceSetupTimelineEntry[]
