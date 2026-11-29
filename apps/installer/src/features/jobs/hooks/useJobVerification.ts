@@ -1,27 +1,20 @@
 import type { InstallerJobDetail } from "@truckmoov/api/auth";
 import type { InstallerDeviceVerificationItem } from "@truckmoov/api/fleet";
-import {
-  AUTH_QUERY_KEY,
-  useStartInstallerDeviceVerification,
-} from "@truckmoov/api/auth";
-import {
-  FLEET_QUERY_KEY,
-  useInstallerDeviceVerification,
-} from "@truckmoov/api/fleet";
+import { AUTH_QUERY_KEY } from "@truckmoov/api/auth";
+import { useInstallerDeviceVerification } from "@truckmoov/api/fleet";
 import { queryClient } from "@truckmoov/api/lib/query-client";
 import {
   useEffect,
   useRef,
   useState,
 } from "react";
-import { toast } from "sonner";
 
 export type VerificationStatus = InstallerDeviceVerificationItem["status"];
 
 type Unit = InstallerJobDetail["units"][number];
 
 const POLL_MS = 5000;
-const FALLBACK_REASON = "No signal arrived in time. Check power, SIM and settings, then verify again.";
+const FALLBACK_REASON = "No signal arrived in time. Check the tracker’s power, SIM and settings.";
 
 /**
  * Verification state for every device on the job. While one is waiting and the job is in
@@ -37,11 +30,6 @@ export function useJobVerification(job: InstallerJobDetail) {
     enabled: active && hasDevice,
     refetchInterval: active && waiting ? POLL_MS : false,
   });
-  const start = useStartInstallerDeviceVerification();
-  const [
-    error,
-    setError,
-  ] = useState<string | null>(null);
   const [
     checking,
     setChecking,
@@ -71,26 +59,7 @@ export function useJobVerification(job: InstallerJobDetail) {
 
   const reasonOf = (unit: Unit) => (statusOf(unit) === "failed" ? (item(unit)?.errors[0]?.message ?? FALLBACK_REASON) : null);
 
-  function verify() {
-    setError(null);
-    start.mutate(
-      { jobId },
-      {
-        onSuccess: () => {
-          void queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.installerDeviceVerification });
-          toast.success("Verification started. The device must now report in.");
-        },
-        onError: (e) => {
-          const message = e.message || "Verification could not be started. Try again.";
-          setError(message);
-          toast.error(message);
-        },
-      },
-    );
-  }
-
   async function checkStatus() {
-    setError(null);
     setChecking(true);
     await Promise.allSettled([
       monitor.refetch(),
@@ -108,11 +77,8 @@ export function useJobVerification(job: InstallerJobDetail) {
     ].includes(job.status),
     statusOf,
     reasonOf,
-    verify,
     checkStatus,
-    verifying: start.isPending,
     checking,
-    error,
   };
 }
 

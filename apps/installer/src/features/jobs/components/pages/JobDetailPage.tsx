@@ -697,8 +697,7 @@ function UnitVerification({ unit }: { unit: Unit }) {
       reason={v.reasonOf(unit)}
       controls={v.active}
       beforeStart={v.beforeStart}
-      busy={v.verifying || v.checking}
-      onVerify={v.verify}
+      busy={v.checking}
       onCheck={v.checkStatus}
     />
   );
@@ -754,14 +753,6 @@ function UnitsTabs({ job }: { job: InstallerJobDetail }) {
 
   return (
     <VerificationContext.Provider value={verification}>
-      {verification.active && verification.error && (
-        <p
-          role="alert"
-          className="mb-3 text-sm text-destructive"
-        >
-          {verification.error}
-        </p>
-      )}
       <Tabs defaultValue="vehicles">
         <TabsList className="grid w-full grid-cols-3 sm:inline-grid sm:w-auto">
           <TabsTrigger value="vehicles">Vehicles</TabsTrigger>
