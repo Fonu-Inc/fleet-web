@@ -78,7 +78,7 @@ export function getDeviceSetupColumns(actions: Actions): ColumnDef<SystemDeviceS
       cell: ({ row }) => {
         const request = row.original;
         const isPending = isPendingReview(request.status);
-        const ready = request.status === "ready_for_installation";
+        const ready = request.status === "ready_for_installation" && !request.stockManaged;
         return (
           <div className="flex items-center justify-end gap-2">
             <Button

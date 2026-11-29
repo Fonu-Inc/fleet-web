@@ -11,7 +11,7 @@ export const STOCK_WAITLIST_STATUSES: StockStatus[] = [
 export type StockWaitlistRow = {
   id: string; reference: string; organisation: string; manufacturer: string; model: string;
   requested: number; offered: number; paid: number; assigned: number; ready: number; waiting: number;
-  manualAssignmentRequired: boolean; joinedAt: string | null; emailStatus: "Pending" | "Sent" | "Failed" | null; optedOut: boolean; status: StockStatus;
+  manualAssignmentRequired: boolean; joinedAt: string | null; emailStatus: "Pending" | "Queued" | "Sent" | "Failed" | null; optedOut: boolean; status: StockStatus;
 };
 export type StockOffer = {
   id: string; quantity: number; state: "held" | "paid" | "cancelled"; initialCheckout: boolean;
@@ -19,7 +19,7 @@ export type StockOffer = {
   emailStatus?: StockWaitlistRow["emailStatus"]; emailError?: string | null;
 };
 export type StockWaitlistDetail = StockWaitlistRow & {
-  offers: StockOffer[]; paidUnits: { id: string; imei: string; offerId: string }[]; offerUrl: string;
+  offers: StockOffer[]; paidUnits: { id: string; imei: string; offerId: string }[];
 };
 export type ApplicationStockRow = StockWaitlistRow & { availableNow: number; offerUrl: string | null };
 
@@ -100,4 +100,33 @@ export async function verifyStockOffer(id: string, token: string) {
 }
 export async function optOutStock(id: string, token: string) {
   return (await onboardingInstance.post<Res<Awaited<ReturnType<typeof getCustomerStock>>>>(`${customerPath(id)}/opt-out`,{}, stockAuth(token))).data.data;
+}
+
+export type StockInstallationSlot = "morning" | "afternoon";
+export type StockInstallationBatch = {
+  offerId: string; quantity: number; manufacturer: string; model: string; canBook: boolean;
+  booking: { id: string; status: string; date: string; timeSlot: StockInstallationSlot } | null;
+};
+type StockInstallationOptions = {
+  location: string | null; preferredDate: string | null; preferredVehicleId: string | null;
+  batches: StockInstallationBatch[];
+  vehicles: { id: string; registrationNumber: string; make: string; model: string }[];
+};
+const tenantRequest = (id: string) => `${publicStock}/requests/${encoded(id)}`;
+export async function getTenantStockPaymentOffers(id: string) {
+  return (await axiosInstance.get<Res<{ id: string; manufacturer: string; model: string; quantity: number; path: string }[]>>(`${tenantRequest(id)}/payment-offers`)).data.data;
+}
+export async function openTenantStockOffer(id: string, offerRequestId: string) {
+  return (await axiosInstance.post<Res<{ token: string }>>(`${tenantRequest(id)}/payment-offers/${encoded(offerRequestId)}/open`)).data.data;
+}
+export async function getStockInstallations(id: string) {
+  return (await axiosInstance.get<Res<StockInstallationOptions>>(`${tenantRequest(id)}/installations`)).data.data;
+}
+export async function getStockInstallationSlots(id: string, date: string) {
+  return (await axiosInstance.get<Res<StockInstallationSlot[]>>(`${tenantRequest(id)}/installation-slots`, {params: {date}})).data.data;
+}
+export async function bookStockInstallation(id: string, data: {
+  offerId: string; date: string; timeSlot: StockInstallationSlot; vehicleIds: string[]; contactName: string; contactPhone: string;
+}) {
+  return (await axiosInstance.post<Res<{ id: string; status: string }>>(`${tenantRequest(id)}/installations`, data)).data.data;
 }

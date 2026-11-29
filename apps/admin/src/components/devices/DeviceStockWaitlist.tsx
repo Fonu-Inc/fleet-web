@@ -481,14 +481,6 @@ function WaitlistWindow({
               · Email:
               {data.emailStatus ?? "Not sent"}
             </p>
-            <a
-              href={data.offerUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="text-sm font-medium underline"
-            >
-              Open customer offer page
-            </a>
             <section className="space-y-2">
               <h3 className="font-semibold">Offer history</h3>
               {!data.offers.length && <p className="text-sm text-muted-foreground">No offers yet.</p>}

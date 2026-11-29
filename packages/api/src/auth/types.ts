@@ -1757,6 +1757,7 @@ export type SystemDeviceSetupRequest = {
   useCase: string | null
   notes: string | null
   status: SystemDeviceSetupStatus
+  stockManaged?: boolean
   stockReview?: { mix: { manufacturer: string; model: string; quantity: number }[]; waitForRemainder: boolean } | null
   kycStatus: SystemDeviceSetupKycStatus
   assignedTo: string | null

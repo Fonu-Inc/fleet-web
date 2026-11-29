@@ -21,3 +21,10 @@ hold. Same-manufacturer matches come first; drop to other manufacturers only
 when there is no eligible same-manufacturer option. Only paid model/quantity
 lines are carried into the installation step. The unfilled quantity remains
 against the original model in the existing waitlist.
+
+Tenant device requests expose payable batches under My Device Requests. The
+customer email opens the same offer after sign-in. Admin does not receive the
+customer checkout URL. After payment and stock assignment, the tenant confirms
+an available pickup appointment and chooses one vehicle per paid device. Each
+paid batch gets its own Installer Jobs entry. No payment or appointment is
+created for a waitlisted remainder.

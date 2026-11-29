@@ -3,17 +3,20 @@ import {
   useMutation, useQuery, useQueryClient,
 } from "@tanstack/react-query";
 import {
-  getCustomerStock, optOutStock, payStockOffer, verifyStockOffer,
+  getCustomerStock, openTenantStockOffer, optOutStock, payStockOffer, verifyStockOffer,
 } from "@truckmoov/api/auth/device-stock";
 import {
   useEffect, useState,
 } from "react";
-import { useParams } from "react-router";
+import {
+  Link, useLocation, useParams,
+} from "react-router";
 import { toast } from "sonner";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/shadcn/alert-dialog";
 import { Button } from "@/components/shadcn/button";
+import { useAuthStore } from "@/features/auth/stores/authStore";
 
 function currency(kobo: number) {
   return new Intl.NumberFormat(
@@ -27,8 +30,25 @@ const message = (error: unknown) => (error as { message?: string })?.message ?? 
 
 export default function StockOfferPage() {
   const { requestId = "" } = useParams();
+  const route = useLocation();
+  const setupRequest = new URLSearchParams(route.search).get("request");
+  const signedIn = useAuthStore(s => s.isAuthenticated);
+  const authReady = useAuthStore(s => s.isAuthReady);
+  const dispatcher = useAuthStore(s => s.user?.role === "DISPATCHER");
+  const access = useQuery({
+    queryKey: [
+      "tenant-stock-offer-access",
+      setupRequest,
+      requestId,
+    ],
+    queryFn: () => openTenantStockOffer(
+      setupRequest!,
+      requestId,
+    ),
+    enabled: !!setupRequest && signedIn, gcTime: 0, retry: false,
+  });
   const storageKey = `tm-stock-offer-${requestId}`;
-  const [token] = useState(() => {
+  const [emailToken] = useState(() => {
     const link = new URLSearchParams(location.hash.slice(1)).get("token");
     if (link) {
       sessionStorage.setItem(
@@ -38,6 +58,7 @@ export default function StockOfferPage() {
     }
     return link ?? sessionStorage.getItem(storageKey) ?? "";
   });
+  const token = setupRequest ? access.data?.token ?? "" : emailToken;
   const [
     confirm,
     setConfirm,
@@ -124,7 +145,19 @@ export default function StockOfferPage() {
       aria-label="Device stock offer"
     >
       <h1 className="text-2xl font-semibold">Device stock offer</h1>
-      {!token && <p role="alert">Open the full link in your TruckMoov stock email.</p>}
+      {!setupRequest && !token && <p role="alert">Open the full link in your TruckMoov stock email.</p>}
+      {setupRequest && authReady && !signedIn && (
+        <Button asChild>
+          <Link
+            to="/auth"
+            state={{ from: route }}
+          >
+            Sign in to review and pay
+          </Link>
+        </Button>
+      )}
+      {setupRequest && signedIn && access.isPending && <p role="status">Opening your offer…</p>}
+      {access.isError && <p role="alert">{message(access.error)}</p>}
       {token && view.isPending && <p role="status">Loading stock offer…</p>}
       {view.isError && <p role="alert">{message(view.error)}</p>}
       {data && (
@@ -193,6 +226,16 @@ export default function StockOfferPage() {
           ))}
           {!data.offers.length && !data.optedOut && <p className="text-sm text-muted-foreground">We’ll email you when your selected devices are available.</p>}
           <div className="flex flex-wrap gap-3">
+            {setupRequest && (
+              <Button
+                asChild
+                variant="outline"
+              >
+                <Link to={`${dispatcher ? "/dispatcher/devices" : "/devices"}?request=${encodeURIComponent(setupRequest)}`}>
+                  My Device Request
+                </Link>
+              </Button>
+            )}
             {data.offers.some(o => o.state === "held") && (
               <Button
                 variant="outline"

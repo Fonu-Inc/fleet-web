@@ -15,6 +15,7 @@ import {
   ClipboardList, Eye, Loader2,
 } from "lucide-react";
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
@@ -25,6 +26,7 @@ import { DataTable } from "@/components/shadcn/data-table";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/shadcn/dialog";
+import { StockInstallationBooking } from "./StockInstallationBooking";
 
 type BadgeVariant = "default" | "secondary" | "destructive" | "outline";
 
@@ -34,6 +36,9 @@ type BadgeVariant = "default" | "secondary" | "destructive" | "outline";
 const STATUS: Record<string, {
   label: string; variant: BadgeVariant; note: string;
 }> = {
+  under_review: {
+    label: "Under Review", variant: "outline", note: "Waiting for approval. Once approved, your devices are prepared for installation.",
+  },
   pending_review: {
     label: "Under Review", variant: "outline", note: "Waiting for approval. Once approved, your devices are prepared for installation.",
   },
@@ -44,10 +49,16 @@ const STATUS: Record<string, {
     label: "Approved", variant: "secondary", note: "Approved and assigned for provisioning.",
   },
   awaiting_payment: {
-    label: "Awaiting Payment", variant: "outline", note: "Payment is pending. Installation is scheduled once payment is confirmed.",
+    label: "Awaiting Payment", variant: "outline", note: "When stock is reserved for you, review and pay here. Waitlisted devices are not charged.",
   },
   ready_for_installation: {
-    label: "Ready for Installation", variant: "secondary", note: "Payment received. Installation is being scheduled.",
+    label: "Ready for Installation", variant: "secondary", note: "Payment received. Choose an available slot for your paid devices.",
+  },
+  installation_in_progress: {
+    label: "Installation In Progress", variant: "secondary", note: "An installer has been assigned for installation.",
+  },
+  completed: {
+    label: "Completed", variant: "default", note: "Installation is complete for the paid devices.",
   },
   in_progress: {
     label: "Installation In Progress", variant: "secondary", note: "Devices are being provisioned and installed.",
@@ -147,7 +158,7 @@ function RequestDetailsDialog({
       open={Boolean(requestId)}
       onOpenChange={onOpenChange}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         {!request
           ? (
               <div className="flex justify-center py-10">
@@ -218,6 +229,14 @@ function RequestDetailsDialog({
                   />
                 </div>
                 {info?.note && <p className="text-sm text-muted-foreground">{info.note}</p>}
+                {[
+                  "awaiting_payment",
+                  "ready_for_installation",
+                  "installation_in_progress",
+                  "completed",
+                ].includes(request.status) && (
+                  <StockInstallationBooking requestId={request.id} />
+                )}
                 <DialogFooter>
                   {request.status === "pending_review" && (
                     <Button
@@ -405,6 +424,10 @@ type OpenRequest
 
 export function DeviceRequestsTracker() {
   const requestsQuery = useDeviceSetupRequests();
+  const [
+    params,
+    setParams,
+  ] = useSearchParams();
   const onboardingQuery = useQuery(getOnboardingStatusQueryOptions());
   const requests: DeviceSetupRequest[] = requestsQuery.data?.data ?? [];
   const application = onboardingQuery.data?.data.application ?? null;
@@ -412,6 +435,19 @@ export function DeviceRequestsTracker() {
     openRequest,
     setOpenRequest,
   ] = useState<OpenRequest>(null);
+  const linkedRequest = params.get("request");
+  const selectedRequest = openRequest?.kind === "setup" ? openRequest.id : linkedRequest;
+  const closeRequest = () => {
+    setOpenRequest(null);
+    if (linkedRequest) {
+      const next = new URLSearchParams(params);
+      next.delete("request");
+      setParams(
+        next,
+        { replace: true },
+      );
+    }
+  };
 
   const onboardingRow: RequestRow | null = application
     && application.status !== "draft"
@@ -545,8 +581,8 @@ export function DeviceRequestsTracker() {
         </div>
       </CardContent>
       <RequestDetailsDialog
-        requestId={openRequest?.kind === "setup" ? openRequest.id : null}
-        onOpenChange={open => !open && setOpenRequest(null)}
+        requestId={selectedRequest}
+        onOpenChange={open => !open && closeRequest()}
       />
       <OnboardingRequestDetailsDialog
         application={openRequest?.kind === "onboarding" ? application : null}
