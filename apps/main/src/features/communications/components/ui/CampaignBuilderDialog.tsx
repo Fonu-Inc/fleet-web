@@ -26,7 +26,7 @@ import { Input } from "@/components/shadcn/input";
 import { ScrollArea } from "@/components/shadcn/scroll-area";
 import { Textarea } from "@/components/shadcn/textarea";
 import { useQuery } from "@tanstack/react-query";
-import { getDriversQueryOptions } from "@truckmoov/api/fleet";
+import { getAllDriversQueryOptions } from "@truckmoov/api/fleet";
 import { FormattingToolbar } from "./FormattingToolbar";
 import { MessagePreview } from "./MessagePreview";
 
@@ -245,7 +245,7 @@ export function CampaignBuilderDialog({
           ]);
   };
 
-  const fleetDrivers = useQuery(getDriversQueryOptions({ params: { limit: 100 } })).data?.data ?? [];
+  const fleetDrivers = useQuery(getAllDriversQueryOptions()).data ?? [];
 
   const handleSelectAll = (checked: boolean) => {
     setSelectAll(checked);

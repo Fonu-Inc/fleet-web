@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  getDriversQueryOptions, getVehiclesQueryOptions,
+  getDriverQueryOptions, getVehicleQueryOptions,
 } from "@truckmoov/api/fleet";
 import type { Job } from "@/types";
 import { getInitials } from "@truckmoov/app-core/utils/general-utils";
@@ -100,12 +100,12 @@ export function JobCard({
   job, onView, onEdit, onDelete, onMatch, onComplete, dispatcherMode = false, recommendedBy, assignedByRole, recommendOnly = false,
 }: JobCardProps) {
   const { format: formatCurrency } = useCurrency();
-  const fleetDrivers = useQuery(getDriversQueryOptions({ params: { limit: 100 } })).data?.data ?? [];
-  const fleetVehicles = useQuery(getVehiclesQueryOptions()).data?.data ?? [];
+  const matchedDriver = useQuery(getDriverQueryOptions(job.driverId ?? "")).data?.data;
+  const vehicleQuery = useQuery({
+    ...getVehicleQueryOptions(job.vehicleId ?? ""),
+    retry: false,
+  });
   const driverPhone = job.driverPhone;
-  const matchedDriver = job.driverId
-    ? fleetDrivers.find(d => d.id === job.driverId)
-    : undefined;
   const driver = job.driverId
     ? {
         ...matchedDriver,
@@ -115,9 +115,9 @@ export function JobCard({
       }
     : null;
   const vehicle = job.vehicleId
-    ? fleetVehicles.find(v => v.id === job.vehicleId) ?? {
+    ? vehicleQuery.data?.data ?? {
       id: job.vehicleId,
-      registrationNumber: job.vehicleId,
+      registrationNumber: vehicleQuery.isError ? "Unknown vehicle" : "",
       make: "",
       model: "",
     }

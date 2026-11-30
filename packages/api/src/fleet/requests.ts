@@ -99,6 +99,7 @@ import type {
   DriverImportColumnsResponse,
   DriversFiltersResponse,
   DriversSummaryResponse,
+  FleetDriver,
   FleetDriverListResponse,
   FleetDriverResponse,
   MarkGeofenceAlertsReadPayload,
@@ -659,6 +660,20 @@ export async function getLegacyGpsDevices(payload?: LegacyGpsDevicesQuery) {
 export async function getDrivers(payload?: DriversQuery) {
   const { data } = await axiosInstance.get<FleetDriverListResponse>('/fleet/drivers', { params: payload?.params })
   return data
+}
+
+/** Every driver matching the filters: walks GET /fleet/drivers at the server's max page size. */
+export async function getAllDrivers(payload?: DriversQuery) {
+  const drivers: FleetDriver[] = []
+  for (let page = 1, totalPages = 1; page <= totalPages; page++) {
+    const { data } = await axiosInstance.get<FleetDriverListResponse & { meta?: { totalPages: number } }>(
+      '/fleet/drivers',
+      { params: { ...payload?.params, page, limit: 100 } },
+    )
+    drivers.push(...data.data)
+    totalPages = data.meta?.totalPages ?? 1
+  }
+  return drivers
 }
 
 export async function createDriver({ data }: CreateDriverPayload) {

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  getDriversQueryOptions,
+  getDriverQueryOptions,
   useDriverBehaviorEvents,
   useDriverBehaviorSummary,
   useDriverGeofenceAlerts,
@@ -77,8 +77,7 @@ function DriverScoreCard({
 }: {
   score: DriverScore; rank: number;
 }) {
-  const fleetDrivers = useQuery(getDriversQueryOptions({ params: { limit: 100 } })).data?.data ?? [];
-  const driver = fleetDrivers.find(d => d.id === score.driverId);
+  const driver = useQuery(getDriverQueryOptions(score.driverId)).data?.data;
   const driverName = driver?.name || `Driver ${score.driverId.slice(
     0,
     6,

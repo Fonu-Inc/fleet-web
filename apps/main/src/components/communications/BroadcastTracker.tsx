@@ -34,7 +34,7 @@ import {
 import { ScrollArea } from "@/components/shadcn/scroll-area";
 import { Textarea } from "@/components/shadcn/textarea";
 import { useQuery } from "@tanstack/react-query";
-import { getDriversQueryOptions } from "@truckmoov/api/fleet";
+import { getAllDriversQueryOptions } from "@truckmoov/api/fleet";
 
 const statusConfig: Record<string, {
   icon: React.ElementType; color: string; label: string;
@@ -96,7 +96,7 @@ export function BroadcastTracker() {
   const selectBroadcast = (_broadcast: any) => {};
   const clearSelection = () => {};
 
-  const fleetDrivers = useQuery(getDriversQueryOptions({ params: { limit: 100 } })).data?.data ?? [];
+  const fleetDrivers = useQuery(getAllDriversQueryOptions()).data ?? [];
 
   const handleSendBroadcast = async () => {
     if (!broadcastMessage.trim())

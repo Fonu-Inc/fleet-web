@@ -70,6 +70,7 @@ import {
   getDriverFatigueSummary,
   getDriverGeofenceAlerts,
   getDriverImportColumns,
+  getAllDrivers,
   getDrivers,
   getDriversFilters,
   getDriversSummary,
@@ -281,6 +282,7 @@ export const FLEET_QUERY_KEY = {
   deviceSetupRequest: (id: string) => ['fleet', 'deviceSetupRequest', id],
   legacyGpsDevices: (payload?: LegacyGpsDevicesQuery) => ['fleet', 'legacyGpsDevices', payload],
   drivers: (payload?: DriversQuery) => ['fleet', 'drivers', payload],
+  allDrivers: (payload?: DriversQuery) => ['fleet', 'drivers', 'all', payload],
   driver: (id: string) => ['fleet', 'driver', id],
   // TRU-FE-3 pre-wire query keys.
   driversRoot: ['fleet', 'drivers'],
@@ -547,6 +549,13 @@ export function getDriversQueryOptions(payload?: DriversQuery) {
   return queryOptions({
     queryKey: FLEET_QUERY_KEY.drivers(payload),
     queryFn: () => getDrivers(payload),
+  })
+}
+
+export function getAllDriversQueryOptions(payload?: DriversQuery) {
+  return queryOptions({
+    queryKey: FLEET_QUERY_KEY.allDrivers(payload),
+    queryFn: () => getAllDrivers(payload),
   })
 }
 
