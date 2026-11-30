@@ -1,4 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
+import { useQuery } from "@tanstack/react-query";
+import { getSystemTenantsQueryOptions } from "@truckmoov/api/auth";
 import {
   Building2,
   MessageSquare,
@@ -53,7 +55,6 @@ import {
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
 import { Textarea } from "@/components/shadcn/textarea";
-import { useTenants } from "@/hooks/useTenants";
 import { useAuthStore } from "@/stores/authStore";
 
 type PlatformPhoneNumber = any;
@@ -74,7 +75,7 @@ export function PhoneNumberManagement() {
   const suspendNumber = async (..._args: any[]) => {};
   const releaseNumber = async (..._args: any[]) => {};
   const deleteNumber = async (..._args: any[]) => {};
-  const { tenants } = useTenants();
+  const tenants = useQuery(getSystemTenantsQueryOptions()).data?.data?.tenants ?? [];
   const { user } = useAuthStore();
 
   const [
