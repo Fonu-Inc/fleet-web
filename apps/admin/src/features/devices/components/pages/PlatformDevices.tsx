@@ -5,17 +5,17 @@ import {
   Hourglass,
 } from "lucide-react";
 import { useState } from "react";
-import { DeviceCatalogManager } from "@/components/devices/DeviceCatalogManager";
-import { DeviceInventoryModels } from "@/components/devices/DeviceInventoryModels";
-import { DeviceSetupRequestsQueue } from "@/components/devices/DeviceSetupRequestsQueue";
-import { DeviceStockWaitlist } from "@/components/devices/DeviceStockWaitlist";
-import { PlatformDeviceManagement } from "@/components/devices/PlatformDeviceManagement";
 import {
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from "@/components/shadcn/tabs";
+import { DeviceCatalogManager } from "@/features/devices/components/ui/DeviceCatalogManager";
+import { DeviceInventoryModels } from "@/features/devices/components/ui/DeviceInventoryModels";
+import { DeviceSetupRequestsQueue } from "@/features/devices/components/ui/DeviceSetupRequestsQueue";
+import { DeviceStockWaitlist } from "@/features/devices/components/ui/DeviceStockWaitlist";
+import { PlatformDeviceManagement } from "@/features/devices/components/ui/PlatformDeviceManagement";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 
 const TAB_HEADINGS: Record<string, {

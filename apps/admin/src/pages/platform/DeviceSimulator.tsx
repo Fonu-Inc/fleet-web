@@ -29,8 +29,6 @@ import {
 import React, {
   useMemo, useState,
 } from "react";
-import { SimulatorDeviceMap } from "@/components/devices/SimulatorDeviceMap";
-import { SimulatorGeofenceMap } from "@/components/devices/SimulatorGeofenceMap";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import {
@@ -60,6 +58,8 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/shadcn/tabs";
+import { SimulatorDeviceMap } from "@/features/devices/components/ui/SimulatorDeviceMap";
+import { SimulatorGeofenceMap } from "@/features/devices/components/ui/SimulatorGeofenceMap";
 import { useMQTTSimulator } from "@/hooks/useMQTTSimulator";
 
 function DeviceStatusBadge({ status }: { status: SimulatedDevice["status"] }) {

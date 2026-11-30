@@ -5,8 +5,8 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/shadcn/tabs";
-import { ActivationTab } from "@/components/sims/activation/ActivationTab";
-import { SimInventoryTab } from "@/components/sims/inventory/SimInventoryTab";
+import { ActivationTab } from "@/features/sims/components/ui/activation/ActivationTab";
+import { SimInventoryTab } from "@/features/sims/components/ui/inventory/SimInventoryTab";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 
 export default function PlatformSIMs() {

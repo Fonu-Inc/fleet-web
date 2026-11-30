@@ -144,11 +144,11 @@ export const router = createBrowserRouter([
           },
           {
             path: "/devices",
-            lazy: async () => ({ Component: (await import("@/pages/platform/PlatformDevices")).default }),
+            lazy: async () => ({ Component: (await import("@/features/devices/components/pages/PlatformDevices")).default }),
           },
           {
             path: "/sims",
-            lazy: async () => ({ Component: (await import("@/pages/platform/PlatformSIMs")).default }),
+            lazy: async () => ({ Component: (await import("@/features/sims/components/pages/PlatformSIMs")).default }),
           },
           {
             path: "/data-bundles",
