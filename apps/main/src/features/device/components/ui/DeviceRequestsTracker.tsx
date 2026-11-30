@@ -1,20 +1,25 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type { OnboardingApplicationSummary } from "@truckmoov/api/auth";
 import type { DeviceSetupRequest } from "@truckmoov/api/fleet";
-import { useQuery } from "@tanstack/react-query";
+import {
+  useQuery, useQueryClient,
+} from "@tanstack/react-query";
 import {
   getOnboardingStatusQueryOptions, getPickupLocationsQueryOptions,
 } from "@truckmoov/api/auth";
 import {
+  FLEET_QUERY_KEY,
   getDeviceSetupRequestQueryOptions,
-  useDeviceSetupRequests,
+  getDeviceSetupRequestsQueryOptions,
   useUpdateDeviceSetupRequestStatus,
 } from "@truckmoov/api/fleet";
 import { formatWithPattern } from "@truckmoov/app-core/utils/time-utils";
 import {
   ClipboardList, Eye, Loader2,
 } from "lucide-react";
-import { useState } from "react";
+import {
+  useEffect, useRef, useState,
+} from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Badge } from "@/components/shadcn/badge";
@@ -422,15 +427,73 @@ type OpenRequest
   | { kind: "onboarding" }
   | null;
 
+const COMPLETED_STATUSES = new Set([
+  "completed",
+  "provisioned",
+  "active",
+]);
+const INSTALLATION_STATUSES = new Set([
+  "ready_for_installation",
+  "installation_in_progress",
+  "in_progress",
+  "awaiting_heartbeat",
+]);
+const INSTALLATION_REFRESH_MS = 30_000;
+
 export function DeviceRequestsTracker() {
-  const requestsQuery = useDeviceSetupRequests();
+  const queryClient = useQueryClient();
+  const requestsQuery = useQuery({
+    ...getDeviceSetupRequestsQueryOptions(),
+    refetchInterval: query => query.state.data?.data.some(request => INSTALLATION_STATUSES.has(request.status))
+      ? INSTALLATION_REFRESH_MS
+      : false,
+  });
   const [
     params,
     setParams,
   ] = useSearchParams();
-  const onboardingQuery = useQuery(getOnboardingStatusQueryOptions());
+  const onboardingQuery = useQuery({
+    ...getOnboardingStatusQueryOptions(),
+    refetchInterval: query => query.state.data?.data.application?.stage === "installation"
+      ? INSTALLATION_REFRESH_MS
+      : false,
+  });
   const requests: DeviceSetupRequest[] = requestsQuery.data?.data ?? [];
   const application = onboardingQuery.data?.data.application ?? null;
+  const onboardingStatus = application ? onboardingStatusKey(application) : null;
+  const completedRequestsRef = useRef(new Set<string>());
+
+  useEffect(
+    () => {
+      const completedIds = [
+        ...(requestsQuery.data?.data ?? [])
+          .filter(request => COMPLETED_STATUSES.has(request.status))
+          .map(request => request.id),
+        ...(application && onboardingStatus && COMPLETED_STATUSES.has(onboardingStatus) ? [application.id] : []),
+      ];
+      const hasNewCompletion = completedIds.some(id => !completedRequestsRef.current.has(id));
+      completedRequestsRef.current = new Set(completedIds);
+      if (hasNewCompletion) {
+        void queryClient.invalidateQueries(
+          {
+            queryKey: [
+              "fleet",
+              "devices",
+            ],
+          },
+        );
+        void queryClient.invalidateQueries(
+          { queryKey: FLEET_QUERY_KEY.devicesSummary },
+        );
+      }
+    },
+    [
+      application,
+      onboardingStatus,
+      queryClient,
+      requestsQuery.data,
+    ],
+  );
   const [
     openRequest,
     setOpenRequest,
@@ -452,6 +515,8 @@ export function DeviceRequestsTracker() {
   const onboardingRow: RequestRow | null = application
     && application.status !== "draft"
     && application.stage !== "fleet_ready"
+    && onboardingStatus
+    && !COMPLETED_STATUSES.has(onboardingStatus)
     && application.requestedDevices > 0
     ? {
         id: application.id,
@@ -459,7 +524,7 @@ export function DeviceRequestsTracker() {
         reference: application.reference,
         quantity: application.requestedDevices,
         submittedAt: application.submittedAt ?? application.createdAt,
-        statusKey: onboardingStatusKey(application),
+        statusKey: onboardingStatus,
         itemTitle: `${application.requestedDevices} × devices`,
         itemSubtitle: application.deviceRequests
           .map(request => request.useCase)
@@ -471,7 +536,7 @@ export function DeviceRequestsTracker() {
 
   const rows: RequestRow[] = [
     ...(onboardingRow ? [onboardingRow] : []),
-    ...requests.map(request => ({
+    ...requests.filter(request => !COMPLETED_STATUSES.has(request.status)).map(request => ({
       id: request.id,
       kind: "setup" as const,
       reference: reference(request.id),
@@ -562,7 +627,7 @@ export function DeviceRequestsTracker() {
           <div>
             <CardTitle>My Device Requests</CardTitle>
             <CardDescription>
-              Track every device request from Platform Admin approval through payment and installation. Devices join your active list once installation is complete.
+              Track device requests through approval, payment and installation. Completed devices are in My Devices.
             </CardDescription>
           </div>
         </div>
@@ -576,7 +641,7 @@ export function DeviceRequestsTracker() {
             isError={requestsQuery.isError}
             errorMessage={requestsQuery.error?.message}
             onRetry={() => void requestsQuery.refetch()}
-            emptyState="No device requests yet."
+            emptyState="No requests to show. Completed devices are in My Devices."
           />
         </div>
       </CardContent>
