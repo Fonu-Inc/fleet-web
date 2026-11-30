@@ -1,4 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
 import {
+  getDriversQueryOptions,
   useDriverBehaviorEvents,
   useDriverBehaviorSummary,
   useDriverGeofenceAlerts,
@@ -20,7 +22,6 @@ import { ScrollArea } from "@/components/shadcn/scroll-area";
 import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/shadcn/tabs";
-import { mockDrivers } from "@/data/mockData";
 
 type DriverScore = any;
 type DriverBehaviorEvent = any;
@@ -76,7 +77,8 @@ function DriverScoreCard({
 }: {
   score: DriverScore; rank: number;
 }) {
-  const driver = mockDrivers.find(d => d.id === score.driverId);
+  const fleetDrivers = useQuery(getDriversQueryOptions({ params: { limit: 100 } })).data?.data ?? [];
+  const driver = fleetDrivers.find(d => d.id === score.driverId);
   const driverName = driver?.name || `Driver ${score.driverId.slice(
     0,
     6,

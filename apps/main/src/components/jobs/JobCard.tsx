@@ -1,3 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
+import {
+  getDriversQueryOptions, getVehiclesQueryOptions,
+} from "@truckmoov/api/fleet";
 import type { Job } from "@/types";
 import { getInitials } from "@truckmoov/app-core/utils/general-utils";
 import { formatDayMonthTime } from "@truckmoov/app-core/utils/time-utils";
@@ -24,9 +28,6 @@ import {
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
 } from "@/components/shadcn/tooltip";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import {
-  mockDrivers, mockVehicles,
-} from "@/data/mockData";
 
 type JobCardProps = {
   job: Job;
@@ -99,9 +100,11 @@ export function JobCard({
   job, onView, onEdit, onDelete, onMatch, onComplete, dispatcherMode = false, recommendedBy, assignedByRole, recommendOnly = false,
 }: JobCardProps) {
   const { format: formatCurrency } = useCurrency();
+  const fleetDrivers = useQuery(getDriversQueryOptions({ params: { limit: 100 } })).data?.data ?? [];
+  const fleetVehicles = useQuery(getVehiclesQueryOptions()).data?.data ?? [];
   const driverPhone = job.driverPhone;
   const matchedDriver = job.driverId
-    ? mockDrivers.find(d => d.id === job.driverId)
+    ? fleetDrivers.find(d => d.id === job.driverId)
     : undefined;
   const driver = job.driverId
     ? {
@@ -112,7 +115,7 @@ export function JobCard({
       }
     : null;
   const vehicle = job.vehicleId
-    ? mockVehicles.find(v => v.id === job.vehicleId) ?? {
+    ? fleetVehicles.find(v => v.id === job.vehicleId) ?? {
       id: job.vehicleId,
       registrationNumber: job.vehicleId,
       make: "",

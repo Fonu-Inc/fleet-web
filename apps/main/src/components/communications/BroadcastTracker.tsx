@@ -33,7 +33,8 @@ import {
 } from "@/components/shadcn/radio-group";
 import { ScrollArea } from "@/components/shadcn/scroll-area";
 import { Textarea } from "@/components/shadcn/textarea";
-import { mockDrivers } from "@/data/mockData";
+import { useQuery } from "@tanstack/react-query";
+import { getDriversQueryOptions } from "@truckmoov/api/fleet";
 
 const statusConfig: Record<string, {
   icon: React.ElementType; color: string; label: string;
@@ -95,11 +96,13 @@ export function BroadcastTracker() {
   const selectBroadcast = (_broadcast: any) => {};
   const clearSelection = () => {};
 
+  const fleetDrivers = useQuery(getDriversQueryOptions({ params: { limit: 100 } })).data?.data ?? [];
+
   const handleSendBroadcast = async () => {
     if (!broadcastMessage.trim())
       return;
 
-    const drivers = mockDrivers.map(d => ({
+    const drivers = fleetDrivers.map(d => ({
       id: d.id,
       name: d.name,
       phone: d.phone,
@@ -117,7 +120,7 @@ export function BroadcastTracker() {
     }
   };
 
-  const activeDriverCount = mockDrivers.filter(d => d.status !== "offline").length;
+  const activeDriverCount = fleetDrivers.filter(d => d.status !== "offline").length;
 
   const getStatusBadge = (status: string) => {
     const config = statusConfig[status] || statusConfig.pending;

@@ -1,6 +1,7 @@
 import type { Driver } from "@/types";
+import { useQuery } from "@tanstack/react-query";
 import {
-  useDriverConsent, useRequestDriverConsent,
+  getVehiclesQueryOptions, useDriverConsent, useRequestDriverConsent,
 } from "@truckmoov/api/fleet";
 import { getInitials } from "@truckmoov/app-core/utils/general-utils";
 import {
@@ -28,7 +29,6 @@ import { Separator } from "@/components/shadcn/separator";
 import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/shadcn/tabs";
-import { mockVehicles } from "@/data/mockData";
 
 type DriverDetailsSheetProps = {
   open: boolean;
@@ -128,6 +128,7 @@ export function DriverDetailsSheet({
   const consentQuery = useDriverConsent(driver?.id ?? "");
   const consent = consentQuery.data?.data ?? null;
   const requestConsent = useRequestDriverConsent();
+  const fleetVehicles = useQuery(getVehiclesQueryOptions()).data?.data ?? [];
   const events: any[] = [];
   const driverScores: any[] = [];
 
@@ -137,15 +138,18 @@ export function DriverDetailsSheet({
       if (!driver)
         return [];
       // Find vehicles where this driver is assigned
-      const assignedVehicles = mockVehicles.filter(
-        v => v.currentDriver === driver.id || (driver.currentVehicle && v.id === driver.currentVehicle),
+      const assignedVehicles = fleetVehicles.filter(
+        v => v.assignedDriverId === driver.id || (driver.currentVehicle && v.id === driver.currentVehicle),
       );
 
       return assignedVehicles
-        .map(v => normalizeDeviceId(v.deviceId))
+        .map(v => normalizeDeviceId(v.gpsDevice?.imei))
         .filter(Boolean) as string[];
     },
-    [driver],
+    [
+      driver,
+      fleetVehicles,
+    ],
   );
 
   // Get driver-specific data - match by driver_id OR device_id

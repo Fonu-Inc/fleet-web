@@ -25,7 +25,8 @@ import {
 import { Input } from "@/components/shadcn/input";
 import { ScrollArea } from "@/components/shadcn/scroll-area";
 import { Textarea } from "@/components/shadcn/textarea";
-import { mockDrivers } from "@/data/mockData";
+import { useQuery } from "@tanstack/react-query";
+import { getDriversQueryOptions } from "@truckmoov/api/fleet";
 import { FormattingToolbar } from "./FormattingToolbar";
 import { MessagePreview } from "./MessagePreview";
 
@@ -244,10 +245,12 @@ export function CampaignBuilderDialog({
           ]);
   };
 
+  const fleetDrivers = useQuery(getDriversQueryOptions({ params: { limit: 100 } })).data?.data ?? [];
+
   const handleSelectAll = (checked: boolean) => {
     setSelectAll(checked);
     if (checked) {
-      setSelectedDrivers(mockDrivers.map(d => d.id));
+      setSelectedDrivers(fleetDrivers.map(d => d.id));
     }
     else {
       setSelectedDrivers([]);
@@ -388,14 +391,14 @@ export function CampaignBuilderDialog({
                         className="text-sm cursor-pointer"
                       >
                         Select All (
-                        {mockDrivers.length}
+                        {fleetDrivers.length}
                         )
                       </label>
                     </div>
                   </div>
                   <ScrollArea className="h-[200px] border rounded-lg p-2">
                     <div className="space-y-2">
-                      {mockDrivers.map(driver => (
+                      {fleetDrivers.map(driver => (
                         <div
                           key={driver.id}
                           className={`flex items-center gap-3 p-2 rounded-lg cursor-pointer transition-colors ${
