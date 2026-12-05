@@ -94,6 +94,10 @@ export const router = createBrowserRouter([
             lazy: async () => ({ Component: (await import("@/features/jobs/components/pages/DashboardPage")).default }),
           },
           {
+            path: "/get-started",
+            lazy: async () => ({ Component: (await import("@/features/get-started/components/pages/GetStartedPage")).default }),
+          },
+          {
             path: "/jobs",
             lazy: async () => ({ Component: (await import("@/features/jobs/components/pages/JobsPage")).default }),
           },

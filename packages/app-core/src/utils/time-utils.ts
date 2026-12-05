@@ -671,6 +671,17 @@ export function formatScheduleInTimezone(
   return `${day} · ${formatTime12InTimezone(date, timezone)}`
 }
 
+/** Date and time in a specific timezone, as in fleetflow tables, e.g. "09 Sep 2026, 10:00 AM". */
+export function formatDayMonthYearTimeInTimezone(
+  value: DateInput,
+  timezone: Timezone | string = DEFAULT_TIMEZONE,
+  fallback = EMPTY_DATE_LABEL,
+): string {
+  const date = toDate(value)
+  if (!date) return fallback
+  return formatScheduleInTimezone(date, timezone).replace(' · ', ', ')
+}
+
 /** "Now" rendered in a timezone — for clocks and "as of" captions. */
 export function getCurrentTimeInTimezone(timezone: Timezone = DEFAULT_TIMEZONE): string {
   return formatDateInTimezone(new Date(), timezone)

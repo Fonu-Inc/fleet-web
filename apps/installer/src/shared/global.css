@@ -1,0 +1,13 @@
+/*
+ * Installer-only styles copied from the fleetflow design app's stylesheet, for rules the
+ * design applies globally that main and admin do not share.
+ */
+
+/* Table headers: small, uppercase, tracked (design `thead th`). */
+thead th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 600;
+  color: hsl(var(--muted-foreground));
+}

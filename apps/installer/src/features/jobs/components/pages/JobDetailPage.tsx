@@ -27,7 +27,6 @@ import {
 } from "@truckmoov/app-core/utils/time-utils";
 import {
   AlertTriangle,
-  ArrowLeft,
   Check,
   Cpu,
   Download,
@@ -110,6 +109,7 @@ import {
   MAX_EVIDENCE_BYTES,
   removeErrorMessage,
 } from "@/features/jobs/utils/evidenceUpload";
+import { PageTitle } from "@/shared/components/layout/PageTitle";
 import { useConfirmAction } from "@/shared/hooks/useConfirmAction";
 
 type Unit = InstallerJobDetail["units"][number];
@@ -339,66 +339,60 @@ export default function JobDetailPage() {
   return (
     <>
       <div className="space-y-6">
-        {/* `/jobs/:jobId` shares the "Installation Jobs" title — this row is the page's own heading. */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Button
-            variant="ghost"
-            className="gap-2"
-            onClick={() => navigate("/jobs")}
-          >
-            <ArrowLeft className="h-4 w-4" />
-            {" "}
-            Back to jobs
-          </Button>
-          <div className="flex flex-wrap items-center gap-2">
-            <InstallerJobStatusBadge status={job.status} />
-            {actions.canAccept && (
-              <>
+        <PageTitle
+          title={job.customer.customerName || job.jobNumber}
+          description={`Installation details · ${job.units[0]?.vehicle?.registrationNumber ?? job.jobNumber}`}
+          actions={(
+            <div className="flex flex-wrap items-center gap-2">
+              <InstallerJobStatusBadge status={job.status} />
+              {actions.canAccept && (
+                <>
+                  <Button
+                    variant="destructive"
+                    onClick={() => setRejectOpen(true)}
+                    disabled={accept.isPending}
+                  >
+                    Reject
+                  </Button>
+                  <Button
+                    loading={accept.isPending}
+                    onClick={() => run(
+                      "Accept",
+                      accept,
+                      "Job accepted. It is now scheduled.",
+                    )}
+                  >
+                    Accept
+                  </Button>
+                </>
+              )}
+              {(job.status === "scheduled" || job.status === "overdue") && (
                 <Button
-                  variant="destructive"
-                  onClick={() => setRejectOpen(true)}
-                  disabled={accept.isPending}
-                >
-                  Reject
-                </Button>
-                <Button
-                  loading={accept.isPending}
+                  loading={start.isPending}
+                  disabled={!actions.canStart}
                   onClick={() => run(
-                    "Accept",
-                    accept,
-                    "Job accepted. It is now scheduled.",
+                    "Start",
+                    start,
+                    "Installation started.",
                   )}
                 >
-                  Accept
+                  Start Installation
                 </Button>
-              </>
-            )}
-            {(job.status === "scheduled" || job.status === "overdue") && (
-              <Button
-                loading={start.isPending}
-                disabled={!actions.canStart}
-                onClick={() => run(
-                  "Start",
-                  start,
-                  "Installation started.",
-                )}
-              >
-                Start Installation
-              </Button>
-            )}
-            {!NO_REPORT.includes(job.status) && !actions.canAccept && !waiting && (
-              <Button
-                variant="destructive"
-                className="gap-2"
-                onClick={() => setIssueOpen(true)}
-              >
-                <AlertTriangle className="h-4 w-4" />
-                {" "}
-                Report Issue
-              </Button>
-            )}
-          </div>
-        </div>
+              )}
+              {!NO_REPORT.includes(job.status) && !actions.canAccept && !waiting && (
+                <Button
+                  variant="destructive"
+                  className="gap-2"
+                  onClick={() => setIssueOpen(true)}
+                >
+                  <AlertTriangle className="h-4 w-4" />
+                  {" "}
+                  Report Issue
+                </Button>
+              )}
+            </div>
+          )}
+        />
 
         {waiting && (
           <p className="rounded-xl border border-dashed p-3 text-xs text-muted-foreground">
@@ -433,18 +427,23 @@ export default function JobDetailPage() {
               <div className="space-y-6">
                 {job.issues[0] && <IssueCard ticketId={job.issues[0].ticketId} />}
 
-                <SleekCard title="Customer & Site Details">
+                {/* ponytail: the design also shows Site Contact Name and Installation Notes; the job
+                    detail API does not return them yet. */}
+                <SleekCard
+                  title="Customer & Site Details"
+                  description="Details and current information for customer & site details."
+                >
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Info
-                      label="Company"
+                      label="Company Name"
                       value={job.customer.customerName}
                     />
                     <Info
-                      label="Customer type"
+                      label="Customer Type"
                       value={job.customer.customerType}
                     />
                     <Info
-                      label="Phone number"
+                      label="Site Contact Phone No."
                       value={job.customer.phone}
                     />
                     <Info
@@ -452,21 +451,20 @@ export default function JobDetailPage() {
                       value={job.customer.email}
                     />
                     <Info
-                      label="Installation address"
+                      label="Installation Address"
                       value={job.customer.address}
                     />
                     <Info
-                      label="Installation date"
-                      value={job.customer.scheduledDate}
-                    />
-                    <Info
-                      label="Installation time"
-                      value={time}
+                      label="Installation Date and Time"
+                      value={`${job.customer.scheduledDate}, ${time}`}
                     />
                   </div>
                 </SleekCard>
 
-                <SleekCard title="Installation Units">
+                <SleekCard
+                  title="Installation Units"
+                  description="Details and current information for installation units."
+                >
                   <UnitsTabs job={job} />
                 </SleekCard>
 

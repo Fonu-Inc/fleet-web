@@ -1,30 +1,31 @@
 import { ErrorBoundary } from "@truckmoov/reusables/components/ErrorBoundary";
+import { useEffect } from "react";
 import {
   Outlet, useLocation, useNavigation,
 } from "react-router";
 import { DashboardHeader } from "@/features/dashboard/components/ui/DashboardHeader";
 import { DashboardSidebar } from "@/features/dashboard/components/ui/DashboardSidebar";
 import { useSidebarStore } from "@/features/dashboard/stores/sidebarStore";
-import { matchNavEntry } from "@/features/dashboard/utils/sidebarNav";
 import { cn } from "@/lib/utils";
+import { useOnboardingStore } from "@/shared/stores/onboardingStore";
+import { useAuthStore } from "@/stores/authStore";
 
 /**
  * The dashboard shell, mounted as a pathless layout route (see
  * `shared/lib/route.tsx`) so the sidebar and top bar survive navigation instead
  * of remounting per page.
  *
- * Pages render only their own content. The page's title and whether it is
- * full-bleed come from its entry in `sidebarNav.ts` — one route, one name.
+ * Pages render their own content, heading included (`PageTitle`), as in the design app.
  *
- * This component re-renders on every navigation — it needs the pathname for the
- * title. `DashboardSidebar` is `memo`'d and takes no props, so that re-render
+ * This component re-renders on every navigation: it needs the pathname to retire Get
+ * Started. `DashboardSidebar` is `memo`'d and takes no props, so that re-render
  * stops at the sidebar boundary instead of walking the whole nav tree.
  */
 export function DashboardLayout() {
   const collapsed = useSidebarStore(s => s.collapsed);
   const { pathname } = useLocation();
   const navigating = useNavigation().state !== "idle";
-  const entry = matchNavEntry(pathname);
+  useRetireGetStarted(pathname);
 
   return (
     <div className="min-h-screen bg-background">
@@ -40,7 +41,7 @@ export function DashboardLayout() {
       <ErrorBoundary><DashboardSidebar /></ErrorBoundary>
       <div
         className={cn(
-          "flex min-h-screen flex-col bg-card",
+          "flex min-h-screen min-w-0 flex-col bg-card",
           // ponytail: mobile drops the fixed sidebar entirely (rendered as a
           // Sheet instead), so the content column takes the full width. `md:`
           // is the same 768px cutoff useIsMobile flips on.
@@ -48,21 +49,51 @@ export function DashboardLayout() {
         )}
       >
         <ErrorBoundary>
-          <DashboardHeader
-            title={entry?.label ?? ""}
-            description={entry?.description}
-          />
+          <DashboardHeader />
         </ErrorBoundary>
-        <main className={cn(
-          "flex-1 p-4 md:p-6",
-          entry?.fullWidth && "p-0 md:p-0",
-        )}
-        >
+        <main className="min-w-0 flex-1 p-4 md:p-6">
           <ErrorBoundary>
             <Outlet />
           </ErrorBoundary>
         </main>
       </div>
     </div>
+  );
+}
+
+/**
+ * Ties the Get Started journey to the signed-in installer, and once verification is
+ * submitted, retires it when any other page is opened: the optional
+ * setup steps are not required (FleetPro changes report, 4 Dec 2026).
+ */
+function useRetireGetStarted(pathname: string) {
+  const userId = useAuthStore(s => s.user?.id);
+  const claim = useOnboardingStore(s => s.claim);
+  const owned = useOnboardingStore(s => !!userId && s.ownerId === userId);
+  const submitted = useOnboardingStore(s => !!s.verificationSubmittedAt);
+  const retired = useOnboardingStore(s => s.retired);
+  const retire = useOnboardingStore(s => s.retire);
+  useEffect(
+    () => {
+      if (userId)
+        claim(userId);
+    },
+    [
+      userId,
+      claim,
+    ],
+  );
+  useEffect(
+    () => {
+      if (owned && submitted && !retired && pathname !== "/get-started")
+        retire();
+    },
+    [
+      owned,
+      submitted,
+      retired,
+      pathname,
+      retire,
+    ],
   );
 }

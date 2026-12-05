@@ -16,6 +16,10 @@ export default defineConfig({
         __dirname,
         "../../packages/reusables/src/components/shadcn",
       ),
+      "@/lib/exportTable": path.resolve(
+        __dirname,
+        "./src/shared/utils/csv.ts",
+      ),
       "@/lib/utils": path.resolve(
         __dirname,
         "../../packages/reusables/src/lib/utils.ts",

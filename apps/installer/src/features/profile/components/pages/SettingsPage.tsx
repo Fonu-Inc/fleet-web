@@ -21,9 +21,11 @@ import {
   Wrench,
 } from "lucide-react";
 import {
+  useEffect,
   useRef,
   useState,
 } from "react";
+import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { QueryState } from "@/components/QueryState";
 import {
@@ -61,6 +63,8 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/shadcn/tabs";
+import { PageTitle } from "@/shared/components/layout/PageTitle";
+import { useOnboardingStore } from "@/shared/stores/onboardingStore";
 import { DisplayPreferencesForm } from "../forms/DisplayPreferencesForm";
 import { NotificationPreferencesForm } from "../forms/NotificationPreferencesForm";
 import { PasswordForm } from "../forms/PasswordForm";
@@ -69,15 +73,41 @@ import { WorkPreferencesForm } from "../forms/WorkPreferencesForm";
 
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 
+type SettingsTab = "profile" | "notifications" | "work";
+
+/** Settings: Profile / Notification Settings / Work Preferences, switched by `?tab=` like the design. */
 export default function SettingsPage() {
   const profile = useInstallerProfile();
   const display = useInstallerDisplayPreferences();
   const notifications = useInstallerNotificationPreferences();
   const work = useInstallerWorkPreferences();
+  const [
+    params,
+    setParams,
+  ] = useSearchParams();
+  const tabParam = params.get("tab");
+  const tab: SettingsTab = tabParam === "notifications" || tabParam === "work" ? tabParam : "profile";
+  const markStep = useOnboardingStore(s => s.markStep);
+
+  // Opening Work Preferences or Notification Settings ticks that Get Started step.
+  useEffect(
+    () => {
+      if (tab !== "profile")
+        markStep(tab);
+    },
+    [
+      tab,
+      markStep,
+    ],
+  );
 
   return (
     <Tabs
-      defaultValue="profile"
+      value={tab}
+      onValueChange={v => setParams(
+        v === "profile" ? {} : { tab: v },
+        { replace: true },
+      )}
       className="space-y-6"
     >
       <TabsList className="mx-auto flex h-auto w-fit max-w-full flex-wrap justify-center gap-1">
@@ -108,6 +138,10 @@ export default function SettingsPage() {
         value="profile"
         className="mt-3 space-y-6"
       >
+        <PageTitle
+          title="Profile"
+          description="Manage your personal details and profile picture."
+        />
         <Loaded query={profile}>
           {({ data }) => (
             <>
@@ -137,6 +171,10 @@ export default function SettingsPage() {
         value="notifications"
         className="mt-3 space-y-6"
       >
+        <PageTitle
+          title="Notification Settings"
+          description="Choose how and when you are notified about installation jobs."
+        />
         <Section
           title="Job Notifications"
           description="Choose what you want to be alerted about."
@@ -151,6 +189,10 @@ export default function SettingsPage() {
         value="work"
         className="mt-3 space-y-6"
       >
+        <PageTitle
+          title="Work Preferences"
+          description="Set your availability, working days and available time slots."
+        />
         <Section
           title="Work Preferences"
           description="Helps the system schedule your installations."

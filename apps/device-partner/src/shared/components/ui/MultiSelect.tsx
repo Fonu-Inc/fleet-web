@@ -1,5 +1,5 @@
 import {
-  Check, ChevronDown,
+  Check, ChevronsUpDown,
 } from "lucide-react";
 import { Button } from "@/components/shadcn/button";
 import { Checkbox } from "@/components/shadcn/checkbox";
@@ -63,7 +63,7 @@ export function MultiSelect({
               </ToneBadge>
             )}
           </span>
-          <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
+          <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
       <PopoverContent

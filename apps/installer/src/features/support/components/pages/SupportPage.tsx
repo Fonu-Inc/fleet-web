@@ -31,6 +31,7 @@ import {
   Cpu,
   Download,
   Eye,
+  FileText,
   HelpCircle,
   LifeBuoy,
   Lightbulb,
@@ -45,6 +46,7 @@ import {
 } from "lucide-react";
 import {
   useEffect,
+  useId,
   useMemo,
   useState,
 } from "react";
@@ -52,7 +54,10 @@ import { Link } from "react-router";
 import { toast } from "sonner";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { QueryState } from "@/components/QueryState";
-import { Badge } from "@/components/shadcn/badge";
+import {
+  Badge,
+  badgeVariants,
+} from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import {
   Card,
@@ -66,6 +71,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/shadcn/dialog";
@@ -91,6 +97,8 @@ import {
   TabsTrigger,
 } from "@/components/shadcn/tabs";
 import { Textarea } from "@/components/shadcn/textarea";
+import { cn } from "@/lib/utils";
+import { PageTitle } from "@/shared/components/layout/PageTitle";
 
 type SupportCategory = {
   /** The API category (POST /auth/installer/support/tickets `category`). */
@@ -98,10 +106,11 @@ type SupportCategory = {
   label: string;
   description: string;
   icon: ElementType;
-  /** Fallback chip labels, used only when GET /auth/installer/options sends no `issues`. */
+  /** The design's chip labels, used only when GET /auth/installer/options sends no `chips`. */
   issues: string[];
 };
 
+// The design's six categories (Lds in the reference app), in its order and words.
 const CATEGORIES: SupportCategory[] = [
   {
     key: "device_hardware",
@@ -109,10 +118,10 @@ const CATEGORIES: SupportCategory[] = [
     description: "Faulty unit, damaged wiring harness, device will not power up.",
     icon: Cpu,
     issues: [
-      "Device will not power on",
-      "Device damaged on arrival",
-      "Wrong device supplied",
-      "Device not communicating",
+      "Device does not power on after wiring",
+      "Device is physically damaged or missing parts",
+      "IMEI label unreadable or does not match the record",
+      "Wrong device model delivered for this vehicle",
     ],
   },
   {
@@ -121,10 +130,10 @@ const CATEGORIES: SupportCategory[] = [
     description: "Device will not accept configuration or stays in the queue.",
     icon: Wrench,
     issues: [
-      "Configuration keeps failing",
-      "Device stuck in config pending",
-      "Verification never completes",
-      "Wrong settings for this model",
+      "Configuration commands are rejected by the device",
+      "Device stuck on Configuration Pending",
+      "Cannot mark the device as configured",
+      "Firmware version is out of date",
     ],
   },
   {
@@ -133,10 +142,10 @@ const CATEGORIES: SupportCategory[] = [
     description: "No network, SIM not active, device not reporting after install.",
     icon: Wifi,
     issues: [
-      "SIM will not activate",
-      "No network on site",
-      "SIM missing from the kit",
-      "Data not reaching the platform",
+      "SIM shows no network on site",
+      "SIM is not activated yet",
+      "Device configured but no telemetry received",
+      "Verification keeps failing",
     ],
   },
   {
@@ -145,10 +154,10 @@ const CATEGORIES: SupportCategory[] = [
     description: "Job details wrong, customer unavailable, need to reschedule.",
     icon: Truck,
     issues: [
-      "Wrong job details",
-      "Customer unavailable",
-      "Need to reschedule",
-      "Job assigned in error",
+      "Customer not available at the scheduled time",
+      "Vehicle details on the job do not match the vehicle on site",
+      "Job assigned outside my coverage area",
+      "Need the job rescheduled",
     ],
   },
   {
@@ -157,10 +166,10 @@ const CATEGORIES: SupportCategory[] = [
     description: "Cannot reach the site, access denied, unsafe working conditions.",
     icon: MapPin,
     issues: [
-      "Cannot access the site",
-      "Unsafe working conditions",
-      "Vehicle not available",
-      "Wrong address",
+      "Cannot gain access to the vehicle or premises",
+      "Address on the job is incorrect",
+      "Unsafe working conditions on site",
+      "Vehicle in use and cannot be immobilised for install",
     ],
   },
   {
@@ -169,9 +178,9 @@ const CATEGORIES: SupportCategory[] = [
     description: "Portal access, notifications, profile or capability changes.",
     icon: HelpCircle,
     issues: [
-      "Cannot sign in",
-      "Wrong details on my profile",
-      "Portal not loading",
+      "I cannot sign in or my session keeps expiring",
+      "Not receiving job notifications",
+      "My capabilities or coverage area need updating",
       "Something else",
     ],
   },
@@ -184,6 +193,22 @@ const PRIORITIES: SupportTicketPriority[] = [
   "critical",
 ];
 
+/** The design's Urgency wording on the category form. */
+const URGENCY_LABELS: Record<SupportTicketPriority, string> = {
+  low: "Low, not blocking",
+  medium: "Medium, slowing me down",
+  high: "High, I am on site and blocked",
+  critical: "Critical, safety or customer escalation",
+};
+
+const TITLE_PLACEHOLDER = "Briefly describe what you need help with";
+const DETAILS_PLACEHOLDER = "Device IMEI, vehicle registration, what you tried on site, readings you took...";
+const ATTACHMENT_TYPES = "image/*,.pdf,.doc,.docx,.txt";
+const CLOSED_JOB_STATUSES = new Set([
+  "completed",
+  "cancelled",
+]);
+
 /** A label from the options list, else the key with underscores spaced out. */
 function labelOf(list: InstallerOptionItem[] | undefined, key: string) {
   return list?.find(o => o.key === key)?.label ?? key.replace(
@@ -192,14 +217,187 @@ function labelOf(list: InstallerOptionItem[] | undefined, key: string) {
   );
 }
 
+/**
+ * A category's "What is happening?" chips. The server's chips win when it sends any (their keys
+ * go out as `issueCode`, which the API then requires); otherwise the design's labels.
+ */
+function useCategoryChips(key: InstallerIssueType | undefined) {
+  const options = useInstallerOptions().data?.data;
+  const server = key ? options?.supportCategories.find(c => c.key === key) : undefined;
+  if (server?.chips?.length) {
+    return {
+      server,
+      chips: server.chips,
+      coded: true,
+    };
+  }
+  return {
+    server,
+    chips: (CATEGORIES.find(c => c.key === key)?.issues ?? []).map(label => ({
+      key: label,
+      label,
+    })),
+    coded: false,
+  };
+}
+
+type TicketDraft = {
+  category: InstallerIssueType;
+  /** The picked chip: its server key when `coded`, else the design's label. */
+  issue: string;
+  coded: boolean;
+  title: string;
+  relatedJobId?: string;
+  priority: SupportTicketPriority;
+  details: string;
+  /** Extra lines for the description, such as a typed-in "Other" category. */
+  extra?: string;
+};
+
+/** POST /auth/installer/support/tickets, with the callback number from the profile. */
+function useSubmitTicket() {
+  const phone = useInstallerProfile().data?.data.personal.phoneNumber ?? "";
+  const createTicket = useCreateInstallerSupportTicket();
+
+  const submit = (draft: TicketDraft, onDone: () => void) => {
+    if (draft.coded && !draft.issue) {
+      toast.error("Select what is happening.");
+      return;
+    }
+    if (draft.details.trim().length < 10) {
+      toast.error("Describe the problem in a little more detail.");
+      return;
+    }
+    if (!phone) {
+      toast.error("Add a phone number to your profile so the desk can call you back.");
+      return;
+    }
+
+    createTicket.mutate(
+      {
+        data: {
+          category: draft.category,
+          issueCode: draft.coded ? draft.issue : undefined,
+          relatedJobId: draft.relatedJobId || undefined,
+          priority: draft.priority,
+          // ponytail: the ticket API takes no title yet (it titles tickets itself), so the
+          // title, an uncoded chip label and any extra lines lead the description.
+          description: [
+            draft.title.trim(),
+            !draft.coded && draft.issue,
+            draft.extra,
+            draft.details.trim(),
+          ].filter(Boolean).join("\n\n"),
+          callbackPhone: phone,
+        },
+      },
+      {
+        onSuccess: () => {
+          toast.success("Support ticket submitted.");
+          onDone();
+        },
+        onError: error => toast.error(error.message),
+      },
+    );
+  };
+
+  return {
+    submit,
+    pending: createTicket.isPending,
+    phone,
+  };
+}
+
+/**
+ * The design's Attachments field: a native multi-file input and, under it, each picked file.
+ *
+ * ponytail: the ticket API takes no files yet, so picked files stay in the browser and are not
+ * sent. Upload them with the ticket once POST /auth/installer/support/tickets accepts multipart.
+ */
+function AttachmentsField({
+  files, onChange, showList = true,
+}: {
+  files: File[];
+  onChange: (files: File[]) => void;
+  showList?: boolean;
+}) {
+  const id = useId();
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>Attachments</Label>
+      <Input
+        id={id}
+        type="file"
+        multiple
+        accept={ATTACHMENT_TYPES}
+        onChange={e => onChange(Array.from(e.target.files ?? []))}
+      />
+      {showList && files.length > 0 && (
+        <div className="space-y-1">
+          {files.map(f => (
+            <p
+              key={`${f.name}-${f.size}`}
+              className="rounded-lg border px-3 py-2 text-xs"
+            >
+              {f.name}
+              {" · "}
+              {Math.ceil(f.size / 1024)}
+              {" KB"}
+            </p>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The "What is happening?" chips: outline pills, the picked one filled. */
+function IssueChips({
+  chips, value, onChange,
+}: {
+  chips: InstallerOptionItem[];
+  value: string;
+  onChange: (key: string) => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <Label>What is happening?</Label>
+      <div className="flex flex-wrap gap-2">
+        {chips.map(c => (
+          <button
+            key={c.key}
+            type="button"
+            aria-pressed={value === c.key}
+            className={cn(
+              badgeVariants({ variant: value === c.key ? "default" : "outline" }),
+              "cursor-pointer rounded-full px-3 py-1.5 font-medium",
+            )}
+            onClick={() => onChange(c.key)}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function SupportPage() {
   const [
     tab,
     setTab,
   ] = useState("report");
+  const [
+    logging,
+    setLogging,
+  ] = useState(false);
 
   return (
     <div className="space-y-6">
+      <PageTitle
+        title="Support"
+        description="Raise field issues with the Fleet Pro installation desk and track your tickets"
+      />
       <Tabs
         value={tab}
         onValueChange={setTab}
@@ -239,7 +437,7 @@ export default function SupportPage() {
           className="mt-3 space-y-4"
         >
           <div className="flex justify-end">
-            <Button onClick={() => setTab("report")}>
+            <Button onClick={() => setLogging(true)}>
               <Plus className="mr-2 h-4 w-4" />
               {" "}
               Log Ticket
@@ -248,236 +446,42 @@ export default function SupportPage() {
           <MyTickets />
         </TabsContent>
       </Tabs>
+
+      <Dialog
+        open={logging}
+        onOpenChange={setLogging}
+      >
+        <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Log Ticket</DialogTitle>
+          </DialogHeader>
+          <LogTicketForm onClose={() => setLogging(false)} />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
-/** POST /auth/installer/support/tickets. */
+/** Report an Issue: the category cards and field tips, then the picked category's form. */
 function ReportIssue({ onSubmitted }: { onSubmitted: () => void }) {
   const optionsQuery = useInstallerOptions();
   const options = optionsQuery.data?.data;
-  const phone = useInstallerProfile().data?.data.personal.phoneNumber ?? "";
-  // ponytail: first 100 active jobs; a search box when installers carry more.
-  const jobsQuery = useInstallerJobs({ limit: 100 });
-  const jobs = jobsQuery.data?.data.items ?? [];
-  const createTicket = useCreateInstallerSupportTicket();
-
   const [
     selected,
     setSelected,
   ] = useState<SupportCategory | null>(null);
-  const [
-    issue,
-    setIssue,
-  ] = useState("");
-  const [
-    jobId,
-    setJobId,
-  ] = useState("");
-  const [
-    priority,
-    setPriority,
-  ] = useState<SupportTicketPriority>("medium");
-  const [
-    details,
-    setDetails,
-  ] = useState("");
 
-  const serverCategory = selected && options?.supportCategories.find(c => c.key === selected.key);
-  // Server chips carry the `issueCode` key; the fallback labels have none to send.
-  const chips: InstallerOptionItem[] = serverCategory?.chips
-    ?? selected?.issues.map(label => ({
-      key: label,
-      label,
-    }))
-    ?? [];
-  const hasServerChips = !!serverCategory?.chips;
-
-  const reset = () => {
-    setSelected(null);
-    setIssue("");
-    setJobId("");
-    setPriority("medium");
-    setDetails("");
-  };
-
-  const submit = () => {
-    if (!selected)
-      return;
-    if (chips.length && !issue) {
-      toast.error("Select what went wrong.");
-      return;
-    }
-    if (details.trim().length < 10) {
-      toast.error("Describe the problem in a little more detail.");
-      return;
-    }
-    if (!phone) {
-      toast.error("Add a phone number to your profile so the desk can call you back.");
-      return;
-    }
-
-    createTicket.mutate(
-      {
-        data: {
-          category: selected.key,
-          issueCode: hasServerChips ? issue : undefined,
-          relatedJobId: jobId || undefined,
-          priority,
-          // Without server chips the picked label rides along in the description instead.
-          description: hasServerChips || !issue ? details : `${issue}\n\n${details}`,
-          callbackPhone: phone,
-        },
-      },
-      {
-        onSuccess: () => {
-          toast.success("Support ticket submitted.");
-          reset();
-          onSubmitted();
-        },
-        onError: error => toast.error(error.message),
-      },
-    );
-  };
-
-  const Icon = selected?.icon;
-  if (selected && Icon) {
+  if (selected) {
     return (
-      <Card className="surface-sleek rounded-2xl">
-        <CardHeader className="p-6 pb-4 space-y-1.5">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="w-fit gap-2"
-            onClick={reset}
-          >
-            <ArrowLeft className="h-4 w-4" />
-            {" "}
-            Back to categories
-          </Button>
-          <CardTitle className="font-display flex items-center gap-2">
-            <Icon className="h-4 w-4 text-primary" />
-            {" "}
-            {serverCategory?.label ?? selected.label}
-          </CardTitle>
-          <CardDescription>{serverCategory?.description ?? selected.description}</CardDescription>
-        </CardHeader>
-        <CardContent className="p-6 pt-0 space-y-5">
-          {chips.length > 0 && (
-            <div className="space-y-2">
-              <Label required>What is happening?</Label>
-              <div className="flex flex-wrap gap-2">
-                {chips.map(c => (
-                  <Badge
-                    key={c.key}
-                    variant={issue === c.key ? "default" : "outline"}
-                    className="cursor-pointer rounded-full px-3 py-1.5"
-                    onClick={() => setIssue(c.key)}
-                  >
-                    {c.label}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <Label>Related installation job (optional)</Label>
-              <Select
-                value={jobId || "none"}
-                onValueChange={v => setJobId(v === "none" ? "" : v)}
-                disabled={jobsQuery.isLoading}
-              >
-                <SelectTrigger>
-                  {jobsQuery.isLoading ? <span className="text-muted-foreground">Loading jobs…</span> : <SelectValue />}
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Not related to a job</SelectItem>
-                  {jobsQuery.isError && (
-                    <SelectItem
-                      value="error"
-                      disabled
-                    >
-                      Unable to load your jobs
-                    </SelectItem>
-                  )}
-                  {jobs.map(j => (
-                    <SelectItem
-                      key={j.id}
-                      value={j.id}
-                    >
-                      {j.jobNumber}
-                      {j.companyName && ` - ${j.companyName}`}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Urgency</Label>
-              <Select
-                value={priority}
-                onValueChange={v => setPriority(v as SupportTicketPriority)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {PRIORITIES.map(p => (
-                    <SelectItem
-                      key={p}
-                      value={p}
-                      className="capitalize"
-                    >
-                      {labelOf(
-                        options?.priorities,
-                        p,
-                      )}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label required>Details from the field</Label>
-            <Textarea
-              rows={5}
-              maxLength={4000}
-              value={details}
-              onChange={e => setDetails(e.target.value)}
-              placeholder="Device IMEI, vehicle registration, what you tried on site, readings you took..."
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label>Your callback number</Label>
-            <Input
-              value={phone}
-              readOnly
-              className="bg-muted/40"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2">
-            <Button
-              variant="outline"
-              onClick={reset}
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={submit}
-              loading={createTicket.isPending}
-              disabled={!details.trim()}
-            >
-              Submit to installation desk
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+      <CategoryForm
+        key={selected.key}
+        category={selected}
+        onBack={() => setSelected(null)}
+        onSubmitted={() => {
+          setSelected(null);
+          onSubmitted();
+        }}
+      />
     );
   }
 
@@ -524,6 +528,7 @@ function ReportIssue({ onSubmitted }: { onSubmitted: () => void }) {
             {" "}
             Field tips before you raise a ticket
           </CardTitle>
+          <CardDescription>Reported issues, support requests, and resolution progress.</CardDescription>
         </CardHeader>
         <CardContent className="p-6 pt-0 space-y-2 text-sm text-muted-foreground">
           {options?.fieldTips.length
@@ -538,6 +543,374 @@ function ReportIssue({ onSubmitted }: { onSubmitted: () => void }) {
         </CardContent>
       </Card>
     </QueryState>
+  );
+}
+
+/**
+ * The design's category form: chips, Title / Subject, related job and urgency, details,
+ * attachments and the callback number.
+ */
+function CategoryForm({
+  category, onBack, onSubmitted,
+}: {
+  category: SupportCategory;
+  onBack: () => void;
+  onSubmitted: () => void;
+}) {
+  const {
+    server, chips, coded,
+  } = useCategoryChips(category.key);
+  // ponytail: the first 100 jobs; add a search box when installers carry more.
+  const jobsQuery = useInstallerJobs({ limit: 100 });
+  const jobs = (jobsQuery.data?.data.items ?? []).filter(j => !CLOSED_JOB_STATUSES.has(j.status));
+  const {
+    submit, pending, phone,
+  } = useSubmitTicket();
+
+  const [
+    issue,
+    setIssue,
+  ] = useState("");
+  const [
+    title,
+    setTitle,
+  ] = useState("");
+  const [
+    jobId,
+    setJobId,
+  ] = useState("none");
+  const [
+    priority,
+    setPriority,
+  ] = useState<SupportTicketPriority>("medium");
+  const [
+    details,
+    setDetails,
+  ] = useState("");
+  const [
+    files,
+    setFiles,
+  ] = useState<File[]>([]);
+
+  return (
+    <Card className="surface-sleek rounded-2xl">
+      <CardHeader className="p-6 pb-4 space-y-3">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="w-fit gap-2"
+          onClick={onBack}
+        >
+          <ArrowLeft className="h-4 w-4" />
+          {" "}
+          Back to categories
+        </Button>
+        <CardTitle className="font-display flex items-center gap-2 text-base">
+          <category.icon className="h-4 w-4 text-primary" />
+          {" "}
+          {server?.label ?? category.label}
+        </CardTitle>
+        <CardDescription>{server?.description ?? category.description}</CardDescription>
+      </CardHeader>
+      <CardContent className="p-6 pt-0 space-y-5">
+        {chips.length > 0 && (
+          <IssueChips
+            chips={chips}
+            value={issue}
+            onChange={setIssue}
+          />
+        )}
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-2 md:col-span-2">
+            <Label>Title / Subject</Label>
+            <Input
+              value={title}
+              onChange={e => setTitle(e.target.value)}
+              placeholder={TITLE_PLACEHOLDER}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label>Related installation job (optional)</Label>
+            <Select
+              value={jobId}
+              onValueChange={setJobId}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Select a job" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Not related to a job</SelectItem>
+                {jobsQuery.isLoading && (
+                  <SelectItem
+                    value="loading"
+                    disabled
+                  >
+                    Loading jobs…
+                  </SelectItem>
+                )}
+                {jobsQuery.isError && (
+                  <SelectItem
+                    value="error"
+                    disabled
+                  >
+                    Unable to load your jobs
+                  </SelectItem>
+                )}
+                {jobs.map(j => (
+                  <SelectItem
+                    key={j.id}
+                    value={j.id}
+                  >
+                    {[
+                      j.jobNumber,
+                      j.firstVehicle?.registrationNumber,
+                      j.companyName,
+                    ].filter(Boolean).join(" · ")}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <Label>Urgency</Label>
+            <Select
+              value={priority}
+              onValueChange={v => setPriority(v as SupportTicketPriority)}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PRIORITIES.map(p => (
+                  <SelectItem
+                    key={p}
+                    value={p}
+                  >
+                    {URGENCY_LABELS[p]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <Label>Details from the field</Label>
+          <Textarea
+            rows={5}
+            maxLength={4000}
+            value={details}
+            onChange={e => setDetails(e.target.value)}
+            placeholder={DETAILS_PLACEHOLDER}
+          />
+        </div>
+
+        <AttachmentsField
+          files={files}
+          onChange={setFiles}
+        />
+
+        <div className="space-y-2">
+          <Label>Your callback number</Label>
+          <Input
+            value={phone}
+            readOnly
+            className="bg-muted/40"
+          />
+        </div>
+
+        <div className="flex justify-end gap-2">
+          <Button
+            variant="outline"
+            onClick={onBack}
+          >
+            Cancel
+          </Button>
+          <Button
+            onClick={() => submit(
+              {
+                category: category.key,
+                issue,
+                coded,
+                title,
+                relatedJobId: jobId === "none" ? undefined : jobId,
+                priority,
+                details,
+              },
+              onSubmitted,
+            )}
+            loading={pending}
+            disabled={!title.trim() || !details.trim()}
+          >
+            Submit to installation desk
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** My Tickets → Log Ticket: the design's dialog form, mounted fresh each time it opens. */
+function LogTicketForm({ onClose }: { onClose: () => void }) {
+  const [
+    categoryKey,
+    setCategoryKey,
+  ] = useState<"" | "other" | InstallerIssueType>("");
+  const [
+    otherCategory,
+    setOtherCategory,
+  ] = useState("");
+  const [
+    title,
+    setTitle,
+  ] = useState("");
+  const [
+    issue,
+    setIssue,
+  ] = useState("");
+  const [
+    priority,
+    setPriority,
+  ] = useState<SupportTicketPriority>("medium");
+  const [
+    message,
+    setMessage,
+  ] = useState("");
+  const [
+    files,
+    setFiles,
+  ] = useState<File[]>([]);
+  // ponytail: the API has no "other" category; an Other ticket goes out as My Account & Tools
+  // with the typed category in its description. Send "other" once the API takes it.
+  const apiCategory: InstallerIssueType | undefined = categoryKey === "other" ? "account_tools" : categoryKey || undefined;
+  const {
+    chips, coded,
+  } = useCategoryChips(apiCategory);
+  const {
+    submit, pending,
+  } = useSubmitTicket();
+  const isOther = categoryKey === "other";
+
+  return (
+    <>
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <Label>Title</Label>
+          <Input
+            value={title}
+            onChange={e => setTitle(e.target.value)}
+            placeholder={TITLE_PLACEHOLDER}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label>Category</Label>
+          <Select
+            value={categoryKey}
+            onValueChange={(v) => {
+              setCategoryKey(v as typeof categoryKey);
+              setIssue("");
+              setOtherCategory("");
+            }}
+          >
+            <SelectTrigger>
+              <SelectValue placeholder="Select a category" />
+            </SelectTrigger>
+            <SelectContent>
+              {CATEGORIES.map(c => (
+                <SelectItem
+                  key={c.key}
+                  value={c.key}
+                >
+                  {c.label}
+                </SelectItem>
+              ))}
+              <SelectItem value="other">Other</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        {isOther && (
+          <div className="space-y-2">
+            <Label>Specify category</Label>
+            <Input
+              value={otherCategory}
+              onChange={e => setOtherCategory(e.target.value)}
+              placeholder="Enter the category"
+            />
+          </div>
+        )}
+        {/* The design has no chips here; they show only when the API requires an issue code. */}
+        {coded && (
+          <IssueChips
+            chips={chips}
+            value={issue}
+            onChange={setIssue}
+          />
+        )}
+        <div className="space-y-2">
+          <Label>Priority</Label>
+          <Select
+            value={priority}
+            onValueChange={v => setPriority(v as SupportTicketPriority)}
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PRIORITIES.map(p => (
+                <SelectItem
+                  key={p}
+                  value={p}
+                >
+                  {p.charAt(0).toUpperCase() + p.slice(1)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-2">
+          <Label>Message</Label>
+          <Textarea
+            rows={5}
+            maxLength={4000}
+            value={message}
+            onChange={e => setMessage(e.target.value)}
+            placeholder={DETAILS_PLACEHOLDER}
+          />
+        </div>
+        <AttachmentsField
+          files={files}
+          onChange={setFiles}
+          showList={false}
+        />
+      </div>
+      <DialogFooter>
+        <Button
+          variant="outline"
+          onClick={onClose}
+        >
+          Cancel
+        </Button>
+        <Button
+          loading={pending}
+          disabled={!apiCategory || (isOther && !otherCategory.trim()) || !title.trim() || !message.trim()}
+          onClick={() => apiCategory && submit(
+            {
+              category: apiCategory,
+              issue,
+              coded,
+              title,
+              priority,
+              details: message,
+              extra: isOther ? `Category: ${otherCategory.trim()}` : undefined,
+            },
+            onClose,
+          )}
+        >
+          Submit Ticket
+        </Button>
+      </DialogFooter>
+    </>
   );
 }
 
@@ -600,12 +973,19 @@ function MyTickets() {
   const columns = useMemo<ColumnDef<InstallerSupportTicket>[]>(
     () => [
       {
-        header: "Ticket ID",
-        cell: ({ row }) => <span className="font-mono text-xs">{row.original.displayId}</span>,
-      },
-      {
         header: "Title",
-        cell: ({ row }) => <span className="font-medium">{row.original.title}</span>,
+        // The design's row icon tile; the ticket number is in the details dialog.
+        cell: ({ row }) => (
+          <span className="flex items-center gap-3 font-medium">
+            <span
+              aria-hidden="true"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+            >
+              <FileText className="h-5 w-5" />
+            </span>
+            {row.original.title}
+          </span>
+        ),
       },
       {
         header: "Message",
@@ -696,7 +1076,10 @@ function MyTickets() {
 
       <Card className="surface-sleek rounded-2xl">
         <CardHeader className="p-6 pb-4 space-y-4">
-          <CardTitle className="font-display">My Support Tickets</CardTitle>
+          <div className="space-y-1.5">
+            <CardTitle className="font-display">My Support Tickets</CardTitle>
+            <CardDescription>Reported issues, support requests, and resolution progress.</CardDescription>
+          </div>
           <div className="flex flex-col gap-2 sm:flex-row">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />

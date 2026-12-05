@@ -23,41 +23,36 @@ export function StatCard({
   className,
   loading = false,
 }: StatCardProps) {
-  const variantStyles = {
-    default: "border-border hover:border-primary/40",
-    success: "border-success/20 hover:border-success/40",
-    warning: "border-warning/20 hover:border-warning/40",
-    danger: "border-destructive/20 hover:border-destructive/40",
-  };
-
-  const iconBgStyles = {
-    default: "bg-primary/10 text-primary",
-    success: "bg-success/10 text-success",
-    warning: "bg-warning/10 text-warning",
-    danger: "bg-destructive/10 text-destructive",
+  // The design's KPI tile: a flat `kpi-modern` card, only the icon takes the variant colour.
+  const iconStyles = {
+    default: "text-primary",
+    success: "text-success",
+    warning: "text-warning",
+    danger: "text-warning",
   };
 
   return (
-    <div
-      className={cn(
-        "relative overflow-hidden rounded-lg border bg-card p-5 transition-all duration-200 shadow-enterprise hover:shadow-enterprise-md",
-        variantStyles[variant],
-        className,
-      )}
+    <div className={cn(
+      "kpi-modern relative overflow-hidden rounded-2xl p-5",
+      className,
+    )}
     >
-      <div className="flex flex-col items-start gap-3 sm:flex-row sm:gap-4">
+      <div className="flex items-start gap-4">
         <div className={cn(
-          "rounded-lg p-2.5 shrink-0",
-          iconBgStyles[variant],
+          "kpi-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
+          iconStyles[variant],
         )}
         >
-          <Icon className="h-5 w-5" />
+          <Icon
+            className="h-[18px] w-[18px]"
+            strokeWidth={1.75}
+          />
         </div>
-        <div className="space-y-1.5 min-w-0 flex-1">
-          <p className="text-sm font-medium text-muted-foreground">{title}</p>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <p className="text-xs font-medium text-muted-foreground">{title}</p>
           {loading
-            ? <Skeleton className="h-8 w-24" />
-            : <p className="text-2xl font-bold tracking-tight text-foreground">{value}</p>}
+            ? <Skeleton className="h-7 w-20" />
+            : <p className="truncate font-display text-xl font-semibold tabular-nums text-foreground">{value}</p>}
           {change !== undefined && !loading && (
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
               <span

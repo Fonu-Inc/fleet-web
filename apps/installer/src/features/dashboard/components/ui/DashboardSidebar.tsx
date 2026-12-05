@@ -28,6 +28,7 @@ import { useSidebarStore } from "@/features/dashboard/stores/sidebarStore";
 import { getEntriesForRole } from "@/features/dashboard/utils/sidebarNav";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
+import { useOnboardingStore } from "@/shared/stores/onboardingStore";
 import { useAuthStore } from "@/stores/authStore";
 
 /**
@@ -58,7 +59,7 @@ function NavRowBase({
   const Icon = item.icon;
 
   // ponytail: only "/" needs `end`; every other entry should light up on its
-  // sub-routes too (`/jobs/FL-1024` → highlights "Installation Jobs").
+  // sub-routes too (`/jobs/FL-1024` → highlights "Installations").
   const row = (
     <NavLink
       to={item.href}
@@ -202,13 +203,17 @@ function SidebarBody({
 function DashboardSidebarBase() {
   const role = useAuthStore(s => s.user?.role);
   const logout = useAuthStore(s => s.logout);
+  const onboardingOpen = useOnboardingStore(s => !s.retired);
   const collapsed = useSidebarStore(s => s.collapsed);
   const mobileOpen = useSidebarStore(s => s.mobileOpen);
   const closeMobile = useSidebarStore(s => s.closeMobile);
   const isMobile = useIsMobile();
   const { pathname } = useLocation();
 
-  const navItems = role ? getEntriesForRole(role) : NO_ENTRIES;
+  const navItems = role ? getEntriesForRole(
+    role,
+    onboardingOpen,
+  ) : NO_ENTRIES;
 
   // Auto-close the drawer on navigation. Only wired when mobile — desktop
   // never opens it, so nothing to close.

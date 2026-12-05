@@ -24,6 +24,9 @@
       "@/components/shadcn/*": [
         "../../packages/reusables/src/components/shadcn/*"
       ],
+      "@/lib/exportTable": [
+        "./src/shared/utils/csv.ts"
+      ],
       "@/lib/utils": [
         "../../packages/reusables/src/lib/utils"
       ],

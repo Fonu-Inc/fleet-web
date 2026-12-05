@@ -6,6 +6,7 @@ import {
 } from "@truckmoov/api/auth";
 import { formatRelative } from "@truckmoov/app-core/utils/time-utils";
 import {
+  ArrowLeft,
   Bell,
   Keyboard,
   PanelLeftClose,
@@ -17,7 +18,9 @@ import {
   useEffect,
   useState,
 } from "react";
-import { useNavigate } from "react-router";
+import {
+  Link, useLocation, useNavigate, useSearchParams,
+} from "react-router";
 import { QueryState } from "@/components/QueryState";
 import { Button } from "@/components/shadcn/button";
 import {
@@ -40,20 +43,11 @@ import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
 import { UserProfileDropdown } from "./UserProfileDropdown";
 
-type DashboardHeaderProps = {
-  /** The page's name, resolved from `sidebarNav.ts` by DashboardLayout. */
-  title: string;
-  /** The page's subtitle, when its nav entry has one. */
-  description?: string;
-};
-
 /**
- * The collapse toggle, the page title and subtitle, job search, the shortcut
- * sheet, the notification bell and the profile menu, as in fleetflow.
+ * The collapse toggle, job search, the shortcut sheet, the notification bell and the
+ * profile menu. No page title: every page renders its own heading, as in the design app.
  */
-export function DashboardHeader({
-  title, description,
-}: DashboardHeaderProps) {
+export function DashboardHeader() {
   const collapsed = useSidebarStore(s => s.collapsed);
   const toggle = useSidebarStore(s => s.toggle);
   const openMobile = useSidebarStore(s => s.openMobile);
@@ -75,10 +69,7 @@ export function DashboardHeader({
             ? <PanelLeftOpen className="h-4 w-4" />
             : <PanelLeftClose className="h-4 w-4" />}
         </button>
-        <div className="min-w-0 ml-1">
-          <h1 className="text-base font-semibold text-foreground truncate">{title}</h1>
-          {description && <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{description}</p>}
-        </div>
+        <HeaderLeading />
       </div>
 
       <div className="flex items-center gap-1.5">
@@ -88,6 +79,65 @@ export function DashboardHeader({
         <UserProfileDropdown />
       </div>
     </header>
+  );
+}
+
+/** Where a job detail page was opened from, passed as router state (`{ from }`). */
+export type JobOrigin = "offers" | "dashboard";
+
+const JOB_BACK: Record<JobOrigin | "installations", {
+  label: string;
+  to: string;
+}> = {
+  offers: {
+    label: "Back to Offers",
+    to: "/jobs?tab=offers",
+  },
+  dashboard: {
+    label: "Back to Dashboard",
+    to: "/",
+  },
+  installations: {
+    label: "Back to Installations",
+    to: "/jobs",
+  },
+};
+
+/** The top bar's way back, as in the design app: Verification and job detail pages. */
+function HeaderLeading() {
+  const {
+    pathname, state,
+  } = useLocation();
+  const [params] = useSearchParams();
+  let back: {
+    label: string;
+    to: string;
+  } | null = null;
+  if (pathname === "/get-started" && params.get("screen") === "verification") {
+    back = {
+      label: "Back to Get Started",
+      to: "/get-started",
+    };
+  }
+  else if (pathname.startsWith("/jobs/")) {
+    const from = (state as { from?: JobOrigin } | null)?.from;
+    back = JOB_BACK[from ?? "installations"];
+  }
+  if (!back)
+    return null;
+  return (
+    <div className="shrink-0">
+      <Button
+        asChild
+        variant="ghost"
+        size="sm"
+      >
+        <Link to={back.to}>
+          <ArrowLeft className="mr-1 h-4 w-4" />
+          {back.label}
+        </Link>
+      </Button>
+    </div>
   );
 }
 
