@@ -131,7 +131,7 @@ display-grade feel. Base heading scale is set globally in `@layer base`, so plai
 Defined in `index.css`, prefer these over ad-hoc CSS:
 
 - Gradients: `bg-gradient-primary`, `bg-gradient-hero`, `bg-gradient-auth`, `text-gradient`
-- Surfaces: `bg-glass` (blur 16px), `bg-overlay` (map scrim), `card-elevated` (hover-lift shadow), `surface-sleek` (elevated card + hover shadow), `lift-on-hover` (2px translateY on hover)
+- Surfaces: `bg-glass` (blur 16px), `bg-overlay` (map scrim), `card-elevated` (hover-lift shadow), `surface-sleek` (elevated card + hover shadow), `lift-on-hover` (2px translateY on hover), `kpi-modern` + `kpi-icon` (fleetflow KPI tile: flat card, yellow-tinted icon well)
 - Emphasis: `glow-primary`, `glow-success`, `mtn-highlight`, `animate-pulse-slow`
 - Status pills: `status-active`, `status-idle`, `status-offline`, `status-moving`
 - Map/vehicle: `map-marker` (ping ring), `vehicle-active` (pulse)

@@ -39,7 +39,8 @@ to reach for it. This is the quick index:
 **Parsing** — `toDate`
 
 **Display** — `formatDate`, `formatDateTime`, `formatTime`, `formatDayMonth`,
-`formatDayMonthTime`, `formatMonthYear`, `formatLongDate`, `formatWithPattern`
+`formatDayMonthTime`, `formatMonthYear`, `formatLongDate`, `formatDayMonthYear`
+("04 Dec 2026"), `formatDayMonthYearTime` ("04 Dec 2026, 9:00 AM"), `formatWithPattern`
 
 **Machine / form values** — `toDateParam`, `toDateTimeInputValue`
 
@@ -51,11 +52,14 @@ to reach for it. This is the quick index:
 **Comparison and deadlines** — `daysUntil`, `daysBetween`, `minutesBetween`,
 `secondsBetween`, `isPast`, `isBefore`, `isAfter`, `isWithinRange`
 
+**Now and demo stamps** — `nowIso`, `daysAgoAt`, `hoursAgo`
+
 **Arithmetic and boundaries** — `addDays`, `subDays`, `subMinutes`, `addMonths`, `subMonths`,
 `startOfDay`, `endOfDay`, `startOfWeek`, `startOfMonth`, `endOfMonth`, `startOfYear`,
 `endOfYear`, `atHour`
 
-**Reporting** — `getDateRange`
+**Reporting** — `getDateRange`; `REPORT_PERIOD_OPTIONS`, `ReportPeriod`, `getReportPeriodRange`,
+`isInReportPeriod` (the partner/installer portals' "Overall / Today / This Week…" select)
 
 **Timezones** — `TIMEZONES`, `DEFAULT_TIMEZONE`, `getTimezoneLabel`,
 `formatDateInTimezone`, `formatTimeInTimezone`, `formatDateOnlyInTimezone`,

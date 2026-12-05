@@ -119,6 +119,19 @@ export function formatDayMonth(value: DateInput, fallback = EMPTY_DATE_LABEL): s
   return formatWithPattern(value, 'MMM d', fallback)
 }
 
+/**
+ * Two-digit day, short month and year, e.g. "04 Dec 2026". The design app's date for
+ * partner and installer portal tables and detail rows.
+ */
+export function formatDayMonthYear(value: DateInput, fallback = EMPTY_DATE_LABEL): string {
+  return formatWithPattern(value, 'dd MMM yyyy', fallback)
+}
+
+/** `formatDayMonthYear` plus a 12-hour time, e.g. "04 Dec 2026, 9:00 AM". */
+export function formatDayMonthYearTime(value: DateInput, fallback = EMPTY_DATE_LABEL): string {
+  return formatWithPattern(value, 'dd MMM yyyy, h:mm a', fallback)
+}
+
 /** Month and year, e.g. "Mar 2026". For billing periods and monthly groupings. */
 export function formatMonthYear(value: DateInput, fallback = EMPTY_DATE_LABEL): string {
   return formatWithPattern(value, 'MMM yyyy', fallback)
@@ -337,6 +350,26 @@ export function subMinutes(value: DateInput, minutes: number): Date | null {
   return date ? dfSubMinutes(date, minutes) : null
 }
 
+/** The current moment as an ISO string, for stamping a record made in the browser (demo stores, drafts). */
+export function nowIso(): string {
+  return new Date().toISOString()
+}
+
+/**
+ * ISO string for `days` days ago at `hour`:00 local time (negative `days` is in the future).
+ * For demo data that must stay recent, like the design app's sample records.
+ */
+export function daysAgoAt(days: number, hour = 10): string {
+  const date = dfSubDays(new Date(), days)
+  date.setHours(hour, 0, 0, 0)
+  return date.toISOString()
+}
+
+/** ISO string for `hours` hours before now. For demo records stamped relative to the moment. */
+export function hoursAgo(hours: number): string {
+  return dfSubMinutes(new Date(), hours * 60).toISOString()
+}
+
 /** `value` moved forward by `months`. `null` if `value` is unusable. */
 export function addMonths(value: DateInput, months: number): Date | null {
   const date = toDate(value)
@@ -444,6 +477,73 @@ export function getDateRange(preset: DateRangePreset | string): {
     default:
       return { start: dfSubDays(now, 30), end: now, label: 'Last 30 Days' }
   }
+}
+
+/** The "Report period" select of the partner and installer portals (design app `Fze`). */
+export const REPORT_PERIOD_OPTIONS = [
+  { value: 'overall', label: 'Overall' },
+  { value: 'allTime', label: 'All Time' },
+  { value: 'today', label: 'Today' },
+  { value: 'yesterday', label: 'Yesterday' },
+  { value: 'thisWeek', label: 'This Week' },
+  { value: 'lastWeek', label: 'Last Week' },
+  { value: 'thisMonth', label: 'This Month' },
+  { value: 'lastMonth', label: 'Last Month' },
+  { value: 'last3months', label: 'Last Three Months' },
+  { value: 'last6months', label: 'Last Six Months' },
+  { value: 'thisYear', label: 'This Year' },
+  { value: 'lastYear', label: 'Last Year' },
+] as const
+
+export type ReportPeriod = (typeof REPORT_PERIOD_OPTIONS)[number]['value']
+
+/**
+ * The `{ start, end }` window of a report period, or `null` for "Overall" / "All Time"
+ * (no limit). Weeks start on Monday; "Last Three Months" runs from the same day three
+ * months ago to the end of today.
+ */
+export function getReportPeriodRange(period: ReportPeriod, now: Date = new Date()): { start: Date, end: Date } | null {
+  const day = (d: Date) => ({ start: dfStartOfDay(d), end: dfEndOfDay(d) })
+  const weekStart = dfStartOfWeek(now, { weekStartsOn: 1 })
+  switch (period) {
+    case 'overall':
+    case 'allTime':
+      return null
+    case 'today':
+      return day(now)
+    case 'yesterday':
+      return day(dfSubDays(now, 1))
+    case 'thisWeek':
+      return { start: weekStart, end: dfEndOfDay(dfAddDays(weekStart, 6)) }
+    case 'lastWeek':
+      return { start: dfSubDays(weekStart, 7), end: dfEndOfDay(dfSubDays(weekStart, 1)) }
+    case 'thisMonth':
+      return { start: dfStartOfMonth(now), end: dfEndOfMonth(now) }
+    case 'lastMonth': {
+      const last = dfSubMonths(now, 1)
+      return { start: dfStartOfMonth(last), end: dfEndOfMonth(last) }
+    }
+    case 'thisYear':
+      return { start: dfStartOfYear(now), end: dfEndOfYear(now) }
+    case 'lastYear': {
+      const last = dfSubMonths(now, 12)
+      return { start: dfStartOfYear(last), end: dfEndOfYear(last) }
+    }
+    case 'last3months':
+    case 'last6months':
+      return {
+        start: dfStartOfDay(dfSubMonths(now, period === 'last3months' ? 3 : 6)),
+        end: dfEndOfDay(now),
+      }
+  }
+}
+
+/** Whether `value` falls inside the report period. Always true for "Overall"; false for a bad date. */
+export function isInReportPeriod(value: DateInput, period: ReportPeriod): boolean {
+  const range = getReportPeriodRange(period)
+  if (!range) return true
+  const date = toDate(value)
+  return !!date && date >= range.start && date <= range.end
 }
 
 // ─── Timezones ───────────────────────────────────────────────────────────────
