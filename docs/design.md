@@ -60,7 +60,7 @@ Two consequences worth knowing:
   in-page heading (`h1` + description, actions on the right) themselves. The `label`
   still names the sidebar link. Admin pages render `<PageTitle>`; main pages render
   `<PageHeader>` (`apps/main/src/shared/components/layout/PageHeader.tsx`) — today `/`,
-  `/jobs`, and every `/fleet`, `/drivers` and `/reports` tab (those layouts keep only
+  `/jobs`, and every `/fleet`, `/drivers`, `/devices` and `/reports` tab (those layouts keep only
   the tab bar; each tab page renders its own heading and actions under it).
   `/subscription` and `/settings` render the heading in the layout instead (tab
   label + `description` from `billingNav.ts` / `settingsNav.ts`), since none of
@@ -226,6 +226,12 @@ guard in `route.tsx` reads the same field. `/fleet/insights` (Vehicle Insights) 
 maths is ported in `shared/utils/insights.ts`. The API has no per-vehicle or per-driver daily
 history yet, so both tabs show the design's "No insights yet" state. The full tab renders once
 each subject has a `history`.
+
+`/devices` has two tabs (`devicesNav.ts`): **Devices** (`/devices`, the tracker list) and
+**Device Requests** (`/devices/requests`, KPIs + the "My Device Requests" table, and the
+Request Device button in its heading). A request link is `/devices/requests?request=<id>`.
+Aggregator admins have no device list: the Devices tab is `hiddenFor` them and `/devices`
+redirects them to `/devices/requests`.
 
 In both apps, entries are either a flat `SidebarNavItem` or a
 `SidebarNavGroup` (collapsible, e.g. "Communications" → WhatsApp Setup /

@@ -2,7 +2,7 @@ import {
   QueryClient, QueryClientProvider, useQuery,
 } from "@tanstack/react-query";
 import {
-  render, screen, waitFor,
+  render, screen,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import {
@@ -78,13 +78,13 @@ function Devices() {
   return <div>{data?.join(", ")}</div>;
 }
 
-function open() {
+function open(withKpis = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <MemoryRouter>
       <QueryClientProvider client={client}>
         <Devices />
-        <DeviceRequestsTracker />
+        <DeviceRequestsTracker withKpis={withKpis} />
       </QueryClientProvider>
     </MemoryRouter>,
   );
@@ -98,7 +98,7 @@ beforeEach(() => {
 });
 
 it(
-  "hides fulfilled requests and keeps requests that still need review, payment or installation",
+  "lists every request, completed ones included, with the design's KPI counts",
   async () => {
     listRequests.mockResolvedValue({
       data: [
@@ -106,16 +106,6 @@ it(
           "111111",
           "completed",
           "Paid and installed",
-        ),
-        request(
-          "222222",
-          "provisioned",
-          "Provisioned hardware",
-        ),
-        request(
-          "333333",
-          "active",
-          "Active hardware",
         ),
         request(
           "444444",
@@ -134,26 +124,16 @@ it(
         ),
       ],
     });
-    getOnboarding.mockResolvedValue({
-      data: {
-        application: {
-          id: "onboarding",
-          status: "approved",
-          stage: "connectivity_verification",
-          requestedDevices: 1,
-          reference: "ONBOARDING-COMPLETE",
-          deviceRequests: [{ useCase: "Installed at onboarding" }],
-        },
-      },
-    });
-    open();
-    expect(await screen.findByText("Installing this week")).toBeVisible();
+    open(true);
+    expect(await screen.findByText("Paid and installed")).toBeVisible();
     expect(screen.getByText("Awaiting restock or payment")).toBeVisible();
+    expect(screen.getByText("Installing this week")).toBeVisible();
     expect(screen.getByText("New request")).toBeVisible();
-    expect(screen.queryByText("Paid and installed")).not.toBeInTheDocument();
-    expect(screen.queryByText("Provisioned hardware")).not.toBeInTheDocument();
-    expect(screen.queryByText("Active hardware")).not.toBeInTheDocument();
-    expect(screen.queryByText("ONBOARDING-COMPLETE")).not.toBeInTheDocument();
+    const kpi = (label: string) => screen.getAllByText(label)[0].nextElementSibling?.textContent;
+    expect(kpi("Total Requests")).toBe("4");
+    expect(kpi("Under Review")).toBe("1");
+    expect(kpi("In Progress")).toBe("2");
+    expect(kpi("Completed")).toBe("1");
   },
 );
 
@@ -188,7 +168,6 @@ it(
         "deviceSetupRequests",
       ],
     });
-    await waitFor(() => expect(screen.queryByText("Truck tracker")).not.toBeInTheDocument());
     expect(await screen.findByText("TrackerKing EC33B")).toBeVisible();
   },
 );

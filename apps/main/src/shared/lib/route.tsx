@@ -21,6 +21,7 @@ import { BillingLayout } from "@/features/billing/components/layout/BillingLayou
 import { DashboardLayout } from "@/features/dashboard/components/layout/DashboardLayout";
 import { getRolesForHref } from "@/features/dashboard/utils/sidebarNav";
 import { DataBundlesLayout } from "@/features/data-bundle/components/layout/DataBundlesLayout";
+import { DevicesLayout } from "@/features/device/components/layout/DevicesLayout";
 import { DriversLayout } from "@/features/drivers/components/layout/DriversLayout";
 import { FleetLayout } from "@/features/fleet/components/layout/FleetLayout";
 import { FLEET_TABS } from "@/features/fleet/utils/fleetNav";
@@ -173,6 +174,12 @@ const GuardedFleetLayout = withGuard(
 const GuardedDriversLayout = withGuard(
   getRolesForHref("/drivers") ?? [],
   DriversLayout,
+);
+
+/** DevicesLayout wrapped in the sidebar's `/devices` role list, like GuardedDriversLayout. */
+const GuardedDevicesLayout = withGuard(
+  getRolesForHref("/devices") ?? [],
+  DevicesLayout,
 );
 
 /**
@@ -541,12 +548,21 @@ export const router = createBrowserRouter([
               },
             ],
           },
+          // /devices is a pathful layout route: DevicesLayout owns the tab
+          // bar, each tab is a child route.
           {
             path: "/devices",
-            lazy: guarded(
-              "/devices",
-              () => import("@/features/device/components/pages/DeviceManagementPage"),
-            ),
+            Component: GuardedDevicesLayout,
+            children: [
+              {
+                index: true,
+                lazy: async () => ({ Component: (await import("@/features/device/components/pages/DeviceManagementPage")).default }),
+              },
+              {
+                path: "requests",
+                lazy: async () => ({ Component: (await import("@/features/device/components/pages/DeviceRequestsPage")).default }),
+              },
+            ],
           },
           {
             path: "/sims",

@@ -1,6 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type { OnboardingApplicationSummary } from "@truckmoov/api/auth";
 import type { DeviceSetupRequest } from "@truckmoov/api/fleet";
+import type { FilterValues } from "@/components/shadcn/table-toolbar";
 import {
   useQuery, useQueryClient,
 } from "@tanstack/react-query";
@@ -15,7 +16,7 @@ import {
 } from "@truckmoov/api/fleet";
 import { formatWithPattern } from "@truckmoov/app-core/utils/time-utils";
 import {
-  ClipboardList, Eye, Loader2,
+  CheckCircle2, ClipboardList, Clock, Eye, Loader2, RefreshCw,
 } from "lucide-react";
 import {
   useEffect, useRef, useState,
@@ -24,61 +25,67 @@ import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
-import {
-  Card, CardContent, CardDescription, CardHeader, CardTitle,
-} from "@/components/shadcn/card";
 import { DataTable } from "@/components/shadcn/data-table";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/shadcn/dialog";
+import { ExportButton } from "@/components/shadcn/export-button";
+import { Skeleton } from "@/components/shadcn/skeleton";
+import { TableToolbar } from "@/components/shadcn/table-toolbar";
+import { cn } from "@/lib/utils";
 import { StockInstallationBooking } from "./StockInstallationBooking";
 
-type BadgeVariant = "default" | "secondary" | "destructive" | "outline";
+// The design app's request badge tones (rounded-full pills, tinted by stage).
+const BADGE_BASE = "rounded-full px-2.5 whitespace-nowrap";
+const MUTED = "shadow-none border-muted-foreground/20 bg-muted-foreground/10 text-muted-foreground hover:bg-muted-foreground/10 dark:border-muted-foreground/20 dark:bg-muted-foreground/10 dark:text-muted-foreground";
+const SECONDARY = "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80";
+const SUCCESS = "shadow-none border-success/20 bg-success/10 text-success hover:bg-success/10 dark:border-success/20 dark:bg-success/10 dark:text-success";
+const DESTRUCTIVE = "shadow-none border-destructive/20 bg-destructive/10 text-destructive hover:bg-destructive/10 dark:border-destructive/20 dark:bg-destructive/10 dark:text-destructive";
 
 // Setup-request statuses mapped onto the design's labels and badge styles. The
 // onboarding status map adds the payment and installation stages, which only
 // the onboarding application has.
 const STATUS: Record<string, {
-  label: string; variant: BadgeVariant; note: string;
+  label: string; tone: string; note: string;
 }> = {
   under_review: {
-    label: "Under Review", variant: "outline", note: "Waiting for approval. Once approved, your devices are prepared for installation.",
+    label: "Under Review", tone: MUTED, note: "Waiting for approval. Once approved, your devices are prepared for installation.",
   },
   pending_review: {
-    label: "Under Review", variant: "outline", note: "Waiting for approval. Once approved, your devices are prepared for installation.",
+    label: "Under Review", tone: MUTED, note: "Waiting for approval. Once approved, your devices are prepared for installation.",
   },
   approved: {
-    label: "Approved", variant: "secondary", note: "Approved. Your devices are being prepared.",
+    label: "Approved", tone: SECONDARY, note: "Approved. Your devices are being prepared.",
   },
   assigned: {
-    label: "Approved", variant: "secondary", note: "Approved and assigned for provisioning.",
+    label: "Approved", tone: SECONDARY, note: "Approved and assigned for provisioning.",
   },
   awaiting_payment: {
-    label: "Awaiting Payment", variant: "outline", note: "When stock is reserved for you, review and pay here. Waitlisted devices are not charged.",
+    label: "Awaiting Payment", tone: MUTED, note: "When stock is reserved for you, review and pay here. Waitlisted devices are not charged.",
   },
   ready_for_installation: {
-    label: "Ready for Installation", variant: "secondary", note: "Payment received. Choose an available slot for your paid devices.",
+    label: "Ready for Installation", tone: SECONDARY, note: "Payment received. Choose an available slot for your paid devices.",
   },
   installation_in_progress: {
-    label: "Installation In Progress", variant: "secondary", note: "An installer has been assigned for installation.",
+    label: "Installation In Progress", tone: SECONDARY, note: "An installer has been assigned for installation.",
   },
   completed: {
-    label: "Completed", variant: "default", note: "Installation is complete for the paid devices.",
+    label: "Completed", tone: SUCCESS, note: "Installation is complete for the paid devices.",
   },
   in_progress: {
-    label: "Installation In Progress", variant: "secondary", note: "Devices are being provisioned and installed.",
+    label: "Installation In Progress", tone: SECONDARY, note: "Devices are being provisioned and installed.",
   },
   provisioned: {
-    label: "Completed", variant: "default", note: "Installation is complete. The devices are in your active list.",
+    label: "Completed", tone: SUCCESS, note: "Installation is complete. The devices are in your active list.",
   },
   active: {
-    label: "Completed", variant: "default", note: "Installation is complete. The devices are in your active list.",
+    label: "Completed", tone: SUCCESS, note: "Installation is complete. The devices are in your active list.",
   },
   rejected: {
-    label: "Rejected", variant: "destructive", note: "This request was rejected.",
+    label: "Rejected", tone: DESTRUCTIVE, note: "This request was rejected.",
   },
   cancelled: {
-    label: "Cancelled", variant: "outline", note: "You cancelled this request.",
+    label: "Cancelled", tone: DESTRUCTIVE, note: "You cancelled this request.",
   },
 };
 
@@ -87,7 +94,7 @@ function statusInfo(status: string) {
     label: status.replace(
       /_/g,
       " ",
-    ), variant: "outline" as const, note: "",
+    ), tone: MUTED, note: "",
   };
 }
 
@@ -167,6 +174,8 @@ function RequestDetailsDialog({
         {!request
           ? (
               <div className="flex justify-center py-10">
+                <DialogTitle className="sr-only">Device request</DialogTitle>
+                <DialogDescription className="sr-only">Loading the request details</DialogDescription>
                 {detailQuery.isError
                   ? <p className="text-sm text-destructive">{detailQuery.error.message}</p>
                   : <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />}
@@ -179,7 +188,13 @@ function RequestDetailsDialog({
                     {request.quantity}
                     {" "}
                     × devices
-                    <Badge variant={info?.variant}>{info?.label}</Badge>
+                    <Badge className={cn(
+                      BADGE_BASE,
+                      info?.tone,
+                    )}
+                    >
+                      {info?.label}
+                    </Badge>
                   </DialogTitle>
                   <DialogDescription>
                     Reference
@@ -330,7 +345,13 @@ function OnboardingRequestDetailsDialog({
                 {application.requestedDevices}
                 {" "}
                 × devices
-                <Badge variant={info?.variant}>{info?.label}</Badge>
+                <Badge className={cn(
+                  BADGE_BASE,
+                  info?.tone,
+                )}
+                >
+                  {info?.label}
+                </Badge>
               </DialogTitle>
               <DialogDescription>
                 Reference
@@ -413,11 +434,11 @@ type RequestRow = {
   kind: "setup" | "onboarding";
   reference: string;
   quantity: number;
+  manufacturer: string;
+  model: string;
+  useCase: string;
   submittedAt: string | null;
   statusKey: string;
-  itemTitle: string;
-  itemSubtitle: string;
-  charges: string;
 };
 
 type OpenRequest
@@ -432,6 +453,20 @@ const COMPLETED_STATUSES = new Set([
   "provisioned",
   "active",
 ]);
+const UNDER_REVIEW_STATUSES = new Set([
+  "under_review",
+  "pending_review",
+  "more_info",
+]);
+const IN_PROGRESS_STATUSES = new Set([
+  "approved",
+  "assigned",
+  "awaiting_payment",
+  "ready_for_installation",
+  "installation_in_progress",
+  "in_progress",
+  "awaiting_heartbeat",
+]);
 const INSTALLATION_STATUSES = new Set([
   "ready_for_installation",
   "installation_in_progress",
@@ -440,7 +475,41 @@ const INSTALLATION_STATUSES = new Set([
 ]);
 const INSTALLATION_REFRESH_MS = 30_000;
 
-export function DeviceRequestsTracker() {
+// The design's status filter, one option per label.
+const STATUS_OPTIONS = [...new Set(Object.values(STATUS).map(info => info.label))].map(label => ({
+  value: label, label,
+}));
+
+const TABLE_CLASS = "min-w-max table-auto whitespace-nowrap [&_th]:whitespace-nowrap [&_th]:px-5 [&_td]:px-5 [&_td]:py-4";
+const ROW_BUTTON_CLASS = "border border-border bg-transparent hover:bg-secondary hover:text-foreground h-8 rounded-lg px-3 text-xs";
+
+function itemLabel(quantity: number) {
+  return `${quantity} ${quantity === 1 ? "Device" : "Devices"}`;
+}
+
+function submittedLabel(iso: string | null) {
+  return iso
+    ? formatWithPattern(
+        iso,
+        "d MMM yyyy, HH:mm",
+      )
+    : "-";
+}
+
+function dayKey(iso: string | null) {
+  return iso
+    ? formatWithPattern(
+        iso,
+        "yyyy-MM-dd",
+      )
+    : "";
+}
+
+/**
+ * The design app's "My Device Requests" list: setup requests plus the onboarding
+ * application's device request. `withKpis` adds the Device Requests tab's KPI row.
+ */
+export function DeviceRequestsTracker({ withKpis = false }: { withKpis?: boolean }) {
   const queryClient = useQueryClient();
   const requestsQuery = useQuery({
     ...getDeviceSetupRequestsQueryOptions(),
@@ -461,19 +530,22 @@ export function DeviceRequestsTracker() {
   const requests: DeviceSetupRequest[] = requestsQuery.data?.data ?? [];
   const application = onboardingQuery.data?.data.application ?? null;
   const onboardingStatus = application ? onboardingStatusKey(application) : null;
-  const completedRequestsRef = useRef(new Set<string>());
+  const completedRequestsRef = useRef<Set<string> | null>(null);
 
+  // A request reaching a completed status means new devices: refresh the device list.
   useEffect(
     () => {
+      if (!requestsQuery.data)
+        return;
       const completedIds = [
-        ...(requestsQuery.data?.data ?? [])
+        ...requestsQuery.data.data
           .filter(request => COMPLETED_STATUSES.has(request.status))
           .map(request => request.id),
         ...(application && onboardingStatus && COMPLETED_STATUSES.has(onboardingStatus) ? [application.id] : []),
       ];
-      const hasNewCompletion = completedIds.some(id => !completedRequestsRef.current.has(id));
+      const previous = completedRequestsRef.current;
       completedRequestsRef.current = new Set(completedIds);
-      if (hasNewCompletion) {
+      if (previous && completedIds.some(id => !previous.has(id))) {
         void queryClient.invalidateQueries(
           {
             queryKey: [
@@ -498,6 +570,18 @@ export function DeviceRequestsTracker() {
     openRequest,
     setOpenRequest,
   ] = useState<OpenRequest>(null);
+  const [
+    search,
+    setSearch,
+  ] = useState("");
+  const [
+    status,
+    setStatus,
+  ] = useState("all");
+  const [
+    filters,
+    setFilters,
+  ] = useState<FilterValues>({});
   const linkedRequest = params.get("request");
   const selectedRequest = openRequest?.kind === "setup" ? openRequest.id : linkedRequest;
   const closeRequest = () => {
@@ -514,86 +598,152 @@ export function DeviceRequestsTracker() {
 
   const onboardingRow: RequestRow | null = application
     && application.status !== "draft"
-    && application.stage !== "fleet_ready"
     && onboardingStatus
-    && !COMPLETED_STATUSES.has(onboardingStatus)
     && application.requestedDevices > 0
     ? {
         id: application.id,
         kind: "onboarding",
         reference: application.reference,
         quantity: application.requestedDevices,
-        submittedAt: application.submittedAt ?? application.createdAt,
-        statusKey: onboardingStatus,
-        itemTitle: `${application.requestedDevices} × devices`,
-        itemSubtitle: application.deviceRequests
+        // ponytail: the onboarding summary carries no manufacturer or model.
+        manufacturer: "-",
+        model: "-",
+        useCase: application.deviceRequests
           .map(request => request.useCase)
           .filter(Boolean)
           .join(" · ") || "Onboarding request",
-        charges: "-",
+        submittedAt: application.submittedAt ?? application.createdAt,
+        statusKey: onboardingStatus,
       }
     : null;
 
   const rows: RequestRow[] = [
     ...(onboardingRow ? [onboardingRow] : []),
-    ...requests.filter(request => !COMPLETED_STATUSES.has(request.status)).map(request => ({
+    ...requests.map(request => ({
       id: request.id,
       kind: "setup" as const,
       reference: reference(request.id),
       quantity: request.quantity,
+      manufacturer: request.manufacturer || "-",
+      model: request.model || "-",
+      useCase: request.useCase || "-",
       submittedAt: request.createdAt,
       statusKey: request.status,
-      itemTitle: `${request.quantity} × devices`,
-      itemSubtitle: request.useCase,
-      charges: "-",
     })),
   ];
+
+  const term = search.trim().toLowerCase();
+  const submitted = filters.submitted?.enabled ? filters.submitted.date : undefined;
+  const range = filters.range?.enabled ? filters.range : undefined;
+  const shown = rows.filter((row) => {
+    const label = statusInfo(row.statusKey).label;
+    if (status !== "all" && label !== status)
+      return false;
+    if (term && ![
+      row.reference,
+      row.manufacturer,
+      row.model,
+      row.useCase,
+      label,
+      String(row.quantity),
+    ].some(value => value.toLowerCase().includes(term))) {
+      return false;
+    }
+    const day = dayKey(row.submittedAt);
+    if (submitted && day !== submitted)
+      return false;
+    if (range?.dateFrom && day < range.dateFrom)
+      return false;
+    if (range?.dateTo && day > range.dateTo)
+      return false;
+    return true;
+  });
+
+  const openRow = (row: RequestRow) => setOpenRequest(
+    row.kind === "onboarding"
+      ? { kind: "onboarding" }
+      : {
+          kind: "setup", id: row.id,
+        },
+  );
+
+  const kpis = [
+    {
+      label: "Total Requests", value: rows.length, icon: ClipboardList, tone: "text-primary", bg: "bg-primary/10",
+    },
+    {
+      label: "Under Review", value: rows.filter(r => UNDER_REVIEW_STATUSES.has(r.statusKey)).length, icon: Clock, tone: "text-warning", bg: "bg-warning/10",
+    },
+    {
+      label: "In Progress", value: rows.filter(r => IN_PROGRESS_STATUSES.has(r.statusKey)).length, icon: RefreshCw, tone: "text-info", bg: "bg-info/10",
+    },
+    {
+      label: "Completed", value: rows.filter(r => COMPLETED_STATUSES.has(r.statusKey)).length, icon: CheckCircle2, tone: "text-success", bg: "bg-success/10",
+    },
+  ];
+  const kpiPending = requestsQuery.isLoading || onboardingQuery.isLoading;
 
   const requestColumns: ColumnDef<RequestRow>[] = [
     {
       id: "reference",
       header: "Reference",
-      meta: { className: "font-mono text-xs" },
-      cell: ({ row }) => row.original.reference,
+      enableSorting: false,
+      meta: { className: "min-w-[170px]" },
+      cell: ({ row }) => (
+        <Button
+          variant="link"
+          className="h-auto p-0 font-mono"
+          onClick={() => openRow(row.original)}
+          aria-label={`View request ${row.original.reference}`}
+        >
+          {row.original.reference}
+        </Button>
+      ),
     },
     {
       id: "item",
       header: "Item",
       enableSorting: false,
-      cell: ({ row }) => (
-        <>
-          <p className="font-medium">{row.original.itemTitle}</p>
-          <p className="line-clamp-1 text-xs text-muted-foreground">{row.original.itemSubtitle}</p>
-        </>
-      ),
+      cell: ({ row }) => itemLabel(row.original.quantity),
     },
     {
-      accessorKey: "quantity",
-      header: "Qty",
-    },
-    {
-      accessorKey: "submittedAt",
-      header: "Submitted",
-      meta: { className: "text-sm" },
-      cell: ({ row }) => row.original.submittedAt
-        ? dateOnly(row.original.submittedAt)
-        : "-",
-    },
-    {
-      // ponytail: no quotation/charges field on setup requests yet.
-      id: "charges",
-      header: "Charges",
+      accessorKey: "manufacturer",
+      header: "Manufacturer",
       enableSorting: false,
-      meta: { className: "text-sm text-muted-foreground" },
-      cell: ({ row }) => row.original.charges,
     },
     {
-      accessorKey: "statusKey",
+      accessorKey: "model",
+      header: "Model",
+      enableSorting: false,
+    },
+    {
+      accessorKey: "useCase",
+      header: "Use Case",
+      enableSorting: false,
+    },
+    {
+      id: "status",
       header: "Status",
+      enableSorting: false,
       cell: ({ row }) => {
         const info = statusInfo(row.original.statusKey);
-        return <Badge variant={info.variant}>{info.label}</Badge>;
+        return (
+          <Badge className={cn(
+            BADGE_BASE,
+            info.tone,
+          )}
+          >
+            {info.label}
+          </Badge>
+        );
       },
+    },
+    {
+      id: "submittedAt",
+      header: "Date Submitted",
+      enableSorting: false,
+      meta: { className: "text-sm" },
+      cell: ({ row }) => submittedLabel(row.original.submittedAt),
     },
     {
       id: "action",
@@ -604,55 +754,143 @@ export function DeviceRequestsTracker() {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => setOpenRequest(
-            row.original.kind === "onboarding"
-              ? { kind: "onboarding" }
-              : {
-                  kind: "setup", id: row.original.id,
-                },
-          )}
+          className={ROW_BUTTON_CLASS}
+          onClick={() => openRow(row.original)}
         >
-          <Eye className="mr-1 h-3.5 w-3.5" />
-          View
+          <Eye className="mr-1.5 h-3.5 w-3.5" />
+          View Details
         </Button>
       ),
     },
   ];
 
   return (
-    <Card>
-      <CardHeader className="pb-4">
-        <div className="flex items-center gap-2">
-          <ClipboardList className="h-5 w-5 text-primary" />
-          <div>
-            <CardTitle>My Device Requests</CardTitle>
-            <CardDescription>
-              Track device requests through approval, payment and installation. Completed devices are in My Devices.
-            </CardDescription>
-          </div>
+    <>
+      {withKpis && (
+        <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+          {kpis.map(k => (
+            <div
+              key={k.label}
+              className="rounded-2xl surface-sleek text-card-foreground"
+            >
+              <div className="p-4">
+                <div className="flex items-center gap-3">
+                  <div className={cn(
+                    "flex h-10 w-10 items-center justify-center rounded-lg shrink-0",
+                    k.bg,
+                  )}
+                  >
+                    <k.icon className={cn(
+                      "h-5 w-5",
+                      k.tone,
+                    )}
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-muted-foreground truncate">{k.label}</p>
+                    {kpiPending
+                      ? <Skeleton className="mt-1 h-7 w-12" />
+                      : (
+                          <p className={cn(
+                            "text-xl font-bold mt-1 truncate",
+                            k.tone,
+                          )}
+                          >
+                            {k.value}
+                          </p>
+                        )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
-      </CardHeader>
-      <CardContent>
-        <div className="rounded-xl border border-border/60">
-          <DataTable
-            columns={requestColumns}
-            data={rows}
-            isLoading={requestsQuery.isLoading || onboardingQuery.isLoading}
-            isError={requestsQuery.isError}
-            errorMessage={requestsQuery.error?.message}
-            onRetry={() => void requestsQuery.refetch()}
-            emptyState="No requests to show. Completed devices are in My Devices."
+      )}
+      <div className="surface-sleek text-card-foreground rounded-2xl">
+        <div className="flex flex-col space-y-1.5 p-6 pb-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex w-full min-w-0 items-start gap-2 sm:w-auto sm:flex-1">
+              <ClipboardList className="h-5 w-5 shrink-0 text-primary" />
+              <div>
+                <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display">My Device Requests</h3>
+                <p className="text-sm text-muted-foreground">
+                  Track every device request from Platform Admin approval through payment and installation. Devices join your active list once installation is complete.
+                </p>
+              </div>
+            </div>
+            <ExportButton
+              rows={shown}
+              filename="device-requests"
+              columns={[
+                {
+                  header: "Reference", accessor: r => r.reference,
+                },
+                {
+                  header: "Item", accessor: r => itemLabel(r.quantity),
+                },
+                {
+                  header: "Manufacturer", accessor: r => r.manufacturer,
+                },
+                {
+                  header: "Model", accessor: r => r.model,
+                },
+                {
+                  header: "Use Case", accessor: r => r.useCase,
+                },
+                {
+                  header: "Status", accessor: r => statusInfo(r.statusKey).label,
+                },
+                {
+                  header: "Date Submitted", accessor: r => submittedLabel(r.submittedAt),
+                },
+              ]}
+            />
+          </div>
+          <TableToolbar
+            search={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search by manufacturer, model, use case or reference…"
+            status={status}
+            onStatusChange={setStatus}
+            statusOptions={STATUS_OPTIONS}
+            filterEntity="device requests"
+            filterValues={filters}
+            onFiltersApply={setFilters}
+            filterFields={[
+              {
+                type: "date", key: "submitted", label: "Submission date",
+              },
+              {
+                type: "daterange", key: "range", label: "Custom date range",
+              },
+            ]}
           />
         </div>
-      </CardContent>
-      <RequestDetailsDialog
-        requestId={selectedRequest}
-        onOpenChange={open => !open && closeRequest()}
-      />
-      <OnboardingRequestDetailsDialog
-        application={openRequest?.kind === "onboarding" ? application : null}
-        onOpenChange={open => !open && setOpenRequest(null)}
-      />
-    </Card>
+        <div className="p-6 pt-0">
+          <div className="overflow-x-auto rounded-xl border border-border/60">
+            <DataTable
+              className={TABLE_CLASS}
+              columns={requestColumns}
+              data={shown}
+              isLoading={requestsQuery.isLoading || onboardingQuery.isLoading}
+              isError={requestsQuery.isError}
+              errorMessage={requestsQuery.error?.message}
+              onRetry={() => void requestsQuery.refetch()}
+              hasActiveFilters={rows.length > 0}
+              emptyState="No device requests yet. Use “Request Device” to start."
+              filteredEmptyState="No requests match your search or filters."
+            />
+          </div>
+        </div>
+        <RequestDetailsDialog
+          requestId={selectedRequest}
+          onOpenChange={open => !open && closeRequest()}
+        />
+        <OnboardingRequestDetailsDialog
+          application={openRequest?.kind === "onboarding" ? application : null}
+          onOpenChange={open => !open && setOpenRequest(null)}
+        />
+      </div>
+    </>
   );
 }

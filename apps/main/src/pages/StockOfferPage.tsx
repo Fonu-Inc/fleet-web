@@ -231,7 +231,7 @@ export default function StockOfferPage() {
                 asChild
                 variant="outline"
               >
-                <Link to={`${dispatcher ? "/dispatcher/devices" : "/devices"}?request=${encodeURIComponent(setupRequest)}`}>
+                <Link to={`${dispatcher ? "/dispatcher/devices" : "/devices/requests"}?request=${encodeURIComponent(setupRequest)}`}>
                   My Device Request
                 </Link>
               </Button>

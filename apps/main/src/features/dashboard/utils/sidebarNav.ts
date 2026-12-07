@@ -142,7 +142,7 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
 
   // ─── Devices & connectivity ────────────────────────────────────
   {
-    label: "Devices", href: "/devices", icon: Cpu,
+    label: "Devices", href: "/devices", icon: Cpu, manualTitle: true,
     labelByRole: {
       ENTERPRISE_ADMIN: "My Devices",
       OWNER_OPERATOR: "My Devices",

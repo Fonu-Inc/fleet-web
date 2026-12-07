@@ -1,6 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type { FleetDevice } from "@truckmoov/api/fleet";
-import type { RequestDevicePayload } from "@/features/device/components/ui/RequestDeviceDialog";
 import type {
   IoTDevice, SIMCard,
 } from "@/types";
@@ -8,7 +7,6 @@ import { useQuery } from "@tanstack/react-query";
 import { getSimsQueryOptions } from "@truckmoov/api/auth";
 import {
   exportDevices,
-  useCreateDeviceSetupRequest,
   useDevice,
   useDevices,
   useDevicesFilters,
@@ -30,7 +28,6 @@ import {
   Eye,
   Loader2,
   MoreHorizontal,
-  Plus,
   RefreshCw,
   RotateCcw,
   Search,
@@ -41,6 +38,7 @@ import {
 import {
   useEffect, useMemo, useState,
 } from "react";
+import { Navigate } from "react-router";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -54,9 +52,6 @@ import {
 } from "@/components/shadcn/alert-dialog";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
-import {
-  Card, CardContent, CardDescription, CardHeader, CardTitle,
-} from "@/components/shadcn/card";
 import { Checkbox } from "@/components/shadcn/checkbox";
 import { DataTable } from "@/components/shadcn/data-table";
 import {
@@ -91,13 +86,8 @@ import { useAuthStore } from "@/features/auth/stores/authStore";
 import { DeviceDetailsSheet } from "@/features/device/components/ui/DeviceDetailsSheet";
 import { DeviceFormDialog } from "@/features/device/components/ui/DeviceFormDialog";
 import { DeviceProvisionBadge } from "@/features/device/components/ui/DeviceProvisionBadge";
-import { DeviceRequestsTracker } from "@/features/device/components/ui/DeviceRequestsTracker";
-import { RequestDeviceDialog } from "@/features/device/components/ui/RequestDeviceDialog";
-import { InstallationGate } from "@/features/get-started/components/ui/InstallationGate";
-import { useInstallationPending } from "@/features/get-started/hooks/useInstallationPending";
-import { onboardingInProgressMessage } from "@/features/get-started/utils/installationProgress";
-import { useRequireSubscription } from "@/hooks/useRequireSubscription";
 import { cn } from "@/lib/utils";
+import { PageHeader } from "@/shared/components/layout/PageHeader";
 
 type DeviceState = "active" | "offline" | "suspended";
 
@@ -153,9 +143,7 @@ function toIoTDevice(device: FleetDevice): IoTDevice {
 }
 
 export default function DeviceManagement() {
-  const { requireSubscription } = useRequireSubscription();
-  const installationPending = useInstallationPending();
-  // ponytail: single-role check inline; extract to a helper if a third role or fourth page needs it
+  // Aggregator admins have no device list of their own: their /devices is the requests tab.
   const isAggregatorAdmin = useAuthStore(s => s.user?.role) === "AGGREGATOR_ADMIN";
 
   const [
@@ -194,10 +182,6 @@ export default function DeviceManagement() {
   const [
     isEditDialogOpen,
     setIsEditDialogOpen,
-  ] = useState(false);
-  const [
-    isRequestDialogOpen,
-    setIsRequestDialogOpen,
   ] = useState(false);
   const [
     selectedDevice,
@@ -248,7 +232,6 @@ export default function DeviceManagement() {
   const { data: vehiclesResponse } = useVehicles();
   const simsQuery = useQuery(getSimsQueryOptions({ params: { limit: 200 } }));
   const { data: deviceResponse } = useDevice(selectedDevice?.id ?? "");
-  const createDeviceSetupRequest = useCreateDeviceSetupRequest();
   const updateDevice = useUpdateDevice();
   const suspendDevice = useSuspendDevice();
   const reinstateDevice = useReinstateDevice();
@@ -380,22 +363,6 @@ export default function DeviceManagement() {
     }
     catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to update firmware");
-    }
-  };
-
-  const handleCreateDeviceSetupRequest = async (data: RequestDevicePayload) => {
-    try {
-      const result = await createDeviceSetupRequest.mutateAsync({
-        data: {
-          ...data, simRequired: false,
-        },
-      });
-      toast.success("Device request submitted");
-      return result;
-    }
-    catch (err) {
-      toast.error(onboardingInProgressMessage(err) ?? (err instanceof Error ? err.message : "Failed to submit device request"));
-      return null;
     }
   };
 
@@ -669,253 +636,246 @@ export default function DeviceManagement() {
     },
   ];
 
+  if (isAggregatorAdmin) {
+    return (
+      <Navigate
+        to="/devices/requests"
+        replace
+      />
+    );
+  }
+
   return (
     <>
       <div className="space-y-6">
-        {!isAggregatorAdmin && (
-          <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
-            {kpis.map(k => (
-              <Card key={k.label}>
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-3">
-                    <div className={cn(
-                      "flex h-10 w-10 items-center justify-center rounded-lg shrink-0",
-                      k.bg,
-                    )}
-                    >
-                      <k.icon className={cn(
-                        "h-5 w-5",
-                        k.tone,
-                      )}
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm text-muted-foreground truncate">{k.label}</p>
-                      {kpiPending
-                        ? <Skeleton className="mt-1 h-7 w-12" />
-                        : (
-                            <p className={cn(
-                              "text-xl font-bold mt-1 truncate",
-                              k.tone,
-                            )}
-                            >
-                              {k.value}
-                            </p>
-                          )}
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
-
-        <div className="flex items-center justify-end">
-          <InstallationGate pending={installationPending}>
-            <Button
-              disabled={installationPending}
-              onClick={requireSubscription(() => setIsRequestDialogOpen(true))}
+        <PageHeader
+          title="Devices"
+          description="Monitor the trackers in your fleet, their status, signal health and last-seen times."
+          align="start"
+        />
+        <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+          {kpis.map(k => (
+            <div
+              key={k.label}
+              className="rounded-2xl surface-sleek text-card-foreground"
             >
-              <Plus className="mr-2 h-4 w-4" />
-              Request Device
-            </Button>
-          </InstallationGate>
+              <div className="p-4">
+                <div className="flex items-center gap-3">
+                  <div className={cn(
+                    "flex h-10 w-10 items-center justify-center rounded-lg shrink-0",
+                    k.bg,
+                  )}
+                  >
+                    <k.icon className={cn(
+                      "h-5 w-5",
+                      k.tone,
+                    )}
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-muted-foreground truncate">{k.label}</p>
+                    {kpiPending
+                      ? <Skeleton className="mt-1 h-7 w-12" />
+                      : (
+                          <p className={cn(
+                            "text-xl font-bold mt-1 truncate",
+                            k.tone,
+                          )}
+                          >
+                            {k.value}
+                          </p>
+                        )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
 
-        {!isAggregatorAdmin && (
-          <Card>
-            <CardHeader className="space-y-4">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <CardTitle className="flex items-center gap-2">
-                    <Cpu className="h-5 w-5 text-primary" />
-                    Devices
-                    {devicesQuery.isLoading ? <Skeleton className="h-4 w-8" /> : ` (${filteredDevices.length})`}
-                  </CardTitle>
-                  <CardDescription className="mt-1">All trackers in your fleet. Monitor lifecycle status, signal health, and last-seen timestamps.</CardDescription>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleExportDevices}
-                  disabled={isExporting}
-                >
-                  {isExporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-                  {isExporting ? "Exporting..." : "Export Data"}
-                </Button>
+        <div className="rounded-2xl surface-sleek text-card-foreground">
+          <div className="flex flex-col p-6 pb-4 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
+                  <Cpu className="h-5 w-5 text-primary" />
+                  Devices
+                  {devicesQuery.isLoading ? <Skeleton className="h-4 w-8" /> : ` (${filteredDevices.length})`}
+                </h3>
+                <p className="text-sm text-muted-foreground mt-1">All trackers in your fleet, monitor lifecycle status, signal health, and last-seen timestamps.</p>
               </div>
-              <div className="flex flex-col gap-3 md:flex-row md:items-center">
-                <div className="relative flex-1 min-w-0">
-                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    placeholder="Search by IMEI, manufacturer, model..."
-                    value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
-                    className="pl-9"
-                  />
-                </div>
-                <Select
-                  value={statusFilter}
-                  onValueChange={value => setStatusFilter(value as typeof statusFilter)}
-                >
-                  <SelectTrigger className="w-full sm:w-[170px]">
-                    <SelectValue placeholder="Status" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Statuses</SelectItem>
-                    <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="offline">Offline</SelectItem>
-                    <SelectItem value="suspended">Suspended</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Popover
-                  open={isFilterOpen}
-                  onOpenChange={(open) => {
-                    setIsFilterOpen(open);
-                    if (open) {
-                      setDraftManufacturers(manufacturerFilters);
-                      setDraftLastSeen(lastSeenFilters);
-                    }
-                  }}
-                >
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      className="relative"
-                    >
-                      <SlidersHorizontal className="h-4 w-4 mr-2" />
-                      Filter
-                      {(manufacturerFilters.length > 0 || lastSeenFilters.length > 0) && (
-                        <Badge
-                          variant="secondary"
-                          className="ml-2 h-5 px-1.5 text-[10px]"
-                        >
-                          {manufacturerFilters.length + lastSeenFilters.length}
-                        </Badge>
-                      )}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent
-                    align="end"
-                    sideOffset={8}
-                    className="w-80 p-3 rounded-xl space-y-3 max-h-[70vh] overflow-y-auto"
-                  >
-                    <h4 className="text-xs font-medium text-foreground px-0.5">Only show devices by...</h4>
-                    <div className="space-y-1.5">
-                      <p className="text-xs font-medium">Manufacturer</p>
-                      <div className="space-y-1.5 pl-0.5">
-                        {manufacturers.map(m => (
-                          <label
-                            key={m}
-                            className="flex items-center gap-2 cursor-pointer select-none"
-                          >
-                            <Checkbox
-                              checked={draftManufacturers.includes(m)}
-                              onCheckedChange={c => setDraftManufacturers(prev => toggle(
-                                prev,
-                                m,
-                                Boolean(c),
-                              ))}
-                              className="h-3.5 w-3.5"
-                            />
-                            <span className="text-xs">{m}</span>
-                          </label>
-                        ))}
-                        {manufacturers.length === 0 && (
-                          <p className="text-xs text-muted-foreground">No manufacturers</p>
-                        )}
-                      </div>
-                    </div>
-                    <div className="space-y-1.5 pt-2 border-t border-border">
-                      <p className="text-xs font-medium">Last Seen</p>
-                      <div className="space-y-1.5 pl-0.5">
-                        {LAST_SEEN_OPTIONS.map(opt => (
-                          <label
-                            key={opt.v}
-                            className="flex items-center gap-2 cursor-pointer select-none"
-                          >
-                            <Checkbox
-                              checked={draftLastSeen.includes(opt.v)}
-                              onCheckedChange={c => setDraftLastSeen(prev => toggle(
-                                prev,
-                                opt.v,
-                                Boolean(c),
-                              ))}
-                              className="h-3.5 w-3.5"
-                            />
-                            <span className="text-xs">{opt.l}</span>
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="flex gap-2 pt-2 border-t border-border">
-                      <Button
-                        size="sm"
-                        className="flex-1"
-                        onClick={() => {
-                          setManufacturerFilters(draftManufacturers);
-                          setLastSeenFilters(draftLastSeen);
-                          setIsFilterOpen(false);
-                        }}
-                      >
-                        Apply
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1"
-                        onClick={() => {
-                          setManufacturerFilters([]);
-                          setLastSeenFilters([]);
-                          setIsFilterOpen(false);
-                        }}
-                      >
-                        Show All
-                      </Button>
-                    </div>
-                  </PopoverContent>
-                </Popover>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="overflow-x-auto">
-                <DataTable
-                  columns={deviceColumns}
-                  data={filteredDevices}
-                  isLoading={devicesQuery.isLoading}
-                  isError={devicesQuery.isError}
-                  errorMessage={devicesQuery.error?.message}
-                  onRetry={() => void devicesQuery.refetch()}
-                  rowClassName={() => "group transition-colors hover:bg-secondary/30"}
-                  hasActiveFilters={!!searchQuery || statusFilter !== "all" || manufacturerFilters.length > 0 || lastSeenFilters.length > 0}
-                  emptyState={(
-                    <div className="flex flex-col items-center justify-center py-4 text-center">
-                      <Cpu className="h-12 w-12 text-muted-foreground mb-4" />
-                      <h3 className="text-lg font-medium text-foreground">No devices found</h3>
-                      <p className="text-sm text-muted-foreground mt-1">Request your first device to get started</p>
-                    </div>
-                  )}
-                  filteredEmptyState={(
-                    <div className="flex flex-col items-center justify-center py-4 text-center">
-                      <Cpu className="h-12 w-12 text-muted-foreground mb-4" />
-                      <h3 className="text-lg font-medium text-foreground">No devices found</h3>
-                      <p className="text-sm text-muted-foreground mt-1">Try adjusting your filters</p>
-                    </div>
-                  )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleExportDevices}
+                disabled={isExporting}
+              >
+                {isExporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+                {isExporting ? "Exporting..." : "Export Data"}
+              </Button>
+            </div>
+            <div className="flex flex-col gap-3 md:flex-row md:items-center">
+              <div className="relative flex-1 min-w-0">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Search by IMEI, manufacturer, model..."
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  className="pl-9"
                 />
               </div>
-            </CardContent>
-          </Card>
-        )}
-
-        <DeviceRequestsTracker />
+              <Select
+                value={statusFilter}
+                onValueChange={value => setStatusFilter(value as typeof statusFilter)}
+              >
+                <SelectTrigger className="w-full sm:w-[170px]">
+                  <SelectValue placeholder="Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Statuses</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="offline">Offline</SelectItem>
+                  <SelectItem value="suspended">Suspended</SelectItem>
+                </SelectContent>
+              </Select>
+              <Popover
+                open={isFilterOpen}
+                onOpenChange={(open) => {
+                  setIsFilterOpen(open);
+                  if (open) {
+                    setDraftManufacturers(manufacturerFilters);
+                    setDraftLastSeen(lastSeenFilters);
+                  }
+                }}
+              >
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className="relative"
+                  >
+                    <SlidersHorizontal className="h-4 w-4 mr-2" />
+                    Filter
+                    {(manufacturerFilters.length > 0 || lastSeenFilters.length > 0) && (
+                      <Badge
+                        variant="secondary"
+                        className="ml-2 h-5 px-1.5 text-[10px]"
+                      >
+                        {manufacturerFilters.length + lastSeenFilters.length}
+                      </Badge>
+                    )}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent
+                  align="end"
+                  sideOffset={8}
+                  className="w-80 p-3 rounded-xl space-y-3 max-h-[70vh] overflow-y-auto"
+                >
+                  <h4 className="text-xs font-medium text-foreground px-0.5">Only show devices by...</h4>
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-medium">Manufacturer</p>
+                    <div className="space-y-1.5 pl-0.5">
+                      {manufacturers.map(m => (
+                        <label
+                          key={m}
+                          className="flex items-center gap-2 cursor-pointer select-none"
+                        >
+                          <Checkbox
+                            checked={draftManufacturers.includes(m)}
+                            onCheckedChange={c => setDraftManufacturers(prev => toggle(
+                              prev,
+                              m,
+                              Boolean(c),
+                            ))}
+                            className="h-3.5 w-3.5"
+                          />
+                          <span className="text-xs">{m}</span>
+                        </label>
+                      ))}
+                      {manufacturers.length === 0 && (
+                        <p className="text-xs text-muted-foreground">No manufacturers</p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="space-y-1.5 pt-2 border-t border-border">
+                    <p className="text-xs font-medium">Last Seen</p>
+                    <div className="space-y-1.5 pl-0.5">
+                      {LAST_SEEN_OPTIONS.map(opt => (
+                        <label
+                          key={opt.v}
+                          className="flex items-center gap-2 cursor-pointer select-none"
+                        >
+                          <Checkbox
+                            checked={draftLastSeen.includes(opt.v)}
+                            onCheckedChange={c => setDraftLastSeen(prev => toggle(
+                              prev,
+                              opt.v,
+                              Boolean(c),
+                            ))}
+                            className="h-3.5 w-3.5"
+                          />
+                          <span className="text-xs">{opt.l}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex gap-2 pt-2 border-t border-border">
+                    <Button
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => {
+                        setManufacturerFilters(draftManufacturers);
+                        setLastSeenFilters(draftLastSeen);
+                        setIsFilterOpen(false);
+                      }}
+                    >
+                      Apply
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => {
+                        setManufacturerFilters([]);
+                        setLastSeenFilters([]);
+                        setIsFilterOpen(false);
+                      }}
+                    >
+                      Show All
+                    </Button>
+                  </div>
+                </PopoverContent>
+              </Popover>
+            </div>
+          </div>
+          <div className="p-6 pt-0">
+            <div className="overflow-x-auto">
+              <DataTable
+                columns={deviceColumns}
+                data={filteredDevices}
+                isLoading={devicesQuery.isLoading}
+                isError={devicesQuery.isError}
+                errorMessage={devicesQuery.error?.message}
+                onRetry={() => void devicesQuery.refetch()}
+                rowClassName={() => "group transition-colors hover:bg-secondary/30"}
+                hasActiveFilters={!!searchQuery || statusFilter !== "all" || manufacturerFilters.length > 0 || lastSeenFilters.length > 0}
+                emptyState={(
+                  <div className="flex flex-col items-center justify-center py-4 text-center">
+                    <Cpu className="h-12 w-12 text-muted-foreground mb-4" />
+                    <h3 className="text-lg font-medium text-foreground">No devices found</h3>
+                    <p className="text-sm text-muted-foreground mt-1">Request your first device to get started</p>
+                  </div>
+                )}
+                filteredEmptyState={(
+                  <div className="flex flex-col items-center justify-center py-4 text-center">
+                    <Cpu className="h-12 w-12 text-muted-foreground mb-4" />
+                    <h3 className="text-lg font-medium text-foreground">No devices found</h3>
+                    <p className="text-sm text-muted-foreground mt-1">Try adjusting your filters</p>
+                  </div>
+                )}
+              />
+            </div>
+          </div>
+        </div>
       </div>
-
-      <RequestDeviceDialog
-        open={isRequestDialogOpen}
-        onOpenChange={setIsRequestDialogOpen}
-        onSubmit={handleCreateDeviceSetupRequest}
-      />
 
       <DeviceFormDialog
         open={isEditDialogOpen}
