@@ -196,6 +196,7 @@ export function WaitlistTab() {
             showInstaller={false}
             statusLabel={statusOf}
             minWidth="min-w-[960px]"
+            tenantWidth="max-w-[200px]"
             onView={setViewing}
             emptyText={waiting.length ? "No waitlisted installations match your search or filters." : "No installations are waiting for assignment."}
           />

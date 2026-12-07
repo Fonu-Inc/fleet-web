@@ -22,9 +22,11 @@ import { useAuthStore } from "@/stores/authStore";
 function firstLastInitials(name: string) {
   const words = name.split(/\s+/).filter(Boolean);
   if (!words.length)
-    return "-";
+    return "U";
   return `${words[0][0]}${words.length > 1 ? words[words.length - 1][0] : ""}`.toUpperCase();
 }
+
+const ROLE_LABEL = "Device Partner";
 
 export function UserProfileDropdown() {
   const email = useAuthStore(s => s.user?.email);
@@ -35,7 +37,7 @@ export function UserProfileDropdown() {
     setTheme,
   } = useTheme();
   const isDark = theme === "dark";
-  const name = usePartnerProfileStore(st => st.profile.organizationName);
+  const name = usePartnerProfileStore(st => st.profile.organizationName) || "User";
   const profileImage = usePartnerProfileStore(st => st.profileImage);
 
   return (
@@ -49,7 +51,9 @@ export function UserProfileDropdown() {
             ? (
                 <img
                   src={profileImage}
-                  alt={name}
+                  alt="Profile picture"
+                  width={28}
+                  height={28}
                   className="h-7 w-7 rounded-full object-cover"
                 />
               )
@@ -60,19 +64,20 @@ export function UserProfileDropdown() {
               )}
           <span className="hidden sm:flex flex-col items-start leading-tight">
             <span className="text-xs font-semibold text-foreground truncate max-w-[140px]">{name}</span>
-            <span className="text-[10px] font-medium text-primary truncate max-w-[140px]">Device Partner</span>
+            <span className="text-[10px] font-medium text-primary truncate max-w-[140px]">{ROLE_LABEL}</span>
           </span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        className="w-72 bg-popover border-border"
+        className="w-56 bg-popover border-border"
         align="end"
         forceMount
       >
         <DropdownMenuLabel className="font-normal">
-          <div className="flex min-w-0 flex-col space-y-1">
-            <p className="truncate text-sm font-medium leading-none">{name}</p>
-            <p className="truncate text-xs leading-none text-muted-foreground">{email || "-"}</p>
+          <div className="flex flex-col space-y-1">
+            <p className="text-sm font-medium leading-none">{name}</p>
+            <p className="text-xs leading-none text-muted-foreground">{email || "-"}</p>
+            <p className="text-xs leading-none text-muted-foreground mt-1">{ROLE_LABEL}</p>
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />

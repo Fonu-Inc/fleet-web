@@ -1,4 +1,6 @@
 import type { SetupTask } from "@/features/partner-get-started/components/ui/SetupTaskList";
+import { useQuery } from "@tanstack/react-query";
+import { partnerKycQueryOptions } from "@truckmoov/api/auth/device-partner";
 import { useEffect } from "react";
 import {
   Navigate, useNavigate, useSearchParams,
@@ -6,8 +8,8 @@ import {
 import { SetupTaskList } from "@/features/partner-get-started/components/ui/SetupTaskList";
 import { VerificationForm } from "@/features/partner-get-started/components/ui/VerificationForm";
 import { WelcomeDialog } from "@/features/partner-get-started/components/ui/WelcomeDialog";
+import { isKycDone } from "@/features/partner-get-started/utils/verification";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
-import { useKycSubmitted } from "@/shared/hooks/useKycSubmitted";
 import { useOnboardingStore } from "@/shared/stores/partnerOnboardingStore";
 import { usePartnerProfileStore } from "@/shared/stores/partnerProfileStore";
 
@@ -15,13 +17,14 @@ import { usePartnerProfileStore } from "@/shared/stores/partnerProfileStore";
  * Get Started: the Verify Your Account list, or the Verification form at `?screen=verification`.
  * Verification is the only required step; the rest are optional. Retired once another page is
  * opened after verification (DashboardLayout), after which this route sends the partner home.
+ * As in the design app, an unverified partner (none sent, or rejected) always sees it.
  */
 export default function GetStartedPage() {
   const organizationName = usePartnerProfileStore(st => st.profile.organizationName);
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const isVerification = params.get("screen") === "verification";
-  const submitted = useKycSubmitted();
+  const submitted = isKycDone(useQuery(partnerKycQueryOptions()).data?.status);
   const steps = useOnboardingStore(s => s.steps);
   const retired = useOnboardingStore(s => s.retired);
   const welcomeSeen = useOnboardingStore(s => s.welcomeSeen);
@@ -52,7 +55,7 @@ export default function GetStartedPage() {
     },
   ];
 
-  if (retired || tasks.every(t => t.done)) {
+  if ((retired && submitted) || tasks.every(t => t.done)) {
     return (
       <Navigate
         to="/"

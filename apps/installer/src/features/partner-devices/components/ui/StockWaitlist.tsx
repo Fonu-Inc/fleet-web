@@ -230,10 +230,8 @@ export function StockWaitlist() {
                   <TableCell>{r.entry.quantity}</TableCell>
                   <TableCell>{r.stillWaiting}</TableCell>
                   <TableCell>
-                    <ToneBadge
-                      tone={false}
-                      className="rounded-full whitespace-nowrap hover:bg-inherit bg-muted text-muted-foreground"
-                    >
+                    {/* The design's colour map is keyed by its own labels ("Waiting for Stock", …), so these fall back to muted. */}
+                    <ToneBadge className="rounded-full whitespace-nowrap hover:bg-inherit bg-muted text-muted-foreground">
                       {r.status}
                     </ToneBadge>
                   </TableCell>

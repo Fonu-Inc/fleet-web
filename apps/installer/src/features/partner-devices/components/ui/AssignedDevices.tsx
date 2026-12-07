@@ -23,11 +23,8 @@ import {
   SignalLow,
   SignalZero,
 } from "lucide-react";
-import {
-  useEffect, useState,
-} from "react";
+import { useState } from "react";
 import { toast } from "sonner";
-import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import {
   Dialog,
@@ -45,7 +42,6 @@ import {
 } from "@/components/shadcn/dropdown-menu";
 import { ExportButton } from "@/components/shadcn/export-button";
 import { Input } from "@/components/shadcn/input";
-import { Label } from "@/components/shadcn/label";
 import {
   buildEmptyDraft, PlatformFilterPopover,
 } from "@/components/shadcn/platform-filter-popover";
@@ -56,6 +52,7 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/shadcn/table";
+import { EditDeviceForm } from "@/features/partner-devices/components/forms/EditDeviceForm";
 import {
   assignedDevices,
   DEVICE_STATE_CLASS,
@@ -65,7 +62,9 @@ import {
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/shared/components/ui/Card";
+import { IconCell } from "@/shared/components/ui/IconCell";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
+import { ToneBadge } from "@/shared/components/ui/ToneBadge";
 import { usePartnerStore } from "@/shared/stores/partnerStore";
 
 const STATUS_FILTERS = [
@@ -84,25 +83,6 @@ const STATUS_FILTERS = [
   {
     value: "suspended",
     label: "Suspended",
-  },
-];
-
-const PROTOCOLS = [
-  {
-    value: "tcp",
-    label: "TCP",
-  },
-  {
-    value: "http",
-    label: "HTTP",
-  },
-  {
-    value: "mqtt",
-    label: "MQTT",
-  },
-  {
-    value: "udp",
-    label: "UDP",
   },
 ];
 
@@ -150,14 +130,12 @@ function FILTER_FIELDS(tenants: string[], manufacturers: string[]) {
 
 function signalIcon(d: AssignedDevice) {
   // The design keys this off the raw "assigned" status, so in practice only the signal decides.
-  if (d.signal === null)
-    return <Signal className="h-4 w-4 text-muted-foreground" />;
+  if (!d.signal)
+    return <SignalZero className="h-4 w-4 text-muted-foreground" />;
   if (d.signal >= 70)
     return <Signal className="h-4 w-4 text-success" />;
   return d.signal >= 30 ? <SignalLow className="h-4 w-4 text-warning" /> : <SignalZero className="h-4 w-4 text-destructive" />;
 }
-
-const DEVICE_DESCRIPTION = "Tracking equipment, connectivity details, and current status.";
 
 function Row({
   k, v, mono,
@@ -171,221 +149,6 @@ function Row({
       <span className="text-muted-foreground">{k}</span>
       <span className={mono ? "font-mono" : undefined}>{v}</span>
     </div>
-  );
-}
-
-function EditDeviceDialog({
-  device, manufacturers, models, onClose,
-}: {
-  device: AssignedDevice | null;
-  manufacturers: string[];
-  models: string[];
-  onClose: () => void;
-}) {
-  const editDevice = usePartnerStore(s => s.editDevice);
-  const [
-    form,
-    setForm,
-  ] = useState({
-    imei: "",
-    manufacturer: "",
-    model: "",
-    firmwareVersion: "",
-    protocol: "tcp",
-    status: "active" as DeviceState,
-  });
-  const [
-    error,
-    setError,
-  ] = useState("");
-
-  useEffect(
-    () => {
-      if (!device)
-        return;
-      setForm({
-        imei: device.imei,
-        manufacturer: device.manufacturer,
-        model: device.model,
-        firmwareVersion: device.firmwareVersion,
-        protocol: device.protocol,
-        status: device.state,
-      });
-      setError("");
-    },
-    [device],
-  );
-
-  const set = (patch: Partial<typeof form>) => setForm(f => ({
-    ...f,
-    ...patch,
-  }));
-  const save = () => {
-    if (!device)
-      return;
-    if (!/^\d{15}$/.test(form.imei)) {
-      setError("IMEI must be 15 digits");
-      return;
-    }
-    void editDevice(
-      device.key,
-      form,
-    ).then((r) => {
-      if (!r.ok)
-        return toast.error(r.error);
-      toast.success("Device details saved");
-      onClose();
-    });
-  };
-
-  return (
-    <Dialog
-      open={!!device}
-      onOpenChange={o => !o && onClose()}
-    >
-      <DialogContent className="sm:max-w-[500px]">
-        <DialogHeader>
-          <DialogTitle>Edit Device Details</DialogTitle>
-          <DialogDescription>
-            Update the device record for
-            {" "}
-            {device?.manufacturer}
-            {" "}
-            {device?.model}
-            .
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            save();
-          }}
-        >
-          <div className="space-y-2">
-            <Label
-              htmlFor="edit-imei"
-              className={error ? "text-destructive" : undefined}
-            >
-              IMEI Number
-            </Label>
-            <Input
-              id="edit-imei"
-              placeholder="359779090012345"
-              maxLength={15}
-              value={form.imei}
-              onChange={(e) => {
-                set({ imei: e.target.value });
-                setError("");
-              }}
-            />
-            {error && <p className="text-sm font-medium text-destructive">{error}</p>}
-          </div>
-          <div className="space-y-2">
-            <Label>Manufacturer</Label>
-            <Select
-              value={form.manufacturer}
-              onValueChange={manufacturer => set({ manufacturer })}
-            >
-              <SelectTrigger><SelectValue placeholder="Select manufacturer" /></SelectTrigger>
-              <SelectContent>
-                {manufacturers.map(m => (
-                  <SelectItem
-                    key={m}
-                    value={m}
-                  >
-                    {m}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label>Model</Label>
-            <Select
-              value={form.model}
-              onValueChange={model => set({ model })}
-            >
-              <SelectTrigger><SelectValue placeholder="Select model" /></SelectTrigger>
-              <SelectContent>
-                {[
-                  ...new Set([
-                    ...models,
-                    form.model,
-                  ].filter(Boolean)),
-                ].map(m => (
-                  <SelectItem
-                    key={m}
-                    value={m}
-                  >
-                    {m}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="edit-firmware">Firmware Version</Label>
-            <Input
-              id="edit-firmware"
-              placeholder="e.g. 1.0.0"
-              value={form.firmwareVersion}
-              onChange={e => set({ firmwareVersion: e.target.value })}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label>Protocol</Label>
-              <Select
-                value={form.protocol}
-                onValueChange={protocol => set({ protocol })}
-              >
-                <SelectTrigger><SelectValue placeholder="Select protocol" /></SelectTrigger>
-                <SelectContent>
-                  {PROTOCOLS.map(p => (
-                    <SelectItem
-                      key={p.value}
-                      value={p.value}
-                    >
-                      {p.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Status</Label>
-              <Select
-                value={form.status}
-                onValueChange={status => set({ status: status as DeviceState })}
-              >
-                <SelectTrigger><SelectValue placeholder="Select status" /></SelectTrigger>
-                <SelectContent>
-                  {STATUS_FILTERS.slice(1).map(s => (
-                    <SelectItem
-                      key={s.value}
-                      value={s.value}
-                    >
-                      {s.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <div className="flex justify-end gap-3 pt-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-            >
-              Cancel
-            </Button>
-            <Button type="submit">Save Changes</Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }
 
@@ -461,7 +224,6 @@ function DeviceDetailsDialog({
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-medium">Device Health</CardTitle>
-                <CardDescription>{DEVICE_DESCRIPTION}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-2">
@@ -711,7 +473,12 @@ export function AssignedDevices() {
                     )
                   : shown.map(d => (
                       <TableRow key={d.key}>
-                        <TableCell className="font-mono text-sm whitespace-nowrap">{d.imei}</TableCell>
+                        <IconCell
+                          icon={Cpu}
+                          className="font-mono text-sm whitespace-nowrap"
+                        >
+                          {d.imei}
+                        </IconCell>
                         <TableCell>
                           <div>
                             <p className="font-medium">{d.manufacturer}</p>
@@ -721,28 +488,35 @@ export function AssignedDevices() {
                         <TableCell>
                           <div className="flex items-center gap-2">
                             <Building2 className="h-4 w-4 text-muted-foreground" />
-                            <span
-                              className="text-sm truncate max-w-[150px]"
-                              title={d.tenant}
-                            >
-                              {d.tenant}
-                            </span>
+                            {d.tenant === "—"
+                              ? <span className="text-xs text-muted-foreground">—</span>
+                              : (
+                                  <span
+                                    className="text-sm truncate max-w-[150px]"
+                                    title={d.tenant}
+                                  >
+                                    {d.tenant}
+                                  </span>
+                                )}
                           </div>
                         </TableCell>
                         <TableCell>
-                          <Badge
+                          <ToneBadge
                             variant="outline"
                             className={`border-transparent ${DEVICE_STATE_CLASS[d.state]}`}
                           >
                             {DEVICE_STATE_LABEL[d.state]}
-                          </Badge>
+                          </ToneBadge>
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-2">
                             {signalIcon(d)}
-                            <span className="text-sm">
-                              {d.signal === null ? "—" : `${d.signal}%`}
-                            </span>
+                            {d.signal !== null && (
+                              <span className="text-sm">
+                                {d.signal}
+                                %
+                              </span>
+                            )}
                           </div>
                         </TableCell>
                         <TableCell className="text-sm text-muted-foreground whitespace-nowrap">{lastSeenLabel(d.minutesSinceSeen)}</TableCell>
@@ -818,7 +592,7 @@ export function AssignedDevices() {
         device={viewing}
         onClose={() => setViewing(null)}
       />
-      <EditDeviceDialog
+      <EditDeviceForm
         device={editing}
         manufacturers={[...new Set(models.map(m => m.manufacturer))]}
         models={[...new Set(models.map(m => m.model))]}

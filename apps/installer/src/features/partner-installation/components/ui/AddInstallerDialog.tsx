@@ -77,6 +77,10 @@ export function AddInstallerDialog({
     errors,
     setErrors,
   ] = useState<Partial<Record<keyof Form, string>>>({});
+  const [
+    creating,
+    setCreating,
+  ] = useState(false);
 
   const close = (next: boolean) => {
     if (!next) {
@@ -91,11 +95,12 @@ export function AddInstallerDialog({
     setErrors(found);
     if (Object.keys(found).length)
       return;
+    setCreating(true);
     const result = await inviteInstaller({
       name: `${form.firstName.trim()} ${form.lastName.trim()}`,
       email: form.email.trim(),
       phone: form.phone.trim(),
-    });
+    }).finally(() => setCreating(false));
     if (!result.ok) {
       toast.error(result.error);
       return;
@@ -149,8 +154,9 @@ export function AddInstallerDialog({
           <Button
             type="button"
             onClick={submit}
+            disabled={creating}
           >
-            Add Installer
+            {creating ? "Creating installer…" : "Add Installer"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -44,6 +44,11 @@ const TENANT_TYPES = [
 ];
 
 const HISTORY_STATUSES: JobStatus[] = ["Done"];
+const ACTIVE_STATUSES: JobStatus[] = [
+  "Offered",
+  "Scheduled",
+  "In Progress",
+];
 
 const DATE_COLUMNS: Record<View, DateColumn[]> = {
   active: [
@@ -157,7 +162,8 @@ export function InstallationsTab() {
   );
   const count = (s: JobStatus) => jobs.filter(j => j.status === s).length;
   const dateColumns = DATE_COLUMNS[view];
-  const statusesInView = [...new Set(jobs.filter(inView).map(j => jobStatusGroup(j.status)))];
+  // The design lists every status of the view, whether or not a job has it yet.
+  const statusesInView = [...new Set((view === "history" ? HISTORY_STATUSES : ACTIVE_STATUSES).map(jobStatusGroup))];
   const resetPage = <T,>(fn: (v: T) => void) => (v: T) => {
     fn(v);
     setPage(1);

@@ -1,6 +1,6 @@
 import type { CheckedStockRow } from "@/features/partner-devices/utils/stockCsv";
 import {
-  CircleCheck, Download, LoaderCircle, TriangleAlert, Upload,
+  CircleCheck, Cpu, Download, LoaderCircle, TriangleAlert, Upload,
 } from "lucide-react";
 import {
   useRef, useState,
@@ -28,6 +28,7 @@ import {
   stockErrorReport,
   stockTemplate,
 } from "@/features/partner-devices/utils/stockCsv";
+import { IconCell } from "@/shared/components/ui/IconCell";
 import { useOnboardingStore } from "@/shared/stores/partnerOnboardingStore";
 import { usePartnerStore } from "@/shared/stores/partnerStore";
 import { downloadCsv } from "@/shared/utils/csv";
@@ -256,7 +257,7 @@ export function AddStockDialog({
                           key={r.line}
                           className={r.errors.length ? "bg-destructive/5" : undefined}
                         >
-                          <TableCell>{r.line}</TableCell>
+                          <IconCell icon={Cpu}>{r.line}</IconCell>
                           <TableCell className={`font-mono text-xs ${r.errors.some(e => e.includes("IMEI")) ? "text-destructive" : ""}`}>
                             {r.imei || "Missing"}
                           </TableCell>
@@ -327,7 +328,7 @@ export function AddStockDialog({
                       Columns:
                       {" "}
                       {STOCK_CSV_COLUMNS.join(", ")}
-                      .
+                      . SIM numbers are not needed.
                     </p>
                   </div>
                   <Button

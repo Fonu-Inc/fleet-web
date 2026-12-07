@@ -1,4 +1,15 @@
+import type { KycStatus } from "@truckmoov/api/auth/device-partner";
 import type { VerificationDraft } from "@/shared/stores/partnerOnboardingStore";
+
+/**
+ * The design app's "Submitted or Verified": the verification step is done. A rejected
+ * verification is open again, so the partner can correct it and submit it once more.
+ */
+export function isKycDone(status: KycStatus | undefined) {
+  return status === "verifying" || status === "manual_review" || status === "verified";
+}
+
+export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 
 /** The verification documents, in the design app's order. */
 export const VERIFICATION_DOCUMENTS = [

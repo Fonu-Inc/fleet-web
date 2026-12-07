@@ -57,9 +57,19 @@ export function TicketDetailsDialog({
           defaultValue="details"
           className="space-y-4"
         >
-          <TabsList>
-            <TabsTrigger value="details">Ticket Details</TabsTrigger>
-            <TabsTrigger value="conversation">Conversation</TabsTrigger>
+          <TabsList className="rounded-xl">
+            <TabsTrigger
+              value="details"
+              className="rounded-lg px-3.5"
+            >
+              Ticket Details
+            </TabsTrigger>
+            <TabsTrigger
+              value="conversation"
+              className="rounded-lg px-3.5"
+            >
+              Conversation
+            </TabsTrigger>
           </TabsList>
           <TabsContent
             value="details"

@@ -34,7 +34,7 @@ export function DashboardLayout() {
       <ErrorBoundary><DashboardSidebar /></ErrorBoundary>
       <div
         className={cn(
-          "flex min-h-screen min-w-0 flex-col bg-card",
+          "flex min-h-screen min-w-0 flex-col bg-card transition-all duration-300",
           collapsed ? "md:ml-20" : "md:ml-64",
         )}
       >

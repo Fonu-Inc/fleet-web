@@ -77,13 +77,17 @@ function statusOf(w: WaitlistEntry) {
   return w.allocated > 0 ? "Partly Allocated" : "Waiting for stock";
 }
 
+/** Table badge: these waitlist states are none of the review states, so the design's muted fallback. */
 function statusBadge(status: string) {
   return (
     <ToneBadge
-      tone="neutral"
-      className="shadow-none"
+      variant="outline"
+      className="bg-muted text-muted-foreground border-border"
     >
-      {status}
+      {status.replace(
+        /_/g,
+        " ",
+      )}
     </ToneBadge>
   );
 }
@@ -390,7 +394,7 @@ export function DeviceRequests() {
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-6">
-                <div className="flex flex-wrap items-center gap-2">{statusBadge(open.status)}</div>
+                <div className="flex flex-wrap items-center gap-2"><ToneBadge variant="outline">{open.status}</ToneBadge></div>
                 <Separator />
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">

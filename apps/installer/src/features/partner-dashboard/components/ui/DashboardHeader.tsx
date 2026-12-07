@@ -72,6 +72,81 @@ function isTyping(e: KeyboardEvent) {
   return t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable;
 }
 
+const IS_MAC = typeof navigator !== "undefined" && navigator.platform.toUpperCase().includes("MAC");
+
+/** A shortcut as the design app prints it: "Ctrl+K" here, "⌘K" on a Mac. */
+function shortcutLabel(key: string, mods: {
+  ctrl?: boolean;
+  shift?: boolean;
+} = {}) {
+  const parts = [
+    ...(mods.ctrl ? [IS_MAC ? "⌘" : "Ctrl"] : []),
+    ...(mods.shift ? [IS_MAC ? "⇧" : "Shift"] : []),
+    key === "Escape" ? "Esc" : key.toUpperCase(),
+  ];
+  return parts.join(IS_MAC ? "" : "+");
+}
+
+const SEARCH_SHORTCUT = shortcutLabel(
+  "k",
+  { ctrl: true },
+);
+
+/** The design app's shortcut sheet, grouped by category in this order. */
+const SHORTCUT_GROUPS = [
+  {
+    category: "Navigation",
+    items: [
+      {
+        keys: SEARCH_SHORTCUT,
+        description: "Open search",
+      },
+      {
+        keys: "/",
+        description: "Focus search field",
+      },
+    ],
+  },
+  {
+    category: "Actions",
+    items: [
+      {
+        keys: shortcutLabel(
+          "r",
+          {
+            ctrl: true,
+            shift: true,
+          },
+        ),
+        description: "Refresh data",
+      },
+      {
+        keys: shortcutLabel(
+          "n",
+          { ctrl: true },
+        ),
+        description: "Create new item",
+      },
+    ],
+  },
+  {
+    category: "General",
+    items: [
+      {
+        keys: shortcutLabel("Escape"),
+        description: "Close dialog / Cancel",
+      },
+      {
+        keys: shortcutLabel(
+          "?",
+          { shift: true },
+        ),
+        description: "Show keyboard shortcuts",
+      },
+    ],
+  },
+];
+
 /** The Verification screen puts its way back in the top bar, as in the design app. */
 function HeaderLeading() {
   const { pathname } = useLocation();
@@ -95,8 +170,9 @@ function HeaderLeading() {
 }
 
 /**
- * ponytail: device stock is the searchable thing in this portal, so Enter hands the
- * query to the Stock screen, which seeds its search boxes from `?search=`.
+ * The design app's search box ("Search...", Ctrl+K or `/`, Esc closes). ponytail: the design's
+ * Enter does nothing; here it hands the query to the Stock screen, which seeds its search
+ * boxes from `?search=`, since device stock is the searchable thing in this portal.
  */
 function HeaderSearch() {
   const navigate = useNavigate();
@@ -144,7 +220,7 @@ function HeaderSearch() {
               <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 autoFocus
-                placeholder="Search devices..."
+                placeholder="Search..."
                 value={value}
                 onChange={e => setValue(e.target.value)}
                 onKeyDown={(e) => {
@@ -169,7 +245,7 @@ function HeaderSearch() {
         : (
             <ShortcutTooltip
               content="Search"
-              shortcut="Ctrl+K"
+              shortcut={SEARCH_SHORTCUT}
             >
               <Button
                 variant="ghost"
@@ -185,25 +261,6 @@ function HeaderSearch() {
     </div>
   );
 }
-
-const SHORTCUTS = [
-  [
-    "Ctrl+K",
-    "Search devices",
-  ],
-  [
-    "/",
-    "Search devices",
-  ],
-  [
-    "Esc",
-    "Close dialog / Cancel",
-  ],
-  [
-    "Shift+?",
-    "Show keyboard shortcuts",
-  ],
-] as const;
 
 function ShortcutsButton() {
   const [
@@ -253,25 +310,36 @@ function ShortcutsButton() {
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Keyboard Shortcuts</DialogTitle>
+            <DialogTitle className="flex items-center gap-2">⌨️ Keyboard Shortcuts</DialogTitle>
             <DialogDescription>Use these shortcuts to navigate faster</DialogDescription>
           </DialogHeader>
-          <div className="space-y-2 pt-2">
-            {SHORTCUTS.map(([
-              keys,
-              label,
-            ]) => (
-              <div
-                key={keys}
-                className="flex items-center justify-between py-2 border-b border-border/50 last:border-0"
-              >
-                <span className="text-sm">{label}</span>
-                <kbd className="inline-flex h-6 min-w-[24px] items-center justify-center gap-1 rounded border border-border bg-muted px-2 font-mono text-xs font-medium text-muted-foreground">
-                  {keys}
-                </kbd>
+          <div className="space-y-6 pt-4">
+            {SHORTCUT_GROUPS.map(group => (
+              <div key={group.category}>
+                <h4 className="text-sm font-medium text-muted-foreground mb-3">{group.category}</h4>
+                <div className="space-y-2">
+                  {group.items.map(item => (
+                    <div
+                      key={item.description}
+                      className="flex items-center justify-between py-2 border-b border-border/50 last:border-0"
+                    >
+                      <span className="text-sm">{item.description}</span>
+                      <kbd className="inline-flex h-6 min-w-[24px] items-center justify-center gap-1 rounded border border-border bg-muted px-2 font-mono text-xs font-medium text-muted-foreground">
+                        {item.keys}
+                      </kbd>
+                    </div>
+                  ))}
+                </div>
               </div>
             ))}
           </div>
+          <p className="text-xs text-muted-foreground text-center pt-2">
+            Press
+            {" "}
+            <kbd className="inline-flex h-5 items-center rounded border border-border bg-muted px-1.5 font-mono text-[10px]">Esc</kbd>
+            {" "}
+            to close
+          </p>
         </DialogContent>
       </Dialog>
     </>

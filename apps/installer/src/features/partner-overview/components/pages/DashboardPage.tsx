@@ -125,8 +125,9 @@ function ViewAll({ to }: { to: string }) {
 }
 
 /**
- * The Device Partner dashboard. ponytail: every figure comes from the browser demo store
- * (`usePartnerStore`) until the partner endpoints ship.
+ * The Device Partner dashboard, a copy of the design app's `/device-partner` page. Every figure
+ * comes from the partner API through `usePartnerStore`; the period filter applies to
+ * installations and alerts, as in the design.
  */
 export default function DashboardPage() {
   const organizationName = usePartnerProfileStore(st => st.profile.organizationName);

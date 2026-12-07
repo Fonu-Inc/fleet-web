@@ -38,7 +38,7 @@ const ACTIVE_DATE_COLUMNS: DateColumn[] = [
  */
 export function InstallationsTable({
   jobs, installers, dateColumns = ACTIVE_DATE_COLUMNS, onView, emptyText, showInstaller = true,
-  statusLabel = job => JOB_STATUS_LABEL[job.status], minWidth = "min-w-[1000px]",
+  statusLabel = job => JOB_STATUS_LABEL[job.status], minWidth = "min-w-[1000px]", tenantWidth = "max-w-[220px]",
 }: {
   jobs: Installation[];
   installers: Installer[];
@@ -49,6 +49,8 @@ export function InstallationsTable({
   showInstaller?: boolean;
   statusLabel?: (job: Installation) => string;
   minWidth?: string;
+  /** The waitlist's Tenant column is narrower (`max-w-[200px]`). */
+  tenantWidth?: string;
 }) {
   const installerName = (job: Installation) => installers.find(i => i.id === job.installerId)?.name ?? "Not assigned";
   const headers = [
@@ -75,7 +77,7 @@ export function InstallationsTable({
             <TableRow key={job.id}>
               <IconCell
                 icon={HardHat}
-                className="max-w-[220px] whitespace-normal font-medium"
+                className={`${tenantWidth} whitespace-normal font-medium`}
               >
                 {job.customer}
               </IconCell>

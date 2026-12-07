@@ -21,6 +21,7 @@ import {
   useEffect, useRef, useState,
 } from "react";
 import { toast } from "sonner";
+import { QueryState } from "@/components/QueryState";
 import {
   Avatar, AvatarFallback, AvatarImage,
 } from "@/components/shadcn/avatar";
@@ -30,7 +31,9 @@ import { Label } from "@/components/shadcn/label";
 import { Progress } from "@/components/shadcn/progress";
 import {
   DOCUMENT_TYPES,
+  isKycDone,
   MAX_DOCUMENT_BYTES,
+  MAX_LOGO_BYTES,
   validateVerification,
   VERIFICATION_DOCUMENTS,
   verificationProgress,
@@ -92,20 +95,28 @@ function draftFromKyc(kyc: KycView, partner?: {
 export function VerificationForm({ onSubmitted }: { onSubmitted: () => void }) {
   const kyc = useQuery(partnerKycQueryOptions());
   const profile = useQuery(partnerProfileQueryOptions());
-  if (kyc.isLoading || profile.isLoading)
-    return <p className="text-sm text-muted-foreground">Loading verification…</p>;
-  if (!kyc.data)
-    return <p className="text-sm text-destructive">Verification could not be loaded. Please refresh the page.</p>;
   return (
-    <VerificationFormBody
-      kyc={kyc.data}
-      initialLogo={profile.data?.logoUrl ?? null}
-      seed={draftFromKyc(
-        kyc.data,
-        profile.data,
+    <QueryState
+      query={{
+        isLoading: kyc.isLoading || profile.isLoading,
+        isError: kyc.isError,
+        error: kyc.error,
+        refetch: kyc.refetch,
+      }}
+      errorMessage="Verification could not be loaded."
+    >
+      {kyc.data && (
+        <VerificationFormBody
+          kyc={kyc.data}
+          initialLogo={profile.data?.logoUrl ?? null}
+          seed={draftFromKyc(
+            kyc.data,
+            profile.data,
+          )}
+          onSubmitted={onSubmitted}
+        />
       )}
-      onSubmitted={onSubmitted}
-    />
+    </QueryState>
   );
 }
 
@@ -126,7 +137,7 @@ function VerificationFormBody({
   const uploadDocument = useUploadPartnerKycDocument();
   const uploadLogo = useUploadPartnerLogo();
   const submittedAt = kyc.submittedAt;
-  const submitted = kyc.status !== "not_started" && kyc.status !== "in_progress";
+  const submitted = isKycDone(kyc.status);
 
   const initial = () => ({
     ...seed,
@@ -149,7 +160,7 @@ function VerificationFormBody({
     logoUrl,
     setLogoUrl,
   ] = useState<string | null>(initialLogo);
-  const logoInput = useRef<HTMLInputElement>(null);
+  const logoInputRef = useRef<HTMLInputElement>(null);
 
   const progress = verificationProgress(form);
   const errors = showErrors ? validateVerification(form) : {};
@@ -204,6 +215,29 @@ function VerificationFormBody({
         },
       },
     }));
+  };
+
+  const changeLogo = (file: File | undefined) => {
+    if (!file)
+      return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please choose an image file.");
+      return;
+    }
+    if (file.size > MAX_LOGO_BYTES) {
+      toast.error("The image is larger than 2MB. Please choose a smaller one.");
+      return;
+    }
+    uploadLogo.mutate(
+      file,
+      {
+        onSuccess: (profile) => {
+          setLogoUrl(profile.logoUrl);
+          toast.success("Company logo updated.");
+        },
+        onError: error => toast.error(error.message),
+      },
+    );
   };
 
   const submit = async () => {
@@ -296,7 +330,7 @@ function VerificationFormBody({
             value={progress.percent}
             aria-label="Verification completion"
           />
-          {submitted && (
+          {submitted && submittedAt && (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <CheckCircle2 className="h-4 w-4 text-success" />
               Submitted on
@@ -316,12 +350,10 @@ function VerificationFormBody({
         <CardContent className="space-y-5">
           <div className="flex items-center gap-4">
             <Avatar className="h-16 w-16">
-              {logoUrl && (
-                <AvatarImage
-                  src={logoUrl}
-                  alt="Company logo"
-                />
-              )}
+              <AvatarImage
+                src={logoUrl ?? undefined}
+                alt="Company logo"
+              />
               <AvatarFallback>
                 {(form.company || "?").slice(
                   0,
@@ -335,29 +367,20 @@ function VerificationFormBody({
               <Button
                 variant="outline"
                 size="sm"
-                disabled={!editing}
-                onClick={() => logoInput.current?.click()}
+                disabled={!editing || uploadLogo.isPending}
+                onClick={() => logoInputRef.current?.click()}
               >
                 <Upload className="mr-1 h-4 w-4" />
                 {logoUrl ? "Change Logo" : "Upload Logo"}
               </Button>
               <input
-                ref={logoInput}
+                ref={logoInputRef}
                 type="file"
                 accept="image/*"
                 className="hidden"
                 onChange={(e) => {
-                  const file = e.target.files?.[0];
+                  changeLogo(e.target.files?.[0]);
                   e.target.value = "";
-                  if (file) {
-                    uploadLogo.mutate(
-                      file,
-                      {
-                        onSuccess: profile => setLogoUrl(profile.logoUrl),
-                        onError: error => toast.error(error.message),
-                      },
-                    );
-                  }
                 }}
               />
             </div>

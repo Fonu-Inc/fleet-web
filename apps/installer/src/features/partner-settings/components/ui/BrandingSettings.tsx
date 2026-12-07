@@ -161,209 +161,213 @@ export function BrandingSettings() {
 
   return (
     <div className="space-y-6">
-      <Card className="bg-card/50 border-border/50">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Image className="h-5 w-5" />
-            Profile Picture
-          </CardTitle>
-          <CardDescription>Upload your profile picture. It appears beside your name at the top of the portal.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center gap-6">
-            <Avatar className="h-20 w-20 rounded-lg">
-              {profileImage && (
-                <AvatarImage
-                  src={profileImage}
-                  alt="Profile Picture"
-                  className="object-contain"
+      <div>
+        <Card className="bg-card/50 border-border/50">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Image className="h-5 w-5" />
+              Profile Picture
+            </CardTitle>
+            <CardDescription>Upload your profile picture. It appears beside your name at the top of the portal.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center gap-6">
+              <Avatar className="h-20 w-20 rounded-lg">
+                {profileImage && (
+                  <AvatarImage
+                    src={profileImage}
+                    alt="Profile Picture"
+                    className="object-contain"
+                  />
+                )}
+                <AvatarFallback className="bg-primary/20 text-primary text-xl rounded-lg">Photo</AvatarFallback>
+              </Avatar>
+              <div className="space-y-2">
+                <input
+                  ref={fileRef}
+                  type="file"
+                  aria-label="Upload Photo"
+                  accept="image/png,image/jpeg,image/svg+xml,image/webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    void photo.upload(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
                 />
-              )}
-              <AvatarFallback className="bg-primary/20 text-primary text-xl rounded-lg">Photo</AvatarFallback>
-            </Avatar>
-            <div className="space-y-2">
-              <input
-                ref={fileRef}
-                type="file"
-                aria-label="Upload Photo"
-                accept="image/png,image/jpeg,image/svg+xml,image/webp"
-                className="hidden"
-                onChange={(e) => {
-                  void photo.upload(e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-              />
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={photo.busy}
-                onClick={() => fileRef.current?.click()}
-              >
-                <Upload className="h-4 w-4 mr-2" />
-                {photo.busy ? "Uploading..." : "Upload Photo"}
-              </Button>
-              <p className="text-xs text-muted-foreground">PNG, JPG, SVG or WebP. Max 2MB.</p>
-              {profileImage && (
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
-                  className="text-xs text-destructive"
-                  onClick={photo.remove}
+                  disabled={photo.busy}
+                  onClick={() => fileRef.current?.click()}
                 >
-                  Remove photo
+                  <Upload className="h-4 w-4 mr-2" />
+                  {photo.busy ? "Uploading..." : "Upload Photo"}
                 </Button>
-              )}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="bg-card/50 border-border/50">
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="flex items-center gap-2">
-                <Palette className="h-5 w-5" />
-                Color Palette
-              </CardTitle>
-              <CardDescription>Customize your portal colors. Changes apply to your Device Partner portal.</CardDescription>
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setEdits({});
-                  setColors({}).then(
-                    () => toast.success("Colors reset to the FleetPro defaults."),
-                    (error: Error) => toast.error(error.message),
-                  );
-                }}
-              >
-                <RotateCcw className="h-4 w-4 mr-2" />
-                Reset
-              </Button>
-              <Button
-                size="sm"
-                disabled={!dirty}
-                onClick={save}
-              >
-                <Save className="h-4 w-4 mr-2" />
-                Save Colors
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          {GROUPS.map(group => (
-            <Fragment key={group.title}>
-              <div>
-                <h4 className="text-sm font-medium mb-3">{group.title}</h4>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                  {group.fields.map(f => (
-                    <ColorField
-                      key={f.key}
-                      label={f.label}
-                      description={f.description}
-                      value={value(f.key)}
-                      onChange={v => setEdits(e => ({
-                        ...e,
-                        [f.key]: v,
-                      }))}
-                    />
-                  ))}
-                </div>
-              </div>
-              <Separator />
-            </Fragment>
-          ))}
-          <div>
-            <h4 className="text-sm font-medium mb-3">Live Preview</h4>
-            <div className="rounded-lg border border-border overflow-hidden">
-              <div className="flex h-32">
-                <div
-                  className="w-16 p-2 flex flex-col items-center gap-2"
-                  style={{ backgroundColor: value("sidebar_bg_color") }}
-                >
-                  <div
-                    className="w-8 h-8 rounded-md flex items-center justify-center text-xs font-bold"
-                    style={{
-                      backgroundColor: value("primary_color"),
-                      color: "#fff",
-                    }}
+                <p className="text-xs text-muted-foreground">PNG, JPG, SVG or WebP. Max 2MB.</p>
+                {profileImage && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-xs text-destructive"
+                    onClick={photo.remove}
                   >
-                    T
-                  </div>
-                  <div
-                    className="w-8 h-1 rounded"
-                    style={{
-                      backgroundColor: value("sidebar_text_color"),
-                      opacity: 0.5,
-                    }}
-                  />
-                  <div
-                    className="w-10 h-6 rounded"
-                    style={{ backgroundColor: value("sidebar_accent_color") }}
-                  />
-                  <div
-                    className="w-8 h-1 rounded"
-                    style={{
-                      backgroundColor: value("sidebar_text_color"),
-                      opacity: 0.3,
-                    }}
-                  />
-                </div>
-                <div className="flex-1 p-3 bg-background">
-                  <div className="flex gap-2 mb-2">
-                    <div
-                      className="px-3 py-1 rounded text-xs text-white font-medium"
-                      style={{ backgroundColor: value("primary_color") }}
-                    >
-                      Primary
-                    </div>
-                    <div
-                      className="px-3 py-1 rounded text-xs text-white font-medium"
-                      style={{ backgroundColor: value("accent_color") }}
-                    >
-                      Accent
-                    </div>
-                  </div>
-                  <div className="flex gap-2">
-                    {([
-                      [
-                        "success_color",
-                        "Online",
-                      ],
-                      [
-                        "warning_color",
-                        "Idle",
-                      ],
-                      [
-                        "destructive_color",
-                        "Error",
-                      ],
-                    ] as const).map(([
-                      key,
-                      label,
-                    ]) => (
-                      <div
-                        key={key}
-                        className="flex items-center gap-1"
-                      >
-                        <div
-                          className="w-2 h-2 rounded-full"
-                          style={{ backgroundColor: value(key) }}
-                        />
-                        <span className="text-[10px] text-muted-foreground">{label}</span>
-                      </div>
+                    Remove photo
+                  </Button>
+                )}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="space-y-6">
+        <Card className="bg-card/50 border-border/50">
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <Palette className="h-5 w-5" />
+                  Color Palette
+                </CardTitle>
+                <CardDescription>Customize your portal colors. Changes apply to your Device Partner portal.</CardDescription>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setEdits({});
+                    setColors({}).then(
+                      () => toast.success("Colors reset to the FleetPro defaults."),
+                      (error: Error) => toast.error(error.message),
+                    );
+                  }}
+                >
+                  <RotateCcw className="h-4 w-4 mr-2" />
+                  Reset
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={!dirty}
+                  onClick={save}
+                >
+                  <Save className="h-4 w-4 mr-2" />
+                  Save Colors
+                </Button>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {GROUPS.map(group => (
+              <Fragment key={group.title}>
+                <div>
+                  <h4 className="text-sm font-medium mb-3">{group.title}</h4>
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                    {group.fields.map(f => (
+                      <ColorField
+                        key={f.key}
+                        label={f.label}
+                        description={f.description}
+                        value={value(f.key)}
+                        onChange={v => setEdits(e => ({
+                          ...e,
+                          [f.key]: v,
+                        }))}
+                      />
                     ))}
                   </div>
                 </div>
+                <Separator />
+              </Fragment>
+            ))}
+            <div>
+              <h4 className="text-sm font-medium mb-3">Live Preview</h4>
+              <div className="rounded-lg border border-border overflow-hidden">
+                <div className="flex h-32">
+                  <div
+                    className="w-16 p-2 flex flex-col items-center gap-2"
+                    style={{ backgroundColor: value("sidebar_bg_color") }}
+                  >
+                    <div
+                      className="w-8 h-8 rounded-md flex items-center justify-center text-xs font-bold"
+                      style={{
+                        backgroundColor: value("primary_color"),
+                        color: "#fff",
+                      }}
+                    >
+                      T
+                    </div>
+                    <div
+                      className="w-8 h-1 rounded"
+                      style={{
+                        backgroundColor: value("sidebar_text_color"),
+                        opacity: 0.5,
+                      }}
+                    />
+                    <div
+                      className="w-10 h-6 rounded"
+                      style={{ backgroundColor: value("sidebar_accent_color") }}
+                    />
+                    <div
+                      className="w-8 h-1 rounded"
+                      style={{
+                        backgroundColor: value("sidebar_text_color"),
+                        opacity: 0.3,
+                      }}
+                    />
+                  </div>
+                  <div className="flex-1 p-3 bg-background">
+                    <div className="flex gap-2 mb-2">
+                      <div
+                        className="px-3 py-1 rounded text-xs text-white font-medium"
+                        style={{ backgroundColor: value("primary_color") }}
+                      >
+                        Primary
+                      </div>
+                      <div
+                        className="px-3 py-1 rounded text-xs text-white font-medium"
+                        style={{ backgroundColor: value("accent_color") }}
+                      >
+                        Accent
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      {([
+                        [
+                          "success_color",
+                          "Online",
+                        ],
+                        [
+                          "warning_color",
+                          "Idle",
+                        ],
+                        [
+                          "destructive_color",
+                          "Error",
+                        ],
+                      ] as const).map(([
+                        key,
+                        label,
+                      ]) => (
+                        <div
+                          key={key}
+                          className="flex items-center gap-1"
+                        >
+                          <div
+                            className="w-2 h-2 rounded-full"
+                            style={{ backgroundColor: value(key) }}
+                          />
+                          <span className="text-[10px] text-muted-foreground">{label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

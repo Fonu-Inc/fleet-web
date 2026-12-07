@@ -212,12 +212,15 @@ export function ModelDetailsDialog({
               </div>
             </Section>
             <Section title="Security">
+              {/* The API never returns the password, so it stays masked and the design's Show / Hide button is left out. */}
               {model.smsPasswordSet
                 ? (
-                    <Detail
-                      k="SMS Password"
-                      v="Saved. It is never shown again; enter a new one when editing to replace it."
-                    />
+                    <div className="flex items-end gap-2">
+                      <Detail
+                        k="SMS Password"
+                        v={<span className="font-mono">••••••</span>}
+                      />
+                    </div>
                   )
                 : muted("This model does not need an SMS password.")}
             </Section>

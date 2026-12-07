@@ -77,6 +77,10 @@ export function InstallersTab({
     confirm,
     setConfirm,
   ] = useState<Confirm | null>(null);
+  const [
+    confirming,
+    setConfirming,
+  ] = useState(false);
 
   const q = search.trim().toLowerCase();
   const filtered = installers.filter(i => (!q || `${i.name} ${i.id} ${i.email} ${i.phone} ${i.states.join(" ")} ${i.cities.join(" ")} ${i.serviceAreas.join(" ")}`.toLowerCase().includes(q))
@@ -423,7 +427,7 @@ export function InstallersTab({
       />
       <AlertDialog
         open={!!confirm}
-        onOpenChange={o => !o && setConfirm(null)}
+        onOpenChange={o => !o && !confirming && setConfirm(null)}
       >
         <AlertDialogContent>
           {confirm && (
@@ -437,19 +441,26 @@ export function InstallersTab({
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogCancel disabled={confirming}>Cancel</AlertDialogCancel>
                 <AlertDialogAction
+                  disabled={confirming}
                   className={confirm.action === "suspend" ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : undefined}
-                  onClick={() => {
+                  onClick={(e) => {
+                    // Like the design's confirm dialog: stay open, disabled, until the action settles.
+                    e.preventDefault();
                     const {
                       installer, action,
                     } = confirm;
+                    setConfirming(true);
                     void setInstallerStatus(
                       installer.id,
                       action === "suspend" ? "Suspended" : "Active",
                     ).then(result => result.ok
                       ? toast.success(`${installer.name} ${action === "suspend" ? "suspended" : "reactivated"}.`)
-                      : toast.error(result.error));
+                      : toast.error(result.error)).finally(() => {
+                      setConfirming(false);
+                      setConfirm(null);
+                    });
                   }}
                 >
                   {confirm.action === "suspend" ? "Suspend Installer" : "Reactivate Installer"}

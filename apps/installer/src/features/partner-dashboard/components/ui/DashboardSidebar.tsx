@@ -33,8 +33,9 @@ import { useAuthStore } from "@/stores/authStore";
 /**
  * Row classes are module constants. The left rail is always present as
  * `border-transparent` and only changes colour, so a navigation is a repaint, not a layout pass.
+ * Idle rows render as the design's `px-3`: 2px rail + 10px padding.
  */
-const ROW = "flex items-center gap-3 rounded-md border-l-2 border-transparent py-2.5 pl-[10px] pr-3 text-sm font-medium transition-colors";
+const ROW = "flex items-center gap-3 rounded-md border-l-2 border-transparent py-2.5 pl-[10px] pr-3 text-sm font-medium transition-all duration-150";
 const ROW_ACTIVE = "border-primary bg-primary/10 text-primary";
 const ROW_IDLE = "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground";
 const ICON = "h-[18px] w-[18px] shrink-0";
@@ -51,14 +52,14 @@ function NavRowBase({
   const row = (
     <NavLink
       to={item.href}
-      end={item.href === "/"}
+      end
       className={({ isActive }) => cn(
         ROW,
         isActive ? ROW_ACTIVE : ROW_IDLE,
       )}
     >
       <Icon className={ICON} />
-      {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
+      {!collapsed && <span className="flex-1">{item.label}</span>}
     </NavLink>
   );
 
@@ -222,7 +223,7 @@ function DashboardSidebarBase() {
     <TooltipProvider delayDuration={300}>
       <aside
         className={cn(
-          "fixed left-0 top-0 z-40 flex h-screen flex-col border-r border-sidebar-border bg-sidebar",
+          "fixed left-0 top-0 z-40 flex h-screen flex-col border-r border-sidebar-border bg-sidebar transition-all duration-300",
           collapsed ? "w-20" : "w-64",
         )}
       >

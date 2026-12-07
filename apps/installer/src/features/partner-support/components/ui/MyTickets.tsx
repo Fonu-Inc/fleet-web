@@ -359,7 +359,7 @@ export function MyTickets() {
                   {shown.length === 0 && (
                     <TableRow>
                       <TableCell
-                        colSpan={7}
+                        colSpan={8}
                         className="py-12 text-center text-muted-foreground"
                       >
                         No tickets match your filters.
