@@ -260,7 +260,7 @@ export function AuditLogPanel() {
                 Activity Log
               </h3>
               <p className="text-sm text-muted-foreground mt-1.5">
-                Recorded activity and changes, listed with their dates and details.
+                Your activity and changes on the platform, listed with their dates and details.
               </p>
             </div>
             <div className="flex items-center gap-2">

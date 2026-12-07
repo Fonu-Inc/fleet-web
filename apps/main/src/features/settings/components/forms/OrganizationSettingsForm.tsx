@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { OrganizationSettingsFormValues } from "./organizationSettingsFormConfig";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
@@ -7,7 +8,7 @@ import {
   useUploadMedia,
 } from "@truckmoov/api/auth";
 import {
-  Globe, ImageIcon, Phone, Save, Upload,
+  Globe, ImageIcon, Save, Upload,
 } from "lucide-react";
 
 import {
@@ -124,11 +125,14 @@ function LoadingCards() {
 
 /**
  * The Organization tab (`/settings`): every card inside the design app's panel,
- * in its order — Profile Image, Telematics Number, Organization Profile,
+ * in its order — Profile Image, Telecom Master Number, Organization Profile,
  * Account & Security, Display Preferences. One form holds the org settings so
  * the profile save never sends a stale timezone/language or profile image.
  */
-export function OrganizationSettingsForm() {
+export function OrganizationSettingsForm({ telecomMaster }: {
+  /** The Telecom Master Number card, placed after Profile Image as in the design. */
+  telecomMaster?: ReactNode;
+}) {
   const photoInputRef = useRef<HTMLInputElement>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
   const settingsQuery = useQuery(getOrganizationSettingsQueryOptions());
@@ -315,20 +319,7 @@ export function OrganizationSettingsForm() {
         </div>
       </div>
 
-      <div className={CARD_CLASS}>
-        <div className={CARD_HEADER_CLASS}>
-          <h3 className={`${CARD_TITLE_CLASS} flex items-center gap-2`}>
-            <Phone className="h-4 w-4" />
-            Telematics Number
-          </h3>
-          <p className="text-sm text-muted-foreground">Your account's telematics number for fleet management service. This is separate from your tracking device SIMs.</p>
-        </div>
-        <div className="p-6 pt-0">
-          {/* No endpoint serves the tenant's telematics number yet, so the value is "-"
-              rather than the design app's "none assigned" claim, which we can't back. */}
-          <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">-</p>
-        </div>
-      </div>
+      {telecomMaster}
 
       <div className={CARD_CLASS}>
         <div className={CARD_HEADER_CLASS}>

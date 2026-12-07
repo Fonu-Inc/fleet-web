@@ -51,7 +51,7 @@ const ORG_SETTINGS_ROLES: UserRole[] = [
  * moved to Billing (`/subscription`); its old URLs redirect there.
  */
 export const SETTINGS_TABS: SettingsTab[] = [
-  // The bar matches the design app: Organization, Storage, Invoicing, Fleet,
+  // The bar matches the design app: Organization, Storage, Fleet,
   // Notifications, Users, Audit Log. `description` is each tab's page heading.
   {
     to: "/settings", label: "Organization", icon: Building2, hasPermissions: ORG_SETTINGS_ROLES, description: "Manage your organization details and business information.",
@@ -60,10 +60,10 @@ export const SETTINGS_TABS: SettingsTab[] = [
     to: "/settings/storage", label: "Storage", icon: HardDrive, hasPermissions: ORG_SETTINGS_ROLES, description: "Review storage usage and manage your stored files.",
   },
   {
-    to: "/settings/invoicing", label: "Invoicing", icon: Receipt, hasPermissions: ORG_SETTINGS_ROLES, description: "Configure invoice details, payment terms and billing preferences.",
+    to: "/settings/invoicing", label: "Invoicing", icon: Receipt, hasPermissions: ORG_SETTINGS_ROLES, description: "Configure invoice details, payment terms and billing preferences.", hidden: true,
   },
   {
-    to: "/settings/fleet", label: "Fleet", icon: Wrench, hasPermissions: ORG_SETTINGS_ROLES, description: "Configure vehicle maintenance and fleet monitoring preferences.",
+    to: "/settings/fleet", label: "Fleet", icon: Wrench, hasPermissions: ORG_SETTINGS_ROLES, description: "Configure vehicle maintenance, fuel alerts and fleet monitoring preferences.",
   },
   {
     to: "/settings/notifications", label: "Notifications", icon: Bell, hasPermissions: ORG_SETTINGS_ROLES, description: "Manage notification channels and the events you receive alerts for.",

@@ -31,7 +31,7 @@ const STORAGE_TIPS = [
     title: "Archive completed jobs", body: "Older POD photos can be archived from the Jobs page once jobs are settled.",
   },
   {
-    title: "Re-scan waybills at lower DPI", body: "Capture waybills via the mobile app. Server-side compression keeps quality high.",
+    title: "Re-scan waybills at lower DPI", body: "Capture waybills via the mobile app, server-side compression keeps quality high.",
   },
   {
     title: "Remove expired compliance docs", body: "Outdated insurance, FRSC and roadworthiness scans can be safely deleted after renewal.",
@@ -92,7 +92,7 @@ export function StoragePanel() {
     },
     {
       label: "Remaining",
-      value: !usage ? "-" : limitBytes === null ? "Unlimited" : formatBytes(Math.max(
+      value: !usage ? "-" : limitBytes === null ? "∞" : formatBytes(Math.max(
         0,
         limitBytes - (usedBytes ?? 0),
       )),
@@ -211,7 +211,7 @@ export function StoragePanel() {
             </TableHeader>
             <TableBody>
               {rows.map((category) => {
-                const share = category.usage?.bytes && categoryBytes > 0 ? (category.usage.bytes / categoryBytes) * 100 : null;
+                const share = !category.usage ? null : categoryBytes > 0 ? ((category.usage.bytes ?? 0) / categoryBytes) * 100 : 0;
                 return (
                   <TableRow key={category.key}>
                     <TableCell>

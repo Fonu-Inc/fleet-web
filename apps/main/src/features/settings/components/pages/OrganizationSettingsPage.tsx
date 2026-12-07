@@ -6,9 +6,6 @@ import { TelecomMasterPanel } from "@/features/settings/components/ui/TelecomMas
 export default function OrganizationSettingsPage() {
   const isOwnerOperator = useIsOwnerOperatorAccount();
   return (
-    <>
-      <OrganizationSettingsForm />
-      {!isOwnerOperator && <TelecomMasterPanel />}
-    </>
+    <OrganizationSettingsForm telecomMaster={!isOwnerOperator && <TelecomMasterPanel />} />
   );
 }
