@@ -403,6 +403,12 @@ every other `/auth/installer/partner/*` route answers 404.
   stock, and units of a model that is not approved are refused. Waiting models
   raise the `device_approvals` platform alert, grouped: the first goes out at
   once, the rest of a 15-minute window in one alert.
+- Editing an approved model never changes it in place: wiring notes, commands,
+  setup steps and the SMS password go into `pendingRevision` as the next
+  `version`, and installers keep the live one until admin approves (the same
+  approve / reject routes). A rejected revision leaves the live version and sets
+  `revisionRejectionReason`. The SMS password is write-only: send `smsPassword`
+  (blank or left out keeps it), read back only `smsPasswordSet`.
 - The server has no routes for deleting a model, marking a unit faulty, editing
   or removing an installer, or editing an assigned device. Those store actions
   answer "… isn't available yet." The colours beyond primary, accent and sidebar,

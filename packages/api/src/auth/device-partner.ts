@@ -80,6 +80,15 @@ export type PartnerModel = {
   setupSequence: string[];
   status: PartnerModelStatus;
   rejectionReason: string | null;
+  version: number;
+  /** The password itself never leaves the server. */
+  smsPasswordSet: boolean;
+  /** Changes to an approved model, waiting for admin approval as the next version. */
+  pendingRevision: {
+    version: number; wiringNotes: string | null; commands: PartnerModelCommand[]; setupSequence: string[];
+    smsPasswordSet: boolean; submittedAt: string;
+  } | null;
+  revisionRejectionReason: string | null;
   /** Units available now; null on create/update answers. */
   available: number | null;
   createdAt: string;
@@ -88,7 +97,10 @@ export type PartnerModel = {
 
 export type PartnerModelDetail = PartnerModel & { photoUrls: string[] };
 
-export type PartnerModelInput = Partial<Pick<PartnerModel, "brand" | "manufacturer" | "model" | "deviceType" | "features" | "wiringNotes" | "commands" | "setupSequence">>;
+export type PartnerModelInput = Partial<Pick<PartnerModel, "brand" | "manufacturer" | "model" | "deviceType" | "features" | "wiringNotes" | "commands" | "setupSequence">> & {
+  /** Leave out to keep the current one; "" removes it. */
+  smsPassword?: string;
+};
 
 export type PartnerStockCounts = { pending: number; available: number; held: number; deployed: number };
 

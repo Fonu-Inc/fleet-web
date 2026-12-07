@@ -193,6 +193,9 @@ Reference: `PlatformPartners.tsx` + `components/platform/DevicePartnersTab.tsx`,
 - [x] Review dialog loads `GET .../models/:id` for Device Media (`photoUrls`, presigned) and splits
   Wiring Notes from the Installation Guide. The tab follows `?tab=` in the URL, so the alert
   link `/devices?tab=model-approval` opens it.
-- [~] 🔌 Review dialog drops what the API does not store: Security (SMS password),
-  Troubleshooting commands, and the model version.
+- [x] Review dialog shows the Version, a new version waiting (its details replace the live
+  ones, and it counts as Waiting for Approval), Security (whether an SMS password is set; the
+  value never reaches the browser), and **Other Commands**: library commands no setup step
+  sends. The POC called these "Troubleshooting commands"; renamed because they include
+  commands such as a reboot that are not troubleshooting.
 - [x] Settings → Notifications: **Device Approvals** row, alert type `device_approvals`.

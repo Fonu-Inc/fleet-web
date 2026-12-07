@@ -55,7 +55,13 @@ export type DeviceModel = {
   /** Partner-defined command variables, e.g. `{report_interval}` = 30. */
   variables?: ModelVariable[];
   /** Edits to an approved model, waiting for platform approval as the next version. */
-  pendingRevision?: ModelDraft & { version: number };
+  pendingRevision?: ModelDraft & {
+    version: number; smsPasswordSet?: boolean;
+  };
+  /** Whether an SMS password is saved; the server never sends it back. */
+  smsPasswordSet?: boolean;
+  /** Why the platform turned down the last proposed version. */
+  revisionRejectionReason?: string;
 };
 
 export type ModelVariable = {

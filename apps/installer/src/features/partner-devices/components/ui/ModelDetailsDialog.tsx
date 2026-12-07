@@ -4,8 +4,6 @@ import type { DeviceModel } from "@/shared/utils/partnerDemoSeed";
 import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
 import {
   Bluetooth,
-  Eye,
-  EyeOff,
   Fuel,
   Gauge,
   Hand,
@@ -19,7 +17,6 @@ import {
   Timer,
   TriangleAlert,
 } from "lucide-react";
-import { useState } from "react";
 import { Button } from "@/components/shadcn/button";
 import {
   Dialog,
@@ -99,10 +96,6 @@ export function ModelDetailsDialog({
   onOpenChange: (open: boolean) => void;
   onEdit?: (model: DeviceModel) => void;
 }) {
-  const [
-    showPassword,
-    setShowPassword,
-  ] = useState(false);
   const variables = model?.variables ?? [];
 
   return (
@@ -161,6 +154,14 @@ export function ModelDetailsDialog({
                     v={`v${model.pendingRevision.version} awaiting approval`}
                   />
                 )}
+                {model.revisionRejectionReason && (
+                  <div className="sm:col-span-2">
+                    <Detail
+                      k="Last Update Rejected"
+                      v={model.revisionRejectionReason}
+                    />
+                  </div>
+                )}
                 {model.status === "Rejected" && model.rejectionReason && (
                   <div className="sm:col-span-2">
                     <Detail
@@ -215,29 +216,12 @@ export function ModelDetailsDialog({
               </div>
             </Section>
             <Section title="Security">
-              {model.smsPassword
+              {model.smsPasswordSet
                 ? (
-                    <div className="flex items-end gap-2">
-                      <Detail
-                        k="SMS Password"
-                        v={(
-                          <span className="font-mono">
-                            {showPassword ? model.smsPassword : "•".repeat(Math.max(
-                              6,
-                              model.smsPassword.length,
-                            ))}
-                          </span>
-                        )}
-                      />
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setShowPassword(s => !s)}
-                      >
-                        {showPassword ? <EyeOff className="mr-1 h-4 w-4" /> : <Eye className="mr-1 h-4 w-4" />}
-                        {showPassword ? "Hide" : "Show"}
-                      </Button>
-                    </div>
+                    <Detail
+                      k="SMS Password"
+                      v="Saved. It is never shown again; enter a new one when editing to replace it."
+                    />
                   )
                 : muted("This model does not need an SMS password.")}
             </Section>

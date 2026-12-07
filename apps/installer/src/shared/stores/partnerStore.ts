@@ -210,9 +210,20 @@ export function toDeviceModel(m: PartnerModel): DeviceModel {
       i,
       commands,
     )),
-    version: 1,
+    version: m.version,
+    smsPasswordSet: m.smsPasswordSet,
     addedAt: m.createdAt,
     rejectionReason: m.rejectionReason ?? undefined,
+    revisionRejectionReason: m.revisionRejectionReason ?? undefined,
+    pendingRevision: m.pendingRevision
+      ? {
+          ...toDeviceModel({
+            ...m, ...m.pendingRevision, pendingRevision: null,
+          }),
+          variables: [],
+          smsPasswordSet: m.pendingRevision.smsPasswordSet,
+        }
+      : undefined,
   };
 }
 
@@ -235,6 +246,8 @@ export function toModelInput(d: ModelDraft): PartnerModelInput {
       s,
       d.commands,
     )),
+    // Blank keeps the saved password; the server never sends it back to prefill.
+    ...(d.smsPassword ? { smsPassword: d.smsPassword } : {}),
   };
 }
 

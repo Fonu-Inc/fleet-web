@@ -618,6 +618,8 @@ export function DeviceModelDialog({
                   <Input
                     id="m-pass"
                     type="password"
+                    autoComplete="new-password"
+                    placeholder={(model?.pendingRevision ?? model)?.smsPasswordSet ? "Saved. Leave blank to keep it" : undefined}
                     value={draft.smsPassword}
                     onChange={e => set(
                       "smsPassword",
