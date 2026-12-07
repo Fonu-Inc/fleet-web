@@ -386,7 +386,8 @@ export default function InstallersPage() {
                 </div>
 
                 <div className="overflow-x-auto rounded-2xl border">
-                  <Table>
+                  {/* Cells stay on one line and the wrapper scrolls, as DataTable does (docs/design.md). */}
+                  <Table className="[&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
                     <TableHeader>
                       <TableRow>
                         <TableHead>Installer Name</TableHead>
@@ -417,9 +418,9 @@ export default function InstallersPage() {
                           <TableCell className="font-medium">{installerName(i)}</TableCell>
                           <TableCell>{i.phoneNumber}</TableCell>
                           <TableCell className="text-muted-foreground">{i.email}</TableCell>
-                          <TableCell>{i.serviceAreas.map(fromApiState).join(", ")}</TableCell>
+                          <TableCell className="min-w-[180px] max-w-[240px] !whitespace-normal">{i.serviceAreas.map(fromApiState).join(", ")}</TableCell>
                           <TableCell>
-                            <div className="flex flex-wrap gap-1">
+                            <div className="flex gap-1">
                               {i.capabilities.slice(
                                 0,
                                 2,
