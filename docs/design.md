@@ -218,6 +218,13 @@ markup. Roles:
 | `DISPATCHER` | see config | Dispatch subset |
 | `FINANCE_VIEWER` | `/fleet/analytics` | Read-only financial subset; `/fleet` shows only Maintenance, Fuel, Financials, Analytics (`hiddenFor` in `fleetNav.ts`) |
 
+A `/fleet` tab can also be limited to named roles with `onlyFor` in `fleetNav.ts`; the URL
+guard in `route.tsx` reads the same field. `/fleet/insights` (Vehicle Insights) is
+`ENTERPRISE_ADMIN` only for now. The API has no per-vehicle daily usage yet, so the tab shows
+the design app's "No insights yet" state. The design's maths is ported in
+`features/fleet/utils/vehicleInsights.ts` and renders the full tab once each vehicle has a
+history.
+
 In both apps, entries are either a flat `SidebarNavItem` or a
 `SidebarNavGroup` (collapsible, e.g. "Communications" → WhatsApp Setup /
 Messaging Center). A group auto-expands when a child route is active and closes

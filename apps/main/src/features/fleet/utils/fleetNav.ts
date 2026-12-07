@@ -1,7 +1,7 @@
 import type { UserRole } from "@truckmoov/api/auth";
 import type { ElementType } from "react";
 import {
-  BarChart3, Boxes, Fuel, Route, Shield, TrendingUp, Truck, Wrench,
+  BarChart3, Boxes, Fuel, Lightbulb, Route, Shield, TrendingUp, Truck, Wrench,
 } from "lucide-react";
 
 export type FleetTab = {
@@ -15,6 +15,8 @@ export type FleetTab = {
    * `/fleet` role sees every tab; switch to an allow-list if that stops holding.
    */
   hiddenFor?: UserRole[];
+  /** When set, only these roles can see/open the tab. */
+  onlyFor?: UserRole[];
   /** Hidden from everyone in an owner operator's account, staff roles included. */
   hiddenInOwnerOperatorAccounts?: boolean;
 };
@@ -28,7 +30,7 @@ const ANALYTICS_HIDDEN_FOR: UserRole[] = [
 ];
 
 // Order and icons follow the design app's tab bar: Vehicles, Fleets, Trips,
-// Violations, Maintenance, Fuel, Compliance, Financials.
+// Violations, Vehicle Insights, Maintenance, Fuel, Compliance, Financials.
 export const FLEET_TABS: FleetTab[] = [
   {
     to: "/fleet", label: "Vehicles", icon: Truck, end: true, hiddenFor: ["FINANCE_VIEWER"],
@@ -41,6 +43,10 @@ export const FLEET_TABS: FleetTab[] = [
   },
   {
     to: "/fleet/violations", label: "Violations", icon: Shield, end: true, hiddenFor: ["FINANCE_VIEWER"],
+  },
+  {
+    // ponytail: Enterprise Admin only for now; the design app also shows it to other fleet roles.
+    to: "/fleet/insights", label: "Vehicle Insights", icon: Lightbulb, end: true, onlyFor: ["ENTERPRISE_ADMIN"],
   },
   {
     to: "/fleet/maintenance", label: "Maintenance", icon: Wrench, end: true,
@@ -63,6 +69,6 @@ export const FLEET_TABS: FleetTab[] = [
 
 /** Tabs this role may see, in tab-bar order. */
 export function getFleetTabsForRole(role: UserRole | undefined, ownerOperatorAccount = false): FleetTab[] {
-  return FLEET_TABS.filter(t => (!role || !t.hiddenFor?.includes(role))
+  return FLEET_TABS.filter(t => (!role || (!t.hiddenFor?.includes(role) && (!t.onlyFor || t.onlyFor.includes(role))))
     && !(ownerOperatorAccount && t.hiddenInOwnerOperatorAccounts));
 }

@@ -111,13 +111,14 @@ function settingsTabRoles(to: string): UserRole[] | undefined {
 
 /**
  * Role list for a `/fleet/*` tab — the sidebar's /fleet roles minus the tab's
- * `hiddenFor` in FLEET_TABS, so the tab bar and the URL guard cannot disagree.
+ * `hiddenFor`, narrowed to its `onlyFor` when set, in FLEET_TABS, so the tab bar
+ * and the URL guard cannot disagree.
  */
 function fleetTabRoles(to: string): UserRole[] {
   const tab = FLEET_TABS.find(t => t.to === to);
   if (!tab)
     throw new Error(`route.tsx: no FLEET_TABS entry for ${to}`);
-  return (getRolesForHref("/fleet") ?? []).filter(r => !tab.hiddenFor?.includes(r));
+  return (getRolesForHref("/fleet") ?? []).filter(r => !tab.hiddenFor?.includes(r) && (!tab.onlyFor || tab.onlyFor.includes(r)));
 }
 
 /**
@@ -441,6 +442,13 @@ export const router = createBrowserRouter([
                 lazy: guardedBy(
                   fleetTabRoles("/fleet/violations"),
                   () => import("@/features/fleet/components/pages/VehicleViolationsPage"),
+                ),
+              },
+              {
+                path: "insights",
+                lazy: guardedBy(
+                  fleetTabRoles("/fleet/insights"),
+                  () => import("@/features/fleet/components/pages/VehicleInsightsPage"),
                 ),
               },
               {
