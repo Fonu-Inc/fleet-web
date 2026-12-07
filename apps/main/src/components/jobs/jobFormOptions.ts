@@ -1,15 +1,15 @@
+// The design app's option lists (fleetflow `Fks`, `Bks`, `$ks`, `Uks`, `zks`).
+
 export const CARGO_CATEGORIES = [
+  "Food",
   "Electronics",
-  "Food & Beverage",
-  "Textiles",
-  "Machinery",
-  "Building materials",
-  "Automotive",
-  "Chemicals",
-  "Pharmaceuticals",
-  "Documents",
   "Furniture",
-  "Agricultural",
+  "Chemicals",
+  "Medical Supplies",
+  "General Goods",
+  "Fragile Goods",
+  "Textiles",
+  "Automotive Parts",
   "Other",
 ] as const;
 
@@ -26,35 +26,34 @@ export const VEHICLE_TYPES = [
   "Any Available Vehicle",
   "Pickup Truck",
   "Van",
-  "Truck",
-  "Trailer",
-  "Container Truck",
+  "Box Truck",
+  "Flatbed Truck",
   "Refrigerated Truck",
-  "Flatbed",
   "Tanker",
+  "Trailer",
+  "Low Loader",
 ] as const;
 
 export const SPECIAL_HANDLING = [
   "Fragile",
   "Refrigerated",
-  "Frozen",
   "Hazardous",
-  "Perishable",
+  "High Value",
   "Oversized",
-  "Live cargo",
-  "High value",
+  "Keep Upright",
+  "Temperature Controlled",
+  "Requires Crane",
+  "Requires Forklift",
+  "Do Not Stack",
   "Other",
 ] as const;
 
 export const EQUIPMENT_OPTIONS = [
   "Crane",
   "Forklift",
-  "Pallet jack",
-  "Straps",
-  "Tarpaulin",
-  "Chains",
-  "Refrigeration",
-  "Loading dock",
+  "Pallet Jack",
+  "Liftgate",
+  "Dolly",
   "Other",
 ] as const;
 

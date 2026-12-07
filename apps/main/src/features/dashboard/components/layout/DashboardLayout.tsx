@@ -7,6 +7,7 @@ import { TrialBanner } from "@/components/onboarding/TrialBanner";
 import { useAuthStore } from "@/features/auth/stores/authStore";
 import { DashboardHeader } from "@/features/dashboard/components/ui/DashboardHeader";
 import { DashboardSidebar } from "@/features/dashboard/components/ui/DashboardSidebar";
+import { TableRowIcons } from "@/features/dashboard/components/ui/TableRowIcons";
 import { useSidebarStore } from "@/features/dashboard/stores/sidebarStore";
 import {
   matchNavEntry, resolveLabel,
@@ -44,6 +45,7 @@ export function DashboardLayout() {
         )}
       />
       <ErrorBoundary><DashboardSidebar /></ErrorBoundary>
+      <TableRowIcons />
       <div
         className={cn(
           "flex min-h-screen min-w-0 flex-col bg-card",

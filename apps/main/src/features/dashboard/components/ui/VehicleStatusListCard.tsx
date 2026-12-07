@@ -1,12 +1,13 @@
 import type {
   FleetOverviewOperationalVehicle, MaintenanceRecord,
 } from "@truckmoov/api/fleet";
+import type { VehicleLabel } from "./DashboardListCard";
 import { differenceInCalendarDays } from "date-fns";
 import {
-  Construction, Truck,
+  Construction, Truck, Wrench,
 } from "lucide-react";
 import {
-  DashboardListCard, DashboardListRow, RowPill,
+  DashboardListCard, DashboardListRow, RowIcon, RowPill,
 } from "./DashboardListCard";
 
 const ROW_LIMIT = 5;
@@ -27,11 +28,13 @@ function routeLabel(vehicle: FleetOverviewOperationalVehicle): string {
 /** Active vehicles with the driver and route they are currently running. */
 export function VehiclesInOperationCard({
   vehicles,
+  vehicleLabel,
   isLoading,
   isError,
   onRetry,
 }: {
   vehicles: FleetOverviewOperationalVehicle[];
+  vehicleLabel: (id: string | null) => VehicleLabel;
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
@@ -56,14 +59,18 @@ export function VehiclesInOperationCard({
       {vehicles.slice(
         0,
         ROW_LIMIT,
-      ).map(vehicle => (
-        <DashboardListRow
-          key={vehicle.vehicleId}
-          title={`${vehicle.plateNumber} · ${vehicle.driverName ?? "Unassigned"}`}
-          subtitle={routeLabel(vehicle)}
-          right={<RowPill className="border-success/30 text-success">Active</RowPill>}
-        />
-      ))}
+      ).map((vehicle) => {
+        const label = vehicleLabel(vehicle.vehicleId);
+        return (
+          <DashboardListRow
+            key={vehicle.vehicleId}
+            visual={<RowIcon icon={Truck} />}
+            title={label.plate === "-" ? vehicle.plateNumber : label.name}
+            subtitle={`${vehicle.plateNumber} · ${vehicle.driverName ?? "Unassigned"} · ${routeLabel(vehicle)}`}
+            right={<RowPill className="border-success/30 text-success">Active</RowPill>}
+          />
+        );
+      })}
     </DashboardListCard>
   );
 }
@@ -111,13 +118,13 @@ function daysLabel(r: MaintenanceRecord) {
 /** Open maintenance records (scheduled or in progress) — vehicles at a workshop. */
 export function VehiclesInMaintenanceCard({
   records,
-  vehiclePlate,
+  vehicleLabel,
   isLoading,
   isError,
   onRetry,
 }: {
   records: MaintenanceRecord[];
-  vehiclePlate: (id: string | null) => string;
+  vehicleLabel: (id: string | null) => VehicleLabel;
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
@@ -140,14 +147,20 @@ export function VehiclesInMaintenanceCard({
         ROW_LIMIT,
       ).map((r) => {
         const pill = workshopPill[workshopStatus(r)];
+        const vehicle = vehicleLabel(r.vehicleId);
+        const plate = r.vehicleRegistrationNumber || vehicle.plate;
         return (
           <DashboardListRow
             key={r.id}
-            title={`${r.vehicleRegistrationNumber || vehiclePlate(r.vehicleId)} · ${r.description || r.maintenanceType}`}
+            visual={<RowIcon icon={Wrench} />}
+            title={vehicle.plate === "-" ? plate : vehicle.name}
+            // ponytail: maintenance records have no workshop field; the technician stands in for it.
             subtitle={[
+              plate,
+              r.description || r.maintenanceType,
               r.technician,
               daysLabel(r),
-            ].filter(Boolean).join(" · ") || "-"}
+            ].filter(Boolean).join(" · ")}
             right={<RowPill className={pill.className}>{pill.label}</RowPill>}
           />
         );

@@ -1,18 +1,20 @@
 import type {
   ViolationSeverity, ViolationSummary,
 } from "@truckmoov/api/fleet";
-import { format } from "date-fns";
+import { formatDayMonthTime12 } from "@truckmoov/app-core/utils/time-utils";
 import {
-  CarFront, ShieldAlert,
+  CarFront, ShieldAlert, Truck,
 } from "lucide-react";
+import { DriverAvatar } from "@/shared/components/ui/DriverAvatar";
 import {
-  DashboardListCard, DashboardListRow, NO_ENDPOINT, RowPill,
+  DashboardListCard, DashboardListRow, NO_ENDPOINT, RowIcon, RowPill,
 } from "./DashboardListCard";
 
 const RECENT_LIMIT = 5;
 
+// The design app's severity pill colours (`P4e`).
 const severityClasses: Record<ViolationSeverity, string> = {
-  low: "bg-info/10 text-info border-info/30",
+  low: "bg-muted text-muted-foreground border-border",
   medium: "bg-warning/10 text-warning border-warning/30",
   high: "bg-destructive/10 text-destructive border-destructive/20",
   critical: "bg-destructive/10 text-destructive border-destructive/30",
@@ -45,7 +47,11 @@ function typeLabel(type: string) {
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Driver or vehicle violations from the rules-based `/fleet/violations` summary. */
+/**
+ * Driver or vehicle violations from the rules-based `/fleet/violations` summary, already
+ * narrowed to the overview's report period. The four tiles stay up when the period is empty,
+ * as in the design.
+ */
 export function ViolationsCard({
   mode,
   summary,
@@ -90,15 +96,13 @@ export function ViolationsCard({
       tint="bg-destructive/10 text-destructive"
       title={isDriver ? "Driver Violations" : "Vehicle Violations"}
       count={isLoading || isError ? undefined : summary?.total}
-      description={isDriver ? "Summary of driver violations for the selected period" : "Summary of vehicle violations for the selected period"}
+      description={isDriver ? "Summary of all recorded driver violations" : "Summary of all recorded vehicle violations"}
       actionLabel="View All Violations"
       actionHref={isDriver ? "/drivers/violations" : "/fleet/violations"}
       status={{
         isLoading,
         isError,
         onRetry,
-        isEmpty: summary?.total === 0,
-        emptyText: `No ${isDriver ? "driver" : "vehicle"} violations recorded for this period.`,
       }}
     >
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-2">
@@ -113,6 +117,7 @@ export function ViolationsCard({
         ))}
       </div>
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-1">Recent Violations</p>
+      {recent.length === 0 && <p className="text-sm text-muted-foreground py-4 text-center">No violations in this period.</p>}
       {recent.map((v) => {
         const driver = driverName(v.driverId);
         const plate = vehiclePlate(v.vehicleId);
@@ -123,15 +128,15 @@ export function ViolationsCard({
         const details = [
           isDriver ? plate : driver,
           NO_ENDPOINT,
-          format(
-            new Date(v.occurredAt),
-            "MMM d, h:mm a",
-          ),
+          formatDayMonthTime12(v.occurredAt),
           reading,
         ].join(" · ");
         return (
           <DashboardListRow
             key={v.id}
+            visual={isDriver
+              ? <DriverAvatar name={driver} />
+              : <RowIcon icon={Truck} />}
             title={`${isDriver ? driver : plate} · ${v.ruleName || typeLabel(v.type)}`}
             subtitle={details}
             right={(

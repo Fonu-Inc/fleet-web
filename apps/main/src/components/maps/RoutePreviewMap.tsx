@@ -40,6 +40,11 @@ export type RoutePreviewMapMarker = {
   position: LatLngExpression;
   label?: string;
   color?: string;
+  /** Makes the pin draggable; called with the new position when the drag ends. */
+  onDragEnd?: (position: {
+    lat: number;
+    lng: number;
+  }) => void;
 };
 
 export type RoutePreviewMapRoute = {
@@ -261,8 +266,26 @@ export function RoutePreviewMap({
       markerRefs.current = markers.map((markerConfig) => {
         const marker = L.marker(
           markerConfig.position,
-          { icon: createLocationPin(markerConfig.color ?? "#16a34a") },
+          {
+            icon: createLocationPin(markerConfig.color ?? "#16a34a"),
+            draggable: Boolean(markerConfig.onDragEnd),
+          },
         ).addTo(map);
+        if (markerConfig.onDragEnd) {
+          const onDragEnd = markerConfig.onDragEnd;
+          marker.on(
+            "dragend",
+            () => {
+              const {
+                lat, lng,
+              } = marker.getLatLng();
+              onDragEnd({
+                lat,
+                lng,
+              });
+            },
+          );
+        }
 
         if (markerConfig.label)
           marker.bindPopup(markerConfig.label);

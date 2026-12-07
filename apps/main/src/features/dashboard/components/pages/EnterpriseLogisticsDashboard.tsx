@@ -1,3 +1,6 @@
+import type { ViolationSummary } from "@truckmoov/api/fleet";
+import type { ReportPeriod } from "@truckmoov/app-core/utils/time-utils";
+import type { VehicleLabel } from "../ui/DashboardListCard";
 import type {
   OverviewActivity, OverviewDriver, OverviewJob, OverviewVehicle,
 } from "../ui/OverviewSections";
@@ -10,6 +13,11 @@ import {
   useVehicles,
   useViolations,
 } from "@truckmoov/api/fleet";
+import {
+  getReportPeriodRange,
+  isInReportPeriod,
+  REPORT_PERIOD_OPTIONS,
+} from "@truckmoov/app-core/utils/time-utils";
 import {
   CalendarRange, Cpu, Package, Truck, Users,
 } from "lucide-react";
@@ -41,23 +49,60 @@ import {
 } from "../ui/VehicleStatusListCard";
 import { ViolationsCard } from "../ui/ViolationsCard";
 
-/** Only the violations cards take a period; `/fleet/violations` accepts 1..365 days. */
-const PERIODS = [
-  {
-    value: "today", label: "Today", days: 1,
-  },
-  {
-    value: "last_7_days", label: "Last 7 days", days: 7,
-  },
-  {
-    value: "last_30_days", label: "Last 30 days", days: 30,
-  },
-  {
-    value: "last_12_months", label: "Last 12 months", days: 365,
-  },
-] as const;
+/** `/fleet/violations` looks back at most 365 days. */
+const MAX_VIOLATION_DAYS = 365;
 
-type PeriodValue = (typeof PERIODS)[number]["value"];
+/**
+ * Days of violations to fetch so the report period is covered: from its start to today.
+ * "Overall" / "All Time" take the API's maximum.
+ */
+function violationDaysFor(period: ReportPeriod) {
+  const range = getReportPeriodRange(period);
+  if (!range)
+    return MAX_VIOLATION_DAYS;
+  const days = Math.ceil((Date.now() - range.start.getTime()) / 86_400_000);
+  return Math.min(
+    MAX_VIOLATION_DAYS,
+    Math.max(
+      1,
+      days,
+    ),
+  );
+}
+
+/**
+ * The violation summary narrowed to the report period: `/fleet/violations` counts back from
+ * today, so periods ending earlier (Yesterday, Last Week, …) are cut from its items here.
+ *
+ * ponytail: the API returns at most 500 items, so a period with more is undercounted; send
+ * `from` / `to` to the endpoint once it takes a date range.
+ */
+function narrowViolations(summary: ViolationSummary | undefined, period: ReportPeriod, subjectOf: (v: ViolationSummary["items"][number]) => string | null): ViolationSummary | undefined {
+  if (!summary)
+    return undefined;
+  const items = summary.items.filter(v => isInReportPeriod(
+    v.occurredAt,
+    period,
+  ));
+  const perSubject = new Map<string, number>();
+  for (const v of items) {
+    const id = subjectOf(v);
+    if (id) {
+      perSubject.set(
+        id,
+        (perSubject.get(id) ?? 0) + 1,
+      );
+    }
+  }
+  return {
+    ...summary,
+    items,
+    total: items.length,
+    criticalCount: items.filter(v => v.severity === "critical").length,
+    subjectsWithViolations: perSubject.size,
+    repeatOffenders: [...perSubject.values()].filter(n => n > 1).length,
+  };
+}
 
 /** One shared feed size: the endpoint is the same for every role. */
 const ACTIVITY_LIMIT = 8;
@@ -104,8 +149,8 @@ export default function EnterpriseLogisticsDashboard() {
   const [
     period,
     setPeriod,
-  ] = useState<PeriodValue>("last_30_days");
-  const periodDays = PERIODS.find(p => p.value === period)?.days ?? 30;
+  ] = useState<ReportPeriod>("overall");
+  const periodDays = violationDaysFor(period);
 
   const {
     data, isLoading, isError, refetch,
@@ -125,11 +170,20 @@ export default function EnterpriseLogisticsDashboard() {
 
   const overview = data?.data;
 
-  const plateById = useMemo(
-    () => new Map((vehicles.data?.data ?? []).map(v => [
-      v.id,
-      v.plateNumber || v.registrationNumber,
-    ])),
+  const vehicleById = useMemo(
+    () => new Map((vehicles.data?.data ?? []).map((v) => {
+      const plate = v.plateNumber || v.registrationNumber;
+      return [
+        v.id,
+        {
+          plate,
+          name: [
+            v.make,
+            v.model,
+          ].filter(Boolean).join(" ") || plate,
+        },
+      ];
+    })),
     [vehicles.data],
   );
   const nameById = useMemo(
@@ -139,7 +193,10 @@ export default function EnterpriseLogisticsDashboard() {
     ])),
     [drivers.data],
   );
-  const vehiclePlate = (id: string | null) => (id && plateById.get(id)) || "-";
+  const vehicleLabel = (id: string | null): VehicleLabel => (id && vehicleById.get(id)) || {
+    plate: "-", name: "-",
+  };
+  const vehiclePlate = (id: string | null) => vehicleLabel(id).plate;
   const driverName = (id: string | null) => (id && nameById.get(id)) || "-";
 
   const {
@@ -170,7 +227,10 @@ export default function EnterpriseLogisticsDashboard() {
     () => {
       if (!overview)
         return [];
-      return overview.jobs.items.map(j => ({
+      return overview.jobs.items.filter(j => isInReportPeriod(
+        j.createdAt,
+        period,
+      )).map(j => ({
         id: j.id,
         reference: j.reference,
         status: j.status,
@@ -180,7 +240,10 @@ export default function EnterpriseLogisticsDashboard() {
         created_at: j.createdAt,
       }));
     },
-    [overview],
+    [
+      overview,
+      period,
+    ],
   );
 
   const overviewVehicles = useMemo<OverviewVehicle[]>(
@@ -219,7 +282,10 @@ export default function EnterpriseLogisticsDashboard() {
     () => {
       if (!overview)
         return [];
-      return overview.recentActivity.map(a => ({
+      return overview.recentActivity.filter(a => isInReportPeriod(
+        a.occurredAt,
+        period,
+      )).map(a => ({
         id: a.id,
         title: a.title || a.summary || a.action,
         description: a.description || activityDescription(
@@ -229,11 +295,18 @@ export default function EnterpriseLogisticsDashboard() {
         time: timeAgo(a.occurredAt),
       }));
     },
-    [overview],
+    [
+      overview,
+      period,
+    ],
   );
 
-  const violationState = (q: typeof driverViolations) => ({
-    summary: q.data?.data,
+  const violationState = (q: typeof driverViolations, subjectOf: (v: ViolationSummary["items"][number]) => string | null) => ({
+    summary: narrowViolations(
+      q.data?.data,
+      period,
+      subjectOf,
+    ),
     driverName,
     vehiclePlate,
     isLoading: q.isLoading,
@@ -242,7 +315,7 @@ export default function EnterpriseLogisticsDashboard() {
   });
 
   const maintenanceProfilesState = {
-    vehiclePlate,
+    vehicleLabel,
     isLoading: maintenanceProfiles.isLoading,
     isError: maintenanceProfiles.isError,
     onRetry: () => maintenanceProfiles.refetch(),
@@ -300,11 +373,17 @@ export default function EnterpriseLogisticsDashboard() {
         <div className="space-y-6">
           <ViolationsCard
             mode="driver"
-            {...violationState(driverViolations)}
+            {...violationState(
+              driverViolations,
+              v => v.driverId,
+            )}
           />
           <ViolationsCard
             mode="vehicle"
-            {...violationState(vehicleViolations)}
+            {...violationState(
+              vehicleViolations,
+              v => v.vehicleId,
+            )}
           />
 
           <div className="grid gap-6 lg:grid-cols-2">
@@ -320,13 +399,14 @@ export default function EnterpriseLogisticsDashboard() {
             />
             <VehiclesInOperationCard
               vehicles={overview?.vehiclesInOperation?.items ?? []}
+              vehicleLabel={vehicleLabel}
               isLoading={isLoading}
               isError={!isLoading && (isError || !overview)}
               onRetry={() => refetch()}
             />
             <VehiclesInMaintenanceCard
               records={openMaintenanceRecords}
-              vehiclePlate={vehiclePlate}
+              vehicleLabel={vehicleLabel}
               isLoading={maintenanceRecords.isLoading}
               isError={maintenanceRecords.isError}
               onRetry={() => maintenanceRecords.refetch()}
@@ -375,8 +455,8 @@ export default function EnterpriseLogisticsDashboard() {
 function OverviewHeader({
   period, onPeriodChange, isOwnerOperator,
 }: {
-  period: PeriodValue;
-  onPeriodChange: (period: PeriodValue) => void;
+  period: ReportPeriod;
+  onPeriodChange: (period: ReportPeriod) => void;
   isOwnerOperator: boolean;
 }) {
   return (
@@ -386,17 +466,20 @@ function OverviewHeader({
         ? "Monitor your fleet performance, vehicle activities, driver operations, and key fleet insights."
         : "Enterprise-wide job monitoring & provider performance"}
       actions={(
-        <div className="flex flex-col items-end gap-1">
+        <div className="flex">
           <Select
             value={period}
-            onValueChange={v => onPeriodChange(v as PeriodValue)}
+            onValueChange={v => onPeriodChange(v as ReportPeriod)}
           >
-            <SelectTrigger className="px-3.5 w-[160px] rounded-xl">
+            <SelectTrigger
+              className="h-9 w-[160px] rounded-xl"
+              aria-label="Report period"
+            >
               <CalendarRange className="h-4 w-4 mr-2 text-muted-foreground" />
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {PERIODS.map(p => (
+              {REPORT_PERIOD_OPTIONS.map(p => (
                 <SelectItem
                   key={p.value}
                   value={p.value}
@@ -406,7 +489,6 @@ function OverviewHeader({
               ))}
             </SelectContent>
           </Select>
-          <p className="text-xs text-muted-foreground">Period applies to violations</p>
         </div>
       )}
     />

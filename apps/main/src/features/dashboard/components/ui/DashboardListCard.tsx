@@ -33,6 +33,13 @@ export const SLEEK_HEADER = "p-6 pb-4 flex flex-col items-start justify-between 
 /** Card title (`CardTitle` adds `leading-none`, which the reference doesn't). */
 export const SLEEK_TITLE = "font-semibold tracking-tight text-foreground font-display text-base";
 
+/** A vehicle as the overview rows show it: make and model first, registration beneath. */
+export type VehicleLabel = {
+  plate: string;
+  /** "Toyota Hilux"; the plate when the vehicle has no make or model. */
+  name: string;
+};
+
 /** Shown where no endpoint returns the data yet. */
 export const NO_ENDPOINT = "-";
 
@@ -137,21 +144,38 @@ export function DashboardListCard({
   );
 }
 
-/** One bordered row: title + muted subtitle on the left, `right` slot on the right. */
+/** The design app's row icon tile (`B7`): a primary-tinted square around a small icon. */
+export function RowIcon({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+      <Icon className="h-4 w-4 text-primary" />
+    </div>
+  );
+}
+
+/**
+ * One bordered row (the design app's `NT`): an optional visual (icon tile or driver
+ * portrait), title + muted subtitle, and a `right` slot.
+ */
 export function DashboardListRow({
+  visual,
   title,
   subtitle,
   right,
 }: {
+  visual?: ReactNode;
   title: ReactNode;
   subtitle: ReactNode;
   right: ReactNode;
 }) {
   return (
     <div className="flex flex-col items-start justify-between gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center">
-      <div className="min-w-0 max-w-full">
-        <p className="text-sm font-medium truncate">{title}</p>
-        <p className="text-xs text-muted-foreground truncate">{subtitle}</p>
+      <div className="flex items-center gap-3 min-w-0 max-w-full">
+        {visual}
+        <div className="min-w-0">
+          <p className="text-sm font-medium break-words sm:truncate">{title}</p>
+          <p className="text-xs text-muted-foreground break-words sm:truncate">{subtitle}</p>
+        </div>
       </div>
       <div className="shrink-0">{right}</div>
     </div>

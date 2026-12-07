@@ -102,6 +102,14 @@ export function formatDayMonthTime(value: DateInput, fallback = EMPTY_DATE_LABEL
 }
 
 /**
+ * Day, month and 12-hour time with no year, e.g. "Dec 7, 9:45 AM". The design app's
+ * timestamp on the enterprise overview's job and violation rows.
+ */
+export function formatDayMonthTime12(value: DateInput, fallback = EMPTY_DATE_LABEL): string {
+  return formatWithPattern(value, 'MMM d, h:mm a', fallback)
+}
+
+/**
  * Fully spelled-out date, e.g. "March 4, 2026".
  *
  * For documents a human reads outside the app: generated letters, PDF and

@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { format } from "date-fns";
+import { formatDayMonthTime12 } from "@truckmoov/app-core/utils/time-utils";
 import {
   Activity,
   ArrowRight,
@@ -23,14 +23,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import {
-  Avatar, AvatarFallback,
-} from "@/components/shadcn/avatar";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/components/shadcn/card";
+import { DriverAvatar } from "@/shared/components/ui/DriverAvatar";
 import {
   SLEEK_HEADER, SLEEK_TITLE, SleekCard,
 } from "./DashboardListCard";
@@ -178,6 +176,103 @@ function statusVariant(status: string): "default" | "secondary" | "outline" | "d
   }
 }
 
+/** The design app's job status wording (`LYs`): new jobs read "unassigned", arrivals "in progress". */
+function jobStatusLabel(status: string) {
+  const s = (status || "").toLowerCase();
+  if (!s || [
+    "created",
+    "pending",
+    "draft",
+    "new",
+  ].includes(s)) {
+    return "unassigned";
+  }
+  if ([
+    "arrived_pickup",
+    "arrived_dropoff",
+    "en_route",
+  ].includes(s)) {
+    return "in progress";
+  }
+  return s.replace(
+    /_/g,
+    " ",
+  );
+}
+
+/** The design app's vehicle availability (`O4e`). */
+function vehicleStatusLabel(status: string) {
+  const s = (status || "").toLowerCase().replace(
+    /[\s-]/g,
+    "_",
+  );
+  if ([
+    "active",
+    "on_trip",
+    "on_route",
+    "in_transit",
+    "on_job",
+    "busy",
+    "loading",
+    "moving",
+  ].includes(s)) {
+    return "Active";
+  }
+  if ([
+    "maintenance",
+    "in_maintenance",
+    "repair",
+    "in_repair",
+    "servicing",
+  ].includes(s)) {
+    return "In Maintenance";
+  }
+  if ([
+    "inactive",
+    "offline",
+    "disabled",
+    "suspended",
+    "retired",
+  ].includes(s)) {
+    return "Inactive";
+  }
+  return "Available";
+}
+
+/** The design app's driver availability (`R4e`). */
+function driverStatusLabel(status: string) {
+  const s = (status || "").toLowerCase().replace(
+    /[\s-]/g,
+    "_",
+  );
+  if ([
+    "active",
+    "on_trip",
+    "on_job",
+    "busy",
+    "driving",
+    "on_duty",
+  ].includes(s)) {
+    return "Active";
+  }
+  if ([
+    "suspended",
+    "blocked",
+    "banned",
+  ].includes(s)) {
+    return "Suspended";
+  }
+  if ([
+    "offline",
+    "inactive",
+    "off_duty",
+    "unavailable",
+  ].includes(s)) {
+    return "Offline";
+  }
+  return "Available";
+}
+
 /** Shared header for the overview's icon-title cards (Jobs, My Vehicles, My Drivers). */
 function OverviewCardHeader({
   icon: Icon,
@@ -216,23 +311,6 @@ function OverviewCardHeader({
       </Button>
     </div>
   );
-}
-
-function titleCase(s: string) {
-  return s.replace(
-    /_/g,
-    " ",
-  ).replace(
-    /\b\w/g,
-    c => c.toUpperCase(),
-  );
-}
-
-function initials(name: string) {
-  return name.split(/\s+/).filter(Boolean).slice(
-    0,
-    2,
-  ).map(p => p[0]?.toUpperCase()).join("") || "?";
 }
 
 export function JobsOverviewCard({
@@ -283,20 +361,17 @@ export function JobsOverviewCard({
                           variant={statusVariant(job.status)}
                           className="rounded-full px-2.5 shrink-0"
                         >
-                          {job.status.replace(
-                            /_/g,
-                            " ",
-                          )}
+                          {jobStatusLabel(job.status)}
                         </Badge>
                       </div>
                     </div>
                     <div className="text-right shrink-0 ml-4">
                       <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Start Date</p>
                       <p className="font-medium text-sm">
-                        {job.created_at ? format(
-                          new Date(job.created_at),
-                          "MMM d, h:mm aaa",
-                        ) : "-"}
+                        {formatDayMonthTime12(
+                          job.created_at,
+                          "-",
+                        )}
                       </p>
                     </div>
                   </div>
@@ -348,34 +423,41 @@ export function VehiclesOverviewCard({
               <div className="space-y-3">
                 {vehicles.slice(
                   0,
-                  5,
-                ).map(v => (
-                  <Link
-                    key={v.id}
-                    to={vehiclesHref}
-                    className="flex items-center justify-between rounded-lg border border-border p-3 transition-colors hover:bg-secondary/30"
-                  >
-                    <div className="space-y-1 min-w-0">
-                      <p className="font-medium text-sm truncate">{v.registration_number}</p>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {v.make}
-                        {" "}
-                        {v.model}
-                        {" · "}
-                        {v.year || "-"}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Badge
-                        variant={v.status === "active" ? "default" : "secondary"}
-                        className="rounded-full px-2.5"
-                      >
-                        {titleCase(v.status)}
-                      </Badge>
-                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                    </div>
-                  </Link>
-                ))}
+                  6,
+                ).map((v) => {
+                  const status = vehicleStatusLabel(v.status);
+                  return (
+                    <Link
+                      key={v.id}
+                      to={vehiclesHref}
+                      className="flex flex-col items-start justify-between gap-3 rounded-lg border border-border p-3 transition-colors hover:bg-secondary/30 sm:flex-row sm:items-center"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+                          <Truck className="h-4 w-4 text-primary" />
+                        </div>
+                        <div className="space-y-1 min-w-0">
+                          <p className="font-medium text-sm break-words sm:truncate">
+                            {[
+                              v.make,
+                              v.model,
+                            ].filter(Boolean).join(" ") || "-"}
+                          </p>
+                          <p className="text-xs text-muted-foreground break-words sm:truncate">{v.registration_number}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Badge
+                          variant={status === "Active" ? "default" : "secondary"}
+                          className="rounded-full px-2.5"
+                        >
+                          {status}
+                        </Badge>
+                        <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                      </div>
+                    </Link>
+                  );
+                })}
               </div>
             )}
       </div>
@@ -423,33 +505,34 @@ export function DriversOverviewCard({
               <div className="space-y-3">
                 {drivers.slice(
                   0,
-                  5,
-                ).map(d => (
-                  <Link
-                    key={d.id}
-                    to={driversHref}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 transition-colors hover:bg-secondary/30"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Avatar className="h-10 w-10 shrink-0">
-                        <AvatarFallback className="bg-muted text-xs font-medium">{initials(d.name)}</AvatarFallback>
-                      </Avatar>
-                      <div className="space-y-0.5 min-w-0">
-                        <p className="font-medium text-sm truncate">{d.name}</p>
-                        <p className="text-xs text-muted-foreground truncate">{d.phone || "-"}</p>
+                  6,
+                ).map((d) => {
+                  const status = driverStatusLabel(d.status);
+                  return (
+                    <Link
+                      key={d.id}
+                      to={driversHref}
+                      className="flex flex-col items-start justify-between gap-3 rounded-lg border border-border p-3 transition-colors hover:bg-secondary/30 sm:flex-row sm:items-center"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <DriverAvatar name={d.name} />
+                        <div className="space-y-0.5 min-w-0">
+                          <p className="font-medium text-sm break-words sm:truncate">{d.name}</p>
+                          <p className="text-xs text-muted-foreground break-words sm:truncate">{d.phone || "-"}</p>
+                        </div>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Badge
-                        variant={d.status === "active" || d.status === "available" ? "default" : "secondary"}
-                        className="rounded-full px-2.5"
-                      >
-                        {titleCase(d.status)}
-                      </Badge>
-                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                    </div>
-                  </Link>
-                ))}
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Badge
+                          variant={status === "Active" || status === "Available" ? "default" : "secondary"}
+                          className="rounded-full px-2.5"
+                        >
+                          {status}
+                        </Badge>
+                        <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                      </div>
+                    </Link>
+                  );
+                })}
               </div>
             )}
       </div>

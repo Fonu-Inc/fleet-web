@@ -1,11 +1,12 @@
 import type { LatLngTuple } from "leaflet";
+import type { LucideIcon } from "lucide-react";
 import type { MapLocation } from "@/components/maps/MapLocationInput";
 import type { RoutePreviewMapMarker } from "@/components/maps/RoutePreviewMap";
 import type { JobFormPrefill } from "@/features/jobs/utils/jobPayload";
 import type { Job } from "@/types";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  formatWithPattern, toDateTimeInputValue,
+  formatHumanDuration, formatTimeInTimezone, formatWithPattern, toDateTimeInputValue,
 } from "@truckmoov/app-core/utils/time-utils";
 import {
   ArrowLeft,
@@ -13,9 +14,9 @@ import {
   Calendar,
   Check,
   ClipboardList,
-  DollarSign,
-  Lock,
+  Clock,
   MapPin,
+  Navigation,
   Package,
   Paperclip,
   Plus,
@@ -29,6 +30,7 @@ import {
   useEffect, useMemo, useState,
 } from "react";
 import { useForm } from "react-hook-form";
+import { toast } from "sonner";
 import { z } from "zod";
 import { MapLocationInput } from "@/components/maps/MapLocationInput";
 import { RoutePreviewMap } from "@/components/maps/RoutePreviewMap";
@@ -51,7 +53,6 @@ import {
   FormMessage,
 } from "@/components/shadcn/form";
 import { Input } from "@/components/shadcn/input";
-import { Label } from "@/components/shadcn/label";
 import {
   Select,
   SelectContent,
@@ -73,6 +74,7 @@ import {
   VEHICLE_TYPES,
 } from "./jobFormOptions";
 import {
+  estimateRoute,
   locationError,
   pickerValue,
 } from "./jobLocation";
@@ -107,9 +109,11 @@ const jobSchema = z.object({
     "Weight must be positive",
   ),
   cargoDescription: z.string().max(500).optional(),
-  amount: z.coerce.number().min(
-    0,
-    "Amount must be positive",
+  // ponytail: the design has no pricing field; amount is kept only so an edit does not wipe a saved one.
+  amount: z.coerce.number().min(0).optional(),
+  startDate: z.string().min(
+    1,
+    "Start date required",
   ),
   deadline: z.string().min(
     1,
@@ -157,6 +161,23 @@ type LocationDetails = {
   timeTo?: string;
   instructions?: string;
 };
+
+type DetailKey = "contactName" | "companyName" | "contactPhone" | "date" | "timeFrom" | "timeTo";
+
+const DIMENSION_FIELDS = [
+  [
+    "length",
+    "Length (cm)",
+  ],
+  [
+    "width",
+    "Width (cm)",
+  ],
+  [
+    "height",
+    "Height (cm)",
+  ],
+] as const;
 
 type StopKind = "simple" | "pickup-delivery";
 
@@ -212,7 +233,17 @@ type JobRoutePoint = {
   lat: number;
   lng: number;
   label: string;
-  type: "pickup" | "stop" | "delivery";
+  type: "pickup" | "stop" | "intermediate-pickup" | "intermediate-delivery" | "delivery";
+  /** Moves the point when its pin is dragged. */
+  move: (lat: number, lng: number) => void;
+};
+
+const POINT_COLORS: Record<JobRoutePoint["type"], string> = {
+  "pickup": "#22c55e",
+  "stop": "#f59e0b",
+  "intermediate-pickup": "#3b82f6",
+  "intermediate-delivery": "#a855f7",
+  "delivery": "#ef4444",
 };
 
 const STEPS = [
@@ -314,7 +345,7 @@ export function JobFormDialog({
       pickupAddress: "", pickupLat: 0, pickupLng: 0,
       deliveryAddress: "", deliveryLat: 0, deliveryLng: 0,
       cargoType: "", cargoWeight: 0, cargoDescription: "",
-      amount: 0, deadline: "", priority: "medium",
+      amount: 0, startDate: "", deadline: "", priority: "medium",
       cargoCategory: "", cargoCategoryOther: "",
       packagesCount: undefined, cargoUnit: "kg", cargoValue: undefined,
       vehicleType: ANY_VEHICLE_TYPE,
@@ -356,6 +387,7 @@ export function JobFormDialog({
           cargoWeight: job.cargo.weight,
           cargoDescription: job.cargo.description,
           amount: job.amount,
+          startDate: prefill?.startDate ? toDateTimeInputValue(prefill.startDate) : "",
           deadline: toDateTimeInputValue(job.deadline),
           priority: job.priority ?? "medium",
           cargoCategory: prefill?.cargoCategory ?? "", cargoCategoryOther: prefill?.cargoCategoryOther ?? "",
@@ -402,7 +434,7 @@ export function JobFormDialog({
           pickupAddress: "", pickupLat: 0, pickupLng: 0,
           deliveryAddress: "", deliveryLat: 0, deliveryLng: 0,
           cargoType: "", cargoWeight: 0, cargoDescription: "",
-          amount: 0, deadline: "", priority: "medium",
+          amount: 0, startDate: "", deadline: "", priority: "medium",
           cargoCategory: "", cargoCategoryOther: "",
           packagesCount: undefined, cargoUnit: "kg", cargoValue: undefined,
           vehicleType: ANY_VEHICLE_TYPE,
@@ -446,34 +478,65 @@ export function JobFormDialog({
 
   const routePoints: JobRoutePoint[] = useMemo(
     () => {
+      const moveEnd = (key: "pickup" | "delivery") => (lat: number, lng: number) => {
+        form.setValue(
+          `${key}Lat`,
+          lat,
+          { shouldValidate: true },
+        );
+        form.setValue(
+          `${key}Lng`,
+          lng,
+          { shouldValidate: true },
+        );
+      };
+      const moveStop = (id: string, prefix: "" | "pickup" | "delivery") => (lat: number, lng: number) =>
+        setStops(p => p.map(s => s.id !== id
+          ? s
+          : prefix === ""
+            ? {
+                ...s, lat, lng,
+              }
+            : {
+                ...s, [`${prefix}Lat`]: lat, [`${prefix}Lng`]: lng,
+              }));
       const arr: JobRoutePoint[] = [];
       if (pickupValue.lat && pickupValue.lng) {
         arr.push({
-          lat: pickupValue.lat, lng: pickupValue.lng, label: pickupValue.address, type: "pickup",
+          lat: pickupValue.lat, lng: pickupValue.lng, label: pickupValue.address, type: "pickup", move: moveEnd("pickup"),
         });
       }
       stops.forEach((s) => {
         if (s.kind === "simple" && s.lat && s.lng) {
           arr.push({
-            lat: s.lat, lng: s.lng, label: s.address, type: "stop",
+            lat: s.lat, lng: s.lng, label: s.address, type: "stop", move: moveStop(
+              s.id,
+              "",
+            ),
           });
         }
         else if (s.kind === "pickup-delivery") {
           if (s.pickupLat && s.pickupLng) {
             arr.push({
-              lat: s.pickupLat, lng: s.pickupLng, label: s.pickupAddress, type: "stop",
+              lat: s.pickupLat, lng: s.pickupLng, label: s.pickupAddress || "Intermediate pickup", type: "intermediate-pickup", move: moveStop(
+                s.id,
+                "pickup",
+              ),
             });
           }
           if (s.deliveryLat && s.deliveryLng) {
             arr.push({
-              lat: s.deliveryLat, lng: s.deliveryLng, label: s.deliveryAddress, type: "stop",
+              lat: s.deliveryLat, lng: s.deliveryLng, label: s.deliveryAddress || "Intermediate delivery", type: "intermediate-delivery", move: moveStop(
+                s.id,
+                "delivery",
+              ),
             });
           }
         }
       });
       if (deliveryValue.lat && deliveryValue.lng) {
         arr.push({
-          lat: deliveryValue.lat, lng: deliveryValue.lng, label: deliveryValue.address, type: "delivery",
+          lat: deliveryValue.lat, lng: deliveryValue.lng, label: deliveryValue.address, type: "delivery", move: moveEnd("delivery"),
         });
       }
       return arr;
@@ -481,6 +544,76 @@ export function JobFormDialog({
     [
       pickupValue,
       deliveryValue,
+      stops,
+      form,
+    ],
+  );
+
+  // The design's estimate (straight-line legs at 50 km/h), shown above the map and kept with the job.
+  const routeEstimate = useMemo(
+    () => estimateRoute(routePoints),
+    [routePoints],
+  );
+
+  // Stops whose contact details are switched on and filled, in route order, for the Review step.
+  const reviewDetails = useMemo(
+    () => {
+      const filled = (d: LocationDetails) => d.include && [
+        d.contactName,
+        d.companyName,
+        d.contactPhone,
+        d.date,
+        d.timeFrom,
+        d.timeTo,
+        d.instructions,
+      ].some(v => v?.trim());
+      const rows: Array<{
+        label: string; address: string; details: LocationDetails;
+      }> = [];
+      const add = (label: string, address: string, details: LocationDetails) => {
+        if (filled(details)) {
+          rows.push({
+            label, address, details,
+          });
+        }
+      };
+      add(
+        "Pickup",
+        values.pickupAddress,
+        pickupDetails,
+      );
+      stops.forEach((s, i) => {
+        if (s.kind === "simple") {
+          add(
+            `Intermediate Stop ${i + 1}`,
+            s.address,
+            s.details,
+          );
+          return;
+        }
+        add(
+          `Intermediate Stop ${i + 1} – Pickup`,
+          s.pickupAddress,
+          s.pickupDetails,
+        );
+        add(
+          `Intermediate Stop ${i + 1} – Delivery`,
+          s.deliveryAddress,
+          s.deliveryDetails,
+        );
+      });
+      add(
+        "Delivery",
+        values.deliveryAddress,
+        deliveryDetails,
+      );
+      return rows;
+    },
+    [
+      values.pickupAddress,
+      values.deliveryAddress,
+      pickupDetails,
+      deliveryDetails,
       stops,
     ],
   );
@@ -492,7 +625,13 @@ export function JobFormDialog({
         point.lng,
       ] as LatLngTuple,
       label: point.label,
-      color: point.type === "pickup" ? "#22c55e" : point.type === "delivery" ? "#ef4444" : "#f59e0b",
+      color: POINT_COLORS[point.type],
+      onDragEnd: ({
+        lat, lng,
+      }) => point.move(
+        lat,
+        lng,
+      ),
     })),
     [routePoints],
   );
@@ -586,7 +725,7 @@ export function JobFormDialog({
       const ok = await form.trigger([
         "priority",
         "cargoWeight",
-        "amount",
+        "startDate",
         "deadline",
       ]);
       if (!ok)
@@ -636,6 +775,11 @@ export function JobFormDialog({
       attachments: attachments.map(f => ({
         name: f.name, size: f.size, type: f.type,
       })),
+      routeMetrics: routeEstimate
+        ? {
+            km: routeEstimate.km, minutes: routeEstimate.minutes, eta: routeEstimate.eta.toISOString(),
+          }
+        : null,
     };
     const flatStops = stops.flatMap((s) => {
       if (s.kind === "simple" && s.address.trim()) {
@@ -683,9 +827,8 @@ export function JobFormDialog({
   const handleFileAdd = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     const kept = files.filter(f => f.size <= MAX_FILE_BYTES);
-    if (kept.length !== files.length) {
-      // ponytail: silent skip on oversized files; wire toast when file endpoint lands
-    }
+    if (kept.length !== files.length)
+      toast.error("Files over 3 MB were skipped.");
     setAttachments(prev => [
       ...prev,
       ...kept,
@@ -698,7 +841,7 @@ export function JobFormDialog({
       open={open}
       onOpenChange={onOpenChange}
     >
-      <DialogContent className="sm:max-w-[720px] max-h-[90vh] overflow-y-auto overflow-x-hidden [&>*]:min-w-0 bg-card border-border p-5">
+      <DialogContent className="sm:max-w-[980px] max-h-[92vh] overflow-y-auto bg-card border-border p-5">
         <DialogHeader>
           <DialogTitle className="text-xl">
             {isEditing ? "Edit Job" : "Create New Job"}
@@ -706,7 +849,7 @@ export function JobFormDialog({
           <DialogDescription>
             {isEditing
               ? "Update the shipment details across the steps below."
-              : "Plan a new shipment in three quick steps: locations, details, then review."}
+              : "Plan a new shipment in three quick steps, locations, details, then review."}
           </DialogDescription>
         </DialogHeader>
 
@@ -777,32 +920,36 @@ export function JobFormDialog({
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <MapLocationInput
-                    label="Pickup address"
-                    required
-                    error={form.formState.errors.pickupAddress?.message}
-                    placeholder="e.g. Apapa Port, Lagos"
-                    pinColor="#22c55e"
-                    nigeriaOnly
-                    embedded
-                    value={pickupValue}
-                    text={values.pickupAddress}
-                    onTextChange={typeAddress("pickup")}
-                    onLocationSelect={pickLocation("pickup")}
-                  />
-                  <MapLocationInput
-                    label="Delivery address"
-                    required
-                    error={form.formState.errors.deliveryAddress?.message}
-                    placeholder="e.g. Wuse Zone 5, Abuja"
-                    pinColor="#ef4444"
-                    nigeriaOnly
-                    embedded
-                    value={deliveryValue}
-                    text={values.deliveryAddress}
-                    onTextChange={typeAddress("delivery")}
-                    onLocationSelect={pickLocation("delivery")}
-                  />
+                  <div className="p-3 rounded-md bg-muted/30 border border-border/50">
+                    <MapLocationInput
+                      label="Pickup address"
+                      pinInLabel
+                      error={form.formState.errors.pickupAddress?.message}
+                      placeholder="e.g. Apapa Port, Lagos"
+                      pinColor="#22c55e"
+                      nigeriaOnly
+                      embedded
+                      value={pickupValue}
+                      text={values.pickupAddress}
+                      onTextChange={typeAddress("pickup")}
+                      onLocationSelect={pickLocation("pickup")}
+                    />
+                  </div>
+                  <div className="p-3 rounded-md bg-muted/30 border border-border/50">
+                    <MapLocationInput
+                      label="Delivery address"
+                      pinInLabel
+                      error={form.formState.errors.deliveryAddress?.message}
+                      placeholder="e.g. Wuse Zone 5, Abuja"
+                      pinColor="#ef4444"
+                      nigeriaOnly
+                      embedded
+                      value={deliveryValue}
+                      text={values.deliveryAddress}
+                      onTextChange={typeAddress("delivery")}
+                      onLocationSelect={pickLocation("delivery")}
+                    />
+                  </div>
                 </div>
 
                 {stops.length > 0 && (
@@ -813,48 +960,32 @@ export function JobFormDialog({
                     {stops.map((s, idx) => (
                       <div
                         key={s.id}
-                        className="rounded-md border border-border/60 p-3 bg-background/60 space-y-3"
+                        className="space-y-2 p-3 rounded-md bg-background/60 border border-border/60"
                       >
                         <div className="flex items-center gap-2">
-                          <Badge
-                            variant="outline"
-                            className="text-primary border-primary/40 shrink-0"
-                          >
+                          <span className="text-xs font-medium text-muted-foreground">
                             Stop
                             {" "}
                             {idx + 1}
-                          </Badge>
-                          <Select
-                            value={s.kind}
-                            onValueChange={(v: StopKind) => patchStop(
-                              s.id,
-                              { kind: v },
-                            )}
-                          >
-                            <SelectTrigger className="h-8 flex-1 max-w-[280px]">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="simple">Quick stop (fuel, rest, inspection…)</SelectItem>
-                              <SelectItem value="pickup-delivery">Pickup &amp; delivery stop</SelectItem>
-                            </SelectContent>
-                          </Select>
+                          </span>
+                          <div className="flex-1" />
                           <Button
                             type="button"
-                            variant="ghost"
-                            size="icon"
+                            variant="outline"
+                            size="sm"
                             onClick={() => removeStop(s.id)}
-                            className="ml-auto text-muted-foreground hover:text-destructive"
+                            className="bg-transparent border-destructive/60 text-destructive hover:bg-destructive/10 hover:text-destructive"
                           >
-                            <X className="h-4 w-4" />
+                            Remove
                           </Button>
                         </div>
+                        {/* New stops are pickup and delivery only (design); quick stops saved on older jobs still edit here. */}
                         {s.kind === "simple"
                           ? (
                               <MapLocationInput
-                                label="Stop location"
-                                placeholder="e.g. Fuel station, Lokoja"
+                                placeholder="Search stop location"
                                 pinColor="#f59e0b"
+                                pinInLabel
                                 nigeriaOnly
                                 embedded
                                 error={showStopErrors ? locationError(
@@ -885,9 +1016,9 @@ export function JobFormDialog({
                           : (
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                 <MapLocationInput
-                                  label="Intermediate pickup"
-                                  placeholder="e.g. Warehouse B"
+                                  placeholder="Search pickup location"
                                   pinColor="#3b82f6"
+                                  pinInLabel
                                   nigeriaOnly
                                   embedded
                                   error={showStopErrors ? locationError(
@@ -915,9 +1046,9 @@ export function JobFormDialog({
                                   )}
                                 />
                                 <MapLocationInput
-                                  label="Intermediate delivery"
-                                  placeholder="e.g. Store C"
+                                  placeholder="Search delivery location"
                                   pinColor="#a855f7"
+                                  pinInLabel
                                   nigeriaOnly
                                   embedded
                                   error={showStopErrors ? locationError(
@@ -951,17 +1082,7 @@ export function JobFormDialog({
                   </div>
                 )}
 
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => addStop("simple")}
-                    className="text-primary"
-                  >
-                    <Plus className="h-4 w-4 mr-1" />
-                    Add Quick stop
-                  </Button>
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     type="button"
                     variant="ghost"
@@ -970,39 +1091,65 @@ export function JobFormDialog({
                     className="text-primary"
                   >
                     <Plus className="h-4 w-4 mr-1" />
+                    {" "}
                     Add pickup &amp; delivery stop
                   </Button>
                 </div>
 
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
                     <p className="text-sm font-medium flex items-center gap-2">
                       <Route className="h-4 w-4 text-primary" />
                       {routePoints.length === 0
                         ? "Map preview"
                         : routePoints.length === 1
-                          ? "Pickup location"
+                          ? "Pickup pin, drag to fine-tune"
                           : "Route preview"}
                     </p>
-                    {routePoints.length >= 2 && (
-                      <Badge
-                        variant="outline"
-                        className="text-xs"
-                      >
-                        {routePoints.length}
-                        {" "}
-                        points
-                      </Badge>
-                    )}
+                    <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                      {routeEstimate && (
+                        <div className="flex items-center gap-1.5 text-xs bg-muted/40 border border-border/60 rounded-md px-2 py-1">
+                          <span className="flex items-center gap-1">
+                            <Navigation className="h-3 w-3 text-primary" />
+                            <span className="font-medium">
+                              {routeEstimate.km.toFixed(1)}
+                              {" "}
+                              km
+                            </span>
+                          </span>
+                          <span className="text-border">·</span>
+                          <span className="flex items-center gap-1">
+                            <Clock className="h-3 w-3 text-primary" />
+                            <span className="font-medium">{formatHumanDuration(routeEstimate.minutes * 60)}</span>
+                          </span>
+                          <span className="text-border">·</span>
+                          <span className="text-muted-foreground">
+                            ETA
+                            {" "}
+                            <span className="font-medium text-foreground">{formatTimeInTimezone(routeEstimate.eta)}</span>
+                          </span>
+                        </div>
+                      )}
+                      {routePoints.length >= 2 && (
+                        <Badge
+                          variant="outline"
+                          className="text-xs rounded-full px-2.5"
+                        >
+                          {routePoints.length}
+                          {" "}
+                          stops
+                        </Badge>
+                      )}
+                    </div>
                   </div>
 
                   {routePoints.length === 0
                     ? (
-                        <div className="h-[280px] rounded-md border border-dashed border-border/60 bg-muted/20 flex flex-col items-center justify-center text-center px-6">
+                        <div className="h-[240px] w-full rounded-md border border-dashed border-border bg-muted/30 flex flex-col items-center justify-center text-center px-6">
                           <MapPin className="h-6 w-6 text-muted-foreground mb-2" />
                           <p className="text-sm font-medium">Map is idle</p>
-                          <p className="text-xs text-muted-foreground mt-0.5">
-                            Enter a pickup address above. The first pin will drop here.
+                          <p className="text-xs text-muted-foreground mt-1">
+                            Enter a pickup address above, the first pin will drop here.
                           </p>
                         </div>
                       )
@@ -1032,31 +1179,39 @@ export function JobFormDialog({
                     Step 2 · Job details
                   </h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Add optional contact details for each stop, then cargo, vehicle
-                    preference, pricing and any special handling requirements. The
-                    route map is available on the Review step.
+                    Add optional contact details for each stop, then cargo, vehicle preference, vehicle preference and any special handling requirements. The route map is available on the Review step.
                   </p>
                 </div>
 
-                {/* Location Details */}
-                <div className="space-y-3">
-                  <h4 className="font-medium text-sm flex items-center gap-2">
-                    <MapPin className="h-4 w-4 text-primary" />
-                    Location Details
-                  </h4>
+                <div className="p-4 rounded-md bg-muted/30 border border-border/50 space-y-3">
+                  <div>
+                    <h4 className="font-medium text-sm flex items-center gap-2">
+                      <MapPin className="h-4 w-4 text-primary" />
+                      {" "}
+                      Location Details
+                    </h4>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Enter contact person, phone, dates, and time windows for each stop on the route. Please skip any if you don&apos;t have them.
+                    </p>
+                  </div>
                   <LocationDetailsCard
-                    title="Pickup"
-                    subtitle={values.pickupAddress}
+                    title="Pickup Details"
+                    address={values.pickupAddress}
+                    idPrefix="pickup"
                     value={pickupDetails}
                     onChange={setPickupDetails}
+                    instructionsLabel="Pickup instructions"
+                    dateLabel="Pickup date"
                   />
                   {stops.map((s, i) => (
                     s.kind === "simple"
                       ? (
+                          // Quick stops only come from jobs saved before stops became pickup and delivery pairs.
                           <LocationDetailsCard
                             key={s.id}
-                            title={`Stop ${i + 1}`}
-                            subtitle={s.address}
+                            title={`Intermediate Stop ${i + 1} – Details`}
+                            address={s.address}
+                            idPrefix={`stop-${s.id}`}
                             value={s.details}
                             onChange={d => patchStop(
                               s.id,
@@ -1067,139 +1222,133 @@ export function JobFormDialog({
                       : (
                           <div
                             key={s.id}
-                            className="grid grid-cols-1 md:grid-cols-2 gap-3"
+                            className="space-y-2"
                           >
                             <LocationDetailsCard
-                              title={`Stop ${i + 1} · Pickup`}
-                              subtitle={s.pickupAddress}
+                              title={`Intermediate Stop ${i + 1} – Pickup Details`}
+                              address={s.pickupAddress}
+                              idPrefix={`stopp-${s.id}`}
                               value={s.pickupDetails}
                               onChange={d => patchStop(
                                 s.id,
                                 { pickupDetails: d },
                               )}
+                              instructionsLabel="Pickup instructions"
+                              dateLabel="Pickup date"
                             />
                             <LocationDetailsCard
-                              title={`Stop ${i + 1} · Delivery`}
-                              subtitle={s.deliveryAddress}
+                              title={`Intermediate Stop ${i + 1} – Delivery Details`}
+                              address={s.deliveryAddress}
+                              idPrefix={`stopd-${s.id}`}
                               value={s.deliveryDetails}
                               onChange={d => patchStop(
                                 s.id,
                                 { deliveryDetails: d },
                               )}
+                              instructionsLabel="Delivery instructions"
+                              dateLabel="Delivery date"
                             />
                           </div>
                         )
                   ))}
                   <LocationDetailsCard
-                    title="Delivery"
-                    subtitle={values.deliveryAddress}
+                    title="Delivery Details"
+                    address={values.deliveryAddress}
+                    idPrefix="delivery"
                     value={deliveryDetails}
                     onChange={setDeliveryDetails}
+                    instructionsLabel="Delivery instructions"
+                    dateLabel="Delivery date"
                   />
                 </div>
 
-                {/* Job Information */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <FormField
-                    control={form.control}
-                    name="reference"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="flex items-center gap-1.5">
-                          <Lock className="h-3 w-3" />
-                          Job Reference (system-generated)
-                        </FormLabel>
-                        <FormControl>
-                          <Input
-                            {...field}
-                            readOnly
-                            disabled
-                            className="font-mono bg-muted/60"
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="priority"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel required>Priority</FormLabel>
-                        <Select
-                          onValueChange={field.onChange}
-                          value={field.value}
-                        >
-                          <FormControl>
-                            <SelectTrigger><SelectValue placeholder="Select priority" /></SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            <SelectItem value="low">Low</SelectItem>
-                            <SelectItem value="medium">Medium</SelectItem>
-                            <SelectItem value="high">High</SelectItem>
-                            <SelectItem value="urgent">Urgent</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-
-                {/* Cargo Information */}
                 <div className="p-4 rounded-md bg-muted/30 border border-border/50 space-y-3">
                   <h4 className="font-medium text-sm flex items-center gap-2">
-                    <Package className="h-4 w-4 text-primary" />
-                    Cargo Information
+                    <ClipboardList className="h-4 w-4 text-primary" />
+                    {" "}
+                    Job Priority
                   </h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <FormField
                       control={form.control}
-                      name="cargoCategory"
+                      name="priority"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Cargo category</FormLabel>
+                          <FormLabel>Priority</FormLabel>
                           <Select
                             onValueChange={field.onChange}
-                            value={field.value || ""}
+                            value={field.value}
                           >
                             <FormControl>
-                              <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
+                              <SelectTrigger><SelectValue placeholder="Select priority" /></SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              {CARGO_CATEGORIES.map(c => (
-                                <SelectItem
-                                  key={c}
-                                  value={c}
-                                >
-                                  {c}
-                                </SelectItem>
-                              ))}
+                              <SelectItem value="low">Low</SelectItem>
+                              <SelectItem value="medium">Medium</SelectItem>
+                              <SelectItem value="high">High</SelectItem>
+                              <SelectItem value="urgent">Urgent</SelectItem>
                             </SelectContent>
                           </Select>
                           <FormMessage />
                         </FormItem>
                       )}
                     />
-                    {values.cargoCategory === "Other" && (
-                      <FormField
-                        control={form.control}
-                        name="cargoCategoryOther"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Specify other category</FormLabel>
-                            <FormControl>
-                              <Input
-                                {...field}
-                                placeholder="Custom category"
-                              />
-                            </FormControl>
-                          </FormItem>
-                        )}
-                      />
-                    )}
                   </div>
+                </div>
+
+                <div className="p-4 rounded-md bg-muted/30 border border-border/50 space-y-3">
+                  <h4 className="font-medium text-sm flex items-center gap-2">
+                    <Package className="h-4 w-4 text-primary" />
+                    {" "}
+                    Cargo Information
+                  </h4>
+                  <FormField
+                    control={form.control}
+                    name="cargoCategory"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Cargo Category</FormLabel>
+                        <Select
+                          onValueChange={field.onChange}
+                          value={field.value || ""}
+                        >
+                          <FormControl>
+                            <SelectTrigger><SelectValue placeholder="Select a category" /></SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {CARGO_CATEGORIES.map(c => (
+                              <SelectItem
+                                key={c}
+                                value={c}
+                              >
+                                {c}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  {values.cargoCategory === "Other" && (
+                    <div>
+                      <label
+                        htmlFor="cargo-cat-other"
+                        className="text-xs text-muted-foreground"
+                      >
+                        Specify other category
+                      </label>
+                      <Input
+                        id="cargo-cat-other"
+                        value={values.cargoCategoryOther ?? ""}
+                        onChange={e => form.setValue(
+                          "cargoCategoryOther",
+                          e.target.value,
+                        )}
+                        placeholder="e.g. Livestock, Art…"
+                      />
+                    </div>
+                  )}
                   <FormField
                     control={form.control}
                     name="cargoDescription"
@@ -1208,8 +1357,8 @@ export function JobFormDialog({
                         <FormLabel>Description (optional)</FormLabel>
                         <FormControl>
                           <Textarea
-                            placeholder="Contents, packaging notes, handling remarks…"
-                            rows={3}
+                            placeholder="Additional notes about the cargo…"
+                            rows={2}
                             {...field}
                           />
                         </FormControl>
@@ -1217,150 +1366,112 @@ export function JobFormDialog({
                       </FormItem>
                     )}
                   />
-                </div>
-
-                {/* Cargo Measurements */}
-                <div className="p-4 rounded-md bg-muted/30 border border-border/50 space-y-3">
-                  <h4 className="font-medium text-sm flex items-center gap-2">
-                    <Package className="h-4 w-4 text-primary" />
-                    Cargo Measurements
-                  </h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <FormField
-                      control={form.control}
-                      name="packagesCount"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Packages count</FormLabel>
-                          <FormControl>
-                            <Input
-                              type="number"
-                              min={0}
-                              placeholder="0"
-                              {...field}
-                              value={field.value ?? ""}
-                            />
-                          </FormControl>
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={form.control}
-                      name="cargoWeight"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel required>Weight</FormLabel>
-                          <FormControl>
-                            <Input
-                              type="number"
-                              step="0.1"
-                              {...field}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={form.control}
-                      name="cargoUnit"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Unit</FormLabel>
-                          <Select
-                            onValueChange={field.onChange}
-                            value={field.value || "kg"}
-                          >
-                            <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
-                            <SelectContent>
-                              {CARGO_UNITS.map(u => (
-                                <SelectItem
-                                  key={u}
-                                  value={u}
-                                >
-                                  {u}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={form.control}
-                      name="cargoValue"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Estimated value (NGN)</FormLabel>
-                          <FormControl>
-                            <Input
-                              type="number"
-                              min={0}
-                              placeholder="0"
-                              {...field}
-                              value={field.value ?? ""}
-                            />
-                          </FormControl>
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-                  <div className="flex items-center gap-2 pt-2">
-                    <Switch
-                      checked={dimensionsOn}
-                      onCheckedChange={setDimensionsOn}
-                      id="dim-toggle"
-                    />
-                    <Label
-                      htmlFor="dim-toggle"
-                      className="text-sm"
-                    >
-                      Add package dimensions (L × W × H)
-                    </Label>
-                  </div>
-                  {dimensionsOn && (
-                    <div className="grid grid-cols-3 gap-3">
-                      <div>
-                        <Label className="text-xs text-muted-foreground">Length (cm)</Label>
-                        <Input
-                          type="number"
-                          min={0}
-                          value={dimensions.length ?? ""}
-                          onChange={e => setDimensions(d => ({
-                            ...d, length: e.target.value ? Number(e.target.value) : undefined,
-                          }))}
-                        />
-                      </div>
-                      <div>
-                        <Label className="text-xs text-muted-foreground">Width (cm)</Label>
-                        <Input
-                          type="number"
-                          min={0}
-                          value={dimensions.width ?? ""}
-                          onChange={e => setDimensions(d => ({
-                            ...d, width: e.target.value ? Number(e.target.value) : undefined,
-                          }))}
-                        />
-                      </div>
-                      <div>
-                        <Label className="text-xs text-muted-foreground">Height (cm)</Label>
-                        <Input
-                          type="number"
-                          min={0}
-                          value={dimensions.height ?? ""}
-                          onChange={e => setDimensions(d => ({
-                            ...d, height: e.target.value ? Number(e.target.value) : undefined,
-                          }))}
-                        />
-                      </div>
+                  <div className="pt-1">
+                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-2">
+                      Cargo Measurements
+                    </p>
+                    <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                      <FormField
+                        control={form.control}
+                        name="packagesCount"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Packages</FormLabel>
+                            <FormControl>
+                              <Input
+                                type="number"
+                                step="1"
+                                {...field}
+                                value={field.value ?? 0}
+                              />
+                            </FormControl>
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="cargoWeight"
+                        render={({ field }) => (
+                          <FormItem className="md:col-span-2">
+                            <FormLabel>Total Weight</FormLabel>
+                            <FormControl>
+                              <Input
+                                type="number"
+                                step="0.1"
+                                {...field}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="cargoUnit"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Unit</FormLabel>
+                            <Select
+                              onValueChange={field.onChange}
+                              value={field.value}
+                            >
+                              <FormControl>
+                                <SelectTrigger><SelectValue /></SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                {CARGO_UNITS.map(u => (
+                                  <SelectItem
+                                    key={u}
+                                    value={u}
+                                  >
+                                    {u}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </FormItem>
+                        )}
+                      />
                     </div>
-                  )}
+                    <div className="flex items-center gap-2 mt-3">
+                      <Switch
+                        id="dims-toggle"
+                        checked={dimensionsOn}
+                        onCheckedChange={setDimensionsOn}
+                      />
+                      <label
+                        htmlFor="dims-toggle"
+                        className="text-xs text-muted-foreground cursor-pointer"
+                      >
+                        Add package dimensions (L × W × H)
+                      </label>
+                    </div>
+                    {dimensionsOn && (
+                      <div className="grid grid-cols-3 gap-3 mt-2">
+                        {DIMENSION_FIELDS.map(([
+                          key,
+                          placeholder,
+                        ]) => (
+                          <Input
+                            key={key}
+                            placeholder={placeholder}
+                            type="number"
+                            value={dimensions[key] ?? ""}
+                            onChange={e => setDimensions(d => ({
+                              ...d,
+                              [key]: e.target.value === "" ? undefined : Number(e.target.value),
+                            }))}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
-                {/* Vehicle Requirements */}
                 <div className="p-4 rounded-md bg-muted/30 border border-border/50 space-y-3">
                   <h4 className="font-medium text-sm flex items-center gap-2">
                     <Truck className="h-4 w-4 text-primary" />
+                    {" "}
                     Vehicle Requirements
                   </h4>
                   <FormField
@@ -1368,12 +1479,14 @@ export function JobFormDialog({
                     name="vehicleType"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Vehicle type</FormLabel>
+                        <FormLabel>Preferred vehicle type</FormLabel>
                         <Select
                           onValueChange={field.onChange}
-                          value={field.value || ANY_VEHICLE_TYPE}
+                          value={field.value}
                         >
-                          <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                          <FormControl>
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                          </FormControl>
                           <SelectContent>
                             {VEHICLE_TYPES.map(v => (
                               <SelectItem
@@ -1390,119 +1503,66 @@ export function JobFormDialog({
                   />
                 </div>
 
-                {/* Special Handling */}
-                <div className="p-4 rounded-md bg-muted/30 border border-border/50 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-medium text-sm flex items-center gap-2">
-                      <ShieldAlert className="h-4 w-4 text-primary" />
-                      Special Handling (optional)
-                    </h4>
-                    <Switch
-                      checked={specialHandlingOn}
-                      onCheckedChange={setSpecialHandlingOn}
-                    />
-                  </div>
-                  {specialHandlingOn && (
-                    <>
-                      <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                        {SPECIAL_HANDLING.map(option => (
-                          <label
-                            key={option}
-                            className={cn(
-                              "flex items-center gap-2 rounded-md border border-border/60 p-2 text-sm cursor-pointer",
-                              specialHandling.includes(option) && "border-primary bg-primary/5",
-                            )}
-                          >
-                            <Checkbox
-                              checked={specialHandling.includes(option)}
-                              onCheckedChange={() => toggleMulti(
-                                specialHandling,
-                                setSpecialHandling,
-                                option,
-                              )}
-                            />
-                            {option}
-                          </label>
-                        ))}
-                      </div>
-                      {specialHandling.includes("Other") && (
-                        <div>
-                          <Label className="text-xs text-muted-foreground">Specify other special handling</Label>
-                          <Input
-                            value={specialHandlingOther}
-                            onChange={e => setSpecialHandlingOther(e.target.value)}
-                          />
-                        </div>
-                      )}
-                    </>
+                <OptionalChecklist
+                  id="sh"
+                  icon={ShieldAlert}
+                  title="Special Handling (optional)"
+                  description="Flag any special handling this cargo requires so drivers and dispatchers are prepared."
+                  on={specialHandlingOn}
+                  onToggle={setSpecialHandlingOn}
+                  options={SPECIAL_HANDLING}
+                  chosen={specialHandling}
+                  onPick={v => toggleMulti(
+                    specialHandling,
+                    setSpecialHandling,
+                    v,
                   )}
-                </div>
+                  otherLabel="Specify other special handling"
+                  otherPlaceholder="Describe the special handling requirement"
+                  other={specialHandlingOther}
+                  onOther={setSpecialHandlingOther}
+                />
 
-                {/* Equipment */}
-                <div className="p-4 rounded-md bg-muted/30 border border-border/50 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-medium text-sm flex items-center gap-2">
-                      <Wrench className="h-4 w-4 text-primary" />
-                      Required Equipment (optional)
-                    </h4>
-                    <Switch
-                      checked={equipmentOn}
-                      onCheckedChange={setEquipmentOn}
-                    />
-                  </div>
-                  {equipmentOn && (
-                    <>
-                      <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                        {EQUIPMENT_OPTIONS.map(option => (
-                          <label
-                            key={option}
-                            className={cn(
-                              "flex items-center gap-2 rounded-md border border-border/60 p-2 text-sm cursor-pointer",
-                              equipment.includes(option) && "border-primary bg-primary/5",
-                            )}
-                          >
-                            <Checkbox
-                              checked={equipment.includes(option)}
-                              onCheckedChange={() => toggleMulti(
-                                equipment,
-                                setEquipment,
-                                option,
-                              )}
-                            />
-                            {option}
-                          </label>
-                        ))}
-                      </div>
-                      {equipment.includes("Other") && (
-                        <div>
-                          <Label className="text-xs text-muted-foreground">Specify other equipment</Label>
-                          <Input
-                            value={equipmentOther}
-                            onChange={e => setEquipmentOther(e.target.value)}
-                          />
-                        </div>
-                      )}
-                    </>
+                <OptionalChecklist
+                  id="eq"
+                  icon={Wrench}
+                  title="Required Equipment (optional)"
+                  description="List any equipment the driver or vehicle must have to complete this job."
+                  on={equipmentOn}
+                  onToggle={setEquipmentOn}
+                  options={EQUIPMENT_OPTIONS}
+                  chosen={equipment}
+                  onPick={v => toggleMulti(
+                    equipment,
+                    setEquipment,
+                    v,
                   )}
-                </div>
+                  otherLabel="Specify other equipment"
+                  otherPlaceholder="Describe the required equipment"
+                  other={equipmentOther}
+                  onOther={setEquipmentOther}
+                />
 
-                {/* Pricing & deadline */}
                 <div className="p-4 rounded-md bg-muted/30 border border-border/50 space-y-3">
                   <h4 className="font-medium text-sm flex items-center gap-2">
-                    <DollarSign className="h-4 w-4 text-primary" />
-                    Pricing &amp; deadline
+                    <Calendar className="h-4 w-4 text-primary" />
+                    {" "}
+                    Deadline
                   </h4>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <FormField
                       control={form.control}
-                      name="amount"
+                      name="startDate"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel required>Amount (NGN)</FormLabel>
+                          <FormLabel className="flex items-center gap-1.5">
+                            <Clock className="h-3 w-3" />
+                            {" "}
+                            Start Date
+                          </FormLabel>
                           <FormControl>
                             <Input
-                              type="number"
-                              step="100"
+                              type="datetime-local"
                               {...field}
                             />
                           </FormControl>
@@ -1515,11 +1575,9 @@ export function JobFormDialog({
                       name="deadline"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel
-                            className="flex items-center gap-1.5"
-                            required
-                          >
+                          <FormLabel className="flex items-center gap-1.5">
                             <Calendar className="h-3 w-3" />
+                            {" "}
                             Deadline
                           </FormLabel>
                           <FormControl>
@@ -1535,50 +1593,48 @@ export function JobFormDialog({
                   </div>
                 </div>
 
-                {/* Attachments */}
                 <div className="p-4 rounded-md bg-muted/30 border border-border/50 space-y-3">
                   <h4 className="font-medium text-sm flex items-center gap-2">
                     <Paperclip className="h-4 w-4 text-primary" />
+                    {" "}
                     Attachments (optional)
                   </h4>
-                  <input
+                  <p className="text-xs text-muted-foreground">
+                    Delivery notes, invoices, purchase orders, images, or any supporting documents.
+                  </p>
+                  <Input
                     type="file"
                     multiple
                     onChange={handleFileAdd}
-                    className="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary/10 file:px-3 file:py-1.5 file:text-primary file:font-medium hover:file:bg-primary/20"
                   />
                   {attachments.length > 0 && (
-                    <ul className="space-y-1">
+                    <ul className="space-y-1 text-xs">
                       {attachments.map((f, i) => (
                         <li
-                          key={`${f.name}-${i}`}
-                          className="flex items-center justify-between rounded-md border border-border/60 px-3 py-1.5 text-xs"
+                          key={`${f.name}-${f.size}-${f.lastModified}`}
+                          className="flex items-center justify-between rounded bg-background/60 border border-border/50 px-2 py-1"
                         >
-                          <span className="truncate">
-                            {f.name}
-                            {" "}
+                          <span className="truncate">{f.name}</span>
+                          <div className="flex items-center gap-2">
                             <span className="text-muted-foreground">
-                              ·
-                              {" "}
-                              {(f.size / 1024).toFixed(0)}
+                              {(f.size / 1024).toFixed(1)}
                               {" "}
                               KB
                             </span>
-                          </span>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-6 w-6"
-                            onClick={() => setAttachments(prev => prev.filter((_, j) => j !== i))}
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-6 w-6"
+                              onClick={() => setAttachments(prev => prev.filter((_, j) => j !== i))}
+                            >
+                              <X className="h-3 w-3" />
+                            </Button>
+                          </div>
                         </li>
                       ))}
                     </ul>
                   )}
-                  <p className="text-[11px] text-muted-foreground">Max 3 MB per file.</p>
                 </div>
               </div>
             )}
@@ -1589,6 +1645,7 @@ export function JobFormDialog({
                 <div>
                   <h3 className="font-semibold text-base flex items-center gap-2">
                     <Check className="h-4 w-4 text-primary" />
+                    {" "}
                     Step 3 · Review &amp; create
                   </h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
@@ -1596,118 +1653,78 @@ export function JobFormDialog({
                   </p>
                 </div>
 
-                {/* Route */}
                 <div className="p-4 rounded-md bg-muted/30 border border-border/50 space-y-3">
                   <div className="flex items-center justify-between">
                     <h4 className="font-medium text-sm flex items-center gap-2">
                       <Route className="h-4 w-4 text-primary" />
+                      {" "}
                       Route
                     </h4>
-                    <Badge
-                      variant="outline"
-                      className="text-xs"
-                    >
-                      {routePoints.length}
-                      {" "}
-                      stops
-                    </Badge>
+                    <div className="flex items-center gap-2 flex-wrap justify-end">
+                      {routeEstimate && (
+                        <div className="flex items-center gap-1.5 text-xs bg-background/60 border border-border/60 rounded-md px-2 py-1">
+                          <Navigation className="h-3 w-3 text-primary" />
+                          <span className="font-medium">
+                            {routeEstimate.km.toFixed(1)}
+                            {" "}
+                            km
+                          </span>
+                          <span className="text-border">·</span>
+                          <Clock className="h-3 w-3 text-primary" />
+                          <span className="font-medium">{formatHumanDuration(routeEstimate.minutes * 60)}</span>
+                          <span className="text-border">·</span>
+                          <span className="text-muted-foreground">
+                            ETA
+                            {" "}
+                            {formatTimeInTimezone(routeEstimate.eta)}
+                          </span>
+                        </div>
+                      )}
+                      <Badge
+                        variant="outline"
+                        className="text-xs rounded-full px-2.5"
+                      >
+                        {routePoints.length}
+                        {" "}
+                        stops
+                      </Badge>
+                    </div>
                   </div>
-                  <div className="h-[220px] overflow-hidden rounded-md border border-border">
-                    <RoutePreviewMap
-                      className="h-full w-full"
-                      center={mapWaypoints[0]}
-                      zoom={11}
-                      markers={mapMarkers}
-                      fitMarkers
-                      routeCoordinates={mapWaypoints}
-                      routeColor="#facc15"
-                      showRouteOptimizer={false}
-                    />
-                  </div>
-                  <div className="space-y-2 text-sm">
-                    <RouteRow
-                      color="bg-success"
-                      label="Pickup"
-                      value={values.pickupAddress}
-                    />
-                    {stops.map((s, i) => (
-                      s.kind === "simple"
-                        ? (
-                            <RouteRow
-                              key={s.id}
-                              color="bg-warning"
-                              label={`Stop ${i + 1}`}
-                              value={s.address}
-                            />
-                          )
-                        : (
-                            <div
-                              key={s.id}
-                              className="space-y-1"
-                            >
-                              <RouteRow
-                                color="bg-primary"
-                                label={`Stop ${i + 1} pickup`}
-                                value={s.pickupAddress}
-                              />
-                              <RouteRow
-                                color="bg-accent"
-                                label={`Stop ${i + 1} delivery`}
-                                value={s.deliveryAddress}
-                              />
-                            </div>
-                          )
-                    ))}
-                    <RouteRow
-                      color="bg-destructive"
-                      label="Delivery"
-                      value={values.deliveryAddress}
-                    />
-                  </div>
+                  {routePoints.length > 0 && (
+                    <div className="h-[240px] overflow-hidden rounded-md border border-border">
+                      <RoutePreviewMap
+                        className="h-full w-full"
+                        center={mapWaypoints[0]}
+                        zoom={11}
+                        markers={mapMarkers}
+                        fitMarkers
+                        routeWaypoints={mapWaypoints.length >= 2 ? mapWaypoints : undefined}
+                        routeColor="#facc15"
+                        showRouteOptimizer={false}
+                      />
+                    </div>
+                  )}
+                  <RouteList points={routePoints} />
                 </div>
 
-                {/* Location Details */}
-                {(pickupDetails.include || deliveryDetails.include
-                  || stops.some(s => s.details.include || s.pickupDetails.include || s.deliveryDetails.include)) && (
+                {reviewDetails.length > 0 && (
                   <div className="p-4 rounded-md bg-muted/30 border border-border/50 space-y-3">
-                    <h4 className="font-medium text-sm">Location Details</h4>
-                    <ReviewLocationBlock
-                      title="Pickup"
-                      details={pickupDetails}
-                    />
-                    {stops.map((s, i) => (
-                      s.kind === "simple"
-                        ? (
-                            <ReviewLocationBlock
-                              key={s.id}
-                              title={`Stop ${i + 1}`}
-                              details={s.details}
-                            />
-                          )
-                        : (
-                            <div
-                              key={s.id}
-                              className="grid grid-cols-1 md:grid-cols-2 gap-3"
-                            >
-                              <ReviewLocationBlock
-                                title={`Stop ${i + 1} · Pickup`}
-                                details={s.pickupDetails}
-                              />
-                              <ReviewLocationBlock
-                                title={`Stop ${i + 1} · Delivery`}
-                                details={s.deliveryDetails}
-                              />
-                            </div>
-                          )
-                    ))}
-                    <ReviewLocationBlock
-                      title="Delivery"
-                      details={deliveryDetails}
-                    />
+                    <h4 className="font-medium text-sm flex items-center gap-2">
+                      <MapPin className="h-4 w-4 text-primary" />
+                      {" "}
+                      Location Details
+                    </h4>
+                    <div className="space-y-2">
+                      {reviewDetails.map(row => (
+                        <ReviewDetailsBlock
+                          key={row.label}
+                          {...row}
+                        />
+                      ))}
+                    </div>
                   </div>
                 )}
 
-                {/* Summary cards */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <SummaryCard
                     label="Reference"
@@ -1720,27 +1737,28 @@ export function JobFormDialog({
                   />
                   <SummaryCard
                     label="Cargo category"
-                    value={values.cargoCategory === "Other" ? values.cargoCategoryOther : values.cargoCategory}
+                    value={values.cargoCategory === "Other"
+                      ? values.cargoCategoryOther ? `Other · ${values.cargoCategoryOther}` : "Other"
+                      : values.cargoCategory}
                   />
                   <SummaryCard
                     label="Weight"
-                    value={values.cargoWeight ? `${values.cargoWeight} ${values.cargoUnit || "kg"}` : undefined}
+                    value={`${values.cargoWeight} ${values.cargoUnit || ""}`}
                   />
                   <SummaryCard
                     label="Packages"
-                    value={values.packagesCount != null ? String(values.packagesCount) : undefined}
-                  />
-                  <SummaryCard
-                    label="Estimated value"
-                    value={values.cargoValue ? `₦ ${Number(values.cargoValue).toLocaleString()}` : undefined}
+                    value={values.packagesCount ? String(values.packagesCount) : undefined}
                   />
                   <SummaryCard
                     label="Vehicle type"
                     value={values.vehicleType}
                   />
                   <SummaryCard
-                    label="Job price"
-                    value={values.amount ? `₦ ${Number(values.amount).toLocaleString()}` : undefined}
+                    label="Start date"
+                    value={values.startDate ? formatWithPattern(
+                      values.startDate,
+                      "PPp",
+                    ) : undefined}
                   />
                   <SummaryCard
                     label="Deadline"
@@ -1760,34 +1778,28 @@ export function JobFormDialog({
 
                 {dimensionsOn && (dimensions.length || dimensions.width || dimensions.height) && (
                   <div className="p-3 rounded-md bg-muted/30 border border-border/50">
-                    <p className="text-xs uppercase text-muted-foreground tracking-wide mb-1">Dimensions</p>
+                    <p className="text-xs uppercase text-muted-foreground tracking-wide mb-1">Dimensions (L × W × H, cm)</p>
                     <p className="text-sm">
-                      {dimensions.length ?? "-"}
-                      {" "}
-                      ×
-                      {" "}
-                      {dimensions.width ?? "-"}
-                      {" "}
-                      ×
-                      {" "}
-                      {dimensions.height ?? "-"}
-                      {" "}
-                      cm
+                      {dimensions.length || "-"}
+                      {" × "}
+                      {dimensions.width || "-"}
+                      {" × "}
+                      {dimensions.height || "-"}
                     </p>
                   </div>
                 )}
 
                 {specialHandlingOn && specialHandling.length > 0 && (
                   <div className="p-3 rounded-md bg-muted/30 border border-border/50">
-                    <p className="text-xs uppercase text-muted-foreground tracking-wide mb-1.5">Special handling</p>
+                    <p className="text-xs uppercase text-muted-foreground tracking-wide mb-2">Special handling</p>
                     <div className="flex flex-wrap gap-1.5">
                       {specialHandling.map(h => (
                         <Badge
                           key={h}
                           variant="outline"
-                          className="text-xs"
+                          className="rounded-full px-2.5"
                         >
-                          {h === "Other" && specialHandlingOther ? specialHandlingOther : h}
+                          {h === "Other" && specialHandlingOther ? `Other · ${specialHandlingOther}` : h}
                         </Badge>
                       ))}
                     </div>
@@ -1796,15 +1808,15 @@ export function JobFormDialog({
 
                 {equipmentOn && equipment.length > 0 && (
                   <div className="p-3 rounded-md bg-muted/30 border border-border/50">
-                    <p className="text-xs uppercase text-muted-foreground tracking-wide mb-1.5">Required equipment</p>
+                    <p className="text-xs uppercase text-muted-foreground tracking-wide mb-2">Required equipment</p>
                     <div className="flex flex-wrap gap-1.5">
                       {equipment.map(e => (
                         <Badge
                           key={e}
                           variant="outline"
-                          className="text-xs"
+                          className="rounded-full px-2.5"
                         >
-                          {e === "Other" && equipmentOther ? equipmentOther : e}
+                          {e === "Other" && equipmentOther ? `Other · ${equipmentOther}` : e}
                         </Badge>
                       ))}
                     </div>
@@ -1813,18 +1825,20 @@ export function JobFormDialog({
 
                 {attachments.length > 0 && (
                   <div className="p-3 rounded-md bg-muted/30 border border-border/50">
-                    <p className="text-xs uppercase text-muted-foreground tracking-wide mb-1.5">Attachments</p>
-                    <ul className="space-y-0.5 text-xs">
-                      {attachments.map((f, i) => (
-                        <li key={`${f.name}-${i}`}>
-                          {f.name}
-                          {" "}
-                          <span className="text-muted-foreground">
-                            ·
+                    <p className="text-xs uppercase text-muted-foreground tracking-wide mb-2">Attachments</p>
+                    <ul className="space-y-1 text-sm">
+                      {attachments.map(f => (
+                        <li
+                          key={`${f.name}-${f.size}-${f.lastModified}`}
+                          className="flex items-center gap-2"
+                        >
+                          <Paperclip className="h-3 w-3 text-muted-foreground" />
+                          <span className="truncate">{f.name}</span>
+                          <span className="text-xs text-muted-foreground">
+                            (
+                            {(f.size / 1024).toFixed(1)}
                             {" "}
-                            {(f.size / 1024).toFixed(0)}
-                            {" "}
-                            KB
+                            KB)
                           </span>
                         </li>
                       ))}
@@ -1883,92 +1897,130 @@ export function JobFormDialog({
   );
 }
 
+/** One stop's optional contact panel (the design's `s7`). */
 function LocationDetailsCard({
-  title, subtitle, value, onChange,
+  title, address, idPrefix, value, onChange, instructionsLabel = "Instructions", dateLabel = "Date",
 }: {
   title: string;
-  subtitle?: string;
+  address?: string;
+  idPrefix: string;
   value: LocationDetails;
   onChange: (d: LocationDetails) => void;
+  instructionsLabel?: string;
+  dateLabel?: string;
 }) {
   const set = (patch: Partial<LocationDetails>) => onChange({
     ...value, ...patch,
   });
+  const hasAddress = Boolean(address?.trim());
+  const fields: Array<[DetailKey, string, string, React.InputHTMLAttributes<HTMLInputElement>]> = [
+    [
+      "contactName",
+      "contact",
+      "Contact person",
+      { placeholder: "Full name" },
+    ],
+    [
+      "companyName",
+      "company",
+      "Company (optional)",
+      { placeholder: "Company name" },
+    ],
+    [
+      "contactPhone",
+      "phone",
+      "Phone number",
+      { placeholder: "+234…" },
+    ],
+    [
+      "date",
+      "date",
+      dateLabel,
+      { type: "date" },
+    ],
+    [
+      "timeFrom",
+      "tfrom",
+      "Time window from",
+      { type: "time" },
+    ],
+    [
+      "timeTo",
+      "tto",
+      "Time window to",
+      { type: "time" },
+    ],
+  ];
   return (
-    <div className="rounded-md border border-border/60 p-3 space-y-3 bg-background/40">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold">{title}</p>
-          {subtitle && <p className="text-[11px] text-muted-foreground truncate">{subtitle}</p>}
+    <div className="rounded-md bg-background/60 border border-border/60">
+      <div className="flex items-start gap-2 px-3 py-2 border-b border-border/50">
+        <MapPin className="h-4 w-4 text-primary mt-0.5 shrink-0" />
+        <div className="flex-1 min-w-0">
+          <span className="text-sm font-medium">{title}</span>
+          <p className={cn(
+            "text-xs mt-0.5 truncate",
+            hasAddress ? "text-muted-foreground" : "text-muted-foreground/60 italic",
+          )}
+          >
+            {hasAddress ? address : "No address set, go back to Step 1"}
+          </p>
         </div>
-        <label className="flex items-center gap-1.5 text-xs">
+        <label
+          htmlFor={`${idPrefix}-toggle`}
+          className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer shrink-0 mt-0.5"
+        >
+          <span>Include Details</span>
           <Checkbox
+            id={`${idPrefix}-toggle`}
             checked={value.include}
             onCheckedChange={c => set({ include: !!c })}
           />
-          Include Details
         </label>
       </div>
       <fieldset
         disabled={!value.include}
+        aria-disabled={!value.include}
         className={cn(
-          "space-y-2",
-          !value.include && "opacity-50",
+          "px-3 pb-3 pt-3 space-y-2 transition-opacity",
+          !value.include && "opacity-50 pointer-events-none select-none",
         )}
       >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-          <div>
-            <Label className="text-xs text-muted-foreground">Contact person</Label>
-            <Input
-              value={value.contactName ?? ""}
-              onChange={e => set({ contactName: e.target.value })}
-            />
-          </div>
-          <div>
-            <Label className="text-xs text-muted-foreground">Company (optional)</Label>
-            <Input
-              value={value.companyName ?? ""}
-              onChange={e => set({ companyName: e.target.value })}
-            />
-          </div>
-          <div>
-            <Label className="text-xs text-muted-foreground">Phone number</Label>
-            <Input
-              value={value.contactPhone ?? ""}
-              onChange={e => set({ contactPhone: e.target.value })}
-            />
-          </div>
-          <div>
-            <Label className="text-xs text-muted-foreground">Date</Label>
-            <Input
-              type="date"
-              value={value.date ?? ""}
-              onChange={e => set({ date: e.target.value })}
-            />
-          </div>
-          <div>
-            <Label className="text-xs text-muted-foreground">Time from</Label>
-            <Input
-              type="time"
-              value={value.timeFrom ?? ""}
-              onChange={e => set({ timeFrom: e.target.value })}
-            />
-          </div>
-          <div>
-            <Label className="text-xs text-muted-foreground">Time to</Label>
-            <Input
-              type="time"
-              value={value.timeTo ?? ""}
-              onChange={e => set({ timeTo: e.target.value })}
-            />
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {fields.map(([
+            key,
+            id,
+            label,
+            props,
+          ]) => (
+            <div key={key}>
+              <label
+                htmlFor={`${idPrefix}-${id}`}
+                className="text-xs text-muted-foreground"
+              >
+                {label}
+              </label>
+              <Input
+                id={`${idPrefix}-${id}`}
+                value={value[key] ?? ""}
+                onChange={e => set({ [key]: e.target.value })}
+                {...props}
+              />
+            </div>
+          ))}
         </div>
         <div>
-          <Label className="text-xs text-muted-foreground">Instructions</Label>
+          <label
+            htmlFor={`${idPrefix}-instr`}
+            className="text-xs text-muted-foreground"
+          >
+            {instructionsLabel}
+          </label>
           <Textarea
+            id={`${idPrefix}-instr`}
             rows={2}
             value={value.instructions ?? ""}
             onChange={e => set({ instructions: e.target.value })}
+            placeholder="Access, gate code, appointment ref…"
           />
         </div>
       </fieldset>
@@ -1976,84 +2028,184 @@ function LocationDetailsCard({
   );
 }
 
-function ReviewLocationBlock({
-  title, details,
+/** A switchable checklist panel: Special Handling and Required Equipment in the design. */
+function OptionalChecklist({
+  id, icon: Icon, title, description, on, onToggle, options, chosen, onPick, otherLabel, otherPlaceholder, other, onOther,
 }: {
-  title: string; details: LocationDetails;
+  id: string;
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  on: boolean;
+  onToggle: (on: boolean) => void;
+  options: readonly string[];
+  chosen: string[];
+  onPick: (value: string) => void;
+  otherLabel: string;
+  otherPlaceholder: string;
+  other: string;
+  onOther: (value: string) => void;
 }) {
-  if (!details.include)
-    return null;
-  const rows: Array<[string, string | undefined]> = [
-    [
-      "Contact",
-      details.contactName,
-    ],
-    [
-      "Company",
-      details.companyName,
-    ],
-    [
-      "Phone",
-      details.contactPhone,
-    ],
-    [
-      "Date",
-      details.date,
-    ],
-    [
-      "Time window",
-      details.timeFrom && details.timeTo ? `${details.timeFrom} → ${details.timeTo}` : details.timeFrom ?? details.timeTo,
-    ],
-    [
-      "Instructions",
-      details.instructions,
-    ],
-  ];
-  const filled = rows.filter(([
-    , v,
-  ]) => v && v.trim());
-  if (filled.length === 0)
-    return null;
   return (
-    <div className="rounded-md border border-border/50 p-2.5 space-y-1">
-      <p className="text-[11px] uppercase text-muted-foreground tracking-wide">{title}</p>
-      {filled.map(([
-        k,
-        v,
-      ]) => (
-        <p
-          key={k}
-          className="text-xs"
-        >
-          <span className="text-muted-foreground">
-            {k}
-            :
-          </span>
-          {" "}
-          {v}
-        </p>
-      ))}
+    <div className="p-4 rounded-md bg-muted/30 border border-border/50 space-y-3">
+      <div className="flex items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h4 className="font-medium text-sm flex items-center gap-2">
+            <Icon className="h-4 w-4 text-primary" />
+            {" "}
+            {title}
+          </h4>
+          <p className="text-xs text-muted-foreground">{description}</p>
+        </div>
+        <Switch
+          id={`${id}-toggle`}
+          checked={on}
+          onCheckedChange={onToggle}
+        />
+      </div>
+      {on && (
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+            {options.map(option => (
+              <label
+                key={option}
+                className="flex items-center gap-2 text-sm cursor-pointer"
+              >
+                <Checkbox
+                  checked={chosen.includes(option)}
+                  onCheckedChange={() => onPick(option)}
+                />
+                {option}
+              </label>
+            ))}
+          </div>
+          {chosen.includes("Other") && (
+            <div>
+              <label
+                htmlFor={`${id}-other`}
+                className="text-xs text-muted-foreground"
+              >
+                {otherLabel}
+              </label>
+              <Input
+                id={`${id}-other`}
+                value={other}
+                onChange={e => onOther(e.target.value)}
+                placeholder={otherPlaceholder}
+              />
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-function RouteRow({
-  color, label, value,
+/** A stop's typed contact details on the Review step (the design's `Hks`). */
+function ReviewDetailsBlock({
+  label, address, details,
 }: {
-  color: string; label: string; value?: string;
+  label: string; address?: string; details: LocationDetails;
 }) {
+  const item = (name: string, value?: string) => value
+    ? (
+        <div>
+          <span className="text-muted-foreground">
+            {name}
+            :
+          </span>
+          {" "}
+          {value}
+        </div>
+      )
+    : null;
   return (
-    <div className="flex items-start gap-2">
-      <span className={cn(
-        "h-2 w-2 rounded-full mt-1.5",
-        color,
-      )}
-      />
-      <div className="flex-1 min-w-0">
-        <p className="text-xs uppercase text-muted-foreground tracking-wide">{label}</p>
-        <p className="font-medium truncate">{value || "-"}</p>
+    <div className="p-3 rounded-md bg-muted/30 border border-border/50">
+      <div className="flex items-center justify-between mb-1">
+        <p className="text-xs uppercase tracking-wide text-primary font-semibold">{label}</p>
+      </div>
+      <p className="text-sm font-medium">{address || "-"}</p>
+      <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+        {item(
+          "Contact",
+          details.contactName,
+        )}
+        {item(
+          "Company",
+          details.companyName,
+        )}
+        {item(
+          "Phone",
+          details.contactPhone,
+        )}
+        {item(
+          "Date",
+          details.date,
+        )}
+        {(details.timeFrom || details.timeTo) && item(
+          "Window",
+          `${details.timeFrom || "-"} – ${details.timeTo || "-"}`,
+        )}
+        {details.instructions && (
+          <div className="sm:col-span-3">
+            <span className="text-muted-foreground">Instructions:</span>
+            {" "}
+            {details.instructions}
+          </div>
+        )}
       </div>
     </div>
+  );
+}
+
+const POINT_LEGEND: Record<JobRoutePoint["type"], {
+  label: string; dot: string;
+}> = {
+  "pickup": {
+    label: "Main pickup", dot: "bg-success",
+  },
+  "delivery": {
+    label: "Main delivery", dot: "bg-destructive",
+  },
+  "stop": {
+    label: "Quick stop", dot: "bg-warning",
+  },
+  "intermediate-pickup": {
+    label: "Intermediate pickup", dot: "bg-[#3b82f6]",
+  },
+  "intermediate-delivery": {
+    label: "Intermediate delivery", dot: "bg-[#a855f7]",
+  },
+};
+
+/** The numbered stop list under the Review map (the design's `Vks`). */
+function RouteList({ points }: { points: JobRoutePoint[] }) {
+  if (points.length === 0)
+    return <p className="text-xs text-muted-foreground italic">No route defined yet.</p>;
+  return (
+    <ol className="space-y-2 text-sm">
+      {points.map((point, i) => {
+        const legend = POINT_LEGEND[point.type];
+        return (
+          <li
+            key={`${i}-${point.lat}-${point.lng}`}
+            className="flex items-start gap-2"
+          >
+            <span className={cn(
+              "h-5 w-5 mt-0.5 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0",
+              legend.dot,
+            )}
+            >
+              {i + 1}
+            </span>
+            <div className="flex-1 min-w-0">
+              <p className="text-[11px] uppercase text-muted-foreground tracking-wide">{legend.label}</p>
+              <p className="font-medium truncate">{point.label || "Unset"}</p>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -2072,7 +2224,7 @@ function SummaryCard({
         mono && "font-mono",
       )}
       >
-        {value || "-"}
+        {value?.trim() || "-"}
       </p>
     </div>
   );

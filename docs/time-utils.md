@@ -39,7 +39,7 @@ to reach for it. This is the quick index:
 **Parsing** — `toDate`
 
 **Display** — `formatDate`, `formatDateTime`, `formatTime`, `formatDayMonth`,
-`formatDayMonthTime`, `formatMonthYear`, `formatLongDate`, `formatDayMonthYear`
+`formatDayMonthTime`, `formatDayMonthTime12` ("Dec 7, 9:45 AM"), `formatMonthYear`, `formatLongDate`, `formatDayMonthYear`
 ("04 Dec 2026"), `formatDayMonthYearTime` ("04 Dec 2026, 9:00 AM"), `formatWithPattern`
 
 **Machine / form values** — `toDateParam`, `toDateTimeInputValue`

@@ -3,7 +3,7 @@ import type {
 } from "react";
 import { NIGERIA_BBOX } from "@truckmoov/app-core/geo/nigeria";
 import {
-  Loader2, MapPin,
+  Loader2, MapPin, Search,
 } from "lucide-react";
 import {
 
@@ -87,6 +87,11 @@ export type MapLocationInputProps = {
   /** Validation message from the parent form; marks the field invalid. */
   error?: string;
   pinColor?: string;
+  /**
+   * The design app's search-field look (`e7`): the coloured pin moves into the label and
+   * the input shows a search icon.
+   */
+  pinInLabel?: boolean;
   suggestionsSide?: "top" | "bottom";
   inputClassName?: string;
   className?: string;
@@ -293,6 +298,7 @@ export function MapLocationInput({
   required,
   error: fieldError,
   pinColor = "hsl(var(--primary))",
+  pinInLabel = false,
   suggestionsSide = "bottom",
   inputClassName,
   className,
@@ -556,10 +562,17 @@ export function MapLocationInput({
           htmlFor={inputId}
           className={cn(
             "text-foreground",
+            pinInLabel && "flex items-center gap-2",
             fieldError && "text-destructive",
           )}
           required={required}
         >
+          {pinInLabel && (
+            <MapPin
+              className="h-3.5 w-3.5"
+              style={{ color: pinColor }}
+            />
+          )}
           {label}
         </Label>
       )}
@@ -567,10 +580,14 @@ export function MapLocationInput({
         ref={formRef}
         className="relative"
       >
-        <MapPin
-          className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2"
-          style={{ color: pinColor }}
-        />
+        {pinInLabel
+          ? <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          : (
+              <MapPin
+                className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2"
+                style={{ color: pinColor }}
+              />
+            )}
         <Input
           id={inputId}
           ref={inputRef}
@@ -613,7 +630,7 @@ export function MapLocationInput({
           aria-invalid={Boolean(error || fieldError)}
           aria-describedby={fieldError && !error ? fieldErrorId : undefined}
           className={cn(
-            "h-10 rounded-md bg-background pl-10 pr-10",
+            pinInLabel ? "pl-9 pr-9" : "h-10 rounded-md bg-background pl-10 pr-10",
             fieldError && "border-destructive",
             inputClassName,
           )}

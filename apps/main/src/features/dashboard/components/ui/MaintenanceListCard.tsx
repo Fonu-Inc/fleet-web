@@ -1,10 +1,11 @@
 import type { MaintenanceProfile } from "@truckmoov/api/fleet";
+import type { VehicleLabel } from "./DashboardListCard";
 import { differenceInCalendarDays } from "date-fns";
 import {
   OctagonAlert, Wrench,
 } from "lucide-react";
 import {
-  DashboardListCard, DashboardListRow, RowPill,
+  DashboardListCard, DashboardListRow, RowIcon, RowPill,
 } from "./DashboardListCard";
 
 const ROW_LIMIT = 5;
@@ -32,14 +33,14 @@ function dueLabel(nextDueDate: string | null, overdue: boolean) {
 export function MaintenanceListCard({
   variant,
   profiles,
-  vehiclePlate,
+  vehicleLabel,
   isLoading,
   isError,
   onRetry,
 }: {
   variant: "due" | "overdue";
   profiles: MaintenanceProfile[];
-  vehiclePlate: (id: string | null) => string;
+  vehicleLabel: (id: string | null) => VehicleLabel;
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
@@ -65,21 +66,26 @@ export function MaintenanceListCard({
       {profiles.slice(
         0,
         ROW_LIMIT,
-      ).map(p => (
-        <DashboardListRow
-          key={p.id}
-          title={`${vehiclePlate(p.vehicleId)} · ${p.serviceLabel}`}
-          subtitle={p.currentMileage != null ? `Odometer ${p.currentMileage.toLocaleString("en-US")} km` : "Odometer -"}
-          right={(
-            <RowPill className={overdue ? "border-destructive/30 text-destructive" : "border-warning/30 text-warning"}>
-              {dueLabel(
-                p.nextDueDate,
-                overdue,
-              )}
-            </RowPill>
-          )}
-        />
-      ))}
+      ).map((p) => {
+        const vehicle = vehicleLabel(p.vehicleId);
+        const odometer = p.currentMileage != null ? `${p.currentMileage.toLocaleString("en-US")} km` : "-";
+        return (
+          <DashboardListRow
+            key={p.id}
+            visual={<RowIcon icon={Wrench} />}
+            title={vehicle.name}
+            subtitle={`${vehicle.plate} · ${p.serviceLabel} · Odometer ${odometer}`}
+            right={(
+              <RowPill className={overdue ? "border-destructive/30 text-destructive" : "border-warning/30 text-warning"}>
+                {dueLabel(
+                  p.nextDueDate,
+                  overdue,
+                )}
+              </RowPill>
+            )}
+          />
+        );
+      })}
     </DashboardListCard>
   );
 }

@@ -1,0 +1,20 @@
+/*
+ * Main-app styles copied from the fleetflow design app's stylesheet, for rules the design
+ * applies globally that the shared reusables stylesheet does not carry.
+ */
+
+/* Table headers: small, uppercase, tracked (design `thead th`). */
+thead th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 600;
+  color: hsl(var(--muted-foreground));
+}
+
+/* Room for the row icon tile `TableRowIcons` puts in a row's first cell. */
+td.table-row-icon-cell {
+  position: relative;
+  padding-left: 4.25rem !important;
+  height: 4rem;
+}

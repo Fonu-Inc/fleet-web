@@ -91,7 +91,7 @@ import { CancelJobDialog } from "@/features/jobs/components/ui/CancelJobDialog";
 import { JobDetailsDialog } from "@/features/jobs/components/ui/JobDetailsDialog";
 import { JobsFilterDialog } from "@/features/jobs/components/ui/JobsFilterDialog";
 import {
-  buildCargoPayload, buildStopsPayload, readFileAsBase64, readJobPrefill, requiredVehicleType,
+  buildCargoPayload, buildStopsPayload, readFileAsBase64, readJobPrefill, requiredVehicleType, timeWindowPayload,
 } from "@/features/jobs/utils/jobPayload";
 import {
   pendingReports, stepLabel,
@@ -512,6 +512,7 @@ export default function JobsPage() {
           ),
           amount: data.amount,
           deadline: new Date(data.deadline).toISOString(),
+          time_window: timeWindowPayload(data),
           priority: toApiPriority(data.priority),
         },
       },
@@ -570,7 +571,13 @@ export default function JobsPage() {
     try {
       await updateJobSchedulingMutation.mutateAsync({
         jobId,
-        data: { priority: toApiPriority(data.priority) },
+        data: {
+          priority: toApiPriority(data.priority),
+          time_window: timeWindowPayload(
+            data,
+            selectedJobDetailsQuery.data?.data?.time_window,
+          ),
+        },
       });
     }
     catch (error) {

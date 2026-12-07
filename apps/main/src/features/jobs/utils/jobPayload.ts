@@ -1,5 +1,5 @@
 import type {
-  CreateJobStopPayload, DispatchJob, DispatchStop, JobCargoPayload,
+  CreateJobStopPayload, DispatchJob, DispatchJobTimeWindow, DispatchStop, JobCargoPayload,
 } from "@truckmoov/api/dispatch";
 import type { JobFormSubmitData } from "@/components/jobs/JobFormDialog";
 import {
@@ -27,6 +27,8 @@ export type WizardStopPrefill = {
 
 /** Everything the wizard needs to show a saved job again, so an edit does not wipe what it cannot see. */
 export type JobFormPrefill = {
+  /** When the job is due to start (the design's Start Date), held as the pickup window start. */
+  startDate?: string;
   cargoCategory: string;
   cargoCategoryOther: string;
   packagesCount?: number;
@@ -203,6 +205,14 @@ export function buildCargoPayload(data: JobFormSubmitData): JobCargoPayload {
   };
 }
 
+/** The job's time window with the wizard's start date as the pickup start. */
+export function timeWindowPayload(data: JobFormSubmitData, current?: DispatchJobTimeWindow): DispatchJobTimeWindow {
+  return {
+    ...current,
+    pickup_start: new Date(data.startDate).toISOString(),
+  };
+}
+
 export function requiredVehicleType(data: JobFormSubmitData) {
   const type = data.vehicleType?.trim();
   return !type || type === ANY_VEHICLE_TYPE ? undefined : type;
@@ -253,6 +263,7 @@ export function readJobPrefill(job: DispatchJob): JobFormPrefill {
   const dims = job.dimensions;
   const unit = job.cargo_unit && NON_WEIGHT_UNITS.includes(job.cargo_unit) ? job.cargo_unit : "kg";
   return {
+    startDate: job.time_window?.pickup_start,
     cargoCategory: !category || known ? category : OTHER,
     cargoCategoryOther: category && !known ? category : "",
     packagesCount: job.packages_count || undefined,
