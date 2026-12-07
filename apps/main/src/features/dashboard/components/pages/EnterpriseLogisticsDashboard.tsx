@@ -11,6 +11,7 @@ import {
   useMaintenanceProfiles,
   useMaintenanceRecords,
   useVehicles,
+  useVehiclesSummary,
   useViolations,
 } from "@truckmoov/api/fleet";
 import {
@@ -19,7 +20,7 @@ import {
   REPORT_PERIOD_OPTIONS,
 } from "@truckmoov/app-core/utils/time-utils";
 import {
-  CalendarRange, Cpu, Package, Truck, Users,
+  Activity, CalendarRange, Cpu, Package, Truck, Users,
 } from "lucide-react";
 import {
   useMemo, useState,
@@ -156,6 +157,7 @@ export default function EnterpriseLogisticsDashboard() {
     data, isLoading, isError, refetch,
   } = useFleetOverview();
   const devicesSummary = useDevicesSummary();
+  const vehiclesSummary = useVehiclesSummary();
   const driverViolations = useViolations({
     entity: "drivers", periodDays,
   });
@@ -285,7 +287,8 @@ export default function EnterpriseLogisticsDashboard() {
       return overview.recentActivity.filter(a => isInReportPeriod(
         a.occurredAt,
         period,
-      )).map(a => ({
+        // Owner-operators have no jobs or drivers pages, so only vehicle events apply.
+      ) && (!isOwnerOperator || a.entityType === "vehicle")).map(a => ({
         id: a.id,
         title: a.title || a.summary || a.action,
         description: a.description || activityDescription(
@@ -298,6 +301,7 @@ export default function EnterpriseLogisticsDashboard() {
     [
       overview,
       period,
+      isOwnerOperator,
     ],
   );
 
@@ -331,25 +335,38 @@ export default function EnterpriseLogisticsDashboard() {
       <div className="space-y-6">
         <QuickActionsCard ownerOperator={isOwnerOperator} />
 
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <div className={isOwnerOperator ? "grid gap-4 md:grid-cols-3" : "grid gap-4 md:grid-cols-2 lg:grid-cols-4"}>
           <StatCard
             title="Total Vehicles"
             value={overview?.cards.totalVehicles ?? "-"}
             loading={isLoading}
             icon={Truck}
           />
-          <StatCard
-            title="Total Jobs"
-            value={overview?.cards.totalJobs ?? "-"}
-            loading={isLoading}
-            icon={Package}
-          />
-          <StatCard
-            title="Total Drivers"
-            value={overview?.cards.totalDrivers ?? "-"}
-            loading={isLoading}
-            icon={Users}
-          />
+          {isOwnerOperator
+            ? (
+                <StatCard
+                  title="Active Vehicles"
+                  value={vehiclesSummary.isError ? "-" : (vehiclesSummary.data?.data.active ?? 0)}
+                  loading={vehiclesSummary.isLoading}
+                  icon={Activity}
+                />
+              )
+            : (
+                <>
+                  <StatCard
+                    title="Total Jobs"
+                    value={overview?.cards.totalJobs ?? "-"}
+                    loading={isLoading}
+                    icon={Package}
+                  />
+                  <StatCard
+                    title="Total Drivers"
+                    value={overview?.cards.totalDrivers ?? "-"}
+                    loading={isLoading}
+                    icon={Users}
+                  />
+                </>
+              )}
           <StatCard
             title="Total Devices"
             value={devicesSummary.isError ? "-" : (devicesSummary.data?.data.total ?? 0)}
@@ -362,22 +379,26 @@ export default function EnterpriseLogisticsDashboard() {
           ? <ListCardSkeleton rows={5} />
           : overview
             ? (
-                <RecentActivityCard items={recentActivity.slice(
-                  0,
-                  ACTIVITY_LIMIT,
-                )}
+                <RecentActivityCard
+                  items={recentActivity.slice(
+                    0,
+                    ACTIVITY_LIMIT,
+                  )}
+                  description={isOwnerOperator ? "Latest updates on your vehicles" : undefined}
                 />
               )
             : <EnterpriseLogisticsDashboardError onRetry={() => refetch()} />}
 
         <div className="space-y-6">
-          <ViolationsCard
-            mode="driver"
-            {...violationState(
-              driverViolations,
-              v => v.driverId,
-            )}
-          />
+          {!isOwnerOperator && (
+            <ViolationsCard
+              mode="driver"
+              {...violationState(
+                driverViolations,
+                v => v.driverId,
+              )}
+            />
+          )}
           <ViolationsCard
             mode="vehicle"
             {...violationState(
@@ -403,6 +424,7 @@ export default function EnterpriseLogisticsDashboard() {
               isLoading={isLoading}
               isError={!isLoading && (isError || !overview)}
               onRetry={() => refetch()}
+              individual={isOwnerOperator}
             />
             <VehiclesInMaintenanceCard
               records={openMaintenanceRecords}
@@ -434,18 +456,26 @@ export default function EnterpriseLogisticsDashboard() {
               />
             )}
 
-            <div className="grid gap-6 lg:grid-cols-2">
-              <VehiclesOverviewCard
-                vehicles={overviewVehicles}
-                vehiclesHref="/fleet"
-              />
-              {!isOwnerOperator && (
-                <DriversOverviewCard
-                  drivers={overviewDrivers}
-                  driversHref="/drivers"
-                />
-              )}
-            </div>
+            {/* The design gives owner-operators My Vehicles at full width. */}
+            {isOwnerOperator
+              ? (
+                  <VehiclesOverviewCard
+                    vehicles={overviewVehicles}
+                    vehiclesHref="/fleet"
+                  />
+                )
+              : (
+                  <div className="grid gap-6 lg:grid-cols-2">
+                    <VehiclesOverviewCard
+                      vehicles={overviewVehicles}
+                      vehiclesHref="/fleet"
+                    />
+                    <DriversOverviewCard
+                      drivers={overviewDrivers}
+                      driversHref="/drivers"
+                    />
+                  </div>
+                )}
           </>
         )}
       </div>
@@ -468,7 +498,7 @@ function OverviewHeader({
     <PageHeader
       title="Overview"
       description={isOwnerOperator
-        ? "Monitor your fleet performance, vehicle activities, driver operations, and key fleet insights."
+        ? "Keep track of your vehicles, tracking devices, and recent activity."
         : "Enterprise-wide job monitoring & provider performance"}
       actions={(
         <div className="flex">

@@ -640,7 +640,13 @@ export type OverviewActivity = {
   time: string;
 };
 
-export function RecentActivityCard({ items }: { items: OverviewActivity[] }) {
+export function RecentActivityCard({
+  items,
+  description = "Latest events across jobs, vehicles and drivers",
+}: {
+  items: OverviewActivity[];
+  description?: string;
+}) {
   return (
     <SleekCard>
       <div className="flex flex-col space-y-1.5 p-6 pb-4">
@@ -648,7 +654,7 @@ export function RecentActivityCard({ items }: { items: OverviewActivity[] }) {
           <Activity className="h-5 w-5 text-primary" />
           Recent Activity
         </h3>
-        <p className="text-sm text-muted-foreground">Latest events across jobs, vehicles and drivers</p>
+        <p className="text-sm text-muted-foreground">{description}</p>
       </div>
       <div className="p-6 pt-0">
         {items.length === 0

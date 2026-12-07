@@ -32,12 +32,15 @@ export function VehiclesInOperationCard({
   isLoading,
   isError,
   onRetry,
+  individual = false,
 }: {
   vehicles: FleetOverviewOperationalVehicle[];
   vehicleLabel: (id: string | null) => VehicleLabel;
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
+  /** Owner-operator copy: they run their own vehicles, not jobs. */
+  individual?: boolean;
 }) {
   return (
     <DashboardListCard
@@ -45,7 +48,7 @@ export function VehiclesInOperationCard({
       tint="bg-success/10 text-success"
       title="Vehicles in Operation"
       count={isLoading || isError ? undefined : vehicles.length}
-      description="On route or currently on a job"
+      description={individual ? "Vehicles currently on the road" : "On route or currently on a job"}
       actionLabel="View All Vehicles"
       actionHref="/fleet"
       status={{
