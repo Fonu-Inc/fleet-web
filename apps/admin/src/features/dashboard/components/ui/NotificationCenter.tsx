@@ -160,6 +160,18 @@ export function NotificationCenter({
                                 View audit event
                               </Link>
                             )}
+                            {typeof notification.metadata?.href === "string" && (
+                              <Link
+                                to={notification.metadata.href}
+                                className="ml-auto text-xs font-medium text-primary hover:underline"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onMarkAsRead(notification.id);
+                                }}
+                              >
+                                Review requests
+                              </Link>
+                            )}
                           </div>
                         </div>
                       </div>

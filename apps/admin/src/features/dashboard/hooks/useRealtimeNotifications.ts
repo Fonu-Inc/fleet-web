@@ -34,6 +34,8 @@ function alertToNotification(alert: AdminNotification): PlatformNotification {
     timestamp: alert.createdAt,
     read: alert.readAt !== null,
     severity: ALERT_SEVERITY[alert.severity] ?? "info",
+    // The inbox API returns no context, so the alert's page is known by type.
+    metadata: alert.alertType === "device_approvals" ? { href: "/devices?tab=model-approval" } : undefined,
   };
 }
 
