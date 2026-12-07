@@ -1,10 +1,12 @@
 /**
- * The design app's Vehicle Insights maths, ported as-is: a vehicle's day-by-day
- * history in, period summaries, trend points, wear counts and the rule-based
- * highlights out. Dates are local "YYYY-MM-DD" strings, as in the design.
+ * The design app's Vehicle / Driver Insights maths, ported as-is: a subject's
+ * day-by-day history in, period summaries, scores, trend points and the
+ * rule-based highlights out. Dates are local "YYYY-MM-DD" strings, as in the design.
  */
 
-/** One vehicle's (or, merged, the fleet's) driving on one day. */
+export type InsightKind = "vehicle" | "driver";
+
+/** One vehicle's or driver's (or, merged, the whole fleet's) driving on one day. */
 export type InsightDay = {
   date: string;
   distanceKm: number;
@@ -16,7 +18,7 @@ export type InsightDay = {
   harshAcceleration: number;
   harshCornering: number;
   overspeeding: number;
-  /** Vehicles that drove that day; set when histories are merged. */
+  /** Subjects that drove that day; set when histories are merged. */
   activeUnits?: number;
 };
 
@@ -28,20 +30,26 @@ export type InsightTotals = Omit<InsightDay, "date" | "activeUnits"> & {
   activeUnitDays: number;
 };
 
-type Habit = "braking" | "acceleration" | "cornering" | "speeding";
-type Scores = Record<Habit, number> & { overall: number };
+export type Habit = "braking" | "acceleration" | "cornering" | "speeding";
+export type HabitScores = Record<Habit, number> & { overall: number };
+export type InsightTrend = "improving" | "stable" | "declining" | "unknown";
 
 export type InsightSummary = {
   period: InsightPeriod;
   current: InsightTotals;
   previous: InsightTotals;
-  scores: Scores | null;
+  scores: HabitScores | null;
+  previousScores: HabitScores | null;
+  /** Overall score change on the previous period. */
+  scoreChange: number | null;
   distanceChangePct: number | null;
+  trend: InsightTrend;
 };
 
 export type InsightTrendPoint = {
   label: string;
   start: string;
+  score: number | null;
   distanceKm: number;
   events: number;
   drivingMinutes: number;
@@ -68,12 +76,29 @@ export const PERIOD_PHRASE: Record<InsightPeriod, string> = {
 export const PERIOD_ADJECTIVE: Record<InsightPeriod, string> = {
   day: "Daily", week: "Weekly", month: "Monthly",
 };
+export const TREND_LABEL: Record<InsightTrend, string> = {
+  improving: "Improving", stable: "Stable", declining: "Declining", unknown: "—",
+};
+
+export const SCORE_NAME = "Performance score";
+export const SCORE_TITLE = "Performance Score";
 
 export function toPeriod(value: string | null): InsightPeriod {
   return value === "day" || value === "month" ? value : "week";
 }
 
 export const periodNoun = (period: InsightPeriod) => PERIOD_NOUN[period];
+
+/** The design's rating bands for a score. */
+export function ratingOf(score: number | null) {
+  if (score == null)
+    return "—";
+  if (score >= 90)
+    return "Excellent";
+  if (score >= 80)
+    return "Good";
+  return score >= 60 ? "Fair" : "Poor";
+}
 
 const EVENT_KEYS = [
   "harshBraking",
@@ -97,13 +122,39 @@ const HABIT_LABEL: Record<Habit, string> = {
   cornering: "Sharp cornering",
   speeding: "Speeding",
 };
-const HABIT_TIP: Record<Habit, string> = {
-  braking: "Frequent hard braking wears brake pads and tyres faster; ask for a brake check at the next service.",
-  acceleration: "Hard acceleration raises fuel use and strains the engine and gearbox; smoother starts protect both.",
-  cornering: "Sharp cornering wears tyres and suspension unevenly; check tyre condition and wheel alignment.",
-  speeding: "Sustained high speed raises fuel use and tyre heat; keep this vehicle within the posted limits.",
+const HABIT_TIP: Record<InsightKind, Record<Habit, string>> = {
+  driver: {
+    braking: "Leave a wider gap to the vehicle ahead and ease off the accelerator early so braking stays gentle.",
+    acceleration: "Build speed gradually from a standstill; smooth starts are safer and use less fuel.",
+    cornering: "Slow down before a bend rather than in it, and take roundabouts at a steady, lower speed.",
+    speeding: "Keep to the posted limit, especially on highways and through towns where most speeding is recorded.",
+  },
+  vehicle: {
+    braking: "Frequent hard braking wears brake pads and tyres faster; ask for a brake check at the next service.",
+    acceleration: "Hard acceleration raises fuel use and strains the engine and gearbox; smoother starts protect both.",
+    cornering: "Sharp cornering wears tyres and suspension unevenly; check tyre condition and wheel alignment.",
+    speeding: "Sustained high speed raises fuel use and tyre heat; keep this vehicle within the posted limits.",
+  },
 };
 const HABITS = Object.keys(HABIT_EVENT) as Habit[];
+
+/** The Score Breakdown rows, in the design's order. */
+export const SCORE_HABITS: {
+  key: Habit; label: string;
+}[] = [
+  {
+    key: "braking", label: "Braking",
+  },
+  {
+    key: "acceleration", label: "Acceleration",
+  },
+  {
+    key: "cornering", label: "Cornering",
+  },
+  {
+    key: "speeding", label: "Speed",
+  },
+];
 
 /** The Wear Indicators rows, in the design's order. */
 export const WEAR_INDICATORS = [
@@ -169,15 +220,23 @@ function longDate(d: Date) {
 /** 75 → "1 h 15 min"; 40 → "40 min". */
 export function formatMinutes(minutes: number) {
   const m = Math.round(minutes);
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(
-    2,
-    "0",
-  )} min`;
+  return m < 60
+    ? `${m} min`
+    : `${Math.floor(m / 60)} h ${String(m % 60).padStart(
+      2,
+      "0",
+    )} min`;
 }
 
-export const formatKm = (km: number) => `${Math.round(km).toLocaleString("en-NG")} km`;
-export const formatPct = (pct: number | null) => (pct == null ? "—" : `${pct}%`);
-const plural = (n: number, word: string) => `${n.toLocaleString("en-NG")} ${word}${n === 1 ? "" : "s"}`;
+export function formatKm(km: number) {
+  return `${Math.round(km).toLocaleString("en-NG")} km`;
+}
+export function formatPct(pct: number | null) {
+  return pct == null ? "—" : `${pct}%`;
+}
+function plural(n: number, word: string) {
+  return `${n.toLocaleString("en-NG")} ${word}${n === 1 ? "" : "s"}`;
+}
 
 // ─── Totals ────────────────────────────────────────────────────────────────
 
@@ -223,7 +282,8 @@ export function tally(history: InsightDay[], from: Date, to: Date) {
   return t;
 }
 
-function habitScores(t: InsightTotals): Scores | null {
+/** Habit scores out of 100: events per 100 km, weighted per habit. */
+export function habitScores(t: InsightTotals): HabitScores | null {
   if (t.distanceKm <= 0)
     return null;
   const per100 = 100 / t.distanceKm;
@@ -247,7 +307,7 @@ function habitScores(t: InsightTotals): Scores | null {
   };
 }
 
-/** The usage KPIs. `units` is how many vehicles the totals cover. */
+/** The usage KPIs. `units` is how many subjects the totals cover. */
 export function usageOf(t: InsightTotals, days: number, units = 1) {
   const engineMinutes = t.drivingMinutes + t.idleMinutes;
   return {
@@ -289,18 +349,27 @@ export function summarize(history: InsightDay[], period: InsightPeriod, now = ne
     ),
     start,
   );
+  const scores = habitScores(current);
+  const previousScores = habitScores(previous);
+  const scoreChange = scores && previousScores ? scores.overall - previousScores.overall : null;
+  let trend: InsightTrend = "unknown";
+  if (scoreChange != null)
+    trend = scoreChange >= 3 ? "improving" : scoreChange <= -3 ? "declining" : "stable";
   return {
     period,
     current,
     previous,
-    scores: habitScores(current),
+    scores,
+    previousScores,
+    scoreChange,
     distanceChangePct: previous.distanceKm > 0
       ? Math.round((current.distanceKm - previous.distanceKm) / previous.distanceKm * 100)
       : null,
+    trend,
   };
 }
 
-/** One point per period for the Usage Trend chart, oldest first. */
+/** One point per period for the trend chart, oldest first. */
 export function trendSeries(history: InsightDay[], period: InsightPeriod, now = new Date()): InsightTrendPoint[] {
   const count = period === "day" ? 14 : period === "week" ? 8 : 6;
   const n = PERIOD_DAYS[period];
@@ -331,6 +400,7 @@ export function trendSeries(history: InsightDay[], period: InsightPeriod, now = 
         },
       ),
       start: isoDay(from),
+      score: habitScores(t)?.overall ?? null,
       distanceKm: Math.round(t.distanceKm),
       events: t.events,
       drivingMinutes: Math.round(t.drivingMinutes),
@@ -341,7 +411,7 @@ export function trendSeries(history: InsightDay[], period: InsightPeriod, now = 
   return points;
 }
 
-/** Sums several vehicles' histories day by day, counting the vehicles that drove. */
+/** Sums several subjects' histories day by day, counting the subjects that drove. */
 export function mergeHistories(histories: InsightDay[][]) {
   const byDate = new Map<string, InsightDay>();
   for (const history of histories) {
@@ -373,7 +443,7 @@ export function mergeHistories(histories: InsightDay[][]) {
 // ─── Wording ───────────────────────────────────────────────────────────────
 
 /** The Summary card's sentences. */
-export function summaryLines(s: InsightSummary) {
+export function summaryLines(s: InsightSummary, kind: InsightKind = "vehicle") {
   const {
     current: c, previous: p, period,
   } = s;
@@ -398,24 +468,46 @@ export function summaryLines(s: InsightSummary) {
       c.events,
       "safety event",
     )} recorded${p.trips > 0 && diff !== 0 ? `, ${Math.abs(diff)} ${diff < 0 ? "fewer" : "more"} than the previous ${noun}` : ""}.`);
-  const u = usageOf(
-    c,
-    PERIOD_DAYS[period],
-  );
-  lines.push(`Engine ran for ${formatMinutes(u.engineMinutes)}${u.idlePct == null ? "" : `, ${u.idlePct}% of it idling`}${u.avgSpeedKmh == null ? "" : `, at an average of ${u.avgSpeedKmh} km/h on the move`}.`);
+  if (kind === "vehicle") {
+    const u = usageOf(
+      c,
+      PERIOD_DAYS[period],
+    );
+    lines.push(`Engine ran for ${formatMinutes(u.engineMinutes)}${u.idlePct == null ? "" : `, ${u.idlePct}% of it idling`}${u.avgSpeedKmh == null ? "" : `, at an average of ${u.avgSpeedKmh} km/h on the move`}.`);
+  }
+  else if (s.scores) {
+    const change = s.scoreChange != null && s.scoreChange !== 0
+      ? `, ${s.scoreChange > 0 ? "up" : "down"} ${plural(
+        Math.abs(s.scoreChange),
+        "point",
+      )}`
+      : "";
+    lines.push(`${SCORE_NAME} ${s.scores.overall} out of 100 (${ratingOf(s.scores.overall)})${change}.`);
+  }
   return lines;
 }
 
-/** What Went Well (positive) and Recommendations (improve). */
-export function highlights(s: InsightSummary): InsightItem[] {
+/** What Went Well (positive) and Recommendations / Safety Tips (improve). */
+export function highlights(s: InsightSummary, kind: InsightKind = "vehicle"): InsightItem[] {
   const {
-    current: c, previous: p, scores, period,
+    current: c, previous: p, scores, previousScores, scoreChange, period,
   } = s;
   const noun = PERIOD_NOUN[period];
   const phrase = PERIOD_PHRASE[period];
+  const driver = kind === "driver";
   const items: InsightItem[] = [];
   if (!scores)
     return items;
+  if (driver && previousScores && scoreChange != null && scoreChange >= 3) {
+    items.push({
+      id: "score-up", tone: "positive", title: `Score up ${scoreChange} points`, detail: `The ${SCORE_NAME.toLowerCase()} rose from ${previousScores.overall} to ${scores.overall} ${phrase}. Keep it going.`,
+    });
+  }
+  if (driver && scores.overall >= 90) {
+    items.push({
+      id: "excellent", tone: "positive", title: "Excellent driving", detail: `A score of ${scores.overall} puts ${phrase} in the Excellent band.`,
+    });
+  }
   for (const habit of HABITS) {
     const now = c[HABIT_EVENT[habit]];
     const before = p[HABIT_EVENT[habit]];
@@ -430,6 +522,13 @@ export function highlights(s: InsightSummary): InsightItem[] {
       });
     }
   }
+  if (driver && previousScores && scoreChange != null && scoreChange <= -3) {
+    const drop = (h: Habit) => scores[h] - previousScores[h];
+    const worst = [...HABITS].sort((a, b) => drop(a) - drop(b))[0];
+    items.push({
+      id: "score-down", tone: "improve", title: `Score down ${Math.abs(scoreChange)} points`, detail: `The ${SCORE_NAME.toLowerCase()} fell from ${previousScores.overall} to ${scores.overall}. Most points were lost on ${HABIT_LABEL[worst].toLowerCase()}.`,
+    });
+  }
   HABITS
     .filter(h => scores[h] < 85 && c[HABIT_EVENT[h]] > 0)
     .sort((a, b) => scores[a] - scores[b])
@@ -438,7 +537,7 @@ export function highlights(s: InsightSummary): InsightItem[] {
       2,
     )
     .forEach(h => items.push({
-      id: `tip-${h}`, tone: "improve", title: `${HABIT_LABEL[h]}: ${c[HABIT_EVENT[h]]} ${phrase}`, detail: HABIT_TIP[h],
+      id: `tip-${h}`, tone: "improve", title: `${HABIT_LABEL[h]}: ${c[HABIT_EVENT[h]]} ${phrase}`, detail: HABIT_TIP[kind][h],
     }));
   const engine = c.drivingMinutes + c.idleMinutes;
   const idleShare = engine > 0 ? c.idleMinutes / engine : 0;
@@ -449,7 +548,17 @@ export function highlights(s: InsightSummary): InsightItem[] {
   }
   if (c.trips >= 5 && c.nightTrips / c.trips >= 0.3) {
     items.push({
-      id: "night", tone: "improve", title: `${Math.round(c.nightTrips / c.trips * 100)}% of trips were at night`, detail: "Night use carries more risk. Check headlights, brake lights and reflectors on this vehicle regularly.",
+      id: "night",
+      tone: "improve",
+      title: `${Math.round(c.nightTrips / c.trips * 100)}% of trips were at night`,
+      detail: driver
+        ? "Night driving carries more risk. Plan rest before late trips and take a break every two hours."
+        : "Night use carries more risk. Check headlights, brake lights and reflectors on this vehicle regularly.",
+    });
+  }
+  if (driver && c.activeUnitDays > 0 && c.drivingMinutes / c.activeUnitDays > 8 * 60) {
+    items.push({
+      id: "long-days", tone: "improve", title: "Long driving days", detail: `Driving averaged ${formatMinutes(c.drivingMinutes / c.activeUnitDays)} on each active day. Schedule a 15-minute break every two hours.`,
     });
   }
   return items;
@@ -487,7 +596,8 @@ function cleanStreak(history: InsightDay[], key: typeof EVENT_KEYS[number], now:
 }
 
 /** The Usage Patterns reminders. */
-export function usagePatterns(history: InsightDay[], s: InsightSummary, now = new Date()): InsightItem[] {
+export function usagePatterns(history: InsightDay[], s: InsightSummary, kind: InsightKind = "vehicle", now = new Date()): InsightItem[] {
+  const vehicle = kind === "vehicle";
   const items: InsightItem[] = [];
   const n = PERIOD_DAYS[s.period];
   const phrase = PERIOD_PHRASE[s.period];
@@ -522,14 +632,15 @@ export function usagePatterns(history: InsightDay[], s: InsightSummary, now = ne
       0,
     ) / earlier.length;
     const ratio = usual > 0 ? s.current.distanceKm / usual : 1;
+    const against = `${formatKm(s.current.distanceKm)} ${phrase} against a usual ${formatKm(usual)}.`;
     if (ratio <= 0.6) {
       items.push({
-        id: "usage-drop", tone: "engage", title: `Usage is ${Math.round((1 - ratio) * 100)}% below the usual`, detail: `${formatKm(s.current.distanceKm)} ${phrase} against a usual ${formatKm(usual)}. If the vehicle is parked for long, check the battery and tyre pressure before the next trip.`,
+        id: "usage-drop", tone: "engage", title: `Usage is ${Math.round((1 - ratio) * 100)}% below the usual`, detail: `${against} ${vehicle ? "If the vehicle is parked for long, check the battery and tyre pressure before the next trip." : "If this was planned time off, no action is needed."}`,
       });
     }
     else if (ratio >= 1.4) {
       items.push({
-        id: "usage-spike", tone: "engage", title: `Usage is ${Math.round((ratio - 1) * 100)}% above the usual`, detail: `${formatKm(s.current.distanceKm)} ${phrase} against a usual ${formatKm(usual)}. At this rate the next service will come round sooner; consider booking it early.`,
+        id: "usage-spike", tone: "engage", title: `Usage is ${Math.round((ratio - 1) * 100)}% above the usual`, detail: `${against} ${vehicle ? "At this rate the next service will come round sooner; consider booking it early." : "Heavier weeks raise fatigue risk; build in extra rest."}`,
       });
     }
   }
@@ -556,7 +667,7 @@ export function usagePatterns(history: InsightDay[], s: InsightSummary, now = ne
     const share = byWeekday[busiest] / total;
     if (share >= 0.2) {
       items.push({
-        id: "busiest-day", tone: "engage", title: `${WEEKDAYS[busiest]} is usually the busiest day`, detail: `${Math.round(share * 100)}% of distance over the last eight weeks fell on ${WEEKDAYS[busiest]}s. Check fuel, tyres and fluids the day before.`,
+        id: "busiest-day", tone: "engage", title: `${WEEKDAYS[busiest]} is usually the busiest day`, detail: `${Math.round(share * 100)}% of distance over the last eight weeks fell on ${WEEKDAYS[busiest]}s. ${vehicle ? "Check fuel, tyres and fluids the day before." : "Plan fuel stops and rest ahead of it."}`,
       });
     }
   }
@@ -569,7 +680,7 @@ export function usagePatterns(history: InsightDay[], s: InsightSummary, now = ne
     const idle = Math.round((startOfDay(now).getTime() - new Date(`${last.date}T00:00:00`).getTime()) / DAY_MS);
     if (idle >= 4) {
       items.push({
-        id: "quiet", tone: "engage", title: `No trips for ${idle} days`, detail: `The last recorded trip was on ${longDate(new Date(`${last.date}T12:00:00`))}. Confirm the tracking device is still powered if the vehicle has been in use.`,
+        id: "quiet", tone: "engage", title: `No trips for ${idle} days`, detail: `The last recorded trip was on ${longDate(new Date(`${last.date}T12:00:00`))}. ${vehicle ? "Confirm the tracking device is still powered if the vehicle has been in use." : "Insights will resume with the next trip."}`,
       });
     }
   }

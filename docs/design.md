@@ -220,10 +220,12 @@ markup. Roles:
 
 A `/fleet` tab can also be limited to named roles with `onlyFor` in `fleetNav.ts`; the URL
 guard in `route.tsx` reads the same field. `/fleet/insights` (Vehicle Insights) is
-`ENTERPRISE_ADMIN` only for now. The API has no per-vehicle daily usage yet, so the tab shows
-the design app's "No insights yet" state. The design's maths is ported in
-`features/fleet/utils/vehicleInsights.ts` and renders the full tab once each vehicle has a
-history.
+`ENTERPRISE_ADMIN` only for now. `/drivers/insights` (Driver Insights) is open to every
+`/drivers` role, as in the design app. Both tabs use one shared view,
+`shared/components/ui/insights/InsightsView.tsx`, with `kind: "vehicle" | "driver"`. The design's
+maths is ported in `shared/utils/insights.ts`. The API has no per-vehicle or per-driver daily
+history yet, so both tabs show the design's "No insights yet" state. The full tab renders once
+each subject has a `history`.
 
 In both apps, entries are either a flat `SidebarNavItem` or a
 `SidebarNavGroup` (collapsible, e.g. "Communications" → WhatsApp Setup /

@@ -1,15 +1,13 @@
 import type {
   ElementType, ReactNode,
 } from "react";
-import type { InsightItem } from "@/features/fleet/utils/vehicleInsights";
+import type { InsightItem } from "@/shared/utils/insights";
 import { cn } from "@/lib/utils";
-
-// Class strings copied verbatim from the design app's Vehicle Insights tab.
-export const CARD_HEADER_CLASS = "flex flex-col space-y-1.5 p-6 pb-4";
-export const CARD_TITLE_CLASS = "text-base font-semibold leading-none tracking-tight text-foreground font-display";
-export const CARD_DESCRIPTION_CLASS = "text-sm text-muted-foreground";
-export const CARD_CONTENT_CLASS = "p-6 pt-0";
-export const SELECT_TRIGGER_CLASS = "px-3.5 rounded-xl transition-colors duration-150 h-9";
+import {
+  CARD_CONTENT_CLASS, CARD_DESCRIPTION_CLASS, CARD_HEADER_CLASS, CARD_TITLE_CLASS,
+  INSIGHT_ROW_CLASS,
+  KPI_TONE,
+} from "@/shared/components/ui/insights/insightsClasses";
 
 /** The design app's Card, with its header. */
 export function InsightCard({
@@ -44,19 +42,19 @@ export function InsightCard({
 
 /** The design app's KPI tile (`kpi-modern`). */
 export function InsightKpi({
-  title, value, icon: Icon, warning = false,
+  title, value, icon: Icon, tone = "default",
 }: {
   title: string;
   value: string;
   icon: ElementType;
-  warning?: boolean;
+  tone?: keyof typeof KPI_TONE;
 }) {
   return (
     <div className="kpi-modern relative overflow-hidden rounded-2xl p-5">
       <div className="flex items-start gap-4">
         <div className={cn(
           "kpi-icon flex h-10 w-10 items-center justify-center rounded-xl shrink-0",
-          warning ? "text-warning" : "text-primary",
+          KPI_TONE[tone],
         )}
         >
           <Icon
@@ -72,8 +70,6 @@ export function InsightKpi({
     </div>
   );
 }
-
-export const INSIGHT_ROW_CLASS = "flex items-start gap-3 rounded-xl border border-border/60 p-3";
 
 /** A highlight's icon chip and text; the caller supplies the row element. */
 export function InsightRowBody({

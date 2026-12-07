@@ -524,6 +524,10 @@ export const router = createBrowserRouter([
                 lazy: async () => ({ Component: (await import("@/features/drivers/components/pages/BehaviourPage")).default }),
               },
               {
+                path: "insights",
+                lazy: async () => ({ Component: (await import("@/features/drivers/components/pages/DriverInsightsPage")).default }),
+              },
+              {
                 path: "fatigue",
                 lazy: async () => ({ Component: (await import("@/features/drivers/components/pages/FatiguePage")).default }),
               },

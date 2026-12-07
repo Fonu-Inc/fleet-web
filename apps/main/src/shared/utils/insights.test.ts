@@ -10,8 +10,8 @@ import {
   trendSeries,
   usageOf,
   usagePatterns,
-} from "./vehicleInsights";
-import { demoHistory } from "./vehicleInsights.fixture";
+} from "./insights";
+import { demoHistory } from "./insights.fixture";
 
 // Expected values were read off the design app on 7 Dec 2026 for the same demo history.
 const NOW = new Date(
@@ -55,6 +55,7 @@ describe(
         expect(usagePatterns(
           history,
           s,
+          "vehicle",
           NOW,
         ).map(i => i.title)).toEqual(["Saturday is usually the busiest day"]);
         expect(trendSeries(
@@ -70,6 +71,90 @@ describe(
           "17 Nov",
           "24 Nov",
           "1 Dec",
+        ]);
+      },
+    );
+
+    it(
+      "scores one driver as the design does",
+      () => {
+        const history = demoHistory(
+          "D-005",
+          NOW,
+        );
+        const s = summarize(
+          history,
+          "week",
+          NOW,
+        );
+        expect(summaryLines(
+          s,
+          "driver",
+        )).toEqual([
+          "672 km covered across 22 trips on 6 days, with 14 h 39 min of driving.",
+          "That is 13% more distance than the previous week.",
+          "14 safety events recorded, 10 more than the previous week.",
+          "Performance score 95 out of 100 (Excellent), down 4 points.",
+        ]);
+        expect(s.scores).toMatchObject({
+          braking: 93, acceleration: 98, cornering: 99, speeding: 93,
+        });
+        expect(s.trend).toBe("declining");
+        expect(highlights(
+          s,
+          "driver",
+        )).toEqual([
+          expect.objectContaining({ title: "Excellent driving" }),
+          expect.objectContaining({
+            title: "Score down 4 points", detail: "The performance score fell from 99 to 95. Most points were lost on hard braking.",
+          }),
+          expect.objectContaining({ title: "36% of trips were at night" }),
+        ]);
+        expect(usagePatterns(
+          history,
+          s,
+          "driver",
+          NOW,
+        ).map(i => i.detail)).toEqual(["29% of distance over the last eight weeks fell on Fridays. Plan fuel stops and rest ahead of it."]);
+      },
+    );
+
+    it(
+      "merges all drivers as the design does",
+      () => {
+        const all = mergeHistories([
+          "D-001",
+          "D-002",
+          "D-003",
+          "D-004",
+          "D-005",
+        ].map(id => demoHistory(
+          id,
+          NOW,
+        )));
+        const s = summarize(
+          all,
+          "week",
+          NOW,
+        );
+        expect(summaryLines(
+          s,
+          "driver",
+        )).toEqual([
+          "4,078 km covered across 139 trips on 7 days, with 88 h 02 min of driving.",
+          "That is 8% less distance than the previous week.",
+          "40 safety events recorded, 25 fewer than the previous week.",
+          "Performance score 98 out of 100 (Excellent), up 1 point.",
+        ]);
+        expect(highlights(
+          s,
+          "driver",
+        ).map(i => i.title)).toEqual([
+          "Excellent driving",
+          "Hard braking is falling",
+          "Hard acceleration is falling",
+          "Sharp cornering is falling",
+          "31% of trips were at night",
         ]);
       },
     );

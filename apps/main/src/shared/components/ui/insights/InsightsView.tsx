@@ -1,0 +1,343 @@
+import type { InsightRow } from "@/shared/components/ui/insights/InsightsTable";
+import type {
+  InsightDay, InsightKind,
+} from "@/shared/utils/insights";
+import {
+  Activity, CalendarRange, Truck,
+} from "lucide-react";
+import { useMemo } from "react";
+import { useSearchParams } from "react-router";
+import { EmptyState } from "@/components/dashboard/EmptyState";
+import { ExportButton } from "@/components/shadcn/export-button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/shadcn/select";
+import { cn } from "@/lib/utils";
+import { PageHeader } from "@/shared/components/layout/PageHeader";
+import {
+  CARD_CLASS,
+  SELECT_TRIGGER_CLASS,
+} from "@/shared/components/ui/insights/insightsClasses";
+import { InsightsOverview } from "@/shared/components/ui/insights/InsightsOverview";
+import { InsightsTable } from "@/shared/components/ui/insights/InsightsTable";
+import {
+  focusOf,
+  highlights,
+  mergeHistories,
+  PERIOD_ADJECTIVE,
+  PERIOD_DAYS,
+  PERIOD_PHRASE,
+  ratingOf,
+  SCORE_TITLE,
+  summarize,
+  toPeriod,
+  trendSeries,
+  usageOf,
+} from "@/shared/utils/insights";
+
+export type InsightSubject = {
+  id: string;
+  name: string;
+  /** Shown under the name and after it in the picker, e.g. the registration. */
+  secondary?: string;
+  /** Null until the subject has recorded driving. */
+  history: InsightDay[] | null;
+};
+
+/**
+ * The design app's Vehicle / Driver Insights tab body. `?insightFor=<id>` narrows
+ * it to one subject, `?insightPeriod=day|month` switches the summary period
+ * (week is the default and stays out of the URL).
+ */
+export function InsightsView({
+  kind, title, description, subjects,
+}: {
+  kind: InsightKind;
+  title: string;
+  description: string;
+  subjects: InsightSubject[];
+}) {
+  const vehicle = kind === "vehicle";
+  const plural = vehicle ? "vehicles" : "drivers";
+  const [
+    params,
+    setParams,
+  ] = useSearchParams();
+  const period = toPeriod(params.get("insightPeriod"));
+  const now = useMemo(
+    () => new Date(),
+    [],
+  );
+
+  const setParam = (key: string, value: string | null) => setParams(
+    (prev) => {
+      const next = new URLSearchParams(prev);
+      if (value) {
+        next.set(
+          key,
+          value,
+        );
+      }
+      else {
+        next.delete(key);
+      }
+      return next;
+    },
+    { replace: true },
+  );
+
+  const chosenId = params.get("insightFor");
+  const chosen = chosenId ? subjects.find(s => s.id === chosenId) ?? null : null;
+
+  const rows = useMemo<InsightRow[]>(
+    () => subjects.map((s) => {
+      const summary = s.history
+        ? summarize(
+            s.history,
+            period,
+            now,
+          )
+        : null;
+      return {
+        id: s.id,
+        name: s.name,
+        secondary: s.secondary,
+        summary,
+        usage: summary
+          ? usageOf(
+              summary.current,
+              PERIOD_DAYS[period],
+            )
+          : null,
+        focus: summary
+          ? focusOf(highlights(
+              summary,
+              kind,
+            ))
+          : "—",
+      };
+    }),
+    [
+      subjects,
+      period,
+      now,
+      kind,
+    ],
+  );
+
+  const history = useMemo(
+    () => {
+      if (chosen)
+        return chosen.history;
+      const all = subjects.flatMap(s => (s.history ? [s.history] : []));
+      return all.length ? mergeHistories(all) : null;
+    },
+    [
+      chosen,
+      subjects,
+    ],
+  );
+  const summary = useMemo(
+    () => (history
+      ? summarize(
+          history,
+          period,
+          now,
+        )
+      : null),
+    [
+      history,
+      period,
+      now,
+    ],
+  );
+  const trend = useMemo(
+    () => (history
+      ? trendSeries(
+          history,
+          period,
+          now,
+        )
+      : []),
+    [
+      history,
+      period,
+      now,
+    ],
+  );
+  const subjectLabel = chosen ? chosen.name : `All ${plural}`;
+
+  const header = (
+    <PageHeader
+      title={title}
+      description={description}
+      actions={(
+        <>
+          <Select
+            value={chosen?.id ?? "all"}
+            onValueChange={v => setParam(
+              "insightFor",
+              v === "all" ? null : v,
+            )}
+          >
+            <SelectTrigger
+              aria-label={`Choose ${vehicle ? "vehicle" : "driver"}`}
+              className={cn(
+                SELECT_TRIGGER_CLASS,
+                "w-[150px] 2xl:w-[220px]",
+              )}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">
+                All
+                {" "}
+                {plural}
+              </SelectItem>
+              {subjects.map(s => (
+                <SelectItem
+                  key={s.id}
+                  value={s.id}
+                >
+                  {s.name}
+                  {s.secondary ? ` · ${s.secondary}` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select
+            value={period}
+            onValueChange={v => setParam(
+              "insightPeriod",
+              v === "week" ? null : toPeriod(v),
+            )}
+          >
+            <SelectTrigger
+              aria-label="Summary period"
+              className={cn(
+                SELECT_TRIGGER_CLASS,
+                "w-[190px]",
+              )}
+            >
+              <CalendarRange className="mr-2 h-4 w-4 text-muted-foreground" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="day">Daily summary</SelectItem>
+              <SelectItem value="week">Weekly summary</SelectItem>
+              <SelectItem value="month">Monthly summary</SelectItem>
+            </SelectContent>
+          </Select>
+          <ExportButton
+            filename={`${vehicle ? "vehicle" : "driver"}-insights-${PERIOD_ADJECTIVE[period].toLowerCase()}-summary`}
+            rows={[...trend].reverse()}
+            columns={[
+              {
+                header: period === "day" ? "Date" : "Period Starting", accessor: r => r.start,
+              },
+              {
+                header: vehicle ? "Vehicle" : "Driver", accessor: () => subjectLabel,
+              },
+              ...(vehicle
+                ? [
+                    {
+                      header: "Distance (km)", accessor: (r: typeof trend[number]) => r.distanceKm,
+                    },
+                    {
+                      header: "Engine Time (min)", accessor: (r: typeof trend[number]) => r.drivingMinutes + r.idleMinutes,
+                    },
+                  ]
+                : [
+                    {
+                      header: SCORE_TITLE, accessor: (r: typeof trend[number]) => r.score ?? "",
+                    },
+                    {
+                      header: "Rating", accessor: (r: typeof trend[number]) => ratingOf(r.score),
+                    },
+                    {
+                      header: "Distance (km)", accessor: (r: typeof trend[number]) => r.distanceKm,
+                    },
+                  ]),
+              {
+                header: "Driving Time (min)", accessor: r => r.drivingMinutes,
+              },
+              {
+                header: "Idle Time (min)", accessor: r => r.idleMinutes,
+              },
+              {
+                header: "Trips", accessor: r => r.trips,
+              },
+              {
+                header: vehicle ? "Harsh Driving Events" : "Safety Events", accessor: r => r.events,
+              },
+            ]}
+          />
+        </>
+      )}
+    />
+  );
+
+  if (!history || !summary) {
+    return (
+      <>
+        {header}
+        <div className="space-y-6">
+          <div className={CARD_CLASS}>
+            <div className="p-6">
+              <EmptyState
+                icon={vehicle ? Truck : Activity}
+                title="No insights yet"
+                description={`Summaries, ${vehicle ? "usage figures" : "scores"} and recommendations appear here once trips have been recorded for ${chosen ? chosen.name : `your ${plural}`}.`}
+              />
+            </div>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      {header}
+      <div className="space-y-6">
+        <InsightsOverview
+          kind={kind}
+          subjectLabel={subjectLabel}
+          single={!!chosen}
+          units={chosen
+            ? 1
+            : Math.max(
+                1,
+                subjects.filter(s => s.history).length,
+              )}
+          history={history}
+          summary={summary}
+          trend={trend}
+          period={period}
+        />
+        {!chosen && (
+          <InsightsTable
+            kind={kind}
+            rows={rows}
+            phrase={PERIOD_PHRASE[period]}
+            period={period}
+            onView={(id) => {
+              setParam(
+                "insightFor",
+                id,
+              );
+              window.scrollTo({
+                top: 0, behavior: "smooth",
+              });
+            }}
+          />
+        )}
+      </div>
+    </>
+  );
+}

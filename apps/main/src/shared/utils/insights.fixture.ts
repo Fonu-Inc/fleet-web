@@ -1,5 +1,5 @@
-import type { InsightDay } from "./vehicleInsights";
-import { isoDay } from "./vehicleInsights";
+import type { InsightDay } from "./insights";
+import { isoDay } from "./insights";
 
 // The design app's seeded demo history (its `tpe`), kept as a test fixture so the
 // ported maths can be checked against what the design shows. Not used by the app.

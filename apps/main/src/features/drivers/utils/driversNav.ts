@@ -1,6 +1,6 @@
 import type { ElementType } from "react";
 import {
-  Activity, Brain, ShieldAlert, ShieldCheck, Users, UsersRound,
+  Activity, Brain, Lightbulb, ShieldAlert, ShieldCheck, Users, UsersRound,
 } from "lucide-react";
 
 export type DriversTab = {
@@ -20,6 +20,9 @@ export const DRIVERS_TABS: DriversTab[] = [
   },
   {
     to: "/drivers/behaviour", label: "Behavior", icon: Activity, end: true,
+  },
+  {
+    to: "/drivers/insights", label: "Driver Insights", icon: Lightbulb, end: true,
   },
   {
     to: "/drivers/fatigue", label: "Fatigue", icon: Brain, end: true,
