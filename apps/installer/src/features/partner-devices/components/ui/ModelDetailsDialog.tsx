@@ -101,11 +101,7 @@ export function ModelDetailsDialog({
   return (
     <Dialog
       open={!!model}
-      onOpenChange={(open) => {
-        if (!open)
-          setShowPassword(false);
-        onOpenChange(open);
-      }}
+      onOpenChange={onOpenChange}
     >
       <DialogContent className="max-h-[88vh] max-w-3xl overflow-y-auto">
         {model && (
