@@ -1,4 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
+import { useQuery } from "@tanstack/react-query";
+import { getAllDriversQueryOptions } from "@truckmoov/api/fleet";
+
 import { formatWithPattern } from "@truckmoov/app-core/utils/time-utils";
 import {
   ArrowLeft,
@@ -12,7 +15,6 @@ import {
   Send,
   X,
 } from "lucide-react";
-
 import { useState } from "react";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
@@ -33,8 +35,6 @@ import {
 } from "@/components/shadcn/radio-group";
 import { ScrollArea } from "@/components/shadcn/scroll-area";
 import { Textarea } from "@/components/shadcn/textarea";
-import { useQuery } from "@tanstack/react-query";
-import { getAllDriversQueryOptions } from "@truckmoov/api/fleet";
 
 const statusConfig: Record<string, {
   icon: React.ElementType; color: string; label: string;

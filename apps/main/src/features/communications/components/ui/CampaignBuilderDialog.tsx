@@ -1,4 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQuery } from "@tanstack/react-query";
+import { getAllDriversQueryOptions } from "@truckmoov/api/fleet";
 import { getInitials } from "@truckmoov/app-core/utils/general-utils";
 import {
   CheckCircle, Clock, Mail, MessageSquare, Send,
@@ -25,8 +27,6 @@ import {
 import { Input } from "@/components/shadcn/input";
 import { ScrollArea } from "@/components/shadcn/scroll-area";
 import { Textarea } from "@/components/shadcn/textarea";
-import { useQuery } from "@tanstack/react-query";
-import { getAllDriversQueryOptions } from "@truckmoov/api/fleet";
 import { FormattingToolbar } from "./FormattingToolbar";
 import { MessagePreview } from "./MessagePreview";
 

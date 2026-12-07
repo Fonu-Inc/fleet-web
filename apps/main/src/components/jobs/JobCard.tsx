@@ -1,8 +1,8 @@
+import type { Job } from "@/types";
 import { useQuery } from "@tanstack/react-query";
 import {
   getDriverQueryOptions, getVehicleQueryOptions,
 } from "@truckmoov/api/fleet";
-import type { Job } from "@/types";
 import { getInitials } from "@truckmoov/app-core/utils/general-utils";
 import { formatDayMonthTime } from "@truckmoov/app-core/utils/time-utils";
 import {
