@@ -100,6 +100,9 @@ Browser, payment and load tests are not app code, so they live outside every `sr
 - `@/features/auth/stores/authStore` is the one sanctioned exception: the session store is
   read app-wide and stays with the auth feature rather than moving to `shared/`.
 - `shared/` never imports from `features/`.
+- `apps/installer` serves two roles. Device-partner screens live in `features/partner-*`
+  (`partner-dashboard`, `partner-devices`, …) next to the installer's own features, and
+  `shared/lib/route.tsx` picks the layout and page for the signed-in role.
 - shadcn primitives still come from `@/components/shadcn/*` (which resolves to
   `packages/reusables`). They are not copied into `shared/`.
 - `shared/` is for code shared *within one app*. Code shared *between apps* goes to

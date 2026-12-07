@@ -1839,6 +1839,8 @@ export const UserRole = {
   DISPATCHER: 'DISPATCHER',
   FINANCE_VIEWER: 'FINANCE_VIEWER',
   INSTALLER: 'INSTALLER',
+  // Signs in through the installer portal; runs installers and supplies stock.
+  DEVICE_PARTNER: 'DEVICE_PARTNER',
 } as const
 
 export type UserRole = (typeof UserRole)[keyof typeof UserRole]

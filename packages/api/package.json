@@ -15,6 +15,7 @@
     "./auth": "./src/auth/index.ts",
     "./auth/device-stock": "./src/auth/device-stock.ts",
     "./auth/manufacturer-stock": "./src/auth/manufacturer-stock.ts",
+    "./auth/device-partner": "./src/auth/device-partner.ts",
     "./fleet": "./src/fleet/index.ts",
     "./dispatch": "./src/dispatch/index.ts",
     "./tracking": "./src/tracking/index.ts",

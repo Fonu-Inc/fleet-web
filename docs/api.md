@@ -69,7 +69,11 @@ import { ... }                            from "@truckmoov/api/dispatch"
 import { ... }                            from "@truckmoov/api/tracking"
 import { ... }                            from "@truckmoov/api/notification"
 import { ... }                            from "@truckmoov/api/console"
+import { ... }                            from "@truckmoov/api/auth/device-partner"
 ```
+
+`auth/device-partner` is a named export in `packages/api/package.json`, not a
+`*/index.ts` module, so it is imported by its full path.
 
 Both apps resolve these through two wildcard `paths` entries in
 `tsconfig.app.json`, so a new service needs no per-module entry:
@@ -367,6 +371,40 @@ devDependencies so its peers don't resolve to the landing page's React 19.
   the whole catalog).
 
 See [data-bundles-verification.md](data-bundles-verification.md) for endpoint evidence and ticket drafts.
+
+### Device partners (`@truckmoov/api/auth/device-partner`)
+
+Device partners sign in through `useInstallerLogin` (`/auth/installer/login`) and
+carry the `DEVICE_PARTNER` role. They use the installer app (`apps/installer`), which
+picks the layout and pages by role (`shared/lib/route.tsx`): partners get the
+`features/partner-*` screens, installers the rest, and a role-only path such as
+`/inventory` or `/jobs` sends the other role to `/not-authorized`.
+Until the partner's KYC is verified, only get-started, profile and kyc answer, and
+every other `/auth/installer/partner/*` route answers 404.
+
+- `partnerRequests` + `partner*QueryOptions` cover `/auth/installer/partner/*`
+  (profile, logo, KYC and documents, models and photos, stock, units, waitlist,
+  installers, installations, dashboard). Every partner mutation invalidates
+  `["devicePartner"]`.
+- `adminPartnerRequests` + `admin*QueryOptions` cover
+  `/auth/system/device-partners/*` (list, invite, suspend, reactivate, KYC decision,
+  model approval, restock approval, installer KYC). Every admin mutation
+  invalidates `["systemDevicePartners"]`.
+- In the installer app, `usePartnerStore` and `usePartnerProfileStore`
+  (`shared/stores`) map these to the screens' existing shapes. A model's
+  installation guide is stored inside `wiringNotes` after a
+  `--- Installation guide ---` marker, and setup steps are text
+  (`Send command: <name>`, `Wait N seconds`, `Installer action: <text>`).
+- Stock is uploaded by IMEI and model only; partners never give or see a SIM
+  number. The upload preview checks the IMEI's Luhn check digit, as the server
+  does.
+- Uploaded units stay `pending` until a Platform Admin approves them
+  (`/auth/system/device-partners/restocks/approve`), so the Stock List shows
+  Pending Approval units next to the ones in stock.
+- The server has no routes for deleting a model, marking a unit faulty, editing
+  or removing an installer, or editing an assigned device. Those store actions
+  answer "… isn't available yet." The colours beyond primary, accent and sidebar,
+  and the profile picture, are kept in the browser (`device-partner-local-branding`).
 
 ### Login / logout mutations
 

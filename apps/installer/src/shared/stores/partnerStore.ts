@@ -1,0 +1,479 @@
+import type {
+  InstallerJobStatus, SystemInstallationJob,
+} from "@truckmoov/api/auth";
+import type {
+  PartnerInstaller,
+  PartnerModel,
+  PartnerModelFeature,
+  PartnerModelInput,
+  PartnerUnit,
+} from "@truckmoov/api/auth/device-partner";
+import type { StockWaitlistRow } from "@truckmoov/api/auth/device-stock";
+import type {
+  DeviceModel,
+  Installation,
+  Installer,
+  InstallerStatus,
+  JobStatus,
+  ModelDraft,
+  ModelSequenceStep,
+  ModelStatus,
+  PartnerNotice,
+  StockDevice,
+  StockStatus,
+  WaitlistEntry,
+} from "@/shared/utils/partnerDemoSeed";
+import { useQuery } from "@tanstack/react-query";
+import {
+  PARTNER_MODEL_FEATURES,
+  partnerDashboardQueryOptions,
+  partnerInstallationsQueryOptions,
+  partnerInstallersQueryOptions,
+  partnerModelsQueryOptions,
+  partnerUnitsQueryOptions,
+  partnerWaitlistQueryOptions,
+  useAddPartnerModelPhoto,
+  useAddPartnerStock,
+  useCreatePartnerModel,
+  useInvitePartnerInstaller,
+  useReactivatePartnerInstaller,
+  useSuspendPartnerInstaller,
+  useUpdatePartnerModel,
+} from "@truckmoov/api/auth/device-partner";
+
+/** A partner's edits to an assigned device (Edit Details / Suspend / Reactivate). */
+export type DeviceEdit = {
+  imei?: string;
+  manufacturer?: string;
+  model?: string;
+  firmwareVersion?: string;
+  protocol?: string;
+  status?: "active" | "inactive" | "suspended";
+};
+
+export type ActionResult = {
+  ok: true; error?: undefined;
+} | {
+  ok: false;
+  error: string;
+};
+/** Kept for callers written against the demo store. */
+export type InstallerResult = ActionResult;
+
+export type NewStockRow = {
+  imei: string;
+  modelId: string;
+};
+
+type PartnerState = {
+  models: DeviceModel[];
+  stock: StockDevice[];
+  installers: Installer[];
+  installations: Installation[];
+  waitlist: WaitlistEntry[];
+  notices: PartnerNotice[];
+  deviceEdits: Record<string, DeviceEdit>;
+  isLoading: boolean;
+  editDevice: (imei: string, edit: DeviceEdit) => Promise<ActionResult>;
+  /** Create a model, or update one. The API has no drafts: every save goes to approval. */
+  saveModel: (draft: ModelDraft, options: {
+    id?: string; submit: boolean;
+  }) => Promise<ActionResult>;
+  /** Send units for approval. They count as stock once Platform Admin approves them. */
+  addStock: (rows: NewStockRow[]) => Promise<ActionResult & {
+    added: number; allocated: number;
+  }>;
+  deleteModel: (id: string) => Promise<ActionResult>;
+  markFaulty: (imei: string, reason: string) => Promise<ActionResult>;
+  inviteInstaller: (invite: Pick<Installer, "name" | "email" | "phone">) => Promise<ActionResult>;
+  updateInstaller: (id: string, patch: Partial<Installer>) => Promise<ActionResult>;
+  setInstallerStatus: (id: string, status: InstallerStatus) => Promise<ActionResult>;
+};
+
+// shortcut: one 100-row page per list (the API's max); page through on the server once a partner outgrows it.
+const PAGE = {
+  page: 1, limit: 100,
+};
+function NOT_AVAILABLE(what: string): ActionResult {
+  return {
+    ok: false, error: `${what} isn't available yet.`,
+  };
+}
+
+const MODEL_STATUS: Record<PartnerModel["status"], ModelStatus> = {
+  waiting: "Waiting for Approval",
+  approved: "Approved",
+  rejected: "Rejected",
+};
+
+const UNIT_STATUS: Record<PartnerUnit["state"], StockStatus> = {
+  pending: "Pending Approval",
+  available: "In Stock",
+  held: "Reserved",
+  deployed: "Installed",
+  unavailable: "Faulty",
+  rejected: "Retired",
+};
+
+const JOB_STATUS: Record<InstallerJobStatus, JobStatus> = {
+  unassigned: "Unassigned",
+  assigned: "Offered",
+  scheduled: "Scheduled",
+  in_progress: "In Progress",
+  overdue: "Problem",
+  issue_reported: "Problem",
+  completed: "Done",
+  cancelled: "Done",
+};
+
+const INSTALLER_STATUS: Record<PartnerInstaller["status"], InstallerStatus> = {
+  invited: "Invited",
+  active: "Active",
+  suspended: "Suspended",
+};
+
+/** The model form's feature labels, in the API enum's order. */
+const MODEL_FEATURES = [
+  "OBD",
+  "Fuel Monitoring",
+  "SOS",
+  "Immobiliser",
+  "CAN Bus",
+  "Temperature Sensor",
+  "Bluetooth",
+];
+
+/** Install guide has no API field of its own, so it rides in wiringNotes after this marker. */
+const GUIDE_MARK = "\n\n--- Installation guide ---\n";
+
+const featureToApi = (label: string) => PARTNER_MODEL_FEATURES[MODEL_FEATURES.indexOf(label)] as PartnerModelFeature | undefined;
+const featureFromApi = (f: PartnerModelFeature) => MODEL_FEATURES[PARTNER_MODEL_FEATURES.indexOf(f)] ?? f;
+
+/** Sequence steps travel as readable text, which is also what Platform Admin reviews. */
+function stepToText(step: ModelSequenceStep, commands: ModelDraft["commands"]) {
+  if (step.kind === "wait")
+    return `Wait ${step.seconds} seconds`;
+  if (step.kind === "command")
+    return `Send command: ${commands.find(c => c.id === step.commandId)?.label ?? step.commandId}`;
+  return `Installer action: ${step.instruction}`;
+}
+
+function stepFromText(text: string, i: number, commands: DeviceModel["commands"]): ModelSequenceStep {
+  const id = `s${i}`;
+  const wait = /^Wait (\d+) seconds$/.exec(text);
+  if (wait) {
+    return {
+      id, kind: "wait", seconds: Number(wait[1]),
+    };
+  }
+  const cmd = /^Send command: (.+)$/.exec(text);
+  const found = cmd && commands.find(c => c.label === cmd[1]);
+  if (found) {
+    return {
+      id, kind: "command", commandId: found.id,
+    };
+  }
+  return {
+    id, kind: "action", instruction: text.replace(
+      /^Installer action: /,
+      "",
+    ),
+  };
+}
+
+export function toDeviceModel(m: PartnerModel): DeviceModel {
+  const [
+    wiringNotes,
+    installGuide = "",
+  ] = (m.wiringNotes ?? "").split(GUIDE_MARK);
+  const commands = m.commands.map((c, i) => ({
+    id: `c${i}`,
+    label: c.name,
+    text: c.command,
+    purpose: c.description ?? "",
+  }));
+  return {
+    id: m.id,
+    brand: m.brand,
+    manufacturer: m.manufacturer,
+    model: m.model,
+    deviceType: m.deviceType,
+    status: MODEL_STATUS[m.status],
+    features: m.features.map(featureFromApi),
+    photos: [],
+    wiringNotes,
+    installGuide,
+    smsPassword: "",
+    commands,
+    sequence: m.setupSequence.map((t, i) => stepFromText(
+      t,
+      i,
+      commands,
+    )),
+    version: 1,
+    addedAt: m.createdAt,
+    rejectionReason: m.rejectionReason ?? undefined,
+  };
+}
+
+export function toModelInput(d: ModelDraft): PartnerModelInput {
+  const notes = [
+    d.wiringNotes.trim(),
+    d.installGuide.trim() ? d.installGuide.trim() : "",
+  ];
+  return {
+    brand: d.brand,
+    manufacturer: d.manufacturer,
+    model: d.model,
+    deviceType: d.deviceType,
+    features: d.features.map(featureToApi).filter((f): f is PartnerModelFeature => !!f),
+    wiringNotes: notes[1] ? `${notes[0]}${GUIDE_MARK}${notes[1]}` : notes[0] || null,
+    commands: d.commands.map(c => ({
+      name: c.label, command: c.text, ...(c.purpose.trim() ? { description: c.purpose } : {}),
+    })),
+    setupSequence: d.sequence.map(s => stepToText(
+      s,
+      d.commands,
+    )),
+  };
+}
+
+function toStockDevice(u: PartnerUnit): StockDevice {
+  return {
+    imei: u.imei,
+    modelId: u.model.id,
+    status: UNIT_STATUS[u.state],
+    faultReason: u.rejectionReason ?? undefined,
+    updatedAt: u.reviewedAt ?? u.createdAt,
+    addedAt: u.createdAt,
+  };
+}
+
+function toInstaller(i: PartnerInstaller): Installer {
+  return {
+    id: i.id,
+    name: i.fullName,
+    email: i.email,
+    phone: i.phoneNumber,
+    states: i.state ? [i.state] : [],
+    cities: i.city ? [i.city] : [],
+    completedJobs: i.jobsCompleted,
+    rating: null,
+    status: INSTALLER_STATUS[i.status],
+    addedAt: i.createdAt,
+    lga: "",
+    serviceAreas: i.serviceAreas,
+    capabilities: i.capabilities,
+    workingDays: [],
+    timeSlots: [],
+    maxJobs: i.maxActiveJobs,
+    lastActivity: i.lastActivityAt ?? undefined,
+    kycCompleted: i.kycStatus === "verified",
+  };
+}
+
+function hhmm(iso: string) {
+  return iso.slice(
+    11,
+    16,
+  );
+}
+const modelKey = (manufacturer: string, model: string) => `${manufacturer}|${model}`.toLowerCase();
+
+function toInstallation(j: SystemInstallationJob, modelIds: Map<string, string>): Installation {
+  return {
+    id: j.id,
+    tenantType: j.tenantType === "owner_operator" ? "Owner-Operator" : "Enterprise",
+    createdAt: j.createdAt,
+    customer: j.customer,
+    status: JOB_STATUS[j.status],
+    installerId: j.installer?.id,
+    address: [
+      j.location.city,
+      j.location.state,
+    ].filter(Boolean).join(", "),
+    state: j.location.state,
+    city: j.location.city,
+    siteContact: j.siteContactName,
+    sitePhone: j.siteContactPhone,
+    date: j.scheduledDate,
+    slot: `${hhmm(j.scheduledAt)}-${hhmm(j.scheduledUntil)}`,
+    vehicles: j.firstVehicle ? [j.firstVehicle.registrationNumber] : [],
+    modelId: (j.firstDevice && modelIds.get(modelKey(
+      j.firstDevice.manufacturer,
+      j.firstDevice.model,
+    ))) ?? "",
+    imeis: [],
+    progress: j.status === "completed" ? 100 : j.status === "in_progress" ? 50 : 0,
+    problem: j.issueTicket ? `Issue ${j.issueTicket.displayId}` : undefined,
+    logs: [],
+  };
+}
+
+function toWaitlistEntry(w: StockWaitlistRow, modelIds: Map<string, string>): WaitlistEntry {
+  return {
+    id: w.id,
+    customer: w.organisation,
+    email: "",
+    modelId: modelIds.get(modelKey(
+      w.manufacturer,
+      w.model,
+    )) ?? "",
+    quantity: w.requested,
+    allocated: w.requested - w.waiting,
+    joinedAt: w.joinedAt ?? "",
+  };
+}
+
+/** Data URL photo from the model form → File for the upload route. */
+async function dataUrlToFile(src: string, name: string) {
+  const blob = await (await fetch(src)).blob();
+  return new File(
+    [blob],
+    `${name}.${blob.type.split("/")[1] ?? "jpg"}`,
+    { type: blob.type },
+  );
+}
+
+const ok = (): ActionResult => ({ ok: true });
+function failed(error: unknown): ActionResult {
+  return {
+    ok: false,
+    error: (error as { message?: string })?.message ?? "Something went wrong.",
+  };
+}
+
+/**
+ * The partner's live data from `/auth/installer/partner/*`, shaped like the design app's store so
+ * the screens stay as ported. Called like the old zustand store: `usePartnerStore(s => s.models)`.
+ * Until the partner's KYC is verified these routes answer 404, so the lists stay empty.
+ */
+export function usePartnerStore<T>(selector: (state: PartnerState) => T): T {
+  const models = useQuery(partnerModelsQueryOptions());
+  const units = useQuery(partnerUnitsQueryOptions(PAGE));
+  const installers = useQuery(partnerInstallersQueryOptions(PAGE));
+  const installations = useQuery(partnerInstallationsQueryOptions(PAGE));
+  const waitlist = useQuery(partnerWaitlistQueryOptions());
+  const dashboard = useQuery(partnerDashboardQueryOptions());
+
+  const createModel = useCreatePartnerModel();
+  const updateModel = useUpdatePartnerModel();
+  const addPhoto = useAddPartnerModelPhoto();
+  const addStock = useAddPartnerStock();
+  const invite = useInvitePartnerInstaller();
+  const suspend = useSuspendPartnerInstaller();
+  const reactivate = useReactivatePartnerInstaller();
+
+  const modelList = (models.data?.items ?? []).map(toDeviceModel);
+  const modelIds = new Map(modelList.map(m => [
+    modelKey(
+      m.manufacturer,
+      m.model,
+    ),
+    m.id,
+  ]));
+
+  const state: PartnerState = {
+    models: modelList,
+    stock: (units.data?.items ?? []).map(toStockDevice),
+    installers: (installers.data?.items ?? []).map(toInstaller),
+    installations: (installations.data?.items ?? []).map(j => toInstallation(
+      j,
+      modelIds,
+    )),
+    waitlist: (waitlist.data?.requests ?? []).map(w => toWaitlistEntry(
+      w,
+      modelIds,
+    )),
+    notices: (dashboard.data?.alerts ?? []).map((a, i) => ({
+      id: `alert-${i}`,
+      at: "",
+      text: a.message,
+      href: a.type === "waitlist" ? "/devices?tab=waitlist" : "/devices",
+    })),
+    deviceEdits: {},
+    isLoading: models.isLoading || units.isLoading || installers.isLoading,
+
+    saveModel: async (draft, { id }) => {
+      try {
+        const saved = id
+          ? await updateModel.mutateAsync({
+              id, data: toModelInput(draft),
+            })
+          : await createModel.mutateAsync(toModelInput(draft));
+        // Photos already on the model come back as signed links, not data URLs; only new ones upload.
+        for (const [
+          i,
+          src,
+        ] of draft.photos.filter(p => p.startsWith("data:")).entries()) {
+          await addPhoto.mutateAsync({
+            id: saved.id, file: await dataUrlToFile(
+              src,
+              `photo-${i + 1}`,
+            ),
+          });
+        }
+        return ok();
+      }
+      catch (error) {
+        return failed(error);
+      }
+    },
+    addStock: async (rows) => {
+      try {
+        const { added } = await addStock.mutateAsync(rows.map(r => ({
+          modelId: r.modelId, imei: r.imei,
+        })));
+        // Waitlisted requests claim units only after Platform Admin approves them.
+        return {
+          ok: true, added, allocated: 0,
+        };
+      }
+      catch (error) {
+        return {
+          ...(failed(error) as {
+            ok: false; error: string;
+          }), added: 0, allocated: 0,
+        };
+      }
+    },
+    inviteInstaller: async ({
+      name, email, phone,
+    }) => {
+      const [
+        firstName,
+        ...rest
+      ] = name.trim().split(/\s+/);
+      try {
+        await invite.mutateAsync({
+          firstName, lastName: rest.join(" "), email, phoneNumber: phone,
+        });
+        return ok();
+      }
+      catch (error) {
+        return failed(error);
+      }
+    },
+    setInstallerStatus: async (id, status) => {
+      try {
+        if (status === "Suspended")
+          await suspend.mutateAsync(id);
+        else if (status === "Active")
+          await reactivate.mutateAsync(id);
+        else
+          return NOT_AVAILABLE("Removing an installer");
+        return ok();
+      }
+      catch (error) {
+        return failed(error);
+      }
+    },
+    // No API routes for these yet (services-ts e394cb24).
+    updateInstaller: async () => NOT_AVAILABLE("Editing an installer's details"),
+    deleteModel: async () => NOT_AVAILABLE("Deleting a device model"),
+    markFaulty: async () => NOT_AVAILABLE("Marking a device faulty"),
+    editDevice: async () => NOT_AVAILABLE("Changing an assigned device"),
+  };
+
+  return selector(state);
+}

@@ -13,7 +13,6 @@
     "dev:main": "turbo dev --filter main",
     "dev:admin": "turbo dev --filter admin",
     "dev:installer": "turbo dev --filter installer",
-    "dev:device-partner": "turbo dev --filter device-partner",
     "test:k6:main": "k6 run tests/k6/main.test.js",
     "test:k6:admin": "k6 run tests/k6/admin.test.js",
     "test:k6:installer": "k6 run tests/k6/installer.test.js",
