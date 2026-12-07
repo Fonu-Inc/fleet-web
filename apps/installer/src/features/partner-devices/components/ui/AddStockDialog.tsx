@@ -147,7 +147,7 @@ export function AddStockDialog({
         added,
         "device",
         "devices",
-      )} sent for approval.`,
+      )} added to your stock.`,
       notes ? { description: notes } : undefined,
     );
     clear();

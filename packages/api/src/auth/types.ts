@@ -3819,6 +3819,7 @@ export type PlatformAlertType =
   | 'billing_alerts'
   | 'security_alerts'
   | 'installation_issues'
+  | 'device_approvals'
 
 // Row shape confirmed against a live GET response; the OpenAPI omits it.
 // Spec types `channels` as a single string, but the server returns an array

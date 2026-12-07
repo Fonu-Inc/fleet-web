@@ -217,6 +217,7 @@ export const adminPartnerRequests = {
   decideKyc: ({ partnerId, approve, reason }: { partnerId: string; approve: boolean; reason?: string }) =>
     post<KycView>(`${A}/${id(partnerId)}/kyc/decision`, { approve, reason }),
   models: (status?: PartnerModelStatus) => get<{ items: AdminPartnerModel[] }>(`${A}/models`, { status }),
+  model: (modelId: string) => get<AdminPartnerModel & { photoUrls: string[] }>(`${A}/models/${id(modelId)}`),
   approveModel: (modelId: string) => post<PartnerModel>(`${A}/models/${id(modelId)}/approve`),
   rejectModel: ({ id: modelId, reason }: { id: string; reason: string }) => post<PartnerModel>(`${A}/models/${id(modelId)}/reject`, { reason }),
   restocks: (status?: RestockStatus) => get<{ items: AdminRestock[] }>(`${A}/restocks`, { status }),
@@ -251,6 +252,7 @@ export const DEVICE_PARTNER_QUERY_KEY = {
   adminList: (q?: object) => ["systemDevicePartners", "list", q],
   adminPartner: (partnerId: string) => ["systemDevicePartners", "partner", partnerId],
   adminModels: (status?: PartnerModelStatus) => ["systemDevicePartners", "models", status],
+  adminModel: (modelId: string) => ["systemDevicePartners", "model", modelId],
   adminRestocks: (status?: RestockStatus) => ["systemDevicePartners", "restocks", status],
   adminInstallerKyc: (installerId: string) => ["systemDevicePartners", "installerKyc", installerId],
 } as const;
@@ -285,6 +287,8 @@ export const adminDevicePartnerQueryOptions = (partnerId: string) =>
   queryOptions({ queryKey: K.adminPartner(partnerId), queryFn: () => adminPartnerRequests.get(partnerId), enabled: !!partnerId });
 export const adminPartnerModelsQueryOptions = (status?: PartnerModelStatus) =>
   queryOptions({ queryKey: K.adminModels(status), queryFn: () => adminPartnerRequests.models(status) });
+export const adminPartnerModelQueryOptions = (modelId: string) =>
+  queryOptions({ queryKey: K.adminModel(modelId), queryFn: () => adminPartnerRequests.model(modelId), enabled: !!modelId });
 export const adminPartnerRestocksQueryOptions = (status?: RestockStatus) =>
   queryOptions({ queryKey: K.adminRestocks(status), queryFn: () => adminPartnerRequests.restocks(status) });
 export const adminInstallerKycQueryOptions = (installerId: string) =>

@@ -79,7 +79,7 @@ type PartnerState = {
   saveModel: (draft: ModelDraft, options: {
     id?: string; submit: boolean;
   }) => Promise<ActionResult>;
-  /** Send units for approval. They count as stock once Platform Admin approves them. */
+  /** Add units of approved models. They go straight into stock. */
   addStock: (rows: NewStockRow[]) => Promise<ActionResult & {
     added: number; allocated: number;
   }>;
@@ -424,7 +424,7 @@ export function usePartnerStore<T>(selector: (state: PartnerState) => T): T {
         const { added } = await addStock.mutateAsync(rows.map(r => ({
           modelId: r.modelId, imei: r.imei,
         })));
-        // Waitlisted requests claim units only after Platform Admin approves them.
+        // The server offers new units to waitlisted requests itself; it doesn't say how many.
         return {
           ok: true, added, allocated: 0,
         };

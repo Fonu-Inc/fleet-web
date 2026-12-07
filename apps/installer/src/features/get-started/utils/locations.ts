@@ -3,9 +3,9 @@ import type { NigerianState } from "@truckmoov/api/auth";
 /**
  * Cities and their local government areas per state, copied from the design app.
  *
- * ponytail: mock data from fleetflow parity port — wire to packages/api. The API stores an
- * installer's city as one of its state's LGAs (`CITIES_BY_STATE`) and has no city → LGA
- * mapping, so the Verification form uses the design's list until the backend serves one.
+ * shortcut: the design's city list; KYC stores `city` as free text and checks `lga` and
+ * `serviceAreas` against its own LGA list, so every LGA here is spelled the API's way. Replace
+ * with an API city → LGA list if the backend ever serves one.
  */
 const LGAS_BY_CITY: Record<NigerianState, Record<string, string[]>> = {
   "Abia": {
@@ -93,7 +93,7 @@ const LGAS_BY_CITY: Record<NigerianState, Record<string, string[]>> = {
     Ogbia: ["Ogbia"],
     Nembe: ["Nembe"],
     Kaiama: ["Kolokuma/Opokuma"],
-    Sagbama: ["Sagbama"],
+    Sagbama: ["Sagba/Sagbama"],
   },
   "Benue": {
     "Makurdi": [
@@ -101,7 +101,7 @@ const LGAS_BY_CITY: Record<NigerianState, Record<string, string[]>> = {
       "Guma",
     ],
     "Gboko": ["Gboko"],
-    "Otukpo": ["Otukpo"],
+    "Otukpo": ["Oturkpo"],
     "Katsina-Ala": ["Katsina-Ala"],
     "Vandeikya": ["Vandeikya"],
   },
@@ -125,7 +125,7 @@ const LGAS_BY_CITY: Record<NigerianState, Record<string, string[]>> = {
     Ikom: ["Ikom"],
     Ogoja: ["Ogoja"],
     Obudu: ["Obudu"],
-    Ugep: ["Yakurr"],
+    Ugep: ["Yakuur"],
   },
   "Delta": {
     Asaba: [
@@ -199,7 +199,7 @@ const LGAS_BY_CITY: Record<NigerianState, Record<string, string[]>> = {
     "Udi": ["Udi"],
   },
   "FCT": {
-    Abuja: ["Abuja Municipal (AMAC)"],
+    Abuja: ["Abuja Municipal Area Council"],
     Gwagwalada: ["Gwagwalada"],
     Kuje: ["Kuje"],
     Kwali: ["Kwali"],
@@ -254,7 +254,7 @@ const LGAS_BY_CITY: Record<NigerianState, Record<string, string[]>> = {
       "Dala",
       "Gwale",
       "Tarauni",
-      "Nassarawa",
+      "Nasarawa",
       "Ungogo",
       "Kumbotso",
     ],
@@ -295,7 +295,7 @@ const LGAS_BY_CITY: Record<NigerianState, Record<string, string[]>> = {
     "Omu-Aran": ["Irepodun"],
     "Lafiagi": ["Edu"],
     "Jebba": ["Moro"],
-    "Patigi": ["Patigi"],
+    "Patigi": ["Pategi"],
   },
   "Lagos": {
     Lagos: [
@@ -350,10 +350,10 @@ const LGAS_BY_CITY: Record<NigerianState, Record<string, string[]>> = {
       "Abeokuta North",
       "Abeokuta South",
       "Odeda",
-      "Obafemi Owode",
+      "Obafemi/Obafemi Owode",
     ],
     "Ijebu Ode": ["Ijebu Ode"],
-    "Sagamu": ["Sagamu"],
+    "Sagamu": ["Shaga/Shagamu"],
     "Ota": ["Ado-Odo/Ota"],
     "Ilaro": ["Yewa South"],
     "Ifo": ["Ifo"],

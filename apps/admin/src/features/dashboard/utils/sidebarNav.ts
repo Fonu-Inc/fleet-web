@@ -7,6 +7,7 @@ import {
   Cpu,
   CreditCard,
   Database,
+  Handshake,
   LayoutDashboard,
   Settings,
   ShieldCheck,
@@ -98,6 +99,9 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
   },
   {
     label: "Installation", href: "/installers", icon: Wrench, manualTitle: true, hasPermission: ADMIN_ROLES,
+  },
+  {
+    label: "Partners", href: "/partners", icon: Handshake, manualTitle: true, hasPermission: ADMIN_ROLES,
   },
   {
     label: "Devices", href: "/devices", icon: Cpu, manualTitle: true, hasPermission: ADMIN_ROLES,

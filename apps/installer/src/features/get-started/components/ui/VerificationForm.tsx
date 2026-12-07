@@ -1,16 +1,19 @@
-import type {
-  InstallerProfile, NigerianState,
-} from "@truckmoov/api/auth";
+import type { InstallerProfile } from "@truckmoov/api/auth";
+import type { KycView } from "@truckmoov/api/auth/device-partner";
 import type { VerificationDraft } from "@/shared/stores/onboardingStore";
+import { useQuery } from "@tanstack/react-query";
 import {
-  CITIES_BY_STATE,
   NIGERIAN_STATES,
   useUpdateInstallerProfile,
   useUploadInstallerProfilePhoto,
 } from "@truckmoov/api/auth";
 import {
-  formatDayMonthYear, nowIso,
-} from "@truckmoov/app-core/utils/time-utils";
+  installerKycQueryOptions,
+  useSaveInstallerKyc,
+  useSubmitInstallerKyc,
+  useUploadInstallerKycDocument,
+} from "@truckmoov/api/auth/installer-kyc";
+import { formatDayMonthYear } from "@truckmoov/app-core/utils/time-utils";
 import {
   FileText, Upload,
 } from "lucide-react";
@@ -36,10 +39,12 @@ import {
 } from "@/features/get-started/utils/locations";
 import {
   DOCUMENT_TYPES,
+  draftFromKyc,
   ID_TYPES,
   INSTALLER_CAPABILITIES,
   MAX_DOCUMENT_BYTES,
   TIME_SLOTS,
+  toKycInput,
   validateVerification,
   WORKING_DAYS,
 } from "@/features/get-started/utils/verification";
@@ -49,25 +54,6 @@ import { useOnboardingStore } from "@/shared/stores/onboardingStore";
 type TextField = "firstName" | "lastName" | "email" | "phone" | "idNumber";
 
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
-
-function emptyDraft(personal: InstallerProfile["personal"]): VerificationDraft {
-  return {
-    firstName: personal.firstName,
-    lastName: personal.lastName,
-    email: personal.email,
-    phone: personal.phoneNumber,
-    state: "",
-    city: "",
-    lga: "",
-    serviceAreas: [],
-    capabilities: [],
-    workingDays: [],
-    timeSlots: [],
-    idType: "",
-    idNumber: "",
-    idDocument: null,
-  };
-}
 
 function PickOne({
   label, value, options, onChange, placeholder, disabled,
@@ -102,32 +88,77 @@ function PickOne({
   );
 }
 
-/**
- * The installer Verification form, inside Get Started (`?screen=verification`).
- *
- * The profile picture uploads straight away, and submitting saves the name, phone number, state
- * and LGA (the API's `city`) to the installer profile.
- * ponytail: the API has no installer KYC endpoint, so capabilities, working schedule and the
- * identification are kept in the browser (`useOnboardingStore`) until it ships.
- */
+const STATUS_LABEL: Record<KycView["status"], string> = {
+  not_started: "Not Started",
+  in_progress: "In Progress",
+  verifying: "Verifying",
+  verified: "Verified",
+  rejected: "Rejected",
+  manual_review: "In Review",
+};
+
+/** Load the saved KYC before showing the form, so its fields start from the server. */
 export function VerificationForm({
   personal, onSubmitted,
 }: {
   personal: InstallerProfile["personal"];
   onSubmitted: () => void;
 }) {
-  const submittedAt = useOnboardingStore(s => s.verificationSubmittedAt);
+  const kyc = useQuery(installerKycQueryOptions());
+  if (kyc.isLoading)
+    return <p className="text-sm text-muted-foreground">Loading verification…</p>;
+  if (!kyc.data)
+    return <p className="text-sm text-destructive">Verification could not be loaded. Please refresh the page.</p>;
+  return (
+    <VerificationFormBody
+      kyc={kyc.data}
+      personal={personal}
+      onSubmitted={onSubmitted}
+    />
+  );
+}
+
+/**
+ * The installer Verification form, inside Get Started (`?screen=verification`).
+ *
+ * The profile picture and the copy of identification upload straight away. Submitting saves a
+ * changed name or phone number to the profile, the rest to KYC, then submits KYC.
+ */
+function VerificationFormBody({
+  kyc, personal, onSubmitted,
+}: {
+  kyc: KycView;
+  personal: InstallerProfile["personal"];
+  onSubmitted: () => void;
+}) {
+  // Typing is kept as a browser draft until KYC is submitted; the server validates on submit.
   const savedDraft = useOnboardingStore(s => s.draft);
   const saveDraft = useOnboardingStore(s => s.saveDraft);
-  const submitVerification = useOnboardingStore(s => s.submitVerification);
   const updateProfile = useUpdateInstallerProfile();
   const uploadPhoto = useUploadInstallerProfilePhoto();
+  const saveKyc = useSaveInstallerKyc();
+  const uploadDocument = useUploadInstallerKycDocument();
+  const submitKyc = useSubmitInstallerKyc();
   const photoInputRef = useRef<HTMLInputElement>(null);
+  const submitted = kyc.status !== "not_started" && kyc.status !== "in_progress";
 
   const [
     form,
     setForm,
-  ] = useState<VerificationDraft>(() => savedDraft ?? emptyDraft(personal));
+  ] = useState<VerificationDraft>(() => {
+    const seed = draftFromKyc(kyc);
+    return {
+      ...seed,
+      ...(submitted || !savedDraft ? {} : savedDraft),
+      // Sign-in email and the uploaded document always come from the server.
+      email: seed.email,
+      idDocument: seed.idDocument,
+    };
+  });
+  const [
+    submitting,
+    setSubmitting,
+  ] = useState(false);
   const [
     showErrors,
     setShowErrors,
@@ -136,10 +167,12 @@ export function VerificationForm({
 
   useEffect(
     () => {
-      saveDraft(form);
+      if (!submitted)
+        saveDraft(form);
     },
     [
       form,
+      submitted,
       saveDraft,
     ],
   );
@@ -191,7 +224,7 @@ export function VerificationForm({
     );
   };
 
-  const pickIdDocument = (file: File | undefined) => {
+  const pickIdDocument = async (file: File | undefined) => {
     if (!file)
       return;
     if (!DOCUMENT_TYPES.includes(file.type)) {
@@ -202,53 +235,46 @@ export function VerificationForm({
       toast.error("The file is larger than 5MB. Please choose a smaller one.");
       return;
     }
-    update({
-      idDocument: {
-        name: file.name,
-        size: file.size,
-        uploadedAt: nowIso(),
-      },
-    });
+    try {
+      const view = await uploadDocument.mutateAsync({
+        type: "id_copy", file,
+      });
+      update({ idDocument: draftFromKyc(view).idDocument });
+    }
+    catch (error) {
+      toast.error((error as Error).message);
+    }
   };
 
-  const submit = () => {
+  const submit = async () => {
     setShowErrors(true);
     if (Object.keys(validateVerification(form)).length) {
       toast.error("Please complete the highlighted fields before submitting.");
       return;
     }
-    const cleaned: VerificationDraft = {
-      ...form,
+    const name = {
       firstName: form.firstName.trim(),
       lastName: form.lastName.trim(),
-      phone: form.phone.trim(),
-      idNumber: form.idNumber.trim(),
-      workingDays: WORKING_DAYS.filter(d => form.workingDays.includes(d)),
-      timeSlots: TIME_SLOTS.filter(t => form.timeSlots.includes(t)),
+      phoneNumber: form.phone.trim(),
     };
-    const state = cleaned.state as NigerianState;
-    // The API's `city` is one of the state's LGAs, so send the LGA when the API knows it.
-    const apiCity = CITIES_BY_STATE[state]?.includes(cleaned.lga) ? cleaned.lga : undefined;
-    updateProfile.mutate(
-      {
-        data: {
-          firstName: cleaned.firstName,
-          lastName: cleaned.lastName,
-          phoneNumber: cleaned.phone,
-          ...((NIGERIAN_STATES as readonly string[]).includes(state) ? { state } : {}),
-          ...(apiCity ? { city: apiCity } : {}),
-        },
-      },
-      {
-        onSuccess: () => {
-          submitVerification(cleaned);
-          setShowErrors(false);
-          toast.success("Verification submitted.");
-          onSubmitted();
-        },
-        onError: error => toast.error(error.message),
-      },
-    );
+    const nameChanged = name.firstName !== kyc.fields.firstName || name.lastName !== kyc.fields.lastName || name.phoneNumber !== kyc.fields.phoneNumber;
+    setSubmitting(true);
+    try {
+      if (nameChanged)
+        await updateProfile.mutateAsync({ data: name });
+      await saveKyc.mutateAsync(toKycInput(form));
+      await submitKyc.mutateAsync(undefined);
+    }
+    catch (error) {
+      toast.error((error as Error).message);
+      return;
+    }
+    finally {
+      setSubmitting(false);
+    }
+    setShowErrors(false);
+    toast.success("Verification submitted.");
+    onSubmitted();
   };
 
   const initials = `${form.firstName[0] ?? ""}${form.lastName[0] ?? ""}`.toUpperCase() || "IN";
@@ -264,12 +290,17 @@ export function VerificationForm({
           <div>
             <CardTitle>Verification</CardTitle>
             <CardDescription>Set up your profile, tell us where and when you work, and add a form of identification.</CardDescription>
+            {kyc.decisionReason && <p className="mt-2 text-sm text-destructive">{kyc.decisionReason}</p>}
           </div>
-          <Badge className={submittedAt
+          <Badge className={kyc.status === "verified"
             ? "shrink-0 rounded-full border-transparent bg-success/15 text-success hover:bg-success/15"
-            : "shrink-0 rounded-full border-transparent bg-muted text-muted-foreground hover:bg-muted"}
+            : kyc.status === "rejected"
+              ? "shrink-0 rounded-full border-transparent bg-destructive/15 text-destructive hover:bg-destructive/15"
+              : "shrink-0 rounded-full border-transparent bg-muted text-muted-foreground hover:bg-muted"}
           >
-            {submittedAt ? `Submitted ${formatDayMonthYear(submittedAt)}` : "Not Started"}
+            {kyc.submittedAt && kyc.status !== "verified" && kyc.status !== "rejected"
+              ? `Submitted ${formatDayMonthYear(kyc.submittedAt)}`
+              : STATUS_LABEL[kyc.status]}
           </Badge>
         </CardHeader>
       </Card>
@@ -494,15 +525,16 @@ export function VerificationForm({
             <label className="cursor-pointer">
               <span className="inline-flex h-9 items-center rounded-xl border px-3 text-sm font-medium hover:bg-muted/50">
                 <Upload className="mr-1 h-4 w-4" />
-                {form.idDocument ? "Replace" : "Upload"}
+                {uploadDocument.isPending ? "Uploading…" : form.idDocument ? "Replace" : "Upload"}
               </span>
               <input
                 type="file"
+                disabled={uploadDocument.isPending}
                 aria-label="Upload copy of identification"
                 accept=".pdf,.jpg,.jpeg,.png"
                 className="sr-only"
                 onChange={(e) => {
-                  pickIdDocument(e.target.files?.[0]);
+                  void pickIdDocument(e.target.files?.[0]);
                   e.target.value = "";
                 }}
               />
@@ -513,9 +545,9 @@ export function VerificationForm({
 
       <Button
         onClick={submit}
-        loading={updateProfile.isPending}
+        loading={submitting}
       >
-        Submit Verification
+        {submitted ? "Update Verification" : "Submit Verification"}
       </Button>
     </div>
   );

@@ -70,10 +70,11 @@ import { ... }                            from "@truckmoov/api/tracking"
 import { ... }                            from "@truckmoov/api/notification"
 import { ... }                            from "@truckmoov/api/console"
 import { ... }                            from "@truckmoov/api/auth/device-partner"
+import { ... }                            from "@truckmoov/api/auth/installer-kyc"
 ```
 
-`auth/device-partner` is a named export in `packages/api/package.json`, not a
-`*/index.ts` module, so it is imported by its full path.
+`auth/device-partner` and `auth/installer-kyc` are named exports in `packages/api/package.json`,
+not `*/index.ts` modules, so they are imported by their full path.
 
 Both apps resolve these through two wildcard `paths` entries in
 `tsconfig.app.json`, so a new service needs no per-module entry:
@@ -398,9 +399,10 @@ every other `/auth/installer/partner/*` route answers 404.
 - Stock is uploaded by IMEI and model only; partners never give or see a SIM
   number. The upload preview checks the IMEI's Luhn check digit, as the server
   does.
-- Uploaded units stay `pending` until a Platform Admin approves them
-  (`/auth/system/device-partners/restocks/approve`), so the Stock List shows
-  Pending Approval units next to the ones in stock.
+- Admin approves models, not stock: units of an approved model go straight into
+  stock, and units of a model that is not approved are refused. Waiting models
+  raise the `device_approvals` platform alert, grouped: the first goes out at
+  once, the rest of a 15-minute window in one alert.
 - The server has no routes for deleting a model, marking a unit faulty, editing
   or removing an installer, or editing an assigned device. Those store actions
   answer "… isn't available yet." The colours beyond primary, accent and sidebar,
@@ -678,3 +680,17 @@ See [forms.md](forms.md) for the full form pattern.
 
 No `tsconfig.app.json` change is needed — the `@truckmoov/api/*` wildcard path
 already covers any `src/[service-name]/index.ts`.
+
+### Installer KYC
+
+`auth/installer-kyc.ts` covers the installer's own Get Started and KYC: `GET /auth/installer/get-started`
+(`{ partner, kyc, ready }`), `GET|PATCH /auth/installer/kyc`, `POST /auth/installer/kyc/documents/id_copy`
+(the one document, PDF/JPG/PNG up to 5 MB), `GET .../kyc/documents/id_copy` (short-lived link) and
+`POST /auth/installer/kyc/submit`. The view is the partner `KycView`. Name, email and phone live on the
+installer record: KYC overlays them into `fields` and ignores them on save, so the form saves a changed
+name or phone through `PATCH /auth/installer/profile` first. KYC takes API keys, not the design's labels
+(`workingDays` `mon`…, `timeSlots` `08:00-10:00`, `idType` `nin` | `drivers_licence` | `voters_card` |
+`international_passport`, capability keys); `features/get-started/utils/verification.ts` maps both ways.
+`city` is free text, `lga` and `serviceAreas` must be LGAs of `state` in the API's spelling. Submit runs the
+verifier, which for now verifies every complete submission; a verified KYC copies state, city and
+capabilities onto the installer, so the mutations also refresh `installerProfile`.

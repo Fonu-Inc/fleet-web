@@ -1,5 +1,7 @@
 import type { SetupTask } from "@/features/get-started/components/ui/SetupTaskList";
+import { useQuery } from "@tanstack/react-query";
 import { useInstallerProfile } from "@truckmoov/api/auth";
+import { installerGetStartedQueryOptions } from "@truckmoov/api/auth/installer-kyc";
 import { useEffect } from "react";
 import {
   Navigate, useNavigate, useSearchParams,
@@ -23,11 +25,25 @@ export default function GetStartedPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const isVerification = params.get("screen") === "verification";
-  const submitted = useOnboardingStore(s => !!s.verificationSubmittedAt);
+  const getStarted = useQuery(installerGetStartedQueryOptions());
+  const submittedAt = getStarted.data?.kyc.submittedAt ?? null;
+  const storedSubmittedAt = useOnboardingStore(s => s.verificationSubmittedAt);
   const steps = useOnboardingStore(s => s.steps);
   const retired = useOnboardingStore(s => s.retired);
   const welcomeSeen = useOnboardingStore(s => s.welcomeSeen);
   const dismissWelcome = useOnboardingStore(s => s.dismissWelcome);
+
+  // DashboardLayout retires Get Started from the store's flag, so mirror the server's answer into it.
+  useEffect(
+    () => {
+      if (submittedAt && !storedSubmittedAt)
+        useOnboardingStore.setState({ verificationSubmittedAt: submittedAt });
+    },
+    [
+      submittedAt,
+      storedSubmittedAt,
+    ],
+  );
 
   useEffect(
     () => {
@@ -41,7 +57,7 @@ export default function GetStartedPage() {
 
   const tasks: SetupTask[] = [
     {
-      key: "kyc", label: "Complete Verification", description: "Set up your profile, tell us where and when you work, and add a form of identification.", href: "/get-started?screen=verification", action: "Start Your KYC Verification", done: submitted,
+      key: "kyc", label: "Complete Verification", description: "Set up your profile, tell us where and when you work, and add a form of identification.", href: "/get-started?screen=verification", action: "Start Your KYC Verification", done: !!submittedAt,
     },
     {
       key: "work", label: "Set Your Work Preferences", description: "Set your availability and working hours so the system schedules jobs that suit you.", href: "/settings?tab=work", action: "Set Preferences", done: !!steps.work,
@@ -53,6 +69,9 @@ export default function GetStartedPage() {
       key: "notifications", label: "Choose Your Notifications", description: "Choose how you are told about new installation offers, schedule changes and reminders.", href: "/settings?tab=notifications", action: "Set Notifications", done: !!steps.notifications,
     },
   ];
+
+  if (getStarted.isLoading)
+    return <Skeleton className="h-96 w-full rounded-2xl" />;
 
   if (retired || tasks.every(t => t.done)) {
     return (

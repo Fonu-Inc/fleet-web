@@ -8,7 +8,7 @@ import {
   useUpdatePlatformAlertSetting,
 } from "@truckmoov/api/auth";
 import {
-  AlertTriangle, Bell, CreditCard, FileCheck2, Mail, MessageSquare, Send, ServerCrash, ShieldAlert,
+  AlertTriangle, Bell, Cpu, CreditCard, FileCheck2, Mail, MessageSquare, Send, ServerCrash, ShieldAlert,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -32,6 +32,9 @@ const CATEGORIES: Array<{
   },
   {
     type: "billing_alerts", icon: CreditCard, tone: "text-muted-foreground", title: "Billing", desc: "Failed payments and billing issues",
+  },
+  {
+    type: "device_approvals", icon: Cpu, tone: "text-muted-foreground", title: "Device Approvals", desc: "Device models waiting for approval",
   },
   {
     type: "system_errors", icon: ServerCrash, tone: "text-muted-foreground", title: "System Errors", desc: "Critical platform errors and outages",

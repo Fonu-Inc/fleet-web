@@ -174,3 +174,25 @@ The fleetflow screens are unchanged; this wires the fields the reference showed 
 - [x] Tenant Adoption Export Data — `GET /auth/system/bundle-adoption/export` with the same search and bundle type: one row per live bundle (Tenant · Mobile Number · ICCID · Vehicle · Bundle · Type · Price · Expires), the columns of the fork's CSV. It is no longer built in the browser
 - [x] Tenant Adoption Vehicle — the registration plate, named by fleet (`GET /fleet/internal/tenants/:id/vehicle-labels`, asked once per tenant). Blank when the SIM has no vehicle or fleet cannot be reached
 - [~] Subscription vs Top-up is derived by decision, not stored: the first live bundle on a mobile number is its Subscription and each one added on top is a Top-up (`kind` on the adoption line)
+
+## 10. Device partners (7 Dec 2026)
+
+Reference: `PlatformPartners.tsx` + `components/platform/DevicePartnersTab.tsx`, and
+`components/devices/DeviceModelApproval.tsx`. Data: `@truckmoov/api/auth/device-partner`
+(`/auth/system/device-partners/*`).
+
+- [x] **Partners** sidebar entry (`Handshake`, after Installation) → `/partners` —
+  `features/partners/components/pages/PartnersPage.tsx`. Device partners only: the Channel
+  Partners tab is left out, so there is no tab switcher. KPIs from the list's `summary`; table,
+  search, status, KYC (Completed = `kycStatus === "verified"`) and date-added filters and Export
+  run over one 100-row page (the API cap). Invite dialog (`POST`), View dialog with Suspend
+  (active) / Reactivate (suspended).
+- [x] Devices → **Device Approval** tab (`model-approval`, after Assigned Devices) —
+  `features/devices/components/ui/DeviceModelApprovalTab.tsx`, over `GET .../models`, with
+  approve / reject (reason of at least 10 characters).
+- [x] Review dialog loads `GET .../models/:id` for Device Media (`photoUrls`, presigned) and splits
+  Wiring Notes from the Installation Guide. The tab follows `?tab=` in the URL, so the alert
+  link `/devices?tab=model-approval` opens it.
+- [~] 🔌 Review dialog drops what the API does not store: Security (SMS password),
+  Troubleshooting commands, and the model version.
+- [x] Settings → Notifications: **Device Approvals** row, alert type `device_approvals`.
