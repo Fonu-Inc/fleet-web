@@ -718,9 +718,13 @@ export type RefreshPayload = {
   }
 }
 
+/** Each app has its own accounts; `portal` says whose password to reset. */
+export type AccountPortal = 'tenant' | 'admin' | 'installer'
+
 export type ForgotPasswordPayload = {
   data: {
     identifier: string
+    portal: AccountPortal
   }
 }
 
@@ -3756,7 +3760,7 @@ export type SystemAdminInviteCancelResponse = ServerResponse<Record<string, unkn
 
 // ─── Auth (additions) ─────────────────────────────────────────────────────────
 
-export type ResendVerificationPayload = { data: { email: string } }
+export type ResendVerificationPayload = { data: { email: string, portal: AccountPortal } }
 // ponytail: spec ships no response schema, tighten when @ApiResponse lands
 export type TenantStatusResponse = ServerResponse<unknown>
 // ponytail: spec ships no response schema

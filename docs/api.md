@@ -170,6 +170,14 @@ conversation is `POST .../outreach` (an approved template to a phone or a locked
 
 ## Auth session
 
+Accounts are per app: one email can have a tenant account (main), a platform
+account (admin) and an installer-app account (installer or device partner), each
+with its own password. Each login checks only its own app's account, and an
+invite or signup is refused only when the email already has an account, or a
+pending invite, in that same app. Calls that take an email without a session
+(`forgotPassword`, `resendVerification`) send `portal` (`tenant`, `admin` or
+`installer`) so only that app's account is touched.
+
 The shared auth session is managed by a zustand store persisted to `localStorage` under the key `truckmoov_auth`.
 
 ```ts

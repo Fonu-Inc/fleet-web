@@ -35,7 +35,11 @@ export function ForgotPasswordForm() {
   function onSubmit(values: ForgotPasswordFormValues) {
     // The API takes `identifier`, not `email`.
     forgotPassword.mutate(
-      { data: { identifier: values.email } },
+      {
+        data: {
+          identifier: values.email, portal: "installer",
+        },
+      },
       {
         onSuccess: () => {
           toast.success("If that email has an account, a reset link is on its way.");
