@@ -29,6 +29,12 @@ export type SettingsTab = {
   hidden?: boolean;
   /** The design app's page-heading description (the label is the title). */
   description?: string;
+  /** Label and description inside an owner operator's account, where settings are personal. */
+  ownerOperator?: {
+    label?: string; description?: string;
+  };
+  /** Off the bar and redirected inside an owner operator's account, whatever the role. */
+  hiddenInOwnerOperatorAccounts?: boolean;
 };
 
 /**
@@ -54,7 +60,9 @@ export const SETTINGS_TABS: SettingsTab[] = [
   // The bar matches the design app: Organization, Storage, Fleet,
   // Notifications, Users, Audit Log. `description` is each tab's page heading.
   {
-    to: "/settings", label: "Organization", icon: Building2, hasPermissions: ORG_SETTINGS_ROLES, description: "Manage your organization details and business information.",
+    to: "/settings", label: "Organization", icon: Building2, hasPermissions: ORG_SETTINGS_ROLES, description: "Manage your organization details and business information.", ownerOperator: {
+      label: "Profile", description: "Manage your personal details.",
+    },
   },
   {
     to: "/settings/storage", label: "Storage", icon: HardDrive, hasPermissions: ORG_SETTINGS_ROLES, description: "Review storage usage and manage your stored files.",
@@ -69,10 +77,11 @@ export const SETTINGS_TABS: SettingsTab[] = [
     to: "/settings/notifications", label: "Notifications", icon: Bell, hasPermissions: ORG_SETTINGS_ROLES, description: "Manage notification channels and the events you receive alerts for.",
   },
   {
-    to: "/settings/users", label: "Users", icon: Users, hasPermissions: ORG_SETTINGS_ROLES, description: "Manage your team members, roles and access permissions.",
+    // Owner-operators have no team, as in the design app.
+    to: "/settings/users", label: "Users", icon: Users, hasPermissions: ["ENTERPRISE_ADMIN"], hiddenInOwnerOperatorAccounts: true, description: "Manage your team members, roles and access permissions.",
   },
   {
-    to: "/settings/audit-log", label: "Audit Log", icon: ScrollText, hasPermissions: ORG_SETTINGS_ROLES, description: "Review recorded account activity and changes made by your team.",
+    to: "/settings/audit-log", label: "Audit Log", icon: ScrollText, hasPermissions: ORG_SETTINGS_ROLES, description: "Review recorded account activity and changes made by your team.", ownerOperator: { description: "Review your recorded account activity and changes." },
   },
   // Routed but off the bar, to match the design app's tab set. Still reached by
   // links (TrialBanner, StoragePanel, authRedirect) and the /settings redirect.
@@ -108,6 +117,8 @@ export const SETTINGS_TABS: SettingsTab[] = [
  * `shared/lib/route.tsx`, so a tab hidden here can't be reached by typing its
  * URL — both are UI/URL gating; backend actions still enforce authorization.
  */
-export function canSeeTab(tab: SettingsTab, role?: UserRole): boolean {
+export function canSeeTab(tab: SettingsTab, role?: UserRole, ownerOperatorAccount = false): boolean {
+  if (ownerOperatorAccount && tab.hiddenInOwnerOperatorAccounts)
+    return false;
   return tab.hasPermissions.length === 0 || (!!role && tab.hasPermissions.includes(role));
 }

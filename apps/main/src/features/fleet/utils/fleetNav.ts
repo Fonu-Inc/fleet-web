@@ -45,8 +45,7 @@ export const FLEET_TABS: FleetTab[] = [
     to: "/fleet/violations", label: "Violations", icon: Shield, end: true, hiddenFor: ["FINANCE_VIEWER"],
   },
   {
-    // ponytail: Enterprise Admin only for now; the design app also shows it to other fleet roles.
-    to: "/fleet/insights", label: "Vehicle Insights", icon: Lightbulb, end: true, onlyFor: ["ENTERPRISE_ADMIN"],
+    to: "/fleet/insights", label: "Vehicle Insights", icon: Lightbulb, end: true,
   },
   {
     to: "/fleet/maintenance", label: "Maintenance", icon: Wrench, end: true,

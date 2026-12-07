@@ -31,9 +31,8 @@ export const MAIN_ROLES = {
   OWNER_OPERATOR: {
     home: ["/", "Overview"],
     pages: [
-      ["/jobs", "Jobs"],
       ["/fleet", "My Vehicles"],
-      ["/drivers", "My Drivers"],
+      ["/driver-insights", "Driver Insights"],
       ["/devices", "My Devices"],
       ["/map", "Live Tracking"],
       ["/data-bundles", "M2M IoT Bundles"],
@@ -44,7 +43,7 @@ export const MAIN_ROLES = {
       ["/subscription", "Billing"],
       ["/settings", "Settings"],
     ],
-    denied: "/wallet",
+    denied: "/jobs",
   },
   DISPATCHER: {
     home: ["/jobs", "Dispatch"],

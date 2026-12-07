@@ -10,6 +10,7 @@ import {
   Inbox,
   LayoutDashboard,
   Leaf,
+  Lightbulb,
   LineChart,
   MapPin,
   Package,
@@ -94,13 +95,12 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
     label: "Shipments", href: "/jobs", icon: Package, manualTitle: true,
     labelByRole: {
       ENTERPRISE_ADMIN: "Jobs",
-      OWNER_OPERATOR: "Jobs",
       DISPATCHER: "Dispatch",
       OPERATIONS_MANAGER: "Dispatch",
     },
+    // Owner-operators have no jobs, as in the design app.
     hasPermission: [
       "ENTERPRISE_ADMIN",
-      "OWNER_OPERATOR",
       "AGGREGATOR_ADMIN",
       "OPERATIONS_MANAGER",
       "DISPATCHER",
@@ -126,14 +126,14 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
 
   // ─── Drivers ───────────────────────────────────────────────────
   {
+    label: "Driver Insights", href: "/driver-insights", icon: Lightbulb, manualTitle: true, hasPermission: ["OWNER_OPERATOR"],
+  },
+  {
     label: "Drivers", href: "/drivers", icon: Users, manualTitle: true,
-    labelByRole: {
-      ENTERPRISE_ADMIN: "My Drivers",
-      OWNER_OPERATOR: "My Drivers",
-    },
+    labelByRole: { ENTERPRISE_ADMIN: "My Drivers" },
+    // Owner-operators drive their own vehicles: they get Driver Insights instead.
     hasPermission: [
       "ENTERPRISE_ADMIN",
-      "OWNER_OPERATOR",
       "AGGREGATOR_ADMIN",
       "DISPATCHER",
       "OPERATIONS_MANAGER",

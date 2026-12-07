@@ -22,6 +22,7 @@ import {
 } from "@/components/shadcn/select";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { TREND_RANGES } from "@/features/reports/utils/reportsUtils";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
 import { ReportsGate } from "./ReportsGate";
@@ -148,7 +149,8 @@ function subscriptionRow(licence: TenantLicence | null | undefined): Row {
   };
 }
 
-function summaryRows(summary: ReportsSummary, licence: TenantLicence | null | undefined) {
+/** `individual`: the owner-operator's own account, with no drivers, documents or fuel rows. */
+function summaryRows(summary: ReportsSummary, licence: TenantLicence | null | undefined, individual: boolean) {
   const {
     operations, fleet, administration,
   } = summary;
@@ -170,28 +172,34 @@ function summaryRows(summary: ReportsSummary, licence: TenantLicence | null | un
     {
       label: "Vehicles added", count: fleet.vehiclesAdded, detail: "New vehicles onboarded", icon: Truck,
     },
-    {
-      label: "Drivers added", count: fleet.driversAdded, detail: "New drivers registered", icon: Users,
-    },
+    ...(individual
+      ? []
+      : [
+          {
+            label: "Drivers added", count: fleet.driversAdded, detail: "New drivers registered", icon: Users,
+          },
+        ]),
     {
       label: "Vehicles in maintenance", count: fleet.vehiclesInMaintenance, detail: "Currently off the road", icon: Wrench,
     },
     {
-      label: "Active vehicles", count: fleet.activeVehicles, detail: "Available for dispatch", icon: Activity,
+      label: "Active vehicles", count: fleet.activeVehicles, detail: individual ? "Currently in use" : "Available for dispatch", icon: Activity,
     },
   ];
-  const adminRows: Row[] = [
-    {
-      label: "Documents uploaded", count: administration.documentsUploaded, detail: "Waybills, PODs and attachments", icon: FileText,
-    },
-    {
-      label: "Driver communications", count: administration.driverCommunications, detail: "Dispatch notifications sent to drivers", icon: MessageSquare,
-    },
-    subscriptionRow(licence),
-    {
-      label: "Fuel entries logged", count: administration.fuelEntries, detail: "Fuel transactions recorded", icon: Fuel,
-    },
-  ];
+  const adminRows: Row[] = individual
+    ? [subscriptionRow(licence)]
+    : [
+        {
+          label: "Documents uploaded", count: administration.documentsUploaded, detail: "Waybills, PODs and attachments", icon: FileText,
+        },
+        {
+          label: "Driver communications", count: administration.driverCommunications, detail: "Dispatch notifications sent to drivers", icon: MessageSquare,
+        },
+        subscriptionRow(licence),
+        {
+          label: "Fuel entries logged", count: administration.fuelEntries, detail: "Fuel transactions recorded", icon: Fuel,
+        },
+      ];
   return {
     operationRows, fleetRows, adminRows,
   };
@@ -216,9 +224,12 @@ export function PeriodSummary({ mode }: { mode: ReportPeriod }) {
   // The page shell renders immediately; only the parts fed by the summary
   // wait on it, so the trend card's request runs in parallel.
   const summary = summaryQuery.data?.data;
+  // The design app gives owner-operator accounts a vehicles-and-account view, no jobs.
+  const individual = useIsOwnerOperatorAccount();
   const rows = summary && summaryRows(
     summary,
     licenceQuery.data?.data,
+    individual,
   );
   const loading = summaryQuery.isPending;
   const operations = summary?.operations;
@@ -231,76 +242,130 @@ export function PeriodSummary({ mode }: { mode: ReportPeriod }) {
         description={`Key totals and recent operational activity for this account.${summary ? `\n${periodLabel(summary)}` : ""}`}
       />
       <div className="mt-3 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <SummaryStat
-              icon={Package}
-              label="Jobs created"
-              value={operations ? `${operations.jobsCreated}` : "-"}
-              hint={mode === "daily" ? "Today" : "This week"}
-              loading={loading}
-            />
-            <SummaryStat
-              icon={CheckCircle}
-              label="Jobs completed"
-              value={operations ? `${operations.jobsCompleted}` : "-"}
-              hint={operations && `${operations.jobsInProgress} in progress`}
-              loading={loading}
-            />
-            <SummaryStat
-              icon={Truck}
-              label="Vehicles active"
-              value={fleet ? `${fleet.activeVehicles}/${fleet.totalVehicles}` : "-"}
-              hint={fleet && `${fleet.vehiclesInMaintenance} in maintenance`}
-              loading={loading}
-            />
-            <SummaryStat
-              icon={CreditCard}
-              label="Revenue booked"
-              value={summary ? formatCurrency(summary.revenueNgn) : "-"}
-              hint="Completed jobs"
-              loading={loading}
-            />
-          </div>
+        {individual
+          ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <SummaryStat
+                    icon={Truck}
+                    label="Vehicles active"
+                    value={fleet ? `${fleet.activeVehicles}/${fleet.totalVehicles}` : "-"}
+                    hint={mode === "daily" ? "Today" : "This week"}
+                    loading={loading}
+                  />
+                  <SummaryStat
+                    icon={Activity}
+                    label="Vehicles added"
+                    value={fleet ? `${fleet.vehiclesAdded}` : "-"}
+                    hint={mode === "daily" ? "Today" : "This week"}
+                    loading={loading}
+                  />
+                  <SummaryStat
+                    icon={Wrench}
+                    label="In maintenance"
+                    value={fleet ? `${fleet.vehiclesInMaintenance}` : "-"}
+                    hint="Currently off the road"
+                    loading={loading}
+                  />
+                </div>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <SectionCard
+                    title="Vehicles"
+                    description="Your vehicles in this period"
+                  >
+                    <ReportsGate
+                      query={summaryQuery}
+                      skeleton={<RowsSkeleton />}
+                    >
+                      {rows && <ActivityRows rows={rows.fleetRows} />}
+                    </ReportsGate>
+                  </SectionCard>
+                  <SectionCard
+                    title="Account"
+                    description="Your subscription"
+                  >
+                    <ReportsGate
+                      query={summaryQuery}
+                      skeleton={<RowsSkeleton />}
+                    >
+                      {rows && <ActivityRows rows={rows.adminRows} />}
+                    </ReportsGate>
+                  </SectionCard>
+                </div>
+              </div>
+            )
+          : (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <SummaryStat
+                    icon={Package}
+                    label="Jobs created"
+                    value={operations ? `${operations.jobsCreated}` : "-"}
+                    hint={mode === "daily" ? "Today" : "This week"}
+                    loading={loading}
+                  />
+                  <SummaryStat
+                    icon={CheckCircle}
+                    label="Jobs completed"
+                    value={operations ? `${operations.jobsCompleted}` : "-"}
+                    hint={operations && `${operations.jobsInProgress} in progress`}
+                    loading={loading}
+                  />
+                  <SummaryStat
+                    icon={Truck}
+                    label="Vehicles active"
+                    value={fleet ? `${fleet.activeVehicles}/${fleet.totalVehicles}` : "-"}
+                    hint={fleet && `${fleet.vehiclesInMaintenance} in maintenance`}
+                    loading={loading}
+                  />
+                  <SummaryStat
+                    icon={CreditCard}
+                    label="Revenue booked"
+                    value={summary ? formatCurrency(summary.revenueNgn) : "-"}
+                    hint="Completed jobs"
+                    loading={loading}
+                  />
+                </div>
 
-          <ActivityTrendCard initialRange={mode === "daily" ? "today" : "last_week"} />
+                <ActivityTrendCard initialRange={mode === "daily" ? "today" : "last_week"} />
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <SectionCard
-              title="Operations"
-              description="Job and dispatch activity"
-            >
-              <ReportsGate
-                query={summaryQuery}
-                skeleton={<RowsSkeleton />}
-              >
-                {rows && <ActivityRows rows={rows.operationRows} />}
-              </ReportsGate>
-            </SectionCard>
-            <SectionCard
-              title="Fleet & people"
-              description="Assets and drivers"
-            >
-              <ReportsGate
-                query={summaryQuery}
-                skeleton={<RowsSkeleton />}
-              >
-                {rows && <ActivityRows rows={rows.fleetRows} />}
-              </ReportsGate>
-            </SectionCard>
-            <SectionCard
-              title="Administration"
-              description="Documents, communications and account"
-            >
-              <ReportsGate
-                query={summaryQuery}
-                skeleton={<RowsSkeleton />}
-              >
-                {rows && <ActivityRows rows={rows.adminRows} />}
-              </ReportsGate>
-            </SectionCard>
-          </div>
-        </div>
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                  <SectionCard
+                    title="Operations"
+                    description="Job and dispatch activity"
+                  >
+                    <ReportsGate
+                      query={summaryQuery}
+                      skeleton={<RowsSkeleton />}
+                    >
+                      {rows && <ActivityRows rows={rows.operationRows} />}
+                    </ReportsGate>
+                  </SectionCard>
+                  <SectionCard
+                    title="Fleet & people"
+                    description="Assets and drivers"
+                  >
+                    <ReportsGate
+                      query={summaryQuery}
+                      skeleton={<RowsSkeleton />}
+                    >
+                      {rows && <ActivityRows rows={rows.fleetRows} />}
+                    </ReportsGate>
+                  </SectionCard>
+                  <SectionCard
+                    title="Administration"
+                    description="Documents, communications and account"
+                  >
+                    <ReportsGate
+                      query={summaryQuery}
+                      skeleton={<RowsSkeleton />}
+                    >
+                      {rows && <ActivityRows rows={rows.adminRows} />}
+                    </ReportsGate>
+                  </SectionCard>
+                </div>
+              </div>
+            )}
       </div>
     </>
   );

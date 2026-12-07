@@ -329,7 +329,7 @@ export default function EnterpriseLogisticsDashboard() {
         isOwnerOperator={isOwnerOperator}
       />
       <div className="space-y-6">
-        <QuickActionsCard />
+        <QuickActionsCard ownerOperator={isOwnerOperator} />
 
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <StatCard
@@ -426,20 +426,25 @@ export default function EnterpriseLogisticsDashboard() {
 
         {overview && (
           <>
-            <JobsOverviewCard
-              jobs={overviewJobs}
-              jobsHref="/jobs"
-            />
+            {/* Owner-operators have no jobs or drivers pages to link to. */}
+            {!isOwnerOperator && (
+              <JobsOverviewCard
+                jobs={overviewJobs}
+                jobsHref="/jobs"
+              />
+            )}
 
             <div className="grid gap-6 lg:grid-cols-2">
               <VehiclesOverviewCard
                 vehicles={overviewVehicles}
                 vehiclesHref="/fleet"
               />
-              <DriversOverviewCard
-                drivers={overviewDrivers}
-                driversHref="/drivers"
-              />
+              {!isOwnerOperator && (
+                <DriversOverviewCard
+                  drivers={overviewDrivers}
+                  driversHref="/drivers"
+                />
+              )}
             </div>
           </>
         )}

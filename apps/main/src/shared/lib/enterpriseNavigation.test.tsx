@@ -104,15 +104,17 @@ it(
       "Analytics",
       "Profile",
     ]);
+    expect(getRolesForHref("/jobs")).not.toContain("OWNER_OPERATOR");
+    expect(getRolesForHref("/drivers")).not.toContain("OWNER_OPERATOR");
+    expect(getRolesForHref("/driver-insights")).toEqual(["OWNER_OPERATOR"]);
     expect(getRolesForHref("/subscription")).toEqual([
       "ENTERPRISE_ADMIN",
       "OWNER_OPERATOR",
     ]);
     expect(getEntriesForRole("OWNER_OPERATOR").map(e => e.label)).toEqual([
       "Overview",
-      "Jobs",
       "My Vehicles",
-      "My Drivers",
+      "Driver Insights",
       "My Devices",
       "Live Tracking",
       "M2M IoT Bundles",

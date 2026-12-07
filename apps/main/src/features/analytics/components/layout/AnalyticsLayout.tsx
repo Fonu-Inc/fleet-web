@@ -25,25 +25,11 @@ export function AnalyticsLayout() {
     role,
     ownerOperatorAccount,
   ));
-  const fuelTab = ANALYTICS_TABS.find(tab => tab.to === "/analytics/fuel-consumption");
-  // A direct link to a tab this account can't see lands on the first one it can.
-  if (fuelTab && pathname === fuelTab.to && !canSeeTab(
-    fuelTab,
-    role,
-    ownerOperatorAccount,
-  ) && visibleTabs.length > 0) {
-    return (
-      <Navigate
-        to={visibleTabs[0].to}
-        replace
-      />
-    );
-  }
-
-  // If the index tab (Profit & Loss) is hidden for this role, redirect to
-  // the first visible tab so /analytics doesn't render an empty Outlet.
-  if (pathname === "/analytics" && !canSeeTab(
-    ANALYTICS_TABS[0],
+  // A direct link to a tab this account can't see (including the `/analytics`
+  // index, Profit & Loss) lands on the first one it can.
+  const currentTab = ANALYTICS_TABS.find(tab => tab.to === pathname);
+  if (currentTab && !canSeeTab(
+    currentTab,
     role,
     ownerOperatorAccount,
   ) && visibleTabs.length > 0) {

@@ -1,6 +1,7 @@
 import {
   Navigate, NavLink, Outlet, useLocation,
 } from "react-router";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { useAuthStore } from "@/features/auth/stores/authStore";
 import {
   canSeeTab, SETTINGS_TABS,
@@ -21,24 +22,33 @@ import { PageHeader } from "@/shared/components/layout/PageHeader";
  */
 export function SettingsLayout() {
   const role = useAuthStore(s => s.user?.role);
+  const ownerOperatorAccount = useIsOwnerOperatorAccount();
   const { pathname } = useLocation();
   const visibleTabs = SETTINGS_TABS.filter(tab => canSeeTab(
     tab,
     role,
-  ));
+    ownerOperatorAccount,
+  )).map(tab => (ownerOperatorAccount && tab.ownerOperator
+    ? {
+        ...tab, ...tab.ownerOperator,
+      }
+    : tab));
   const barTabs = visibleTabs.filter(tab => !tab.hidden);
   // Hidden tabs (Subscription, KYC, …) still get a heading — their label.
   const activeTab = visibleTabs.find(tab => tab.to === pathname)
     ?? visibleTabs.find(tab => tab.to !== "/settings" && pathname.startsWith(`${tab.to}/`));
 
   // Organization is enterprise-admin-only, but the sidebar routes several
-  // other roles to /settings. Send them to their first visible tab instead
-  // of the empty Outlet the index route would render. `visibleTabs` is
+  // other roles to /settings. Send them (and anyone typing a tab this account
+  // can't see, e.g. Users in an owner operator's account) to their first
+  // visible tab instead of an empty Outlet. `visibleTabs` is
   // non-empty in practice — sidebar gating keeps roles with no settings at
   // all off /settings — but if it ever is, RequireRole above catches it.
-  if (pathname === "/settings" && !canSeeTab(
-    SETTINGS_TABS[0],
+  const currentTab = SETTINGS_TABS.find(tab => tab.to === pathname);
+  if (currentTab && !canSeeTab(
+    currentTab,
     role,
+    ownerOperatorAccount,
   ) && visibleTabs.length > 0) {
     return (
       <Navigate

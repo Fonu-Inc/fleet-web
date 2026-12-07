@@ -565,6 +565,13 @@ export const router = createBrowserRouter([
             ],
           },
           {
+            path: "/driver-insights",
+            lazy: guarded(
+              "/driver-insights",
+              () => import("@/features/drivers/components/pages/MyDriverInsightsPage"),
+            ),
+          },
+          {
             path: "/sims",
             lazy: guarded(
               "/sims",

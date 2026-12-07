@@ -129,7 +129,11 @@ function LoadingCards() {
  * Account & Security, Display Preferences. One form holds the org settings so
  * the profile save never sends a stale timezone/language or profile image.
  */
-export function OrganizationSettingsForm({ telecomMaster }: {
+export function OrganizationSettingsForm({
+  telecomMaster, individual = false,
+}: {
+  /** An owner operator's account: the design app's personal "Profile Details" card, no logo. */
+  individual?: boolean;
   /** The Telecom Master Number card, placed after Profile Image as in the design. */
   telecomMaster?: ReactNode;
 }) {
@@ -238,7 +242,7 @@ export function OrganizationSettingsForm({ telecomMaster }: {
       {
         onSuccess: (response) => {
           form.reset(organizationSettingsToFormValues(response.data));
-          toast.success("Organization settings saved successfully.");
+          toast.success(individual ? "Profile saved successfully." : "Organization settings saved successfully.");
         },
         onError: error => toast.error(error.message),
       },
@@ -323,8 +327,8 @@ export function OrganizationSettingsForm({ telecomMaster }: {
 
       <div className={CARD_CLASS}>
         <div className={CARD_HEADER_CLASS}>
-          <h3 className={CARD_TITLE_CLASS}>Organization Profile</h3>
-          <p className="text-sm text-muted-foreground">Manage your organization's information and branding</p>
+          <h3 className={CARD_TITLE_CLASS}>{individual ? "Profile Details" : "Organization Profile"}</h3>
+          <p className="text-sm text-muted-foreground">{individual ? "Manage your personal information" : "Manage your organization's information and branding"}</p>
         </div>
         <Form {...form}>
           <form
@@ -332,37 +336,41 @@ export function OrganizationSettingsForm({ telecomMaster }: {
             onSubmit={form.handleSubmit(onSubmit)}
             className="p-6 pt-0 space-y-6"
           >
-            <div className="flex items-center gap-6">
-              <Avatar className="h-20 w-20">
-                <AvatarImage
-                  src={logoUrl || "/placeholder.svg"}
-                  alt={organizationName || "Organization"}
-                />
-              </Avatar>
-              <div>
-                <input
-                  ref={logoInputRef}
-                  type="file"
-                  accept={ORGANIZATION_IMAGE_TYPES.join(",")}
-                  className="hidden"
-                  aria-label="Upload organization logo"
-                  onChange={handleLogoChange}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  loading={logoUploadMutation.isPending}
-                  onClick={() => logoInputRef.current?.click()}
-                >
-                  <Upload className="h-4 w-4 mr-2" />
-                  Upload Logo
-                </Button>
-                <p className="text-xs text-muted-foreground mt-2">PNG, JPG up to 2MB</p>
-              </div>
-            </div>
+            {!individual && (
+              <>
+                <div className="flex items-center gap-6">
+                  <Avatar className="h-20 w-20">
+                    <AvatarImage
+                      src={logoUrl || "/placeholder.svg"}
+                      alt={organizationName || "Organization"}
+                    />
+                  </Avatar>
+                  <div>
+                    <input
+                      ref={logoInputRef}
+                      type="file"
+                      accept={ORGANIZATION_IMAGE_TYPES.join(",")}
+                      className="hidden"
+                      aria-label="Upload organization logo"
+                      onChange={handleLogoChange}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      loading={logoUploadMutation.isPending}
+                      onClick={() => logoInputRef.current?.click()}
+                    >
+                      <Upload className="h-4 w-4 mr-2" />
+                      Upload Logo
+                    </Button>
+                    <p className="text-xs text-muted-foreground mt-2">PNG, JPG up to 2MB</p>
+                  </div>
+                </div>
 
-            <Separator />
+                <Separator />
+              </>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <FormField
@@ -370,7 +378,7 @@ export function OrganizationSettingsForm({ telecomMaster }: {
                 name="organizationName"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel required>Organization Name</FormLabel>
+                    <FormLabel required>{individual ? "Full Name" : "Organization Name"}</FormLabel>
                     <FormControl><Input {...field} /></FormControl>
                     <FormMessage />
                   </FormItem>
@@ -398,7 +406,7 @@ export function OrganizationSettingsForm({ telecomMaster }: {
                 <Input
                   id="orgBillingEmail"
                   type="text"
-                  placeholder="billing@company.com"
+                  placeholder={individual ? "you@example.com" : "billing@company.com"}
                   value="-"
                   readOnly
                   disabled

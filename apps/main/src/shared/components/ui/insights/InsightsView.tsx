@@ -51,15 +51,17 @@ export type InsightSubject = {
 /**
  * The design app's Vehicle / Driver Insights tab body. `?insightFor=<id>` narrows
  * it to one subject, `?insightPeriod=day|month` switches the summary period
- * (week is the default and stays out of the URL).
+ * (week is the default and stays out of the URL). `individual` is the
+ * owner-operator's own view: no picker and no table, labelled "Your driving".
  */
 export function InsightsView({
-  kind, title, description, subjects,
+  kind, title, description, subjects, individual = false,
 }: {
   kind: InsightKind;
   title: string;
   description: string;
   subjects: InsightSubject[];
+  individual?: boolean;
 }) {
   const vehicle = kind === "vehicle";
   const plural = vehicle ? "vehicles" : "drivers";
@@ -90,7 +92,7 @@ export function InsightsView({
     { replace: true },
   );
 
-  const chosenId = params.get("insightFor");
+  const chosenId = individual ? null : params.get("insightFor");
   const chosen = chosenId ? subjects.find(s => s.id === chosenId) ?? null : null;
 
   const rows = useMemo<InsightRow[]>(
@@ -169,7 +171,7 @@ export function InsightsView({
       now,
     ],
   );
-  const subjectLabel = chosen ? chosen.name : `All ${plural}`;
+  const subjectLabel = individual ? "Your driving" : chosen ? chosen.name : `All ${plural}`;
 
   const header = (
     <PageHeader
@@ -177,39 +179,41 @@ export function InsightsView({
       description={description}
       actions={(
         <>
-          <Select
-            value={chosen?.id ?? "all"}
-            onValueChange={v => setParam(
-              "insightFor",
-              v === "all" ? null : v,
-            )}
-          >
-            <SelectTrigger
-              aria-label={`Choose ${vehicle ? "vehicle" : "driver"}`}
-              className={cn(
-                SELECT_TRIGGER_CLASS,
-                "w-[150px] 2xl:w-[220px]",
+          {!individual && (
+            <Select
+              value={chosen?.id ?? "all"}
+              onValueChange={v => setParam(
+                "insightFor",
+                v === "all" ? null : v,
               )}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">
-                All
-                {" "}
-                {plural}
-              </SelectItem>
-              {subjects.map(s => (
-                <SelectItem
-                  key={s.id}
-                  value={s.id}
-                >
-                  {s.name}
-                  {s.secondary ? ` · ${s.secondary}` : ""}
+              <SelectTrigger
+                aria-label={`Choose ${vehicle ? "vehicle" : "driver"}`}
+                className={cn(
+                  SELECT_TRIGGER_CLASS,
+                  "w-[150px] 2xl:w-[220px]",
+                )}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">
+                  All
+                  {" "}
+                  {plural}
                 </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+                {subjects.map(s => (
+                  <SelectItem
+                    key={s.id}
+                    value={s.id}
+                  >
+                    {s.name}
+                    {s.secondary ? ` · ${s.secondary}` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           <Select
             value={period}
             onValueChange={v => setParam(
@@ -292,7 +296,7 @@ export function InsightsView({
               <EmptyState
                 icon={vehicle ? Truck : Activity}
                 title="No insights yet"
-                description={`Summaries, ${vehicle ? "usage figures" : "scores"} and recommendations appear here once trips have been recorded for ${chosen ? chosen.name : `your ${plural}`}.`}
+                description={`Summaries, ${vehicle ? "usage figures" : "scores"} and recommendations appear here once trips have been recorded for ${individual ? "your vehicles" : chosen ? chosen.name : `your ${plural}`}.`}
               />
             </div>
           </div>
@@ -309,6 +313,7 @@ export function InsightsView({
           kind={kind}
           subjectLabel={subjectLabel}
           single={!!chosen}
+          individual={individual}
           units={chosen
             ? 1
             : Math.max(
@@ -320,7 +325,7 @@ export function InsightsView({
           trend={trend}
           period={period}
         />
-        {!chosen && (
+        {!chosen && !individual && (
           <InsightsTable
             kind={kind}
             rows={rows}

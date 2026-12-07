@@ -8,8 +8,9 @@ import {
 import { NotificationPreferencesPanel } from "./NotificationPreferencesPanel";
 
 const {
-  useQueryMock, mutateMock, mutationState, successToastMock, errorToastMock,
+  useQueryMock, mutateMock, mutationState, successToastMock, errorToastMock, account,
 } = vi.hoisted(() => ({
+  account: { ownerOperator: false },
   useQueryMock: vi.fn(),
   mutateMock: vi.fn(),
   mutationState: { isPending: false },
@@ -30,6 +31,11 @@ vi.mock(
       mutate: mutateMock, isPending: mutationState.isPending,
     }),
   }),
+);
+
+vi.mock(
+  "@/features/auth/hooks/useOrganizationType",
+  () => ({ useIsOwnerOperatorAccount: () => account.ownerOperator }),
 );
 
 vi.mock(
@@ -77,7 +83,29 @@ describe(
       mutationState.isPending = false;
       successToastMock.mockReset();
       errorToastMock.mockReset();
+      account.ownerOperator = false;
     });
+
+    it(
+      "drops the job and driver alerts in an owner operator's account",
+      () => {
+        account.ownerOperator = true;
+        render(<NotificationPreferencesPanel />);
+
+        expect(screen.queryByRole(
+          "switch",
+          { name: "Job Assignments" },
+        )).not.toBeInTheDocument();
+        expect(screen.queryByRole(
+          "switch",
+          { name: "Driver Alerts" },
+        )).not.toBeInTheDocument();
+        expect(screen.getByRole(
+          "switch",
+          { name: "Fuel Alerts" },
+        )).toBeInTheDocument();
+      },
+    );
 
     it(
       "maps server values to the supported UI switches",

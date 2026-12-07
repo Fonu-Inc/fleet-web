@@ -93,13 +93,15 @@ function ChangeFigure({
 
 /** Everything under the page header once there is driving to summarise. */
 export function InsightsOverview({
-  kind, subjectLabel, single, units, history, summary, trend, period,
+  kind, subjectLabel, single, individual = false, units, history, summary, trend, period,
 }: {
   kind: InsightKind;
   /** "All vehicles" / "All drivers" or the chosen subject's name. */
   subjectLabel: string;
   /** One vehicle or driver is chosen. */
   single: boolean;
+  /** The owner-operator's own view ("you usually drive"). */
+  individual?: boolean;
   /** How many subjects the figures cover, for utilisation. */
   units: number;
   history: InsightDay[];
@@ -413,7 +415,7 @@ export function InsightsOverview({
 
       <InsightCard
         title="Usage Patterns"
-        description={`Reminders based on how ${single ? `${subjectLabel} is usually ${usedOrDriving}` : `your ${plural} are usually ${usedOrDriving}`}.`}
+        description={`Reminders based on how ${individual ? "you usually drive" : single ? `${subjectLabel} is usually ${usedOrDriving}` : `your ${plural} are usually ${usedOrDriving}`}.`}
       >
         {patterns.length === 0
           ? <p className="text-sm text-muted-foreground">Usage is in line with the usual pattern. Nothing to act on.</p>

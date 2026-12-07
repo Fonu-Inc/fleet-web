@@ -111,9 +111,6 @@ const AGGREGATOR_ADMIN_ACTIONS: QuickAction[] = [
 
 const OWNER_OPERATOR_ACTIONS: QuickAction[] = [
   {
-    id: "my-jobs", title: "My Jobs", description: "View your current and past jobs.", icon: Package, to: "/jobs",
-  },
-  {
     id: "vehicles", title: "My Vehicles", description: "Manage the vehicles you own.", icon: Truck, to: "/fleet",
   },
   {

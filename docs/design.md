@@ -213,15 +213,23 @@ markup. Roles:
 |------|------|----------------|
 | `ENTERPRISE_ADMIN` | `/` | Overview, Jobs, My Vehicles, My Drivers, My Devices, Live Tracking, M2M IoT Bundles, Communications, Payouts & Invoicing, Reports, Analytics, Billing, Settings |
 | `AGGREGATOR_ADMIN` | `/aggregator` | Network Overview, Jobs, Fleet, Drivers |
-| `OWNER_OPERATOR` | `/` | Overview, Jobs, My Vehicles, My Drivers, My Devices, Live Tracking, M2M IoT Bundles, Reports, Analytics, Billing, Settings |
+| `OWNER_OPERATOR` | `/` | Overview, My Vehicles, Driver Insights (`/driver-insights`, their own driving; no Jobs or My Drivers), My Devices, Live Tracking, M2M IoT Bundles, Reports, Analytics, Billing, Settings |
 | `OPERATIONS_MANAGER` | see config | Operations subset |
 | `DISPATCHER` | see config | Dispatch subset |
 | `FINANCE_VIEWER` | `/fleet/analytics` | Read-only financial subset; `/fleet` shows only Maintenance, Fuel, Financials, Analytics (`hiddenFor` in `fleetNav.ts`) |
 
+Owner-operator accounts get their own layouts, as in the design app: Reports shows vehicles and
+account only (`PeriodSummary`, no jobs, trend, drivers or fuel), Analytics has only Compliance
+Audit and Fleet Utilization (`hiddenInOwnerOperatorAccounts` in `analyticsNav.ts`; a typed URL to a
+hidden tab lands on the first visible one), the overview's Quick Actions list has no Jobs or Drivers,
+and Settings is personal: Organization reads "Profile" (`ownerOperator` overrides in `settingsNav.ts`),
+the card is "Profile Details" with Full Name and no logo, Users is gone, and Notifications drops the
+job and driver alerts.
+
 A `/fleet` tab can also be limited to named roles with `onlyFor` in `fleetNav.ts`; the URL
-guard in `route.tsx` reads the same field. `/fleet/insights` (Vehicle Insights) is
-`ENTERPRISE_ADMIN` only for now. `/drivers/insights` (Driver Insights) is open to every
-`/drivers` role, as in the design app. Both tabs use one shared view,
+guard in `route.tsx` reads the same field (no tab uses it today). `/fleet/insights`
+(Vehicle Insights) is open to every `/fleet` role, and `/drivers/insights` (Driver Insights)
+to every `/drivers` role. Both tabs use one shared view,
 `shared/components/ui/insights/InsightsView.tsx`, with `kind: "vehicle" | "driver"`. The design's
 maths is ported in `shared/utils/insights.ts`. The API has no per-vehicle or per-driver daily
 history yet, so both tabs show the design's "No insights yet" state. The full tab renders once

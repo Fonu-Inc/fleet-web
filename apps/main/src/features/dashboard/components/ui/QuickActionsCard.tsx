@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  ChevronRight, Cpu, MapPin, Package, Truck, Users,
+  ChevronRight, Cpu, CreditCard, FileChartColumnIncreasing, MapPin, Package, Settings, Smartphone, Truck, Users, Wrench,
 } from "lucide-react";
 import { Link } from "react-router";
 import {
@@ -33,7 +33,36 @@ const QUICK_ACTIONS: QuickAction[] = [
   },
 ];
 
-export function QuickActionsCard() {
+// The design app's owner-operator overview: no jobs or drivers of their own.
+const OWNER_OPERATOR_QUICK_ACTIONS: QuickAction[] = [
+  {
+    title: "My Vehicles", description: "View vehicles, trips, fuel and maintenance.", linkLabel: "Open vehicles", href: "/fleet", icon: Truck,
+  },
+  {
+    title: "My Devices", description: "Track devices and request new hardware.", linkLabel: "Open devices", href: "/devices", icon: Cpu,
+  },
+  {
+    title: "Live Tracking", description: "See where your vehicles are right now.", linkLabel: "Open map", href: "/map", icon: MapPin,
+  },
+  {
+    title: "Maintenance", description: "Schedule and review vehicle services.", linkLabel: "Open maintenance", href: "/fleet/maintenance", icon: Wrench,
+  },
+  {
+    title: "M2M IoT Bundles", description: "View data bundles for your tracking devices.", linkLabel: "Open bundles", href: "/data-bundles", icon: Smartphone,
+  },
+  {
+    title: "Billing", description: "Review your balance and payment history.", linkLabel: "Open billing", href: "/subscription", icon: CreditCard,
+  },
+  {
+    title: "Reports", description: "Review your vehicles’ activity and usage.", linkLabel: "Open reports", href: "/reports", icon: FileChartColumnIncreasing,
+  },
+  {
+    title: "Settings", description: "Update your profile and preferences.", linkLabel: "Open settings", href: "/settings", icon: Settings,
+  },
+];
+
+export function QuickActionsCard({ ownerOperator = false }: { ownerOperator?: boolean }) {
+  const actions = ownerOperator ? OWNER_OPERATOR_QUICK_ACTIONS : QUICK_ACTIONS;
   return (
     <SleekCard>
       <div className="flex flex-col space-y-1.5 p-6 pb-3">
@@ -42,7 +71,7 @@ export function QuickActionsCard() {
       </div>
       <div className="p-6 pt-0">
         <div className="flex gap-3 overflow-x-auto pb-2 -mb-2 snap-x snap-mandatory [scrollbar-width:thin]">
-          {QUICK_ACTIONS.map(action => (
+          {actions.map(action => (
             <Link
               key={action.href}
               to={action.href}
