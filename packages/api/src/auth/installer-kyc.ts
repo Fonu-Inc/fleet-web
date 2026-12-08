@@ -30,6 +30,8 @@ export type InstallerKycInput = Partial<{
   workingDays: (typeof INSTALLER_KYC_WORKING_DAYS)[number][];
   timeSlots: (typeof INSTALLER_KYC_TIME_SLOTS)[number][];
   idType: InstallerKycIdType;
+  /** Checked with the name against the ID; empty clears it. Up to 60 characters, no digits. */
+  middleName: string;
   /** 6 to 20 letters or digits; the server strips spaces and upper-cases it. */
   idNumber: string;
 }>;

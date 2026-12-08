@@ -9,6 +9,7 @@ import {
 
 const draft: VerificationDraft = {
   firstName: "Ada",
+  middleName: "Ngozi",
   lastName: "Obi",
   email: "ada@example.com",
   phone: "08031234567",

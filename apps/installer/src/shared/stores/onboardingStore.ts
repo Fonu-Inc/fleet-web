@@ -10,6 +10,7 @@ export type VerificationDocument = {
 
 export type VerificationDraft = {
   firstName: string;
+  middleName: string;
   lastName: string;
   email: string;
   phone: string;

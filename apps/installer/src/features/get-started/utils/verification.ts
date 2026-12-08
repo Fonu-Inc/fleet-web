@@ -57,7 +57,7 @@ function slotKey(label: string) {
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
 
-/** The form as the body of `PATCH /auth/installer/kyc`. Name, email and phone go to the profile instead. */
+/** The form as the body of `PATCH /auth/installer/kyc`. First and last name, email and phone go to the profile instead. */
 export function toKycInput(d: VerificationDraft): InstallerKycInput {
   return {
     state: d.state,
@@ -68,6 +68,7 @@ export function toKycInput(d: VerificationDraft): InstallerKycInput {
     workingDays: d.workingDays.map(day => day.toLowerCase()) as InstallerKycInput["workingDays"],
     timeSlots: d.timeSlots.map(slotKey) as InstallerKycInput["timeSlots"],
     idType: ID_TYPE_KEYS[d.idType],
+    middleName: d.middleName.trim(),
     idNumber: d.idNumber.trim(),
   };
 }
@@ -78,6 +79,7 @@ export function draftFromKyc(kyc: KycView): VerificationDraft {
   const doc = kyc.documents.id_copy;
   return {
     firstName: str(f.firstName),
+    middleName: str(f.middleName),
     lastName: str(f.lastName),
     email: str(f.email),
     phone: str(f.phoneNumber),
@@ -114,6 +116,8 @@ export function validateVerification(d: VerificationDraft): Record<string, strin
   const errors: Record<string, string> = {};
   if (!d.firstName.trim())
     errors.firstName = "Enter your first name.";
+  if (/\d/.test(d.middleName))
+    errors.middleName = "The middle name cannot contain numbers.";
   if (!d.lastName.trim())
     errors.lastName = "Enter your last name.";
   if (!/^\S[^\s@]*@\S[^\s.]*\.\S+$/.test(d.email.trim()))

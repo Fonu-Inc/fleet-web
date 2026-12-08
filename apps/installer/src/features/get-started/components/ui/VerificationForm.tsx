@@ -51,7 +51,7 @@ import {
   citiesOf, lgasOf,
 } from "@/shared/utils/locations";
 
-type TextField = "firstName" | "lastName" | "email" | "phone" | "idNumber";
+type TextField = "firstName" | "middleName" | "lastName" | "email" | "phone" | "idNumber";
 
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 
@@ -184,15 +184,16 @@ function VerificationFormBody({
 
   const fieldError = (k: string) => (errors[k] ? <p className="text-xs text-destructive">{errors[k]}</p> : null);
 
-  const field = (key: TextField, label: string) => (
+  const field = (key: TextField, label: string, optional = false) => (
     <div className="space-y-1.5">
       <Label htmlFor={`ins-kyc-${key}`}>
         {label}
-        {" (Required)"}
+        {optional ? "" : " (Required)"}
       </Label>
       <Input
         id={`ins-kyc-${key}`}
         value={form[key]}
+        placeholder={optional ? "As on your ID, if it has one" : undefined}
         // The API sets the sign-in email; the installer cannot change it here.
         readOnly={key === "email"}
         onChange={e => update({ [key]: e.target.value })}
@@ -341,6 +342,11 @@ function VerificationFormBody({
             {field(
               "firstName",
               "First Name",
+            )}
+            {field(
+              "middleName",
+              "Middle Name",
+              true,
             )}
             {field(
               "lastName",
