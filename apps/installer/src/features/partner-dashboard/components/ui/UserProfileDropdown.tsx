@@ -102,7 +102,7 @@ export function UserProfileDropdown() {
         <DropdownMenuItem
           onClick={async () => {
             await logout();
-            navigate("/auth");
+            navigate("/partner/auth");
           }}
           className="cursor-pointer text-destructive focus:text-destructive"
         >

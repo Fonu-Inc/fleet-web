@@ -11,6 +11,9 @@ import {
 import { Button } from "@/components/shadcn/button";
 import { ResetPasswordForm } from "@/features/auth/components/forms/ResetPasswordForm";
 import { AuthCardShell } from "@/features/auth/components/ui/AuthCardShell";
+import {
+  signInPath, useSignInAccount,
+} from "@/features/auth/utils/signInAccount";
 
 /**
  * The reset email links here with `?token=`. The token is checked with
@@ -19,6 +22,7 @@ import { AuthCardShell } from "@/features/auth/components/ui/AuthCardShell";
  */
 export default function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
+  const account = useSignInAccount();
   const token = searchParams.get("token")?.trim() ?? "";
   const verify = useVerifyReset();
   const firedRef = useRef(false);
@@ -52,7 +56,11 @@ export default function ResetPasswordPage() {
                 asChild
                 className="w-full"
               >
-                <Link to="/auth/forgot-password">
+                <Link to={signInPath(
+                  account,
+                  "/forgot-password",
+                )}
+                >
                   Request a new link
                 </Link>
               </Button>
@@ -61,7 +69,7 @@ export default function ResetPasswordPage() {
                 asChild
                 className="w-full"
               >
-                <Link to="/auth">
+                <Link to={signInPath(account)}>
                   <ArrowLeft className="h-4 w-4" />
                   Back to sign in
                 </Link>

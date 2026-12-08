@@ -8,6 +8,9 @@ import {
 import { Button } from "@/components/shadcn/button";
 import { InviteForm } from "@/features/auth/components/forms/InviteForm";
 import { AuthCardShell } from "@/features/auth/components/ui/AuthCardShell";
+import {
+  signInPath, useSignInAccount,
+} from "@/features/auth/utils/signInAccount";
 
 /**
  * Landing page for the invite email a platform admin's "Add Installer" sends.
@@ -15,6 +18,7 @@ import { AuthCardShell } from "@/features/auth/components/ui/AuthCardShell";
  */
 export default function InvitePage() {
   const [searchParams] = useSearchParams();
+  const account = useSignInAccount();
   // The email links to /auth/invite?invite=<token>&email=<email>; the email shown comes from validate, not the URL.
   const token = searchParams.get("invite")?.trim() || null;
   const invite = useValidateInvite(token);
@@ -37,7 +41,7 @@ export default function InvitePage() {
                 asChild
                 className="w-full"
               >
-                <Link to="/auth">
+                <Link to={signInPath(account)}>
                   <ArrowLeft className="h-4 w-4" />
                   Back to sign in
                 </Link>

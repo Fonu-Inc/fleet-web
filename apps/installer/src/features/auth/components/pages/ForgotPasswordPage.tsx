@@ -2,9 +2,13 @@ import { ArrowLeft } from "lucide-react";
 import { Link } from "react-router";
 import { Button } from "@/components/shadcn/button";
 import { ForgotPasswordForm } from "@/features/auth/components/forms/ForgotPasswordForm";
+import {
+  signInPath, useSignInAccount,
+} from "@/features/auth/utils/signInAccount";
 
 /** Rendered inside AuthLayout, which supplies the branding panel and mobile logo. */
 export default function ForgotPasswordPage() {
+  const account = useSignInAccount();
   return (
     <div className="w-full max-w-sm space-y-6">
       <Button
@@ -13,7 +17,7 @@ export default function ForgotPasswordPage() {
         asChild
         className="-ml-3"
       >
-        <Link to="/auth">
+        <Link to={signInPath(account)}>
           <ArrowLeft className="h-4 w-4" />
           Back to sign in
         </Link>

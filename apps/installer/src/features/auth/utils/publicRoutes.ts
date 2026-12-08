@@ -11,6 +11,8 @@ export const PUBLIC_ROUTES: readonly string[] = [
   "/auth/reset-password",
   "/auth/verify-email",
   "/auth/invite",
+  "/partner/auth",
+  "/partner/auth/forgot-password",
 ];
 
 /**

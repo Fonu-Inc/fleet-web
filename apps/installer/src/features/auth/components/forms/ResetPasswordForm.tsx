@@ -16,6 +16,9 @@ import {
 import {
   confirmPasswordSchema, newPasswordSchema, passwordMismatch,
 } from "@/features/auth/utils/schemas";
+import {
+  signInPath, useSignInAccount,
+} from "@/features/auth/utils/signInAccount";
 import { useAuthStore } from "@/stores/authStore";
 
 const resetPasswordSchema = z
@@ -35,6 +38,7 @@ export const RESET_PASSWORD_FORM_ID = "installer-reset-password-form";
 /** `token` comes from the reset link's query string; the page renders its empty state when absent. */
 export function ResetPasswordForm({ token }: { token: string }) {
   const navigate = useNavigate();
+  const account = useSignInAccount();
   const resetPassword = useResetPassword();
 
   const form = useForm<ResetPasswordFormValues>({
@@ -64,7 +68,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
           await useAuthStore.getState().logout();
           toast.success("Password updated. Sign in with your new password.");
           navigate(
-            "/auth",
+            signInPath(account),
             { replace: true },
           );
         },

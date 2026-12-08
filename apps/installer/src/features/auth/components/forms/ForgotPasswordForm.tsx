@@ -17,6 +17,7 @@ import {
 } from "@/components/shadcn/form";
 import { Input } from "@/components/shadcn/input";
 import { emailSchema } from "@/features/auth/utils/schemas";
+import { useSignInAccount } from "@/features/auth/utils/signInAccount";
 
 const forgotPasswordSchema = z.object({ email: emailSchema });
 
@@ -26,6 +27,7 @@ export const FORGOT_PASSWORD_FORM_ID = "installer-forgot-password-form";
 
 export function ForgotPasswordForm() {
   const forgotPassword = useForgotPassword();
+  const account = useSignInAccount();
 
   const form = useForm<ForgotPasswordFormValues>({
     resolver: zodResolver(forgotPasswordSchema),
@@ -37,7 +39,7 @@ export function ForgotPasswordForm() {
     forgotPassword.mutate(
       {
         data: {
-          identifier: values.email, portal: "installer",
+          identifier: values.email, portal: account,
         },
       },
       {

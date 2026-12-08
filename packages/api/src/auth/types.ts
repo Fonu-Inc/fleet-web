@@ -26,7 +26,8 @@ export type SystemLoginPayload = {
 
 // TRU-FE-18 — installer portal sign-in. The password step answers with a session,
 // or a challenge when the installer turned two-factor on.
-export type InstallerLoginPayload = LoginPayload
+/** `account` picks the identity: installers and device partners share the installer app. */
+export type InstallerLoginPayload = { data: LoginPayload['data'] & { account?: 'installer' | 'partner' } }
 
 /** Lasts five minutes and works once; 401 "This sign-in has expired; start again" means re-run the password step. */
 export type TwoFactorChallenge = {
@@ -719,7 +720,7 @@ export type RefreshPayload = {
 }
 
 /** Each app has its own accounts; `portal` says whose password to reset. */
-export type AccountPortal = 'tenant' | 'admin' | 'installer'
+export type AccountPortal = 'tenant' | 'admin' | 'installer' | 'partner'
 
 export type ForgotPasswordPayload = {
   data: {

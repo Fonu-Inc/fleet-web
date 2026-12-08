@@ -23,6 +23,9 @@ import {
 } from "@/components/shadcn/form";
 import { Input } from "@/components/shadcn/input";
 import { emailSchema } from "@/features/auth/utils/schemas";
+import {
+  signInPath, useSignInAccount,
+} from "@/features/auth/utils/signInAccount";
 import { useAuthStore } from "@/stores/authStore";
 
 const installerSignInSchema = z.object({
@@ -49,6 +52,7 @@ type InstallerSignInFormProps = {
  */
 export function InstallerSignInForm({ onChallenge }: InstallerSignInFormProps) {
   const login = useInstallerLogin();
+  const account = useSignInAccount();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -66,6 +70,7 @@ export function InstallerSignInForm({ onChallenge }: InstallerSignInFormProps) {
         data: {
           email: values.email,
           password: values.password,
+          account,
         },
       },
       {
@@ -127,7 +132,10 @@ export function InstallerSignInForm({ onChallenge }: InstallerSignInFormProps) {
               <div className="flex items-center justify-between gap-3">
                 <FormLabel required>Password</FormLabel>
                 <Link
-                  to="/auth/forgot-password"
+                  to={signInPath(
+                    account,
+                    "/forgot-password",
+                  )}
                   className="text-xs font-medium text-primary hover:underline"
                 >
                   Forgot password?

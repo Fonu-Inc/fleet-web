@@ -120,6 +120,14 @@ export const router = createBrowserRouter([
             path: "/auth/forgot-password",
             lazy: async () => ({ Component: (await import("@/features/auth/components/pages/ForgotPasswordPage")).default }),
           },
+          // Device partners' own sign-in: a separate identity from an installer with the same email.
+          {
+            path: "/partner/auth", Component: AuthPage,
+          },
+          {
+            path: "/partner/auth/forgot-password",
+            lazy: async () => ({ Component: (await import("@/features/auth/components/pages/ForgotPasswordPage")).default }),
+          },
         ],
       },
       // Standalone card screens reached from email links — no branding panel.

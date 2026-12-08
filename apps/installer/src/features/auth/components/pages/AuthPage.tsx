@@ -6,9 +6,12 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import {
-  useLocation, useNavigate,
+  Link, useLocation, useNavigate,
 } from "react-router";
 import { InstallerSignInForm } from "@/features/auth/components/forms/InstallerSignInForm";
+import {
+  signInPath, useSignInAccount,
+} from "@/features/auth/utils/signInAccount";
 import { useAuthStore } from "@/stores/authStore";
 
 /** Rendered inside AuthLayout, which supplies the branding panel and mobile logo. */
@@ -21,6 +24,7 @@ export default function AuthPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const verify = useInstallerLoginTwoFactor();
+  const account = useSignInAccount();
 
   const Icon = challengeToken ? ShieldCheck : Wrench;
 
@@ -31,12 +35,12 @@ export default function AuthPage() {
           <Icon className="h-5 w-5" />
         </div>
         <h2 className="text-2xl font-semibold tracking-tight text-foreground">
-          {challengeToken ? "Two-factor verification" : "Installer sign in"}
+          {challengeToken ? "Two-factor verification" : account === "partner" ? "Device partner sign in" : "Installer sign in"}
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {challengeToken
             ? "Enter the code from your authenticator app, or one of your recovery codes."
-            : "Sign in to manage your installation jobs."}
+            : account === "partner" ? "Sign in to manage your devices, stock and installers." : "Sign in to manage your installation jobs."}
         </p>
       </div>
 
@@ -59,6 +63,17 @@ export default function AuthPage() {
             />
           )
         : <InstallerSignInForm onChallenge={c => setChallengeToken(c.challengeToken)} />}
+      {!challengeToken && (
+        <p className="text-center text-sm text-muted-foreground">
+          {account === "partner" ? "Installer? " : "Device partner? "}
+          <Link
+            to={signInPath(account === "partner" ? "installer" : "partner")}
+            className="font-medium text-primary hover:underline"
+          >
+            Sign in here
+          </Link>
+        </p>
+      )}
     </div>
   );
 }

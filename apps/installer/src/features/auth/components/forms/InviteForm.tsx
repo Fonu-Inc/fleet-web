@@ -20,6 +20,9 @@ import { Input } from "@/components/shadcn/input";
 import {
   confirmPasswordSchema, newPasswordSchema, passwordMismatch,
 } from "@/features/auth/utils/schemas";
+import {
+  signInPath, useSignInAccount,
+} from "@/features/auth/utils/signInAccount";
 import { useAuthStore } from "@/stores/authStore";
 
 const inviteSchema = z
@@ -53,6 +56,7 @@ export function InviteForm({
   inviteToken, email, fullName,
 }: InviteFormProps) {
   const navigate = useNavigate();
+  const account = useSignInAccount();
   const registerInvited = useRegisterInvited();
 
   const form = useForm<InviteFormValues>({
@@ -77,7 +81,7 @@ export function InviteForm({
           await useAuthStore.getState().logout();
           toast.success("Account activated. Sign in to continue.");
           navigate(
-            "/auth",
+            signInPath(account),
             { replace: true },
           );
         },
