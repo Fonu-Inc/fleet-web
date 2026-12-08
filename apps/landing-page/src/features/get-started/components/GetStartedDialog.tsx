@@ -27,6 +27,7 @@ import {
   isIndemnitySigned,
   verificationCodeError,
 } from "@truckmoov/app-core/apply/applyTypes";
+import { SUBSCRIPTION_PLAN_CODE } from "@truckmoov/app-core/apply/subscriptionPlan";
 import {
   useEffect,
   useEffectEvent,
@@ -252,7 +253,6 @@ export function GetStartedDialog({
     }
   }
 
-  const licence = useApplyDraftStore(state => state.licence);
   const setLicence = useApplyDraftStore(state => state.setLicence);
   const storedReturning = useApplyDraftStore(state => state.returning);
   const setReturning = useApplyDraftStore(state => state.setReturning);
@@ -584,7 +584,8 @@ export function GetStartedDialog({
         identificationType: application?.registry.identificationType ?? values.identificationType,
       },
       customerType,
-      licence.licensePlan,
+      // One subscription now: every application carries the same plan code.
+      SUBSCRIPTION_PLAN_CODE,
       isReturning,
     );
     let id = applicationId;

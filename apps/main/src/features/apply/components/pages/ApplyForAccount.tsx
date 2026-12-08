@@ -25,6 +25,7 @@ import {
   isReturningSearch,
   verificationCodeError,
 } from "@truckmoov/app-core/apply/applyTypes";
+import { SUBSCRIPTION_PLAN_CODE } from "@truckmoov/app-core/apply/subscriptionPlan";
 import mtnLogoDark from "@truckmoov/reusables/assets/mtn-logo-dark.svg";
 import {
   ArrowLeft,
@@ -37,11 +38,11 @@ import {
   useState,
 } from "react";
 import { useForm } from "react-hook-form";
+
 import {
   useLocation,
   useNavigate,
 } from "react-router";
-
 import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -231,7 +232,6 @@ export default function ApplyForAccount() {
   // Read before the first render can overwrite it with the default step.
   const storedStepRef = useRef(readStoredStep());
 
-  const licence = useApplyDraftStore(state => state.licence);
   const setLicence = useApplyDraftStore(state => state.setLicence);
   const returning = useApplyDraftStore(state => state.returning);
   const setReturning = useApplyDraftStore(state => state.setReturning);
@@ -523,7 +523,8 @@ export default function ApplyForAccount() {
         identificationType: application?.registry.identificationType ?? values.identificationType,
       },
       customerType,
-      licence.licensePlan,
+      // One subscription now: every application carries the same plan code.
+      SUBSCRIPTION_PLAN_CODE,
       isReturning,
     );
     let id = applicationId;

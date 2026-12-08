@@ -50,7 +50,8 @@ to reach for it. This is the quick index:
 **Durations** — `formatClockDuration`, `formatHumanDuration`
 
 **Comparison and deadlines** — `daysUntil`, `daysBetween`, `minutesBetween`,
-`secondsBetween`, `isPast`, `isBefore`, `isAfter`, `isWithinRange`
+`secondsBetween`, `isPast`, `isBefore`, `isAfter`, `isWithinRange`, `subscriptionPeriodState`
+(active / due for renewal / expired, for the Billing subscription card)
 
 **Now and demo stamps** — `nowIso`, `daysAgoAt`, `hoursAgo`
 

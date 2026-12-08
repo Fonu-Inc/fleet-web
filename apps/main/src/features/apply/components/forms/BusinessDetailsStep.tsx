@@ -3,14 +3,9 @@ import type { ReactNode } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import type { BusinessDetailsValues } from "@/features/apply/utils/applySchemas";
 
-import { useQuery } from "@tanstack/react-query";
-import {
-  CITIES_BY_STATE,
-  getOnboardingM2mPlansQueryOptions,
-} from "@truckmoov/api/auth";
+import { CITIES_BY_STATE } from "@truckmoov/api/auth";
 import {
   ArrowLeft,
-  Check,
   ExternalLink,
   FileSignature,
   FileText,
@@ -61,6 +56,7 @@ import {
 } from "@/features/apply/utils/applySchemas";
 import { useEmailAvailability } from "@/features/apply/utils/useEmailAvailability";
 import { cn } from "@/lib/utils";
+import { SubscriptionPlanCard } from "@/shared/components/ui/SubscriptionPlanCard";
 
 export const BUSINESS_DETAILS_FORM_ID = "apply-business-details-form";
 
@@ -90,7 +86,7 @@ type BusinessDetailsStepProps = {
 
 /**
  * Customer Details as the design app has it: business details (state → city from the
- * Nigerian catalogue), the M2M license plan and the indemnity signature. The plan and
+ * Nigerian catalogue), the subscription billing cycle and the indemnity signature. The plan and
  * indemnity are checked here, outside zod; a signature made before the application exists
  * is uploaded right after the details are saved (see ApplyForAccount).
  */
@@ -123,8 +119,6 @@ export function BusinessDetailsStep({
     indemnityOpen,
     setIndemnityOpen,
   ] = useState(false);
-  const plansQuery = useQuery(getOnboardingM2mPlansQueryOptions());
-  const plans = plansQuery.data?.data.plans ?? [];
   const [
     existingAccountOpen,
     setExistingAccountOpen,
@@ -154,11 +148,6 @@ export function BusinessDetailsStep({
     // A taken company email opens the design's "You already have a Fleet Pro account" dialog.
     if (emailTaken) {
       setExistingAccountOpen(true);
-      return;
-    }
-    // ponytail: the plan lives outside the zod schema (it is sent as m2mPlanCode).
-    if (!licence.licensePlan) {
-      setSectionError("Select a license plan to continue.");
       return;
     }
     if (!indemnitySigned) {
@@ -310,7 +299,7 @@ export function BusinessDetailsStep({
       <div>
         <h2 className="text-xl font-semibold text-foreground">Customer Details</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Complete your customer information, select a license plan, and review the indemnity form.
+          Complete your customer information, select a subscription plan, and review the indemnity form.
         </p>
       </div>
 
@@ -408,119 +397,10 @@ export function BusinessDetailsStep({
 
           {isEnterprise && <TelecomMasterSection form={form} />}
 
-          {/* ─── M2M License Plan ─────────────────────────────────────────── */}
-          <section className="space-y-5 border-b border-border/60 pb-8">
-            <div>
-              <h3 className="text-base font-semibold text-foreground">
-                Choose Your M2M License Plan
-              </h3>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Your M2M license plan is charged per device and determines the bundled cost for
-                each device.
-              </p>
-            </div>
-
-            <div
-              role="radiogroup"
-              aria-label="M2M Plan"
-              className="grid gap-4 sm:grid-cols-2"
-            >
-              {plansQuery.isLoading && (
-                <p className="text-sm text-muted-foreground">Loading plans…</p>
-              )}
-              {plansQuery.isError && (
-                <p className="text-sm text-destructive">
-                  Plans couldn't be loaded.
-                  {" "}
-                  <button
-                    type="button"
-                    className="font-medium underline"
-                    onClick={() => plansQuery.refetch()}
-                  >
-                    Try again
-                  </button>
-                </p>
-              )}
-              {plans.map((plan) => {
-                const selected = licence.licensePlan === plan.code;
-                const title = plan.name;
-
-                return (
-                  <div
-                    key={plan.code}
-                    className={cn(
-                      "relative flex flex-col gap-4 rounded-2xl border bg-card p-5 transition-all",
-                      selected && "border-primary bg-primary/5 ring-1 ring-primary/30",
-                    )}
-                  >
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      className="flex flex-col items-start gap-4 text-left"
-                      onClick={() => {
-                        setLicence({ licensePlan: plan.code });
-                        setSectionError(null);
-                      }}
-                    >
-                      <span className="flex w-full items-start justify-between gap-3">
-                        <span className="flex flex-col gap-1">
-                          <span className="text-base font-semibold text-foreground">{title}</span>
-                          <span className="text-sm text-muted-foreground">{plan.description}</span>
-                        </span>
-                        <span
-                          className={cn(
-                            "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border",
-                            selected
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : "border-border bg-card",
-                          )}
-                        >
-                          {selected && <Check className="h-3.5 w-3.5" />}
-                        </span>
-                      </span>
-
-                      <span className="flex w-full flex-col gap-1 rounded-xl border border-border/60 bg-muted/30 p-3">
-                        <span className="flex items-baseline gap-1.5">
-                          <span className="text-lg font-bold text-foreground">
-                            {`₦${plan.perDeviceYear1Ngn.toLocaleString()}`}
-                          </span>
-                          <span className="text-xs text-muted-foreground">per device, Year 1</span>
-                        </span>
-                        <span className="flex items-baseline gap-1.5">
-                          <span className="text-sm font-semibold text-foreground">
-                            {`₦${plan.perDeviceRenewalNgn.toLocaleString()}`}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            per device, Renewal
-                          </span>
-                        </span>
-                      </span>
-
-                      <span
-                        className={cn(
-                          "inline-flex items-center rounded-full px-3 py-1 text-xs font-medium transition-colors",
-                          selected
-                            ? "bg-primary text-primary-foreground"
-                            : "bg-muted text-muted-foreground",
-                        )}
-                      >
-                        {selected ? "Selected" : `Select ${title}`}
-                      </span>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-
-            <p className="flex items-start gap-2 text-sm text-muted-foreground">
-              <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-bold text-primary">
-                i
-              </span>
-              Your M2M License plan is priced per device. Your final quotation will be calculated
-              based on the number of devices requested.
-            </p>
-          </section>
+          <SubscriptionPlanCard
+            cycle={licence.billingCycle ?? "monthly"}
+            onCycleChange={billingCycle => setLicence({ billingCycle })}
+          />
 
           {/* ─── Indemnity Agreement ──────────────────────────────────────── */}
           <section className="space-y-5">

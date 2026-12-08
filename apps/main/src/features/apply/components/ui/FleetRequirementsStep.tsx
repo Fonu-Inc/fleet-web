@@ -256,12 +256,13 @@ export function FleetRequirementsStep({
       return true;
     // Stock can't cover it and nothing was saved. Placing it anyway waits for stock.
     const shortfall = res.data as OnboardingDeviceRequestShortfall;
+    // The design shows this as the Request Devices notice; stock is only known once the request is sent.
     const accepted = await confirm({
-      title: shortfall.availableQuantity === 0
-        ? "No devices of this model in stock"
-        : `Only ${shortfall.availableQuantity} device${shortfall.availableQuantity === 1 ? "" : "s"} in stock`,
-      description: "Your request can still be placed. Only available units will be charged. You can join the waitlist for the rest.",
-      confirmLabel: `Request ${data.quantity} anyway`,
+      title: modelLabel(data.deviceModelId),
+      description: shortfall.availableQuantity === 0
+        ? "The selected device is currently unavailable. Select another manufacturer or model, or you can join the waitlist for this device."
+        : `Stock is limited: ${shortfall.availableQuantity} available, ${data.quantity} requested. Select another model or join the waitlist for the remaining devices.`,
+      confirmLabel: "Join Waitlist",
     });
     if (!accepted)
       return false;

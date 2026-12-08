@@ -85,7 +85,7 @@ export function ApplicationStatusScreen({
             : rejected
               ? "Your application was not approved"
               : changesRequested
-                ? "Your application needs changes"
+                ? "More information needed"
                 : "Your application is under review"}
       </h1>
       {status?.reference && (
@@ -109,7 +109,7 @@ export function ApplicationStatusScreen({
       {!approved && !rejected && !changesRequested && (
         <p className="mx-auto mt-3 flex max-w-xl items-start gap-2 rounded-xl border border-border/60 bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
           <Clock className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-          This review takes a little while. You don't need to stay on this page. We'll email you as
+          This review takes a little while, you don't need to stay on this page. We'll email you as
           soon as your application has been approved, and you can come back then to make your
           payment.
         </p>

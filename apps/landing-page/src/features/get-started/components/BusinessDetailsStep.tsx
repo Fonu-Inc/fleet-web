@@ -6,12 +6,7 @@ import type { BusinessDetailsValues } from "@/features/get-started/schemas/apply
 import {
   Envelope, FileText,
 } from "@phosphor-icons/react/dist/ssr";
-import { useQuery } from "@tanstack/react-query";
-import {
-  CITIES_BY_STATE,
-  getOnboardingM2mPlansQueryOptions,
-} from "@truckmoov/api/auth";
-import { Check } from "lucide-react";
+import { CITIES_BY_STATE } from "@truckmoov/api/auth";
 import { useState } from "react";
 import { useWatch } from "react-hook-form";
 import { AddressField } from "@/features/get-started/components/AddressField";
@@ -25,6 +20,7 @@ import {
   StepLayout,
 } from "@/features/get-started/components/StepParts";
 import { SubDialog } from "@/features/get-started/components/SubDialog";
+import { SubscriptionPlanSection } from "@/features/get-started/components/SubscriptionPlanSection";
 import { TelecomMasterSection } from "@/features/get-started/components/TelecomMasterSection";
 import { useEmailAvailability } from "@/features/get-started/hooks/useEmailAvailability";
 import {
@@ -36,7 +32,6 @@ import {
   CARD_CLASS,
   FIELD_CLASS,
   LABEL_CLASS,
-  LINK_CLASS,
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
 } from "@/features/get-started/utils/getStartedContent";
@@ -102,8 +97,6 @@ export function BusinessDetailsStep({
   const setLicence = useApplyDraftStore(state => state.setLicence);
   const pendingSignature = useApplyDraftStore(state => state.pendingSignature);
   const setPendingSignature = useApplyDraftStore(state => state.setPendingSignature);
-  const plansQuery = useQuery(getOnboardingM2mPlansQueryOptions());
-  const plans = plansQuery.data?.data.plans ?? [];
   const indemnitySigned = signedOnServer || Boolean(pendingSignature);
   const [
     indemnityOpen,
@@ -142,10 +135,6 @@ export function BusinessDetailsStep({
     // A taken company email opens the design's "You already have a Fleet Pro account" dialog.
     if (emailTaken) {
       setExistingAccountOpen(true);
-      return;
-    }
-    if (!licence.licensePlan) {
-      setSectionError("Select a license plan to continue.");
       return;
     }
     if (!indemnitySigned) {
@@ -285,7 +274,7 @@ export function BusinessDetailsStep({
     >
       <StepHeading
         title="Customer Details"
-        description="Complete your customer information, select a license plan, and review the indemnity form."
+        description="Complete your customer information, select a subscription plan, and review the indemnity form."
       />
 
       <Form {...form}>
@@ -373,93 +362,10 @@ export function BusinessDetailsStep({
 
           {isEnterprise && <TelecomMasterSection form={form} />}
 
-          <section>
-            <SectionHeading
-              title="Choose Your M2M License Plan"
-              description="Your M2M license plan is charged per device and determines the bundled cost for each device."
-            />
-            <div
-              role="radiogroup"
-              aria-label="M2M Plan"
-              className="grid gap-[9px] sm:grid-cols-2"
-            >
-              {plansQuery.isLoading && <p className="text-sm text-muted-foreground">Loading plans…</p>}
-              {plansQuery.isError && (
-                <p className="text-sm text-destructive">
-                  Plans couldn't be loaded.
-                  {" "}
-                  <button
-                    type="button"
-                    className={LINK_CLASS}
-                    onClick={() => void plansQuery.refetch()}
-                  >
-                    Try again
-                  </button>
-                </p>
-              )}
-              {plans.map((plan) => {
-                const selected = licence.licensePlan === plan.code;
-                return (
-                  <button
-                    key={plan.code}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() => {
-                      setLicence({ licensePlan: plan.code });
-                      setSectionError(null);
-                    }}
-                    className={cn(
-                      "flex cursor-pointer flex-col gap-4 rounded-[20px] bg-background p-5 text-left transition-colors",
-                      selected
-                        ? "border-2 border-brand-bright"
-                        : "border-[0.5px] border-border hover:border-border-deep",
-                    )}
-                  >
-                    <span className="flex w-full items-start justify-between gap-3">
-                      <span className="space-y-1">
-                        <span className="block text-base leading-5 font-semibold text-heading">{plan.name}</span>
-                        <span className="block text-xs leading-[17px] text-muted-foreground">{plan.description}</span>
-                      </span>
-                      <span className={cn(
-                        "flex size-5 shrink-0 items-center justify-center rounded-full",
-                        selected ? "bg-brand-deep" : "border border-border-field bg-field",
-                      )}
-                      >
-                        {selected && (
-                          <Check
-                            className="size-2.5 text-field-soft"
-                            strokeWidth={3}
-                          />
-                        )}
-                      </span>
-                    </span>
-                    <span className="flex w-full flex-col gap-1 rounded-[15px] bg-surface p-3">
-                      <span className="flex items-baseline gap-1.5">
-                        <span className="text-lg font-bold text-heading">{`₦${plan.perDeviceYear1Ngn.toLocaleString()}`}</span>
-                        <span className="text-xs text-muted-foreground">per device, Year 1</span>
-                      </span>
-                      <span className="flex items-baseline gap-1.5">
-                        <span className="text-sm font-semibold text-heading">{`₦${plan.perDeviceRenewalNgn.toLocaleString()}`}</span>
-                        <span className="text-xs text-muted-foreground">per device, Renewal</span>
-                      </span>
-                    </span>
-                    <span className={cn(
-                      "inline-flex shrink-0 items-center self-start rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors",
-                      selected ? "bg-brand-deep text-field-soft" : "border-[0.5px] border-border bg-surface text-muted-foreground",
-                    )}
-                    >
-                      {selected ? "Selected" : `Select ${plan.name}`}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <InfoRow className="mt-4 text-xs text-muted-foreground">
-              Your M2M License plan is priced per device. Your final quotation will be calculated
-              based on the number of devices requested.
-            </InfoRow>
-          </section>
+          <SubscriptionPlanSection
+            cycle={licence.billingCycle ?? "monthly"}
+            onCycleChange={billingCycle => setLicence({ billingCycle })}
+          />
 
           <section>
             <SectionHeading

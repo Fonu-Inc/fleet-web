@@ -30,7 +30,12 @@ export function AuthGuard({ children }: { children: ReactNode }) {
     return null;
   }
 
-  const isPublic = PUBLIC_ROUTES.includes(location.pathname);
+  // "/apply/" and "/apply" are the same page; a trailing slash mustn't send it to sign-in.
+  const pathname = location.pathname.length > 1 ? location.pathname.replace(
+    /\/+$/,
+    "",
+  ) : location.pathname;
+  const isPublic = PUBLIC_ROUTES.includes(pathname);
 
   if (!isAuthenticated && !isPublic) {
     return (
@@ -44,7 +49,7 @@ export function AuthGuard({ children }: { children: ReactNode }) {
 
   // Signed in and sitting on the login screen — send them to their role's
   // home. "/" is only open to some roles; the rest would land on a 403.
-  if (isAuthenticated && isPublic && !EMAIL_LINK_ROUTES.includes(location.pathname)) {
+  if (isAuthenticated && isPublic && !EMAIL_LINK_ROUTES.includes(pathname)) {
     return (
       <Navigate
         to={user ? getPostLoginRedirectPath(user.role) : "/"}

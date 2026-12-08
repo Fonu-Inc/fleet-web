@@ -281,6 +281,26 @@ export function daysUntil(value: DateInput): number | null {
   return date ? differenceInCalendarDays(date, new Date()) : null
 }
 
+/**
+ * Where a subscription period stands today, given the day it ends: `expired` once that day
+ * has passed, `renewal_open` from `renewalWindowDays` before it (the design app renews a
+ * monthly plan 7 days out and an annual one 30), otherwise `active`. `null` if the end date
+ * is unusable.
+ */
+export function subscriptionPeriodState(
+  periodEnd: DateInput,
+  renewalWindowDays: number,
+): { status: 'active' | 'renewal_open' | 'expired', daysRemaining: number, renewalOpensOn: Date } | null {
+  const end = toDate(periodEnd)
+  if (!end) return null
+  const daysRemaining = differenceInCalendarDays(end, new Date())
+  const renewalOpensOn = dfAddDays(end, -renewalWindowDays)
+  const status = daysRemaining < 0
+    ? 'expired'
+    : differenceInCalendarDays(new Date(), renewalOpensOn) >= 0 ? 'renewal_open' : 'active'
+  return { status, daysRemaining, renewalOpensOn }
+}
+
 /** True when `value` is a real date in the past. Missing dates are not expired. */
 export function isPast(value: DateInput): boolean {
   const date = toDate(value)

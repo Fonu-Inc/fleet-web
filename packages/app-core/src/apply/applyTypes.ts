@@ -138,12 +138,15 @@ export function isReturningSearch(search: string) {
  */
 export type LicenceAndIndemnity = {
   licensePlan: string;
+  /** Monthly or annual billing for the subscription. Kept with the draft only: the API has no field for it yet. */
+  billingCycle: "monthly" | "annual";
   indemnitySignatureName: string;
   indemnityAccepted: boolean;
 };
 
 export const EMPTY_LICENCE_AND_INDEMNITY: LicenceAndIndemnity = {
   licensePlan: "",
+  billingCycle: "monthly",
   indemnitySignatureName: "",
   indemnityAccepted: false,
 };

@@ -4,6 +4,7 @@ import type {
 import {
   useTenantPayment, useTenantPayments,
 } from "@truckmoov/api/billing";
+import { subscriptionPlanName } from "@truckmoov/app-core/apply/subscriptionPlan";
 import {
   Download, Search,
 } from "lucide-react";
@@ -255,7 +256,7 @@ export function BillingPaymentsTab() {
                     {p.planName
                       ? (
                           <StatusPill
-                            label={p.planName}
+                            label={subscriptionPlanName(p.planName)}
                             tone="info"
                           />
                         )

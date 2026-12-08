@@ -8,14 +8,12 @@ import type {
 import type { ReactNode } from "react";
 import { PencilSimple } from "@phosphor-icons/react/dist/ssr";
 import { useQuery } from "@tanstack/react-query";
-import {
-  getOnboardingM2mPlansQueryOptions,
-  getPickupLocationsQueryOptions,
-} from "@truckmoov/api/auth";
+import { getPickupLocationsQueryOptions } from "@truckmoov/api/auth";
 import {
   pickupLocationLabel,
   requestedDeviceTotal,
 } from "@truckmoov/app-core/apply/applyTypes";
+import { subscriptionSummary } from "@truckmoov/app-core/apply/subscriptionPlan";
 import { DialogFooter } from "@/features/get-started/components/DialogFooter";
 import {
   InfoRow,
@@ -26,6 +24,7 @@ import {
   StepLayout,
 } from "@/features/get-started/components/StepParts";
 import { applicationToDetails } from "@/features/get-started/schemas/applySchemas";
+import { useApplyDraftStore } from "@/features/get-started/stores/applyDraftStore";
 import { CARD_CLASS } from "@/features/get-started/utils/getStartedContent";
 
 /** Everything saved on the application, read back from the server before submitting (main app: ReviewStep). */
@@ -53,8 +52,8 @@ export function ReviewStep({
   onEditDocuments: () => void;
   onSubmit: () => void;
 }) {
-  const plansQuery = useQuery(getOnboardingM2mPlansQueryOptions());
-  const plan = plansQuery.data?.data.plans.find(entry => entry.code === application.m2mPlanCode);
+  // ponytail: the API has no billing cycle yet, so the cycle picked on the details step lives in the draft.
+  const billingCycle = useApplyDraftStore(state => state.licence.billingCycle) ?? "monthly";
   const { organization } = application;
   const details = applicationToDetails(application);
   const savedFulfilment = application.fulfilment;
@@ -140,8 +139,8 @@ export function ReviewStep({
               </>
             )}
             <Field
-              label="License Plan"
-              value={plan?.name ?? application.m2mPlanCode ?? ""}
+              label="Subscription Plan"
+              value={subscriptionSummary(billingCycle)}
             />
             {application.telecomMaster?.numberType && (
               <Field

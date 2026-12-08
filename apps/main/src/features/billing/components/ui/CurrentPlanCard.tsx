@@ -1,26 +1,21 @@
 import type { TenantLicence } from "@truckmoov/api/billing";
+import { useTenantLicence } from "@truckmoov/api/billing";
 import {
-  useTenantInvoice, useTenantLicence,
-} from "@truckmoov/api/billing";
+  cycleOfValidity, FLEET_SUBSCRIPTION, SUBSCRIPTION_COVERS, subscriptionAmountLabel,
+} from "@truckmoov/app-core/apply/subscriptionPlan";
+import { subscriptionPeriodState } from "@truckmoov/app-core/utils/time-utils";
 import {
-  addDays, toDateParam,
-} from "@truckmoov/app-core/utils/time-utils";
-import {
-  BadgeCheck, CalendarClock, Cpu, Package, RefreshCw, Wallet,
+  BadgeCheck, CalendarCheck, CalendarClock, Cpu, Package, RefreshCw, Repeat,
 } from "lucide-react";
 import { Skeleton } from "@/components/shadcn/skeleton";
-import {
-  formatLongDate, ngn,
-} from "@/features/billing/utils/billingHelpers";
+import { formatLongDate } from "@/features/billing/utils/billingHelpers";
 import { SectionError } from "@/features/billing/utils/billingShared";
-import { cn } from "@/lib/utils";
-import { PayInvoiceButton } from "./PayInvoiceButton";
 
-const STATUS_LABEL: Record<TenantLicence["status"], string> = {
+const STATUS_LABEL = {
   active: "Active",
-  renewed: "Renewed",
-  ended: "Ended",
-};
+  renewal_open: "Due for renewal",
+  expired: "Expired",
+} as const;
 
 function Fact({
   icon: Icon, label, value, hint,
@@ -31,6 +26,7 @@ function Fact({
     <div className="rounded-xl border border-border bg-background/60 p-3">
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Icon className="h-3.5 w-3.5" />
+        {" "}
         {label}
       </p>
       <p className="mt-1 text-sm font-medium tabular-nums truncate">{value}</p>
@@ -39,157 +35,99 @@ function Fact({
   );
 }
 
-function renewalDate(periodEnd: string) {
-  const next = addDays(
-    periodEnd,
-    1,
-  );
-  return next ? toDateParam(next) : periodEnd;
-}
-
-function validityHint(days: number | null) {
-  if (!days)
-    return undefined;
-  return `Valid for ${Math.round(days / 30.4375)} months from purchase`;
-}
-
-function RenewNow({ invoiceId }: { invoiceId: string }) {
-  const invoice = useTenantInvoice(invoiceId).data?.data;
-  if (!invoice?.payable)
-    return null;
-  return (
-    <PayInvoiceButton
-      invoice={invoice}
-      label="Renew now"
-      className="mt-3 rounded-xl"
-    />
-  );
-}
-
-function PlanBody({ plan }: { plan: TenantLicence }) {
-  const price = plan.pricePerDeviceNgn;
-  return (
-    <div className="surface-sleek text-card-foreground surface-sleek rounded-2xl border-primary/40 bg-primary/5 overflow-hidden">
-      <div className="h-1.5 w-full bg-primary" />
-      <div className="p-6 space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 space-y-2">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">
-              CURRENT M2M LICENSE PLAN
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
-                <Package className="h-5 w-5" />
-              </span>
-              <h3 className="text-2xl font-semibold leading-tight">{plan.planName}</h3>
-              <div className={cn(
-                "inline-flex items-center border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
-                plan.status === "active"
-                  ? "border-transparent shadow-sm rounded-full bg-primary text-primary-foreground hover:bg-primary"
-                  : "text-foreground rounded-full",
-              )}
-              >
-                <BadgeCheck className="mr-1 h-3.5 w-3.5" />
-                {STATUS_LABEL[plan.status]}
-              </div>
-            </div>
-          </div>
-          <div className="text-right shrink-0">
-            <p className="text-3xl font-semibold tabular-nums tracking-tight text-primary">
-              {price === null ? "-" : ngn(price)}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">per device</p>
-            {plan.renewalInvoiceId && <RenewNow invoiceId={plan.renewalInvoiceId} />}
-          </div>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Fact
-            icon={Cpu}
-            label="Devices purchased"
-            value={`${plan.deviceCount} devices`}
-          />
-          <Fact
-            icon={Wallet}
-            label="Total amount paid"
-            value={plan.totalPaidNgn === null ? "-" : ngn(plan.totalPaidNgn)}
-            hint={plan.totalPaidNgn === null ? undefined : "Including VAT and installation"}
-          />
-          <Fact
-            icon={CalendarClock}
-            label="Date of purchase"
-            value={formatLongDate(plan.periodStart)}
-          />
-          <Fact
-            icon={RefreshCw}
-            label="Renewal price"
-            value={plan.renewalPricePerDeviceNgn === null ? "-" : `${ngn(plan.renewalPricePerDeviceNgn)} per device`}
-          />
-          <Fact
-            icon={CalendarClock}
-            label="Renews on"
-            value={formatLongDate(renewalDate(plan.periodEnd))}
-            hint={validityHint(plan.validityDays)}
-          />
-        </div>
-      </div>
-    </div>
-  );
+function plural(count: number, word: string) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
 /**
- * The same card when the account has no licence yet. The design app always shows
- * the plan card, so it stays in place with every value read as "-" (the licence
- * endpoint exists; this account simply has no plan on it).
+ * The Billing page's current subscription (the design app's `K5s`): SUBSCRIPTION PLAN, the
+ * one plan's name, status and amount, then billing cycle, devices, dates, renewal and what
+ * it covers. No inclusions block, no cycle badge, no per-device caption (4 December report).
+ * Renewal invoices are paid from the Invoices tab.
  */
-function NoPlanBody() {
+function PlanBody({ plan }: { plan: TenantLicence }) {
+  const cycle = cycleOfValidity(plan.validityDays);
+  const annual = cycle === "annual";
+  const period = subscriptionPeriodState(
+    plan.periodEnd,
+    annual ? 30 : 7,
+  );
+  const daysLeft = period?.daysRemaining ?? plan.daysLeft;
   return (
-    <div className="surface-sleek text-card-foreground surface-sleek rounded-2xl border-primary/40 bg-primary/5 overflow-hidden">
+    <div
+      className="surface-sleek text-card-foreground rounded-2xl border-primary/40 bg-primary/5 overflow-hidden"
+      data-testid="current-subscription"
+    >
       <div className="h-1.5 w-full bg-primary" />
       <div className="p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 space-y-2">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">
-              CURRENT M2M LICENSE PLAN
-            </p>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">SUBSCRIPTION PLAN</p>
             <div className="flex flex-wrap items-center gap-3">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
                 <Package className="h-5 w-5" />
               </span>
-              <h3 className="text-2xl font-semibold leading-tight">-</h3>
+              <h3 className="text-2xl font-semibold leading-tight">{FLEET_SUBSCRIPTION.name}</h3>
+              {period && (
+                <div className="inline-flex items-center rounded-full border border-transparent bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground shadow-sm transition-colors">
+                  <BadgeCheck className="mr-1 h-3.5 w-3.5" />
+                  {STATUS_LABEL[period.status]}
+                </div>
+              )}
             </div>
           </div>
           <div className="text-right shrink-0">
-            <p className="text-3xl font-semibold tabular-nums tracking-tight text-primary">-</p>
-            <p className="mt-1 text-xs text-muted-foreground">per device</p>
+            <p className="text-lg font-semibold tabular-nums tracking-tight text-primary truncate">
+              {subscriptionAmountLabel(cycle)}
+            </p>
           </div>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Fact
-            icon={Cpu}
-            label="Devices purchased"
-            value="-"
+            icon={Repeat}
+            label="Billing cycle"
+            value={annual ? "Annual" : "Monthly"}
+            hint={annual ? "Billed once a year" : "Billed every month"}
           />
           <Fact
-            icon={Wallet}
-            label="Total amount paid"
-            value="-"
+            icon={Cpu}
+            label="Devices covered"
+            value={plural(
+              plan.deviceCount,
+              "device",
+            )}
+          />
+          <Fact
+            icon={CalendarCheck}
+            label="Started on"
+            value={formatLongDate(plan.periodStart)}
           />
           <Fact
             icon={CalendarClock}
-            label="Date of purchase"
-            value="-"
+            label={daysLeft < 0 ? "Expired on" : "Expires on"}
+            value={formatLongDate(plan.periodEnd)}
+            hint={daysLeft < 0
+              ? `${plural(
+                Math.abs(daysLeft),
+                "day",
+              )} ago`
+              : `${plural(
+                daysLeft,
+                "day",
+              )} remaining`}
           />
           <Fact
             icon={RefreshCw}
-            label="Renewal price"
-            value="-"
+            label="Renewal"
+            value={period?.status === "active" ? `Available from ${formatLongDate(period.renewalOpensOn.toISOString())}` : "Available now"}
+            hint={period?.status === "active" ? "You can renew once this date is reached" : "Renew to keep your devices connected"}
           />
           <Fact
-            icon={CalendarClock}
-            label="Renews on"
-            value="-"
+            icon={Package}
+            label="Subscription covers"
+            value={`${SUBSCRIPTION_COVERS.length} services`}
+            hint={SUBSCRIPTION_COVERS.join(", ")}
           />
         </div>
       </div>
@@ -210,5 +148,6 @@ export function CurrentPlanCard() {
     );
   }
   const plan = licence.data?.data;
-  return plan ? <PlanBody plan={plan} /> : <NoPlanBody />;
+  // The design hides the card until there is a subscription.
+  return plan ? <PlanBody plan={plan} /> : null;
 }

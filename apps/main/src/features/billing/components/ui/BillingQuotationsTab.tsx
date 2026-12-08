@@ -3,6 +3,7 @@ import {
   getTenantQuotationQueryOptions, useTenantQuotation, useTenantQuotations,
 } from "@truckmoov/api/billing";
 import { queryClient } from "@truckmoov/api/lib/query-client";
+import { subscriptionPlanName } from "@truckmoov/app-core/apply/subscriptionPlan";
 import {
   Download, Search,
 } from "lucide-react";
@@ -245,7 +246,7 @@ export function BillingQuotationsTab() {
                     {qt.planName
                       ? (
                           <StatusPill
-                            label={qt.planName}
+                            label={subscriptionPlanName(qt.planName)}
                             tone="info"
                           />
                         )

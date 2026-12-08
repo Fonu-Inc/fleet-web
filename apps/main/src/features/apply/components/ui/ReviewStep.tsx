@@ -5,16 +5,14 @@ import type {
 import type { ReactNode } from "react";
 
 import { useQuery } from "@tanstack/react-query";
-import {
-  getOnboardingM2mPlansQueryOptions,
-  getPickupLocationsQueryOptions,
-} from "@truckmoov/api/auth";
+import { getPickupLocationsQueryOptions } from "@truckmoov/api/auth";
 
 import {
   pickupLocationLabel,
   requestedDeviceTotal,
 } from "@truckmoov/app-core/apply/applyTypes";
 
+import { subscriptionSummary } from "@truckmoov/app-core/apply/subscriptionPlan";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -24,6 +22,7 @@ import {
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import { ApplicationSaveButton } from "@/features/apply/components/ui/ApplicationSaveButton";
+import { useApplyDraftStore } from "@/features/apply/stores/applyDraftStore";
 import { applicationToDetails } from "@/features/apply/utils/applySchemas";
 
 type ReviewStepProps = {
@@ -54,8 +53,8 @@ export function ReviewStep({
   onEditDocuments,
   onSubmit,
 }: ReviewStepProps) {
-  const plansQuery = useQuery(getOnboardingM2mPlansQueryOptions());
-  const plan = plansQuery.data?.data.plans.find(entry => entry.code === application.m2mPlanCode);
+  // The billing cycle is kept with the draft: the API has no field for it yet.
+  const billingCycle = useApplyDraftStore(state => state.licence.billingCycle) ?? "monthly";
   const { organization } = application;
   const details = applicationToDetails(application);
   const savedFulfilment = application.fulfilment;
@@ -135,8 +134,8 @@ export function ReviewStep({
             </>
           )}
           <Field
-            label="License Plan"
-            value={plan?.name ?? application.m2mPlanCode ?? ""}
+            label="Subscription Plan"
+            value={subscriptionSummary(billingCycle)}
           />
           {application.telecomMaster?.numberType && (
             <Field

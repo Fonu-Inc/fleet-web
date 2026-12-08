@@ -9,6 +9,9 @@ import {
   useVerifyOnboardingPayment,
 } from "@truckmoov/api/auth";
 import {
+  FLEET_SUBSCRIPTION, subscriptionSummary,
+} from "@truckmoov/app-core/apply/subscriptionPlan";
+import {
   useEffect,
   useState,
 } from "react";
@@ -25,6 +28,7 @@ import {
   StepLayout,
 } from "@/features/get-started/components/StepParts";
 import { useOnboardingStockReview } from "@/features/get-started/hooks/useOnboardingStockReview";
+import { useApplyDraftStore } from "@/features/get-started/stores/applyDraftStore";
 import { formatCurrency } from "@/features/get-started/utils/formatCurrency";
 import {
   CARD_CLASS,
@@ -84,7 +88,7 @@ function paymentError(error: unknown) {
 }
 
 /**
- * Payment for the M2M package (main app: PaymentStep). Runs on the draft token; no account
+ * Payment for the fleet subscription (main app: PaymentStep). Runs on the draft token; no account
  * exists yet. The server prices the order from the device rows, so nothing here computes a
  * total. In demo mode the server settles the payment immediately; with a real provider the
  * browser redirects and the modal reopens to confirm by polling the order. As in the
@@ -102,6 +106,7 @@ export function PaymentStep({
   /** Sends the applicant back to Fleet Requirements when the order can't be priced. */
   onEditFleet: () => void;
 }) {
+  const billingCycle = useApplyDraftStore(state => state.licence.billingCycle) ?? "monthly";
   // Returning from the provider: confirm by polling until the webhook lands.
   const [
     pollStartedAt,
@@ -349,6 +354,7 @@ export function PaymentStep({
   const waitingForWebhook = confirming && pending;
   const pollTimedOut = waitingForWebhook && windowEnded;
   const plural = order.deviceCount === 1 ? "" : "s";
+  const cycleUnit = billingCycle === "annual" ? "year" : "month";
 
   return (
     <StepLayout>
@@ -361,7 +367,7 @@ export function PaymentStep({
       )}
       <StepHeading
         title="Payment"
-        description="Your application passed system verification. Pay your quotation, then schedule installation. Your subscription becomes active only after installation and final system verification."
+        description="Your application has been approved. Pay your quotation, then schedule installation. Your subscription becomes active only after installation and final system verification."
       />
 
       <div className="mt-[30px] space-y-4">
@@ -375,22 +381,21 @@ export function PaymentStep({
                 : <Pill tone="warning">Awaiting payment</Pill>}
           />
           <div className="rounded-[15px] bg-surface p-4">
-            <p className="text-xs text-muted-foreground">Selected M2M License Plan</p>
-            <div className="mt-1 flex flex-wrap items-end justify-between gap-2">
-              <span className="text-lg font-semibold text-heading">{order.planName}</span>
-              <span className="text-sm text-muted-foreground">
-                {`${order.deviceCount} Device${plural} × ${formatCurrency(order.perDeviceNgn)}`}
-              </span>
-            </div>
+            <p className="text-xs text-muted-foreground">Selected Subscription Plan</p>
+            <p className="mt-1 text-lg font-semibold text-heading">{subscriptionSummary(billingCycle)}</p>
+            {/* ponytail: the per-device price comes from the server's order, priced on its plan, not the cycle. */}
+            <p className="mt-1 text-sm text-muted-foreground">
+              {`Subscription price: ${formatCurrency(order.perDeviceNgn)} per ${cycleUnit}, per device`}
+            </p>
             <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
               <ShieldCheck className="mt-px size-4 shrink-0 text-brand-deep" />
-              Your M2M package is charged per device and includes the Fleet device, platform license, and
-              MTN connectivity where applicable.
+              Your subscription is charged per device and covers the tracking device, platform licence, SIM
+              and data connectivity. Installation is quoted separately below.
             </p>
           </div>
           <dl className="mt-4 space-y-2 text-sm">
             <Line
-              label={`M2M package (${order.deviceCount} devices)`}
+              label={`${FLEET_SUBSCRIPTION.name}, first ${cycleUnit} (${order.deviceCount} device${plural})`}
               value={formatCurrency(order.devicesNgn)}
             />
             <Line

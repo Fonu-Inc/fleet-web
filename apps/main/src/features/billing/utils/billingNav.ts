@@ -23,7 +23,7 @@ export type BillingTab = {
  */
 export const BILLING_TABS: BillingTab[] = [
   {
-    to: "/subscription", label: "Overview", hasPermissions: [], description: "An overview of your billing, active license plan, and related analytics.",
+    to: "/subscription", label: "Overview", hasPermissions: [], description: "An overview of your billing, subscription plan, and related analytics.",
   },
   {
     to: "/subscription/quotations", label: "Quotations", hasPermissions: [], description: "View and manage your quotations.",

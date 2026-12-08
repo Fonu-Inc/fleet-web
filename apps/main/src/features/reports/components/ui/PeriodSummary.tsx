@@ -8,6 +8,7 @@ import { getTenantLicenceQueryOptions } from "@truckmoov/api/billing";
 import {
   getReportsActivityTrendQueryOptions, getReportsSummaryQueryOptions,
 } from "@truckmoov/api/fleet";
+import { subscriptionPlanName } from "@truckmoov/app-core/apply/subscriptionPlan";
 import { formatWithPattern } from "@truckmoov/app-core/utils/time-utils";
 import {
   Activity, CheckCircle, CreditCard, FileText,
@@ -141,7 +142,7 @@ function subscriptionRow(licence: TenantLicence | null | undefined): Row {
   }
   if (licence.status === "ended") {
     return {
-      ...base, count: 0, detail: `${licence.planName}: ended`,
+      ...base, count: 0, detail: `${subscriptionPlanName(licence.planName)}: ended`,
     };
   }
   return {

@@ -5,6 +5,7 @@ import {
   getTenantInvoiceQueryOptions, useTenantInvoice, useTenantInvoices,
 } from "@truckmoov/api/billing";
 import { queryClient } from "@truckmoov/api/lib/query-client";
+import { subscriptionPlanName } from "@truckmoov/app-core/apply/subscriptionPlan";
 import {
   Download, Search,
 } from "lucide-react";
@@ -270,7 +271,7 @@ export function BillingInvoicesTab() {
                     {inv.planName
                       ? (
                           <StatusPill
-                            label={inv.planName}
+                            label={subscriptionPlanName(inv.planName)}
                             tone="info"
                           />
                         )

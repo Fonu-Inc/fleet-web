@@ -153,7 +153,7 @@ import paths.
 It runs the onboarding-applications API calls (`@truckmoov/api/auth`). The steps are:
 
 1. customer type
-2. details and M2M plan
+2. details and subscription billing cycle (one Fleet Management Subscription from `@truckmoov/app-core/apply/subscriptionPlan`; every application sends `m2m_standard`, and the cycle stays in the draft store)
 3. email code
 4. phone code
 5. fleet (vehicles and device requests)

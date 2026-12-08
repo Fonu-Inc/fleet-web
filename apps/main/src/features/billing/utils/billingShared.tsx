@@ -1,5 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type { BillingLine } from "@truckmoov/api/billing";
+import { subscriptionPlanName } from "@truckmoov/app-core/apply/subscriptionPlan";
 import {
   AlertCircle, Download, Eye,
 } from "lucide-react";
@@ -339,8 +340,8 @@ export function PlanSummary({ lines }: { lines: BillingLine[] }) {
     <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Selected M2M plan</p>
-          <p className="text-base font-semibold">{plan.name}</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Subscription plan</p>
+          <p className="text-base font-semibold">{subscriptionPlanName(plan.name)}</p>
         </div>
         <div className="text-right">
           <p className="text-xs text-muted-foreground">Price per device</p>
@@ -353,8 +354,8 @@ export function PlanSummary({ lines }: { lines: BillingLine[] }) {
         </p>
       </div>
       <p className="text-xs text-muted-foreground">
-        Your M2M plan is charged per device. The M2M device package includes the Fleet device,
-        platform license, and data/SIM where selected.
+        Your subscription is charged per device and covers the tracking device, platform licence, SIM
+        and data connectivity. Installation is charged separately.
       </p>
     </div>
   );

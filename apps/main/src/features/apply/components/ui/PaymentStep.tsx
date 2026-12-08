@@ -5,8 +5,11 @@ import {
   useStartOnboardingPayment,
   useVerifyOnboardingPayment,
 } from "@truckmoov/api/auth";
-import { OnboardingStockBreakdown } from "@truckmoov/reusables/components/onboarding-stock-breakdown";
+import {
+  FLEET_SUBSCRIPTION, subscriptionSummary,
+} from "@truckmoov/app-core/apply/subscriptionPlan";
 
+import { OnboardingStockBreakdown } from "@truckmoov/reusables/components/onboarding-stock-breakdown";
 import { OnboardingStockReviewPanel } from "@truckmoov/reusables/components/onboarding-stock-review";
 import { useOnboardingStockReview } from "@truckmoov/reusables/hooks/use-onboarding-stock-review";
 import {
@@ -15,13 +18,14 @@ import {
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
+
 import {
   useEffect,
   useState,
 } from "react";
-
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
+import { useApplyDraftStore } from "@/features/apply/stores/applyDraftStore";
 import { formatCurrency } from "@/lib/currency";
 
 type PaymentStepProps = {
@@ -132,6 +136,7 @@ export function PaymentStep({
     setEditingAlternatives,
   ] = useState(false);
   const order = review?.order ?? orderData?.order;
+  const billingCycle = useApplyDraftStore(state => state.licence.billingCycle) ?? "monthly";
   const payable = review ? review.order.deviceCount > 0 : orderData?.payable === true;
   const stockReviewPanel = review ? (
     <OnboardingStockReviewPanel
@@ -359,7 +364,7 @@ export function PaymentStep({
       <div>
         <h2 className="text-lg font-semibold text-foreground">Payment</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Your application passed system verification. Pay your quotation, then schedule
+          Your application has been approved. Pay your quotation, then schedule
           installation. Your subscription becomes active only after installation and final system
           verification.
         </p>
@@ -391,24 +396,24 @@ export function PaymentStep({
 
         <div className="mt-4 rounded-xl border border-border/60 bg-muted/20 p-4">
           <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
-            Selected M2M License Plan
+            Selected Subscription Plan
           </p>
           <div className="mt-1 flex flex-wrap items-end justify-between gap-2">
-            <span className="text-lg font-semibold text-foreground">{order.planName}</span>
-            <span className="text-sm text-muted-foreground">
-              {`${order.deviceCount} Device${order.deviceCount === 1 ? "" : "s"} × ${formatCurrency(order.perDeviceNgn)}`}
-            </span>
+            <p className="text-lg font-semibold text-foreground">{subscriptionSummary(billingCycle)}</p>
+            {/* ponytail: the order is priced by the server (its plan price per device), not by billing cycle yet. */}
+            <p className="text-sm text-muted-foreground">
+              {`Subscription price: ${formatCurrency(order.perDeviceNgn)} per ${billingCycle === "annual" ? "year" : "month"}, per device`}
+            </p>
           </div>
           <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
             <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-            Your M2M package is charged per device and includes the Fleet device, platform license, and
-            MTN connectivity where applicable.
+            Your subscription is charged per device and covers the tracking device, platform licence, SIM and data connectivity. Installation is quoted separately below.
           </p>
         </div>
 
         <dl className="mt-4 space-y-2 text-sm">
           <Line
-            label={`M2M package (${order.deviceCount} devices)`}
+            label={`${FLEET_SUBSCRIPTION.name}, first ${billingCycle === "annual" ? "year" : "month"} (${order.deviceCount} device${order.deviceCount === 1 ? "" : "s"})`}
             value={formatCurrency(order.devicesNgn)}
           />
           <Line

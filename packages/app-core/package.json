@@ -11,6 +11,7 @@
     "./eslint-config": "./src/lib/eslint-config.mjs",
     "./apply/applyTypes": "./src/apply/applyTypes.ts",
     "./apply/companyName": "./src/apply/companyName.ts",
+    "./apply/subscriptionPlan": "./src/apply/subscriptionPlan.ts",
     "./apply/vehicleSheet": "./src/apply/vehicleSheet.ts",
     "./apply/vehicleSheetFile": "./src/apply/vehicleSheetFile.ts",
     "./geo/nigeria": "./src/geo/nigeria.ts",
