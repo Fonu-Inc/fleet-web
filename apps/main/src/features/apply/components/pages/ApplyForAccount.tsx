@@ -233,6 +233,7 @@ export default function ApplyForAccount() {
   const storedStepRef = useRef(readStoredStep());
 
   const setLicence = useApplyDraftStore(state => state.setLicence);
+  const billingCycle = useApplyDraftStore(state => state.licence.billingCycle);
   const returning = useApplyDraftStore(state => state.returning);
   const setReturning = useApplyDraftStore(state => state.setReturning);
   const pendingSignature = useApplyDraftStore(state => state.pendingSignature);
@@ -362,6 +363,8 @@ export default function ApplyForAccount() {
       form.reset(applicationToDetails(application));
       if (application.m2mPlanCode)
         setLicence({ licensePlan: application.m2mPlanCode });
+      if (application.billingCycle)
+        setLicence({ billingCycle: application.billingCycle });
 
       // Past review, the stage decides the screen: payment opens after provisioning, and the
       // provider redirects back here (`?payment=return`) to confirm.
@@ -526,6 +529,7 @@ export default function ApplyForAccount() {
       // One subscription now: every application carries the same plan code.
       SUBSCRIPTION_PLAN_CODE,
       isReturning,
+      billingCycle,
     );
     let id = applicationId;
     try {

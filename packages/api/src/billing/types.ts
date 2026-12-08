@@ -5,7 +5,7 @@ export type BillingPagedResponse<T> = ServerResponse<BillingPage<T>>
 
 export type BillingPlanStatusFilter = 'all' | 'active' | 'inactive'
 export type PriceItemType = 'm2m_plan' | 'installation_fee' | 'telecom_master_sim'
-export type PriceField = 'year1' | 'renewal' | 'enterprise' | 'owner_operator' | 'unit_price'
+export type PriceField = 'year1' | 'renewal' | 'monthly' | 'enterprise' | 'owner_operator' | 'unit_price'
 export type QuotationStatus = 'draft' | 'pending_review' | 'sent' | 'accepted' | 'expired' | 'cancelled'
 export type QuotationPaymentStatusFilter = 'complete' | 'incomplete'
 export type InvoiceKind = 'renewal' | 'first'
@@ -23,6 +23,8 @@ export type PlanView = {
   description: string
   perDeviceYear1Ngn: number
   perDeviceRenewalNgn: number
+  /** Null: not sold monthly. */
+  perDeviceMonthlyNgn: number | null
   validityDays: number
   components: string[]
   isActive: boolean
@@ -57,6 +59,7 @@ export type CreatePlanBody = {
   description?: string
   perDeviceYear1Ngn: number
   perDeviceRenewalNgn: number
+  perDeviceMonthlyNgn?: number | null
   validityDays?: number
   components?: string[]
   isActive?: boolean
@@ -70,6 +73,8 @@ export type UpdatePlanBody = {
   components?: string[]
   perDeviceYear1Ngn?: number
   perDeviceRenewalNgn?: number
+  /** Null stops selling the plan monthly. */
+  perDeviceMonthlyNgn?: number | null
   reason?: string
   effectiveDate?: string
 }

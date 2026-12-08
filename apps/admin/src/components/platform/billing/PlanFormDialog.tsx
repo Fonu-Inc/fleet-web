@@ -38,6 +38,8 @@ type FormState = {
   description: string;
   year1: string;
   renewal: string;
+  /** Empty: not sold monthly. */
+  monthly: string;
   validity: string;
   components: string[];
   isActive: boolean;
@@ -45,7 +47,7 @@ type FormState = {
   effectiveDate: string;
 };
 
-type FormErrors = PriceChangeErrors & Partial<Record<"code" | "name" | "year1" | "renewal" | "validity", string>>;
+type FormErrors = PriceChangeErrors & Partial<Record<"code" | "name" | "year1" | "renewal" | "monthly" | "validity", string>>;
 
 const DEFAULT_VALIDITY_DAYS = 365;
 const MAX_COMPONENTS = 20;
@@ -58,6 +60,7 @@ function initialState(plan?: PlanView | null): FormState {
     description: plan?.description ?? "",
     year1: plan ? String(plan.perDeviceYear1Ngn) : "",
     renewal: plan ? String(plan.perDeviceRenewalNgn) : "",
+    monthly: plan?.perDeviceMonthlyNgn == null ? "" : String(plan.perDeviceMonthlyNgn),
     validity: String(plan?.validityDays ?? DEFAULT_VALIDITY_DAYS),
     components: plan?.components ?? [],
     isActive: plan?.isActive ?? true,
@@ -71,10 +74,16 @@ function isPositiveInt(value: string) {
   return value.trim() !== "" && Number.isInteger(n) && n >= 1;
 }
 
+function monthlyPrice(form: FormState) {
+  return form.monthly.trim() === "" ? null : Number(form.monthly);
+}
+
 function priceChanged(form: FormState, plan?: PlanView | null) {
   if (!plan)
     return false;
-  return Number(form.year1) !== plan.perDeviceYear1Ngn || Number(form.renewal) !== plan.perDeviceRenewalNgn;
+  return Number(form.year1) !== plan.perDeviceYear1Ngn
+    || Number(form.renewal) !== plan.perDeviceRenewalNgn
+    || monthlyPrice(form) !== plan.perDeviceMonthlyNgn;
 }
 
 const CODE_PATTERN = /^[a-z][a-z0-9_]{1,63}$/;
@@ -94,6 +103,8 @@ function validateBasics(form: FormState, isEdit: boolean): FormErrors {
     errors.year1 = "Enter a whole number greater than zero.";
   if (!isPositiveInt(form.renewal))
     errors.renewal = "Enter a whole number greater than zero.";
+  if (form.monthly.trim() !== "" && !isPositiveInt(form.monthly))
+    errors.monthly = "Enter a whole number greater than zero, or leave it empty.";
   if (!isPositiveInt(form.validity))
     errors.validity = "Enter a whole number of days, at least 1.";
   return errors;
@@ -119,6 +130,7 @@ function toCreateBody(form: FormState): CreatePlanBody {
     description: form.description.trim(),
     perDeviceYear1Ngn: Number(form.year1),
     perDeviceRenewalNgn: Number(form.renewal),
+    perDeviceMonthlyNgn: monthlyPrice(form),
     validityDays: Number(form.validity),
     components: form.components,
     isActive: form.isActive,
@@ -142,6 +154,7 @@ function toUpdateBody(form: FormState, plan: PlanView): UpdatePlanBody {
     ...body,
     perDeviceYear1Ngn: Number(form.year1),
     perDeviceRenewalNgn: Number(form.renewal),
+    perDeviceMonthlyNgn: monthlyPrice(form),
     reason: form.reason.trim(),
     effectiveDate: form.effectiveDate,
   };
@@ -382,7 +395,7 @@ function PlanFormBody({
           />
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <TextField
             id="plan-year1"
             label="Year-1 price (NGN)"
@@ -410,6 +423,20 @@ function PlanFormBody({
               e.target.value,
             )}
             error={errors.renewal}
+          />
+          <TextField
+            id="plan-monthly"
+            label="Monthly price (NGN)"
+            type="number"
+            min={1}
+            step={1}
+            placeholder="Not sold monthly"
+            value={form.monthly}
+            onChange={e => set(
+              "monthly",
+              e.target.value,
+            )}
+            error={errors.monthly}
           />
           <TextField
             id="plan-validity"
@@ -470,6 +497,13 @@ function PlanFormBody({
               to
               {" "}
               {formatNgn(Number(form.renewal) || 0)}
+              , monthly
+              {" "}
+              {plan.perDeviceMonthlyNgn == null ? "not sold" : formatNgn(plan.perDeviceMonthlyNgn)}
+              {" "}
+              to
+              {" "}
+              {monthlyPrice(form) == null ? "not sold" : formatNgn(monthlyPrice(form) ?? 0)}
               .
             </p>
             <PriceChangeFields

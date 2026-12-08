@@ -1,12 +1,14 @@
 "use client";
 
 import type { BillingCycle } from "@truckmoov/app-core/apply/subscriptionPlan";
+import { useQuery } from "@tanstack/react-query";
+import { getOnboardingM2mPlansQueryOptions } from "@truckmoov/api/auth";
 import {
-  BILLING_CYCLES, FLEET_SUBSCRIPTION, subscriptionAmountLabel,
+  BILLING_CYCLES, FLEET_SUBSCRIPTION, sellsMonthly, subscriptionAmountLabel, subscriptionPlanOf, subscriptionPriceNgn,
 } from "@truckmoov/app-core/apply/subscriptionPlan";
 import { Play } from "lucide-react";
 import {
-  useId, useState,
+  useEffect, useId, useState,
 } from "react";
 import { SectionHeading } from "@/features/get-started/components/StepParts";
 import {
@@ -49,6 +51,27 @@ export function SubscriptionPlanSection({
     setExpanded,
   ] = useState(false);
   const moreId = useId();
+  const plansQuery = useQuery(getOnboardingM2mPlansQueryOptions());
+  const plan = subscriptionPlanOf(plansQuery.data?.data.plans);
+  const monthly = sellsMonthly(plan);
+  const price = subscriptionPriceNgn(
+    plan,
+    cycle,
+  );
+
+  // Monthly shows only once the plan has a monthly price; the server refuses it otherwise.
+  useEffect(
+    () => {
+      if (plan && !monthly && cycle === "monthly")
+        onCycleChange("annual");
+    },
+    [
+      plan,
+      monthly,
+      cycle,
+      onCycleChange,
+    ],
+  );
   const keyFeatures = FLEET_SUBSCRIPTION.features.slice(
     0,
     FLEET_SUBSCRIPTION.keyFeatureCount,
@@ -68,36 +91,45 @@ export function SubscriptionPlanSection({
             <p className="mt-1 text-sm text-muted-foreground">
               Tracking device, MTN connectivity and platform access to track, secure and manage your vehicle.
             </p>
-            <p className="mt-2 text-2xl font-bold text-heading">{subscriptionAmountLabel(cycle)}</p>
+            <p className="mt-2 text-2xl font-bold text-heading">
+              {price == null
+                ? (plansQuery.isError ? "Price unavailable" : "Loading price…")
+                : subscriptionAmountLabel(
+                    price,
+                    cycle,
+                  )}
+            </p>
           </div>
-          <div
-            role="radiogroup"
-            aria-label="Billing cycle"
-            className="relative grid w-fit shrink-0 grid-cols-2 rounded-full border-[0.5px] border-border bg-surface p-0.5"
-          >
-            <span
-              aria-hidden="true"
-              className={cn(
-                "pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded-full bg-brand-deep transition-transform duration-300 ease-out motion-reduce:transition-none",
-                cycle === "annual" && "translate-x-full",
-              )}
-            />
-            {BILLING_CYCLES.map(option => (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={cycle === option.value}
-                onClick={() => onCycleChange(option.value)}
+          {monthly && (
+            <div
+              role="radiogroup"
+              aria-label="Billing cycle"
+              className="relative grid w-fit shrink-0 grid-cols-2 rounded-full border-[0.5px] border-border bg-surface p-0.5"
+            >
+              <span
+                aria-hidden="true"
                 className={cn(
-                  "relative z-10 h-7 cursor-pointer rounded-full px-3 text-xs font-semibold transition-colors",
-                  cycle === option.value ? "text-field-soft" : "text-muted-foreground hover:text-heading",
+                  "pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded-full bg-brand-deep transition-transform duration-300 ease-out motion-reduce:transition-none",
+                  cycle === "annual" && "translate-x-full",
                 )}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+              />
+              {BILLING_CYCLES.map(option => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={cycle === option.value}
+                  onClick={() => onCycleChange(option.value)}
+                  className={cn(
+                    "relative z-10 h-7 cursor-pointer rounded-full px-3 text-xs font-semibold transition-colors",
+                    cycle === option.value ? "text-field-soft" : "text-muted-foreground hover:text-heading",
+                  )}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <div className="mt-4">
           <h5 className="mb-2 text-sm font-semibold text-heading">What’s included</h5>

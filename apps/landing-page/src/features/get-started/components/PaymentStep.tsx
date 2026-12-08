@@ -354,7 +354,9 @@ export function PaymentStep({
   const waitingForWebhook = confirming && pending;
   const pollTimedOut = waitingForWebhook && windowEnded;
   const plural = order.deviceCount === 1 ? "" : "s";
-  const cycleUnit = billingCycle === "annual" ? "year" : "month";
+  // The server prices the order on the application's saved cycle; the draft only fills in for an older API.
+  const orderCycle = order.billingCycle ?? billingCycle;
+  const cycleUnit = orderCycle === "annual" ? "year" : "month";
 
   return (
     <StepLayout>
@@ -382,8 +384,7 @@ export function PaymentStep({
           />
           <div className="rounded-[15px] bg-surface p-4">
             <p className="text-xs text-muted-foreground">Selected Subscription Plan</p>
-            <p className="mt-1 text-lg font-semibold text-heading">{subscriptionSummary(billingCycle)}</p>
-            {/* ponytail: the per-device price comes from the server's order, priced on its plan, not the cycle. */}
+            <p className="mt-1 text-lg font-semibold text-heading">{subscriptionSummary(orderCycle)}</p>
             <p className="mt-1 text-sm text-muted-foreground">
               {`Subscription price: ${formatCurrency(order.perDeviceNgn)} per ${cycleUnit}, per device`}
             </p>

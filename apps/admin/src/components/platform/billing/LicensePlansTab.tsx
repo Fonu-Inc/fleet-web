@@ -59,7 +59,7 @@ type ProductRow = {
   plan: PlanView;
 };
 
-// All first-year products, then all renewals — the design app's order.
+// All first-year products, then all renewals (the design app's order), then monthly prices.
 function toProducts(plans: PlanView[]): ProductRow[] {
   const year1 = plans.map(plan => ({
     key: `${plan.code}:year1`, name: `${plan.code.toUpperCase()}_Yr1`, priceNgn: plan.perDeviceYear1Ngn, plan,
@@ -67,9 +67,17 @@ function toProducts(plans: PlanView[]): ProductRow[] {
   const renewals = plans.map(plan => ({
     key: `${plan.code}:renewal`, name: `${plan.code.toUpperCase()}_RENEW`, priceNgn: plan.perDeviceRenewalNgn, plan,
   }));
+  const monthly = plans.flatMap(plan => plan.perDeviceMonthlyNgn == null
+    ? []
+    : [
+        {
+          key: `${plan.code}:monthly`, name: `${plan.code.toUpperCase()}_MONTHLY`, priceNgn: plan.perDeviceMonthlyNgn, plan,
+        },
+      ]);
   return [
     ...year1,
     ...renewals,
+    ...monthly,
   ];
 }
 

@@ -14,6 +14,7 @@ import type {
   OnboardingApplication,
   OnboardingApplicationDetails,
   OnboardingApplicationVehicle,
+  OnboardingBillingCycle,
   OnboardingVehicleInput,
 } from "@truckmoov/api/auth";
 import type { ApplicantCustomerType } from "@truckmoov/app-core/apply/applyTypes";
@@ -332,6 +333,8 @@ export function detailsToPayload(
   customerType: ApplicantCustomerType,
   m2mPlanCode: string,
   returningCustomer: boolean,
+  /** Omitted keeps the saved cycle. */
+  billingCycle?: OnboardingBillingCycle,
 ): OnboardingApplicationDetails {
   const enterprise = customerType === "enterprise";
   const optional = (value: string) => value.trim() || undefined;
@@ -349,6 +352,7 @@ export function detailsToPayload(
     city: values.city.trim(),
     state: values.state,
     m2mPlanCode: optional(m2mPlanCode),
+    billingCycle,
     rcNumber: enterprise ? optional(values.rcNumber) : undefined,
     taxIdentificationNumber: enterprise ? optional(values.taxIdentificationNumber) : undefined,
     identificationType: values.identificationType || undefined,

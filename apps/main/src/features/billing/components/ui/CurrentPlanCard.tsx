@@ -53,6 +53,7 @@ function PlanBody({ plan }: { plan: TenantLicence }) {
     annual ? 30 : 7,
   );
   const daysLeft = period?.daysRemaining ?? plan.daysLeft;
+  const price = plan.renewalPricePerDeviceNgn ?? plan.pricePerDeviceNgn;
   return (
     <div
       className="surface-sleek text-card-foreground rounded-2xl border-primary/40 bg-primary/5 overflow-hidden"
@@ -76,11 +77,16 @@ function PlanBody({ plan }: { plan: TenantLicence }) {
               )}
             </div>
           </div>
-          <div className="text-right shrink-0">
-            <p className="text-lg font-semibold tabular-nums tracking-tight text-primary truncate">
-              {subscriptionAmountLabel(cycle)}
-            </p>
-          </div>
+          {price != null && (
+            <div className="text-right shrink-0">
+              <p className="text-lg font-semibold tabular-nums tracking-tight text-primary truncate">
+                {subscriptionAmountLabel(
+                  price,
+                  cycle,
+                )}
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

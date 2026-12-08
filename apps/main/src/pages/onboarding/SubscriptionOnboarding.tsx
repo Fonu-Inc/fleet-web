@@ -31,6 +31,14 @@ export default function SubscriptionOnboarding() {
   // ponytail: the API still sells tier plans (starter / professional / enterprise). Until it
   // offers the one subscription, checkout uses its first plan with a listed price.
   const checkoutPlan = plansQuery.data?.data.plans.find(plan => !plan.customPricing) ?? null;
+  const yearly = checkoutPlan?.yearlyMonthlyEquivalentNgn;
+  const prices = checkoutPlan
+    ? {
+        monthly: checkoutPlan.monthlyPriceNgn,
+        annual: yearly == null ? null : yearly * 12,
+      }
+    : undefined;
+  const price = prices?.[cycle];
 
   const handleContinue = async () => {
     if (!checkoutPlan) {
@@ -71,12 +79,16 @@ export default function SubscriptionOnboarding() {
       <SubscriptionPlanCard
         cycle={cycle}
         onCycleChange={setCycle}
+        prices={prices}
       />
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
         <p className="text-sm text-muted-foreground">
           Subscription amount:
           {" "}
-          {subscriptionAmountLabel(cycle)}
+          {price == null ? "—" : subscriptionAmountLabel(
+            price,
+            cycle,
+          )}
         </p>
         <Button
           onClick={() => void handleContinue()}

@@ -29,6 +29,7 @@ const PRICE_HISTORY_LIMIT = 10;
 const FIELD_LABEL: Record<PriceField, string> = {
   year1: "Year-1 price",
   renewal: "Renewal price",
+  monthly: "Monthly price",
   enterprise: "Enterprise installation",
   owner_operator: "Owner-operator installation",
   unit_price: "Telecom Master SIM",
@@ -183,6 +184,11 @@ export function PlanDetailsDialog({
               icon={RefreshCw}
               label="Renewal price"
               value={formatNgn(current.perDeviceRenewalNgn)}
+            />
+            <Tile
+              icon={Coins}
+              label="Monthly price"
+              value={current.perDeviceMonthlyNgn == null ? "Not sold monthly" : formatNgn(current.perDeviceMonthlyNgn)}
             />
             <Tile
               icon={CalendarClock}

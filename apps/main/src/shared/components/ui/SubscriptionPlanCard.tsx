@@ -1,10 +1,12 @@
 import type { BillingCycle } from "@truckmoov/app-core/apply/subscriptionPlan";
+import { useQuery } from "@tanstack/react-query";
+import { getOnboardingM2mPlansQueryOptions } from "@truckmoov/api/auth";
 import {
-  BILLING_CYCLES, FLEET_SUBSCRIPTION, subscriptionAmountLabel,
+  BILLING_CYCLES, FLEET_SUBSCRIPTION, sellsMonthly, subscriptionAmountLabel, subscriptionPlanOf, subscriptionPriceNgn,
 } from "@truckmoov/app-core/apply/subscriptionPlan";
 import { Play } from "lucide-react";
 import {
-  useId, useState,
+  useEffect, useId, useState,
 } from "react";
 import { Button } from "@/components/shadcn/button";
 import { cn } from "@/lib/utils";
@@ -33,10 +35,12 @@ function FeatureList({ items }: { items: readonly string[] }) {
  * chosen billing cycle, the Monthly / Annual switch, and the inclusions with View more.
  */
 export function SubscriptionPlanCard({
-  cycle, onCycleChange, className,
+  cycle, onCycleChange, prices, className,
 }: {
   cycle: BillingCycle;
   onCycleChange: (cycle: BillingCycle) => void;
+  /** Per-device prices to show instead of the onboarding M2M plan's (null: not sold on that cycle). */
+  prices?: Record<BillingCycle, number | null>;
   className?: string;
 }) {
   const [
@@ -44,6 +48,31 @@ export function SubscriptionPlanCard({
     setExpanded,
   ] = useState(false);
   const moreId = useId();
+  const plansQuery = useQuery({
+    ...getOnboardingM2mPlansQueryOptions(),
+    enabled: !prices,
+  });
+  const plan = subscriptionPlanOf(plansQuery.data?.data.plans);
+  const loaded = Boolean(prices || plan);
+  const monthly = prices ? prices.monthly != null : sellsMonthly(plan);
+  const price = prices ? prices[cycle] : subscriptionPriceNgn(
+    plan,
+    cycle,
+  );
+
+  // Monthly shows only once the plan has a monthly price; the server refuses it otherwise.
+  useEffect(
+    () => {
+      if (loaded && !monthly && cycle === "monthly")
+        onCycleChange("annual");
+    },
+    [
+      loaded,
+      monthly,
+      cycle,
+      onCycleChange,
+    ],
+  );
   const keyFeatures = FLEET_SUBSCRIPTION.features.slice(
     0,
     FLEET_SUBSCRIPTION.keyFeatureCount,
@@ -69,37 +98,46 @@ export function SubscriptionPlanCard({
             <p className="mt-1 text-sm text-muted-foreground">
               Tracking device, MTN connectivity and platform access to track, secure and manage your vehicle.
             </p>
-            <p className="mt-2 text-2xl font-bold text-foreground">{subscriptionAmountLabel(cycle)}</p>
+            <p className="mt-2 text-2xl font-bold text-foreground">
+              {price == null
+                ? (plansQuery.isError ? "Price unavailable" : "Loading price…")
+                : subscriptionAmountLabel(
+                    price,
+                    cycle,
+                  )}
+            </p>
           </div>
-          <div
-            role="radiogroup"
-            aria-label="Billing cycle"
-            className="relative grid w-fit shrink-0 grid-cols-2 rounded-full border border-border bg-background p-0.5"
-          >
-            <span
-              aria-hidden="true"
-              className={cn(
-                "pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded-full border border-primary/30 bg-primary/20 transition-transform duration-300 ease-out motion-reduce:transition-none",
-                cycle === "annual" && "translate-x-full",
-              )}
-            />
-            {BILLING_CYCLES.map(option => (
-              <Button
-                key={option.value}
-                type="button"
-                role="radio"
-                variant="ghost"
-                aria-checked={cycle === option.value}
-                onClick={() => onCycleChange(option.value)}
+          {monthly && (
+            <div
+              role="radiogroup"
+              aria-label="Billing cycle"
+              className="relative grid w-fit shrink-0 grid-cols-2 rounded-full border border-border bg-background p-0.5"
+            >
+              <span
+                aria-hidden="true"
                 className={cn(
-                  "relative z-10 h-7 rounded-full px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  cycle === option.value ? "text-foreground dark:text-primary" : "text-muted-foreground hover:text-foreground",
+                  "pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded-full border border-primary/30 bg-primary/20 transition-transform duration-300 ease-out motion-reduce:transition-none",
+                  cycle === "annual" && "translate-x-full",
                 )}
-              >
-                {option.label}
-              </Button>
-            ))}
-          </div>
+              />
+              {BILLING_CYCLES.map(option => (
+                <Button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  variant="ghost"
+                  aria-checked={cycle === option.value}
+                  onClick={() => onCycleChange(option.value)}
+                  className={cn(
+                    "relative z-10 h-7 rounded-full px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    cycle === option.value ? "text-foreground dark:text-primary" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {option.label}
+                </Button>
+              ))}
+            </div>
+          )}
         </div>
         <div className="mt-4">
           <h5 className="mb-2 text-sm font-semibold text-foreground">What’s included</h5>

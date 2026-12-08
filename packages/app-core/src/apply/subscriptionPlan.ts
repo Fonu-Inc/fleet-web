@@ -1,11 +1,10 @@
+import type { OnboardingM2mPlan } from "@truckmoov/api/auth";
+
 /**
  * The one customer subscription, Fleet Management Subscription, billed monthly or annually
- * with the same inclusions (the design app's `Wu`, `dmt`, `qse`, `r_`, `eW`).
- *
- * ponytail: the onboarding API still lists two plans (`m2m_standard`, `m2m_advance`) with
- * year-one and renewal prices, and has no billing-cycle field or monthly price. Until it
- * serves one plan with monthly and annual prices, the prices below are the design's figures
- * and applications are sent with `SUBSCRIPTION_PLAN_CODE`.
+ * with the same inclusions (the design app's `Wu`, `dmt`, `qse`, `r_`, `eW`). Prices come
+ * from the onboarding plans API (`SUBSCRIPTION_PLAN_CODE`); a plan sells monthly only once
+ * an admin gives it a monthly price.
  */
 
 export type BillingCycle = "monthly" | "annual";
@@ -24,7 +23,7 @@ export const BILLING_CYCLES: Array<{
   },
 ];
 
-/** The server plan code every application is sent with (see the note above). */
+/** The server plan code every application is sent with. */
 export const SUBSCRIPTION_PLAN_CODE = "m2m_standard";
 
 export const FLEET_SUBSCRIPTION = {
@@ -56,15 +55,25 @@ export const SUBSCRIPTION_COVERS = [
   "Data connectivity",
 ] as const;
 
-/** Per device. */
-export const SUBSCRIPTION_PRICE_NGN: Record<BillingCycle, number> = {
-  monthly: 77000,
-  annual: 128000,
-};
+/** The subscription's plan in the onboarding plans list. */
+export function subscriptionPlanOf(plans: OnboardingM2mPlan[] | undefined) {
+  return plans?.find(plan => plan.code === SUBSCRIPTION_PLAN_CODE) ?? null;
+}
+
+export function sellsMonthly(plan: OnboardingM2mPlan | null) {
+  return plan?.perDeviceMonthlyNgn != null;
+}
+
+/** First-period price per device on a cycle; null when the plan isn't sold on it. */
+export function subscriptionPriceNgn(plan: OnboardingM2mPlan | null, cycle: BillingCycle) {
+  if (!plan)
+    return null;
+  return cycle === "monthly" ? plan.perDeviceMonthlyNgn : plan.perDeviceYear1Ngn;
+}
 
 /** "₦77,000 per month" / "₦128,000 per year". */
-export function subscriptionAmountLabel(cycle: BillingCycle) {
-  return `₦${SUBSCRIPTION_PRICE_NGN[cycle].toLocaleString("en-NG")} per ${cycle === "annual" ? "year" : "month"}`;
+export function subscriptionAmountLabel(priceNgn: number, cycle: BillingCycle) {
+  return `₦${priceNgn.toLocaleString("en-NG")} per ${cycle === "annual" ? "year" : "month"}`;
 }
 
 /** "Fleet Management Subscription, billed monthly". */

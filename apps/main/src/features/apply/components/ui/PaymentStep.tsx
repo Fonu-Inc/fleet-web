@@ -351,6 +351,9 @@ export function PaymentStep({
   }
   const waitingForWebhook = confirming && pending;
   const pollTimedOut = waitingForWebhook && windowEnded;
+  // The server prices the order on the application's saved cycle; the draft only fills in for an older API.
+  const orderCycle = order.billingCycle ?? billingCycle;
+  const cycleUnit = orderCycle === "annual" ? "year" : "month";
 
   return (
     <div className="space-y-6">
@@ -399,10 +402,9 @@ export function PaymentStep({
             Selected Subscription Plan
           </p>
           <div className="mt-1 flex flex-wrap items-end justify-between gap-2">
-            <p className="text-lg font-semibold text-foreground">{subscriptionSummary(billingCycle)}</p>
-            {/* ponytail: the order is priced by the server (its plan price per device), not by billing cycle yet. */}
+            <p className="text-lg font-semibold text-foreground">{subscriptionSummary(orderCycle)}</p>
             <p className="text-sm text-muted-foreground">
-              {`Subscription price: ${formatCurrency(order.perDeviceNgn)} per ${billingCycle === "annual" ? "year" : "month"}, per device`}
+              {`Subscription price: ${formatCurrency(order.perDeviceNgn)} per ${cycleUnit}, per device`}
             </p>
           </div>
           <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
@@ -413,7 +415,7 @@ export function PaymentStep({
 
         <dl className="mt-4 space-y-2 text-sm">
           <Line
-            label={`${FLEET_SUBSCRIPTION.name}, first ${billingCycle === "annual" ? "year" : "month"} (${order.deviceCount} device${order.deviceCount === 1 ? "" : "s"})`}
+            label={`${FLEET_SUBSCRIPTION.name}, first ${cycleUnit} (${order.deviceCount} device${order.deviceCount === 1 ? "" : "s"})`}
             value={formatCurrency(order.devicesNgn)}
           />
           <Line

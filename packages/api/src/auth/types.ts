@@ -4301,6 +4301,7 @@ export type OnboardingApplication = {
   }
   contact: { fullName: string, role: string | null }
   m2mPlanCode: string | null
+  billingCycle: OnboardingBillingCycle
   telecomMaster?: { numberType: OnboardingTelecomMasterNumberType | null, msisdn: string | null }
   registry: {
     rcNumber: string | null
@@ -4343,6 +4344,8 @@ export type OnboardingApplicationDetails = {
   city: string
   state: string
   m2mPlanCode?: string
+  /** Omitted on update keeps the saved cycle; 'monthly' needs a monthly-priced plan. */
+  billingCycle?: OnboardingBillingCycle
   rcNumber?: string
   taxIdentificationNumber?: string
   identificationType?: OnboardingIdentificationType
@@ -4440,6 +4443,9 @@ export type OnboardingM2mPlan = {
   description: string
   perDeviceYear1Ngn: number
   perDeviceRenewalNgn: number
+  /** Null until an admin prices the plan monthly; until then it sells annually only. */
+  perDeviceMonthlyNgn: number | null
+  validityDays: number
 }
 export type OnboardingM2mPlansResponse = ServerResponse<{ plans: OnboardingM2mPlan[], telecomMasterSimNgn?: number }>
 export type OnboardingEmailAvailabilityResponse = ServerResponse<{ available: boolean }>
@@ -4509,10 +4515,15 @@ export type OnboardingVehicleImportColumn = {
 export type OnboardingVehicleImportColumnsResponse = ServerResponse<{ columns: OnboardingVehicleImportColumn[] }>
 
 /** The order, priced by the server from the application's own device rows (TRU-FE-14). */
+export type OnboardingBillingCycle = 'monthly' | 'annual'
+
 export type OnboardingOrder = {
   deviceLines?: { manufacturer: string; model: string; quantity: number }[]
   planCode: string
   planName: string
+  billingCycle: OnboardingBillingCycle
+  /** Days the first period covers: 30 monthly, the plan's validity annually. */
+  periodDays: number
   deviceCount: number
   perDeviceNgn: number
   devicesNgn: number
