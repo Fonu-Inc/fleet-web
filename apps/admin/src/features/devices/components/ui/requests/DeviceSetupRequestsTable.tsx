@@ -20,7 +20,7 @@ import {
   TableRow,
 } from "@/components/shadcn/table";
 import {
-  getQueueStatusConfig, isPendingReview,
+  getApprovedStage, getQueueStatusConfig, isPendingReview,
 } from "./deviceSetupConfig";
 
 type Props = {
@@ -65,6 +65,7 @@ export function DeviceSetupRequestsTable({
         <TableBody>
           {requests.map((request) => {
             const status = getQueueStatusConfig(request.status);
+            const stage = getApprovedStage(request.status);
             const isPending = isPendingReview(request.status);
             const ready = request.status === "ready_for_installation" && !request.stockManaged;
             return (
@@ -93,6 +94,7 @@ export function DeviceSetupRequestsTable({
                   >
                     {status.label}
                   </Badge>
+                  {stage && <p className="mt-1 text-xs text-muted-foreground whitespace-nowrap">{stage}</p>}
                 </TableCell>
                 <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
                   <div>

@@ -548,7 +548,7 @@ function WaitlistWindow({
               <p className="text-sm text-muted-foreground">
                 {data.paidUnits.length
                   ? "Automatic assignment failed. You can assign the eligible paid devices manually."
-                  : "Automatic assignment failed. No paid devices are currently eligible for manual assignment. Check the held units in inventory."}
+                  : "Automatic assignment failed. No paid devices are currently eligible for manual assignment. The device partner needs to add stock for this model."}
               </p>
             )}
             {data.manualAssignmentRequired && !!data.paidUnits.length && !picking && (

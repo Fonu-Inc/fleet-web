@@ -214,7 +214,7 @@ markup. Roles:
 |------|------|----------------|
 | `ENTERPRISE_ADMIN` | `/` | Overview, Jobs, My Vehicles, My Drivers, My Devices, Live Tracking, M2M IoT Bundles, Communications, Payouts & Invoicing, Reports, Analytics, Billing, Settings |
 | `AGGREGATOR_ADMIN` | `/aggregator` | Network Overview, Jobs, Fleet, Drivers |
-| `OWNER_OPERATOR` | `/` | Overview, My Vehicles, Driver Insights (`/driver-insights`, their own driving; no Jobs or My Drivers), My Devices, Live Tracking, M2M IoT Bundles, Reports, Analytics, Billing, Settings |
+| `OWNER_OPERATOR` | `/` | Overview, My Vehicles, no Jobs or My Drivers (`/driver-insights`, their own Driver Insights, is routed but off the sidebar until the API serves daily driving history), My Devices, Live Tracking, M2M IoT Bundles, Reports, Analytics, Billing, Settings |
 | `OPERATIONS_MANAGER` | see config | Operations subset |
 | `DISPATCHER` | see config | Dispatch subset |
 | `FINANCE_VIEWER` | `/fleet/analytics` | Read-only financial subset; `/fleet` shows only Maintenance, Fuel, Financials, Analytics (`hiddenFor` in `fleetNav.ts`) |

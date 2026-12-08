@@ -105,6 +105,11 @@ export function getStatusBucket(status: SystemDeviceSetupStatus): string {
   return isPendingReview(status) ? "pending_review" : APPROVED_STATUSES.includes(status) ? "approved" : status;
 }
 
+/** The stage inside the Approved badge, e.g. "Awaiting Payment"; null when the badge already says it all. */
+export function getApprovedStage(status: SystemDeviceSetupStatus): string | null {
+  return getStatusBucket(status) === "approved" && status !== "approved" ? formatStatusLabel(status) : null;
+}
+
 /** The design app's queue badge: Pending Review, Approved or Rejected; anything else reads as its raw status. */
 export function getQueueStatusConfig(status: SystemDeviceSetupStatus): {
   label: string; className: string;

@@ -566,8 +566,9 @@ export const router = createBrowserRouter([
           },
           {
             path: "/driver-insights",
-            lazy: guarded(
-              "/driver-insights",
+            // Off the sidebar until the API serves daily driving history: the page can only say "No insights yet".
+            lazy: guardedBy(
+              ["OWNER_OPERATOR"],
               () => import("@/features/drivers/components/pages/MyDriverInsightsPage"),
             ),
           },

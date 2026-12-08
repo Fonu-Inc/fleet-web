@@ -32,7 +32,6 @@ export const MAIN_ROLES = {
     home: ["/", "Overview"],
     pages: [
       ["/fleet", "My Vehicles"],
-      ["/driver-insights", "Driver Insights"],
       ["/devices", "My Devices"],
       ["/map", "Live Tracking"],
       ["/data-bundles", "M2M IoT Bundles"],

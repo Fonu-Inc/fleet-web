@@ -33,6 +33,7 @@ import {
   MoreHorizontal,
   PauseCircle,
   Pencil,
+  Radio,
   RefreshCw,
   Search,
   Signal,
@@ -94,6 +95,10 @@ import {
 } from "./management/deviceStatus";
 import { EditDeviceDialog } from "./management/EditDeviceDialog";
 import { RecordDeviceAssignmentDialog } from "./management/RecordDeviceAssignmentDialog";
+import { SendTestTelemetryDialog } from "./management/SendTestTelemetryDialog";
+
+// A testing aid the API refuses outside test environments, so production builds leave it out.
+const TEST_TELEMETRY = import.meta.env.DEV || import.meta.env.VITE_TEST_TELEMETRY === "true";
 
 // The design app's Assigned Devices lists only devices assigned to tenants.
 const SCOPE = "assigned";
@@ -159,6 +164,10 @@ export function PlatformDeviceManagement() {
   const [
     assignmentOpen,
     setAssignmentOpen,
+  ] = useState(false);
+  const [
+    telemetryOpen,
+    setTelemetryOpen,
   ] = useState(false);
   const [
     isExporting,
@@ -555,6 +564,16 @@ export function PlatformDeviceManagement() {
           Retry failed registrations
         </Button>
       )}
+      {TEST_TELEMETRY && (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setTelemetryOpen(true)}
+        >
+          <Radio className="h-4 w-4 mr-2" />
+          Send test telemetry
+        </Button>
+      )}
       <Button
         size="sm"
         onClick={() => setAssignmentOpen(true)}
@@ -763,6 +782,12 @@ export function PlatformDeviceManagement() {
         open={assignmentOpen}
         onOpenChange={setAssignmentOpen}
       />
+      {TEST_TELEMETRY && (
+        <SendTestTelemetryDialog
+          open={telemetryOpen}
+          onOpenChange={setTelemetryOpen}
+        />
+      )}
       {confirmDialog}
     </div>
   );

@@ -10,7 +10,6 @@ import {
   Inbox,
   LayoutDashboard,
   Leaf,
-  Lightbulb,
   LineChart,
   MapPin,
   Package,
@@ -126,12 +125,9 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
 
   // ─── Drivers ───────────────────────────────────────────────────
   {
-    label: "Driver Insights", href: "/driver-insights", icon: Lightbulb, manualTitle: true, hasPermission: ["OWNER_OPERATOR"],
-  },
-  {
     label: "Drivers", href: "/drivers", icon: Users, manualTitle: true,
     labelByRole: { ENTERPRISE_ADMIN: "My Drivers" },
-    // Owner-operators drive their own vehicles: they get Driver Insights instead.
+    // Owner-operators drive their own vehicles, so they have no drivers list.
     hasPermission: [
       "ENTERPRISE_ADMIN",
       "AGGREGATOR_ADMIN",
