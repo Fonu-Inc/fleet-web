@@ -184,6 +184,7 @@ export function BusinessDetailsStep({
   const field = (name: FieldName, label: string, placeholder: string, options: {
     type?: string;
     className?: string;
+    optional?: boolean;
   } = {}): ReactNode => (
     <FormField
       key={name}
@@ -197,7 +198,7 @@ export function BusinessDetailsStep({
         >
           <FormLabel
             className="text-sm"
-            required
+            required={!options.optional}
           >
             {label}
           </FormLabel>
@@ -366,6 +367,12 @@ export function BusinessDetailsStep({
                       "firstName",
                       "First Name",
                       "John",
+                    ),
+                    field(
+                      "middleName",
+                      "Middle Name",
+                      "As on your ID, if it has one",
+                      { optional: true },
                     ),
                     field(
                       "lastName",

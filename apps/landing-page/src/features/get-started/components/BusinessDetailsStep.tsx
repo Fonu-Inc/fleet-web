@@ -172,6 +172,7 @@ export function BusinessDetailsStep({
     placeholder?: string;
     type?: string;
     wide?: boolean;
+    optional?: boolean;
   } = {}) => (
     <FormField
       control={form.control}
@@ -184,7 +185,7 @@ export function BusinessDetailsStep({
         >
           <FormLabel
             className={LABEL_CLASS}
-            required
+            required={!options.optional}
           >
             {label}
           </FormLabel>
@@ -305,6 +306,14 @@ export function BusinessDetailsStep({
                     "firstName",
                     "First Name",
                     { placeholder: "John" },
+                  )}
+                  {textField(
+                    "middleName",
+                    "Middle Name",
+                    {
+                      placeholder: "As on your ID, if it has one",
+                      optional: true,
+                    },
                   )}
                   {textField(
                     "lastName",

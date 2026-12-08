@@ -166,6 +166,16 @@ const nameWordField = z
     "Name can't contain digits.",
   );
 
+/** Optional, so only digits are refused. */
+const optionalNameField = z
+  .string()
+  .trim()
+  .refine(
+    value => !/\d/.test(value),
+    "Name can't contain digits.",
+  )
+  .default("");
+
 /**
  * Business details.
  *
@@ -186,6 +196,8 @@ const businessDetailsBase = z.object({
   contactName: z.string().trim().default(""),
   /** Owner-operator only. */
   firstName: z.string().trim().default(""),
+  /** The ID check compares the full name, so a middle name on the ID must be typed here. */
+  middleName: z.string().trim().default(""),
   lastName: z.string().trim().default(""),
   streetAddress: z.string().trim().min(
     5,
@@ -251,6 +263,7 @@ export function businessDetailsSchemaFor(customerType: "enterprise" | "owner_ope
   }
   return businessDetailsBase.extend({
     firstName: nameWordField,
+    middleName: optionalNameField,
     lastName: nameWordField,
   }).superRefine(refineAddressVerified);
 }
@@ -298,6 +311,7 @@ export const EMPTY_BUSINESS_DETAILS: BusinessDetailsValues = {
   phoneNumber: "",
   contactName: "",
   firstName: "",
+  middleName: "",
   lastName: "",
   streetAddress: "",
   addressVerification: null,
@@ -346,17 +360,18 @@ export function detailsToPayload(
 
 /** Rehydrates the details form from a saved application. */
 export function applicationToDetails(app: OnboardingApplication): BusinessDetailsValues {
-  const [
-    firstName = "",
-    ...rest
-  ] = app.contact.fullName.split(/\s+/);
+  const parts = app.contact.fullName.trim().split(/\s+/);
   return {
     organizationName: app.organization.organizationName,
     businessEmail: app.organization.businessEmail,
     phoneNumber: app.organization.organizationPhone,
     contactName: app.contact.fullName,
-    firstName,
-    lastName: rest.join(" "),
+    firstName: parts[0] ?? "",
+    middleName: parts.slice(
+      1,
+      -1,
+    ).join(" "),
+    lastName: parts.length > 1 ? parts[parts.length - 1] : "",
     streetAddress: app.organization.streetAddress,
     // A saved address was typed before lookups existed or elsewhere: it is verified again.
     addressVerification: null,
@@ -412,7 +427,11 @@ export function toContactFullName(
 ) {
   if (customerType === "enterprise")
     return values.contactName.trim();
-  return `${values.firstName} ${values.lastName}`.trim();
+  return [
+    values.firstName,
+    values.middleName,
+    values.lastName,
+  ].map(part => part.trim()).filter(Boolean).join(" ");
 }
 
 export const verifyCodeSchema = z.object({

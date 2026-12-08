@@ -102,6 +102,12 @@ export function ReviewStep({
                 label="First Name"
                 value={details.firstName}
               />
+              {details.middleName && (
+                <Field
+                  label="Middle Name"
+                  value={details.middleName}
+                />
+              )}
               <Field
                 label="Last Name"
                 value={details.lastName}
