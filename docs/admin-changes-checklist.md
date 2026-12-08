@@ -233,11 +233,10 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
 - [x] Device Request — hand-rolled table (`requests/DeviceSetupRequestsTable.tsx`): TENANT ·
   Request Email · Quantity · Manufacturer/Model · Use Case · Status · Date Requested · Actions;
   badges Pending Review / Approved / Rejected (`getQueueStatusConfig`); search "Search
-  organisation, email, use case or notes…"; `PlatformFilterPopover` Priority + Organisation;
+  organisation, email, use case or notes…"; `PlatformFilterPopover` Organisation;
   skeleton rows and the Cpu empty state. `DeviceSetupFilterPopover.tsx` and
   `deviceSetupColumns.tsx` deleted
-- [~] 🔌 Device setup requests carry no priority: every request counts as Normal (`ponytail:` in
-  `deviceSetupConfig.ts`). The Manufacturer filter is gone (not in the design). Verify Payment and
+- [~] The design's Priority filter is left out: Truckmoov does not rank device requests. The Manufacturer filter is gone (not in the design). Verify Payment and
   Assign Installer stay as row actions; the details dialog keeps its truckmoov sections (tracker,
   location, decisions, stock review, timeline, approval note)
 - [x] Stock Waitlist — four `StatCard`s (Customers Waiting · Units Still Needed · Units Reserved ·

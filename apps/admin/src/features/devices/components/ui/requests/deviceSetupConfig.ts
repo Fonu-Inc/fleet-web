@@ -125,23 +125,6 @@ export function getQueueStatusConfig(status: SystemDeviceSetupStatus): {
   };
 }
 
-// ponytail: the design app filters on a request priority; device setup requests carry none, so every request is Normal.
-export const PRIORITY_OPTIONS = [
-  {
-    value: "urgent", label: "Urgent",
-  },
-  {
-    value: "high", label: "High",
-  },
-  {
-    value: "normal", label: "Normal",
-  },
-  {
-    value: "low", label: "Low",
-  },
-];
-export const REQUEST_PRIORITY = "normal";
-
 export function formatStatusLabel(status: string) {
   return status
     .split("_")

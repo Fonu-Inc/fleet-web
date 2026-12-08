@@ -56,18 +56,13 @@ import { Skeleton } from "@/components/shadcn/skeleton";
 import {
   downloadBlob,
   getStatusBucket,
-  PRIORITY_OPTIONS,
-  REQUEST_PRIORITY,
   STATUS_OPTIONS,
 } from "./requests/deviceSetupConfig";
 import { DeviceSetupRequestDetailsDialog } from "./requests/DeviceSetupRequestDetailsDialog";
 import { DeviceSetupRequestsTable } from "./requests/DeviceSetupRequestsTable";
 import { RejectDeviceSetupRequestDialog } from "./requests/RejectDeviceSetupRequestDialog";
 
-const EMPTY_FILTERS: FilterDraft = {
-  priority: { enabled: false },
-  organisation: { enabled: false },
-};
+const EMPTY_FILTERS: FilterDraft = { organisation: { enabled: false } };
 
 const ALL_STATUSES = "all";
 
@@ -190,13 +185,9 @@ export function DeviceSetupRequestsQueue() {
   );
   const requests = useMemo(
     () => {
-      const {
-        organisation, priority,
-      } = filters;
+      const { organisation } = filters;
       return (allRequests ?? []).filter((r) => {
         if (statusFilter !== ALL_STATUSES && getStatusBucket(r.status) !== statusFilter)
-          return false;
-        if (priority?.enabled && priority.value && priority.value !== REQUEST_PRIORITY)
           return false;
         return !(organisation?.enabled && organisation.value && r.organisationName !== organisation.value);
       });
@@ -461,12 +452,6 @@ export function DeviceSetupRequestsQueue() {
             <PlatformFilterPopover
               entity="Requests"
               fields={[
-                {
-                  key: "priority",
-                  label: "Priority",
-                  type: "select",
-                  options: PRIORITY_OPTIONS,
-                },
                 {
                   key: "organisation",
                   label: "Organisation",
