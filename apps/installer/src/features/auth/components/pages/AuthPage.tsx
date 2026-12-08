@@ -9,6 +9,7 @@ import {
   Link, useLocation, useNavigate,
 } from "react-router";
 import { InstallerSignInForm } from "@/features/auth/components/forms/InstallerSignInForm";
+import { landingPath } from "@/features/auth/utils/landingPath";
 import {
   signInPath, useSignInAccount,
 } from "@/features/auth/utils/signInAccount";
@@ -55,7 +56,7 @@ export default function AuthPage() {
                 });
                 await useAuthStore.getState().bootstrapFromSession();
                 navigate(
-                  returnPathFromState(location.state) ?? "/",
+                  await landingPath(returnPathFromState(location.state)),
                   { replace: true },
                 );
               }}

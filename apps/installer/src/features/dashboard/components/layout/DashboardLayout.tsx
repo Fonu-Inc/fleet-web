@@ -7,6 +7,7 @@ import { DashboardHeader } from "@/features/dashboard/components/ui/DashboardHea
 import { DashboardSidebar } from "@/features/dashboard/components/ui/DashboardSidebar";
 import { useSidebarStore } from "@/features/dashboard/stores/sidebarStore";
 import { cn } from "@/lib/utils";
+import { useInstallerKycSubmitted } from "@/shared/hooks/useKycSubmitted";
 import { useOnboardingStore } from "@/shared/stores/onboardingStore";
 import { useAuthStore } from "@/stores/authStore";
 
@@ -70,7 +71,7 @@ function useRetireGetStarted(pathname: string) {
   const userId = useAuthStore(s => s.user?.id);
   const claim = useOnboardingStore(s => s.claim);
   const owned = useOnboardingStore(s => !!userId && s.ownerId === userId);
-  const submitted = useOnboardingStore(s => !!s.verificationSubmittedAt);
+  const submitted = useInstallerKycSubmitted();
   const retired = useOnboardingStore(s => s.retired);
   const retire = useOnboardingStore(s => s.retire);
   useEffect(

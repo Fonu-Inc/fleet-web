@@ -700,6 +700,13 @@ already covers any `src/[service-name]/index.ts`.
 
 ### Installer KYC
 
+Sign-in lands an installer or device partner on `/get-started` until its KYC is submitted
+(`verifying`, `manual_review` or `verified`; a rejected one counts as not submitted), and on the dashboard
+after; a deep link that needed a session wins (`features/auth/utils/landingPath.ts`). The status comes from
+the server (`GET /auth/installer/get-started` or `GET /auth/installer/partner/kyc`), so every device and
+browser agrees; the sidebar's Get Started entry retires on the same server status. Only the form draft and
+ticked optional steps stay in the browser.
+
 `auth/installer-kyc.ts` covers the installer's own Get Started and KYC: `GET /auth/installer/get-started`
 (`{ partner, kyc, ready }`), `GET|PATCH /auth/installer/kyc`, `POST /auth/installer/kyc/documents/id_copy`
 (the one document, PDF/JPG/PNG up to 5 MB), `GET .../kyc/documents/id_copy` (short-lived link) and

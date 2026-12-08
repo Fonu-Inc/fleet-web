@@ -22,6 +22,7 @@ import {
   FormMessage,
 } from "@/components/shadcn/form";
 import { Input } from "@/components/shadcn/input";
+import { landingPath } from "@/features/auth/utils/landingPath";
 import { emailSchema } from "@/features/auth/utils/schemas";
 import {
   signInPath, useSignInAccount,
@@ -81,7 +82,7 @@ export function InstallerSignInForm({ onChallenge }: InstallerSignInFormProps) {
           }
           await useAuthStore.getState().bootstrapFromSession();
           navigate(
-            returnPathFromState(location.state) ?? "/",
+            await landingPath(returnPathFromState(location.state)),
             { replace: true },
           );
         },
