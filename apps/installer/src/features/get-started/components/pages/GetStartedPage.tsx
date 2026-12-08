@@ -86,7 +86,7 @@ export default function GetStartedPage() {
     <>
       <PageTitle
         title="Get Started"
-        description={`Welcome, ${personal?.firstName || "Installer"}. Complete your verification to unlock your Installer portal.`}
+        description={`Welcome, ${personal?.firstName || "Installer"}. ${submittedAt ? "Your Installer portal is unlocked." : "Complete your verification to unlock your Installer portal."}`}
       />
       {isVerification
         ? (

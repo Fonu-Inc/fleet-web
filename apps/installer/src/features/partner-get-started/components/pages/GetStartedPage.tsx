@@ -68,7 +68,7 @@ export default function GetStartedPage() {
     <>
       <PageTitle
         title="Get Started"
-        description={`Welcome, ${organizationName}. Complete your verification to unlock your Device Partner portal.`}
+        description={`Welcome, ${organizationName}. ${submitted ? "Your Device Partner portal is unlocked." : "Complete your verification to unlock your Device Partner portal."}`}
       />
       {isVerification
         ? (
