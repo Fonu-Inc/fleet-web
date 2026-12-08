@@ -23,24 +23,22 @@ import { downloadBlob } from "@truckmoov/app-core/utils/general-utils";
 import { formatWithPattern } from "@truckmoov/app-core/utils/time-utils";
 import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
 import {
-  Activity,
+  Ban,
   Building2,
   CheckCircle,
+  CheckCircle2,
   Cpu,
   Download,
   Eye,
   MoreHorizontal,
+  PauseCircle,
   Pencil,
-  PowerOff,
-  Radio,
   RefreshCw,
   Search,
   Signal,
   SignalLow,
   SignalZero,
-  UserCheck,
   UserPlus,
-  UserX,
   XCircle,
 } from "lucide-react";
 import {
@@ -49,6 +47,7 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
+import { StatCard } from "@/components/dashboard/StatCard";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import {
@@ -84,29 +83,20 @@ import { PageActions } from "@/shared/components/layout/PageTitle";
 import { useConfirmAction } from "@/shared/hooks/useConfirmAction";
 import { DeviceDetailSheet } from "./management/DeviceDetailSheet";
 import {
+  assignedDeviceStatus,
+  deviceStatusOptions,
   formatLastSeen,
   isRetryableProvisionFailure,
   LAST_SEEN_DAYS,
-  lifecycleStatuses,
   provisionFailureMessage,
   statusClasses,
   statusLabels,
 } from "./management/deviceStatus";
 import { EditDeviceDialog } from "./management/EditDeviceDialog";
 import { RecordDeviceAssignmentDialog } from "./management/RecordDeviceAssignmentDialog";
-import { SendTestTelemetryDialog } from "./management/SendTestTelemetryDialog";
 
-const SCOPE_OPTIONS = [
-  {
-    value: "assigned", label: "Assigned to tenants",
-  },
-  {
-    value: "stock", label: "In stock",
-  },
-  {
-    value: "all", label: "All devices",
-  },
-] as const;
+// The design app's Assigned Devices lists only devices assigned to tenants.
+const SCOPE = "assigned";
 
 const ONLINE_STATUSES = [
   "active",
@@ -147,10 +137,6 @@ export function PlatformDeviceManagement() {
     setStatusFilter,
   ] = useState("all");
   const [
-    scope,
-    setScope,
-  ] = useState<"assigned" | "stock" | "all">("assigned");
-  const [
     filterDraft,
     setFilterDraft,
   ] = useState<FilterDraft>({
@@ -175,10 +161,6 @@ export function PlatformDeviceManagement() {
     setAssignmentOpen,
   ] = useState(false);
   const [
-    telemetryOpen,
-    setTelemetryOpen,
-  ] = useState(false);
-  const [
     isExporting,
     setIsExporting,
   ] = useState(false);
@@ -190,10 +172,12 @@ export function PlatformDeviceManagement() {
   const tenantId = filterDraft.tenant?.enabled ? filterDraft.tenant.value : undefined;
   const manufacturer = filterDraft.manufacturer?.enabled ? filterDraft.manufacturer.value : undefined;
   const lastSeen = filterDraft.lastSeen?.enabled && filterDraft.lastSeen.value ? LAST_SEEN_DAYS[filterDraft.lastSeen.value] : undefined;
+  // The API has no Suspended bucket: Suspended filters on the lifecycle state, Active and Inactive on the bucket.
   const filters: NonNullable<SystemDevicesQuery["params"]> = {
-    scope,
+    scope: SCOPE,
     search: debouncedSearch || undefined,
-    bucket: statusFilter === "all" ? undefined : statusFilter as PlatformDevice["bucket"],
+    bucket: statusFilter === "active" || statusFilter === "inactive" ? statusFilter : undefined,
+    lifecycleStatus: statusFilter === "suspended" ? "suspended" : undefined,
     tenantId,
     manufacturer,
     lastSeenDays: lastSeen,
@@ -205,7 +189,6 @@ export function PlatformDeviceManagement() {
     [
       debouncedSearch,
       statusFilter,
-      scope,
       tenantId,
       manufacturer,
       lastSeen,
@@ -238,6 +221,31 @@ export function PlatformDeviceManagement() {
   // Placeholder data is the previous page's SIMs, so it can't answer for the current devices.
   const simsLoading = simsQuery.isFetching || simsQuery.isPlaceholderData;
   const stats = devicesQuery.data?.data.summary;
+  // The list summary has no Suspended count, so it comes from the total of a suspended-only query.
+  const suspendedQuery = useQuery(getSystemDevicesQueryOptions({
+    params: {
+      scope: SCOPE,
+      lifecycleStatus: "suspended",
+      hideFaulty: true,
+      page: 1,
+      limit: 1,
+    },
+  }));
+  const suspendedCount = suspendedQuery.data?.data.total;
+  // Without the suspended count, Inactive falls back to the server's own inactive bucket.
+  const kpis = stats && !suspendedQuery.isLoading
+    ? {
+        all: stats.all,
+        active: stats.active,
+        inactive: suspendedCount === undefined
+          ? stats.inactive
+          : Math.max(
+              0,
+              stats.all - stats.active - suspendedCount,
+            ),
+        suspended: suspendedCount ?? "—",
+      }
+    : undefined;
   const total = devicesQuery.data?.data.total ?? 0;
   // Last row of the last page was removed: step back to the last valid page.
   useEffect(
@@ -307,7 +315,6 @@ export function PlatformDeviceManagement() {
     ).catch(() => undefined);
 
   const failedCount = stats?.failedProvision;
-  const noFailed = failedCount === 0;
 
   const handleRetryAllFailed = () => {
     confirm({
@@ -342,11 +349,13 @@ export function PlatformDeviceManagement() {
     {
       id: "imei",
       header: "IMEI",
-      cell: ({ row }) => <span className="font-mono text-sm">{row.original.imei}</span>,
+      meta: { className: "whitespace-nowrap min-w-[150px]" },
+      cell: ({ row }) => <span className="font-mono text-sm whitespace-nowrap">{row.original.imei}</span>,
     },
     {
       id: "model",
       header: "Manufacturer / Model",
+      meta: { className: "whitespace-nowrap min-w-[150px]" },
       cell: ({ row }) => (
         <div>
           <p className="font-medium">{row.original.manufacturer}</p>
@@ -359,37 +368,22 @@ export function PlatformDeviceManagement() {
     {
       id: "tenant",
       header: "Tenant",
+      meta: { className: "whitespace-nowrap min-w-[170px]" },
       cell: ({ row }) => {
         const device = row.original;
         return (
           <div className="flex items-center gap-2">
             <Building2 className="h-4 w-4 text-muted-foreground" />
-            {device.isPlatformStock
+            {device.tenantId
               ? (
-                  <Badge
-                    variant="outline"
-                    className="text-xs"
+                  <span
+                    className="text-sm truncate max-w-[150px]"
+                    title={device.tenantName ?? device.tenantId}
                   >
-                    Platform stock
-                  </Badge>
+                    {device.tenantName ?? "Unknown tenant"}
+                  </span>
                 )
-              : device.tenantId
-                ? (
-                    <span
-                      className="text-sm truncate max-w-[150px]"
-                      title={device.tenantName ?? device.tenantId}
-                    >
-                      {device.tenantName ?? device.tenantId}
-                    </span>
-                  )
-                : (
-                    <Badge
-                      variant="outline"
-                      className="text-xs"
-                    >
-                      Unassigned
-                    </Badge>
-                  )}
+              : <span className="text-xs text-muted-foreground">—</span>}
           </div>
         );
       },
@@ -397,40 +391,40 @@ export function PlatformDeviceManagement() {
     {
       id: "sim",
       header: "SIM Card",
+      meta: { className: "whitespace-nowrap min-w-[190px]" },
       cell: ({ row }) => {
         const sim = simByDevice[row.original.id];
         return sim
           ? (
-              <div>
-                <p className="font-mono text-xs">{sim.iccid}</p>
-                <p className="text-xs text-muted-foreground">
-                  {[
-                    sim.msisdn,
-                    sim.carrier,
-                  ].filter(Boolean).join(" · ") || "-"}
-                </p>
-              </div>
+              <p className="text-xs text-muted-foreground">
+                {[
+                  sim.msisdn,
+                  sim.carrier,
+                ].filter(Boolean).join(" · ") || "—"}
+              </p>
             )
-          : <span className="text-xs text-muted-foreground">{simsLoading ? "…" : simsQuery.isError ? "-" : "No SIM linked"}</span>;
+          : <span className="text-xs text-muted-foreground">{simsLoading ? "…" : simsQuery.isError ? "—" : "No SIM linked"}</span>;
       },
     },
     {
       id: "status",
       header: "Status",
+      meta: { className: "whitespace-nowrap min-w-[110px]" },
       cell: ({ row }) => {
         const device = row.original;
+        const status = assignedDeviceStatus(device);
         const provisionMessage = provisionFailureMessage(device);
         return (
           <>
             <Badge
               variant="outline"
-              className={`border-transparent ${statusClasses[device.bucket]}`}
+              className={`border-transparent ${statusClasses[status]}`}
             >
-              {statusLabels[device.bucket]}
+              {statusLabels[status]}
             </Badge>
             {provisionMessage && (
               <p
-                className="mt-1 max-w-[220px] text-xs text-destructive"
+                className="mt-1 max-w-[220px] whitespace-normal text-xs text-destructive"
                 title={device.provisionError ?? undefined}
               >
                 {provisionMessage}
@@ -443,6 +437,7 @@ export function PlatformDeviceManagement() {
     {
       id: "signal",
       header: "Signal",
+      meta: { className: "whitespace-nowrap min-w-[90px]" },
       cell: ({ row }) => {
         const device = row.original;
         return (
@@ -461,19 +456,21 @@ export function PlatformDeviceManagement() {
     {
       id: "lastSeen",
       header: "Last Seen",
-      cell: ({ row }) => <span className="text-sm text-muted-foreground">{formatLastSeen(row.original.lastSeen)}</span>,
+      meta: { className: "whitespace-nowrap min-w-[110px]" },
+      cell: ({ row }) => <span className="text-sm text-muted-foreground whitespace-nowrap">{formatLastSeen(row.original.lastSeen)}</span>,
     },
     {
       id: "assignedAt",
       header: "Date Assigned",
+      meta: { className: "whitespace-nowrap min-w-[170px]" },
       cell: ({ row }) => (
-        <span className="text-sm text-muted-foreground">
-          {row.original.isPlatformStock || !row.original.assignedAt
-            ? "-"
-            : formatWithPattern(
+        <span className="text-sm text-muted-foreground whitespace-nowrap">
+          {row.original.tenantId && row.original.assignedAt
+            ? formatWithPattern(
                 row.original.assignedAt,
                 "M/d/yyyy, h:mm:ss a",
-              )}
+              )
+            : "—"}
         </span>
       ),
     },
@@ -545,34 +542,80 @@ export function PlatformDeviceManagement() {
     },
   ];
 
-  return (
-    <>
-      <PageActions>
+  const pageActions = (
+    <PageActions>
+      {!!failedCount && (
         <Button
           size="sm"
           variant="outline"
-          disabled={retryMutation.isPending || noFailed}
+          disabled={retryMutation.isPending}
           onClick={handleRetryAllFailed}
         >
-          <RefreshCw className="mr-2 h-4 w-4" />
-          {noFailed ? "No failed registrations" : "Retry failed registrations"}
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Retry failed registrations
         </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => setTelemetryOpen(true)}
-        >
-          <Radio className="mr-2 h-4 w-4" />
-          Send test telemetry
-        </Button>
-        <Button
-          size="sm"
-          onClick={() => setAssignmentOpen(true)}
-        >
-          <UserPlus className="mr-2 h-4 w-4" />
-          Record Assignment
-        </Button>
-      </PageActions>
+      )}
+      <Button
+        size="sm"
+        onClick={() => setAssignmentOpen(true)}
+      >
+        <UserPlus className="h-4 w-4 mr-2" />
+        Record Assignment
+      </Button>
+    </PageActions>
+  );
+
+  if (devicesQuery.isLoading) {
+    return (
+      <>
+        {pageActions}
+        <Card>
+          <CardHeader>
+            <CardTitle>Assigned Devices</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-64 w-full" />
+            </div>
+          </CardContent>
+        </Card>
+      </>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {pageActions}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          title="All Devices"
+          value={kpis?.all ?? 0}
+          icon={Cpu}
+          loading={!kpis}
+        />
+        <StatCard
+          title="Active"
+          value={kpis?.active ?? 0}
+          icon={CheckCircle2}
+          variant="success"
+          loading={!kpis}
+        />
+        <StatCard
+          title="Inactive"
+          value={kpis?.inactive ?? 0}
+          icon={PauseCircle}
+          variant="warning"
+          loading={!kpis}
+        />
+        <StatCard
+          title="Suspended"
+          value={kpis?.suspended ?? 0}
+          icon={Ban}
+          variant="danger"
+          loading={!kpis}
+        />
+      </div>
       <Card>
         <CardHeader className="pb-4">
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -591,50 +634,12 @@ export function PlatformDeviceManagement() {
                 size="sm"
                 onClick={handleExport}
                 disabled={isExporting}
+                className="bg-transparent border-input"
               >
                 <Download className="h-4 w-4 mr-2" />
                 Export Data
               </Button>
             </div>
-          </div>
-
-          {/* Summary Stats */}
-          <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
-            {[
-              {
-                label: "All Devices", value: stats?.all, icon: Cpu, tone: "text-primary bg-primary/10",
-              },
-              {
-                label: "Active", value: stats?.active, icon: Activity, tone: "text-success bg-success/10",
-              },
-              {
-                label: "Inactive", value: stats?.inactive, icon: PowerOff, tone: "text-muted-foreground bg-muted",
-              },
-              {
-                label: "Assigned", value: stats?.assigned, icon: UserCheck, tone: "text-info bg-info/10",
-              },
-              {
-                label: "Unassigned", value: stats?.unassigned, icon: UserX, tone: "text-warning bg-warning/10",
-              },
-            ].map((k) => {
-              const Icon = k.icon;
-              return (
-                <div
-                  key={k.label}
-                  className="rounded-lg border bg-card p-4"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className={`flex h-7 w-7 items-center justify-center rounded-md ${k.tone}`}>
-                      <Icon className="h-4 w-4" />
-                    </span>
-                    <p className="text-sm text-muted-foreground">{k.label}</p>
-                  </div>
-                  {k.value === undefined
-                    ? <Skeleton className="mt-2 h-8 w-16" />
-                    : <p className="mt-2 text-2xl font-bold">{k.value}</p>}
-                </div>
-              );
-            })}
           </div>
         </CardHeader>
         <CardContent>
@@ -642,30 +647,12 @@ export function PlatformDeviceManagement() {
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder="Search by ID, IMEI, model or tenant..."
+                placeholder="Search by ID, IMEI, or tenant..."
                 className="pl-10"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
               />
             </div>
-            <Select
-              value={scope}
-              onValueChange={value => setScope(value as typeof scope)}
-            >
-              <SelectTrigger className="w-[190px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SCOPE_OPTIONS.map(o => (
-                  <SelectItem
-                    key={o.value}
-                    value={o.value}
-                  >
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
             <Select
               value={statusFilter}
               onValueChange={setStatusFilter}
@@ -674,7 +661,7 @@ export function PlatformDeviceManagement() {
                 <SelectValue placeholder="All Status" />
               </SelectTrigger>
               <SelectContent>
-                {lifecycleStatuses.map(s => (
+                {deviceStatusOptions.map(s => (
                   <SelectItem
                     key={s.value}
                     value={s.value}
@@ -742,34 +729,31 @@ export function PlatformDeviceManagement() {
               </Button>
             </p>
           )}
-          <div className={`rounded-lg border transition-opacity ${devicesQuery.isPlaceholderData ? "opacity-60" : ""}`}>
+          <div className={`rounded-lg border overflow-x-auto transition-opacity ${devicesQuery.isPlaceholderData ? "opacity-60" : ""}`}>
             <DataTable
+              className="min-w-[1150px]"
               columns={columns}
               data={devices}
-              isLoading={devicesQuery.isLoading}
               isError={devicesQuery.isError && !devicesQuery.data}
               errorMessage="Unable to load devices."
               onRetry={() => devicesQuery.refetch()}
               hasActiveFilters={hasActiveFilters}
-              emptyState={scope === "stock" ? "No devices in platform stock." : "No devices registered across tenants."}
+              emptyState="No devices assigned to tenants."
               filteredEmptyState="No devices match your filters."
               pagination={pagination(devicesQuery.data?.data.total ?? 0)}
             />
           </div>
-
         </CardContent>
-
-        {/* Device Details Sheet */}
-        <DeviceDetailSheet
-          device={selectedDevice}
-          sim={selectedDevice ? simByDevice[selectedDevice.id] : undefined}
-          simLoading={simsLoading}
-          simError={simsQuery.isError}
-          open={showDetailsSheet}
-          onOpenChange={setShowDetailsSheet}
-        />
       </Card>
 
+      <DeviceDetailSheet
+        device={selectedDevice}
+        sim={selectedDevice ? simByDevice[selectedDevice.id] : undefined}
+        simLoading={simsLoading}
+        simError={simsQuery.isError}
+        open={showDetailsSheet}
+        onOpenChange={setShowDetailsSheet}
+      />
       <EditDeviceDialog
         device={editingDevice}
         open={!!editingDevice}
@@ -779,11 +763,7 @@ export function PlatformDeviceManagement() {
         open={assignmentOpen}
         onOpenChange={setAssignmentOpen}
       />
-      <SendTestTelemetryDialog
-        open={telemetryOpen}
-        onOpenChange={setTelemetryOpen}
-      />
       {confirmDialog}
-    </>
+    </div>
   );
 }

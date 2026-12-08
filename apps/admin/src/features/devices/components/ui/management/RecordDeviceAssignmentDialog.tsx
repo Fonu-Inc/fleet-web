@@ -135,6 +135,8 @@ export function RecordDeviceAssignmentDialog({
     ],
   );
 
+  const allVisibleSelected = visible.length > 0 && visible.every(d => selected.includes(d.id));
+
   const reset = () => {
     setTenantId("");
     setSelected([]);
@@ -178,7 +180,11 @@ export function RecordDeviceAssignmentDialog({
       },
       {
         onSuccess: (result) => {
-          toast.success(`${result.data.updated} device${result.data.updated === 1 ? "" : "s"} assigned`);
+          const tenantName = tenants.find(t => t.id === tenantId)?.name ?? "the tenant";
+          toast.success(
+            `${result.data.updated ?? selected.length} device${(result.data.updated ?? selected.length) === 1 ? "" : "s"} assigned to ${tenantName}`,
+            { description: "Devices marked as configured, activated and assigned." },
+          );
           reset();
           onOpenChange(false);
         },
@@ -196,7 +202,7 @@ export function RecordDeviceAssignmentDialog({
         onOpenChange(value);
       }}
     >
-      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+      <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Record Device Assignment</DialogTitle>
           <DialogDescription>
@@ -205,7 +211,7 @@ export function RecordDeviceAssignmentDialog({
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <Label required>Tenant</Label>
             <Select
               value={tenantId}
@@ -244,11 +250,11 @@ export function RecordDeviceAssignmentDialog({
                 className="pl-9"
               />
             </div>
-            <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border p-2">
+            <div className="max-h-56 space-y-1 overflow-y-auto rounded-xl border border-border/60 p-2">
               {visible.map(device => (
                 <label
                   key={device.id}
-                  className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 hover:bg-muted/50"
+                  className="flex cursor-pointer items-center gap-3 rounded-lg p-2 hover:bg-muted/50"
                 >
                   <Checkbox
                     checked={selected.includes(device.id)}
@@ -257,21 +263,21 @@ export function RecordDeviceAssignmentDialog({
                       checked === true,
                     )}
                   />
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">
                       {device.manufacturer}
                       {" "}
-                      {device.model}
-                    </span>
-                    <span className="block font-mono text-xs text-muted-foreground">
+                      {device.model ?? ""}
+                    </p>
+                    <p className="truncate font-mono text-xs text-muted-foreground">
                       {device.imei}
-                    </span>
-                  </span>
+                    </p>
+                  </div>
                 </label>
               ))}
               {visible.length === 0 && (
-                <p className="py-6 text-center text-sm text-muted-foreground">
-                  {devicesQuery.isLoading ? "Loading devices..." : devicesQuery.isError ? "Unable to load devices." : "No devices match your search."}
+                <p className="p-3 text-center text-sm text-muted-foreground">
+                  {devicesQuery.isLoading ? "Loading devices..." : devicesQuery.isError ? "Unable to load devices." : "No unassigned devices available."}
                 </p>
               )}
             </div>
@@ -310,44 +316,38 @@ export function RecordDeviceAssignmentDialog({
             {visible.length > 0 && (
               <Button
                 type="button"
-                variant="link"
+                variant="ghost"
                 size="sm"
-                className="h-auto p-0"
-                onClick={() => setSelected(current => [
-                  ...new Set([
-                    ...current,
-                    ...visible.map(d => d.id),
-                  ]),
-                ])}
+                onClick={() => setSelected(current => allVisibleSelected
+                  ? current.filter(id => !visible.some(d => d.id === id))
+                  : [
+                      ...new Set([
+                        ...current,
+                        ...visible.map(d => d.id),
+                      ]),
+                    ])}
               >
-                Select all on this page
+                {allVisibleSelected ? "Clear selection" : "Select all"}
               </Button>
             )}
           </div>
 
-          <div className="flex items-start gap-3">
+          <label className="flex items-start gap-3 text-sm">
             <Checkbox
-              id="device-assignment-confirm"
               checked={confirmed}
               onCheckedChange={checked => setConfirmed(checked === true)}
+              className="mt-0.5"
             />
-            <Label
-              htmlFor="device-assignment-confirm"
-              required
-              className="cursor-pointer font-normal leading-normal"
-            >
-              I confirm these devices have been configured and activated.
-            </Label>
-          </div>
+            <span>I confirm these devices have been configured and activated.</span>
+          </label>
 
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <Label htmlFor="device-assignment-notes">Notes (optional)</Label>
             <Textarea
               id="device-assignment-notes"
-              rows={3}
+              rows={2}
               value={notes}
               onChange={e => setNotes(e.target.value)}
-              className="resize-none"
             />
           </div>
 
@@ -362,10 +362,13 @@ export function RecordDeviceAssignmentDialog({
             Cancel
           </Button>
           <Button
+            disabled={assignDevices.isPending || !tenantId || !selected.length || !confirmed}
             onClick={submit}
-            loading={assignDevices.isPending}
           >
-            Assign devices
+            {assignDevices.isPending ? "Saving…" : `Assign ${selected.length || ""} device${selected.length === 1 ? "" : "s"}`.replace(
+              "  ",
+              " ",
+            )}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -3,7 +3,6 @@ import { formatWithPattern } from "@truckmoov/app-core/utils/time-utils";
 import {
   Building2,
   Calendar,
-  Cpu,
   FileText,
   Hash,
   User,
@@ -159,19 +158,16 @@ export function DeviceSetupRequestDetailsDialog({
                   label="Organisation"
                   icon={Building2}
                 >
-                  {request.organisationName ?? request.tenantId}
+                  {request.organisationName ?? request.tenantId.slice(
+                    0,
+                    8,
+                  )}
                 </Field>
                 <Field
                   label="Requesting Email"
                   icon={User}
                 >
-                  <span className="break-all text-sm">{request.requestingEmail ?? "-"}</span>
-                </Field>
-                <Field
-                  label="Manufacturer"
-                  icon={Cpu}
-                >
-                  {request.manufacturer}
+                  <span className="break-all text-sm">{request.requestingEmail ?? "—"}</span>
                 </Field>
                 <Field
                   label="Number of Devices"
@@ -200,31 +196,36 @@ export function DeviceSetupRequestDetailsDialog({
               <Separator />
 
               <div className="grid grid-cols-2 gap-4">
-                <Field label="Model">{request.model}</Field>
+                <Field label="Manufacturer / Model">
+                  {[
+                    request.manufacturer,
+                    request.model,
+                  ].filter(Boolean).join(" / ") || "—"}
+                </Field>
                 <Field label="Tracker Type">
                   {TRACKER_TYPE_LABELS[request.trackerType] ?? request.trackerType}
                 </Field>
                 <Field label="SIM Required">{request.simRequired ? "Yes" : "No"}</Field>
-                <Field label="Installation Location">{location || "-"}</Field>
+                <Field label="Installation Location">{location || "—"}</Field>
                 <Field label="Preferred Date">
                   {request.preferredInstallDate
                     ? formatWithPattern(
                         request.preferredInstallDate,
                         "dd MMMM yyyy",
                       )
-                    : "-"}
+                    : "—"}
                 </Field>
                 <Field label="Decided By">
-                  {request.decidedByName ?? (request.decidedBy ? (isLoading ? "Loading…" : "Name unavailable") : "-")}
+                  {request.decidedByName ?? (request.decidedBy ? (isLoading ? "Loading…" : "Name unavailable") : "—")}
                 </Field>
                 <Field label="Decided">
                   {request.decidedAt ? formatWithPattern(
                     request.decidedAt,
                     "dd MMM yyyy HH:mm",
-                  ) : "-"}
+                  ) : "—"}
                 </Field>
                 <Field label="Assigned To">
-                  {request.assignedToName ?? (request.assignedTo ? (isLoading ? "Loading…" : "Name unavailable") : "-")}
+                  {request.assignedToName ?? (request.assignedTo ? (isLoading ? "Loading…" : "Name unavailable") : "—")}
                 </Field>
               </div>
 

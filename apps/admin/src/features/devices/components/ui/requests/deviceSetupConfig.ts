@@ -105,36 +105,42 @@ export function getStatusBucket(status: SystemDeviceSetupStatus): string {
   return isPendingReview(status) ? "pending_review" : APPROVED_STATUSES.includes(status) ? "approved" : status;
 }
 
-export type DeviceSetupFilters = {
-  manufacturer: {
-    enabled: boolean; value: string;
-  };
-  organisation: {
-    enabled: boolean; value: string;
-  };
-};
-
-export const EMPTY_FILTERS: DeviceSetupFilters = {
-  manufacturer: {
-    enabled: false, value: "",
-  },
-  organisation: {
-    enabled: false, value: "",
-  },
-};
-
-export function cloneFilters(filters: DeviceSetupFilters): DeviceSetupFilters {
+/** The design app's queue badge: Pending Review, Approved or Rejected; anything else reads as its raw status. */
+export function getQueueStatusConfig(status: SystemDeviceSetupStatus): {
+  label: string; className: string;
+} {
+  const bucket = getStatusBucket(status);
+  if (bucket === "pending_review")
+    return STATUS_CONFIG.pending_review;
+  if (bucket === "approved")
+    return STATUS_CONFIG.approved;
+  if (status === "rejected")
+    return STATUS_CONFIG.rejected;
   return {
-    manufacturer: { ...filters.manufacturer },
-    organisation: { ...filters.organisation },
+    label: status.replace(
+      /_/g,
+      " ",
+    ),
+    className: "bg-muted text-muted-foreground border-border",
   };
 }
 
-export function countActiveFilters(filters: DeviceSetupFilters) {
-  const manufacturer = filters.manufacturer.enabled && filters.manufacturer.value;
-  const organisation = filters.organisation.enabled && filters.organisation.value;
-  return Number(Boolean(manufacturer)) + Number(Boolean(organisation));
-}
+// ponytail: the design app filters on a request priority; device setup requests carry none, so every request is Normal.
+export const PRIORITY_OPTIONS = [
+  {
+    value: "urgent", label: "Urgent",
+  },
+  {
+    value: "high", label: "High",
+  },
+  {
+    value: "normal", label: "Normal",
+  },
+  {
+    value: "low", label: "Low",
+  },
+];
+export const REQUEST_PRIORITY = "normal";
 
 export function formatStatusLabel(status: string) {
   return status

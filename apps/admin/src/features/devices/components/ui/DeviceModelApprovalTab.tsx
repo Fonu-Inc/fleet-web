@@ -11,7 +11,7 @@ import {
 } from "@truckmoov/api/auth/device-partner";
 import { formatDayMonthYearTimeInTimezone } from "@truckmoov/app-core/utils/time-utils";
 import {
-  AlertTriangle, Bluetooth, CheckCircle2, ClipboardList, Eye, Fuel, Gauge, Hourglass, Lock, MoreHorizontal, Network, ShieldCheck, Tag, Thermometer, XCircle,
+  AlertTriangle, Bluetooth, CheckCircle2, ClipboardList, Clock, Eye, Fuel, Gauge, Hand, Hourglass, Lock, MoreHorizontal, Network, Send, ShieldCheck, Tag, Thermometer, XCircle,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -37,16 +37,29 @@ import { Textarea } from "@/components/shadcn/textarea";
 import { usePreferences } from "@/contexts/PreferencesContext";
 import { cn } from "@/lib/utils";
 
-const STATUS_LABEL: Record<PartnerModelStatus, string> = {
+const STATUS_LABEL = {
   waiting: "Waiting for Approval",
   approved: "Approved",
   rejected: "Rejected",
+} as const satisfies Record<PartnerModelStatus, string>;
+type ReviewStatus = (typeof STATUS_LABEL)[PartnerModelStatus];
+const REVIEW_STATUSES: ReviewStatus[] = [
+  "Waiting for Approval",
+  "Approved",
+  "Rejected",
+];
+const STATUS_TONE: Record<ReviewStatus, string> = {
+  "Waiting for Approval": "bg-warning/15 text-warning",
+  "Approved": "bg-success/15 text-success",
+  "Rejected": "bg-destructive/15 text-destructive",
 };
-const STATUS_TONE: Record<PartnerModelStatus, string> = {
-  waiting: "bg-warning/15 text-warning",
-  approved: "bg-success/15 text-success",
-  rejected: "bg-destructive/15 text-destructive",
-};
+/** The design app's device types; the partner portal offers the same list. */
+const DEVICE_TYPES = [
+  "Vehicle Tracker",
+  "OBD Tracker",
+  "Asset Tracker",
+  "Video Telematics",
+];
 const FEATURES: Record<string, {
   label: string; icon: typeof Gauge;
 }> = {
@@ -86,14 +99,14 @@ function splitGuide(wiringNotes: string | null) {
   };
 }
 
-function StatusBadge({ value }: { value: PartnerModelStatus }) {
+function StatusBadge({ value }: { value: ReviewStatus }) {
   return (
     <Badge className={cn(
       "whitespace-nowrap rounded-full hover:opacity-100",
       STATUS_TONE[value],
     )}
     >
-      {STATUS_LABEL[value]}
+      {value}
     </Badge>
   );
 }
@@ -114,7 +127,7 @@ function Row({
   return (
     <div className="min-w-0">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-1 break-words text-sm font-medium">{value || "-"}</dd>
+      <dd className="mt-1 break-words text-sm font-medium">{value || "—"}</dd>
     </div>
   );
 }
@@ -135,9 +148,26 @@ const name = (m: AdminPartnerModel) => `${m.manufacturer} ${m.model}`;
 const rejectionReasonError = (reason: string) => (reason.trim().length < 10 ? "Enter the reason for rejecting this device model (at least 10 characters)." : "");
 /** A new model, or new version of an approved one, waiting for a decision. */
 const needsReview = (m: AdminPartnerModel) => m.status === "waiting" || !!m.pendingRevision;
+/** The design app's review status: a new version of an approved model waits for approval again. */
+const reviewStatus = (m: AdminPartnerModel): ReviewStatus => needsReview(m) ? "Waiting for Approval" : STATUS_LABEL[m.status];
+/** The details under review: a waiting new version replaces the live ones. */
+function reviewed(m: AdminPartnerModel) {
+  return m.pendingRevision ? {
+    ...m, ...m.pendingRevision,
+  } : m;
+}
 /** Commands no setup step sends: kept for later use, such as checking or resetting a unit. */
 function otherCommands(m: Pick<AdminPartnerModel, "commands" | "setupSequence">) {
   return m.commands.filter(c => !m.setupSequence.includes(`Send command: ${c.name}`));
+}
+/** Setup steps are stored as text; the prefix says which kind of step it is. */
+function StepIcon({ step }: { step: string }) {
+  const className = "mt-0.5 h-4 w-4 shrink-0 text-muted-foreground";
+  if (step.startsWith("Send command:"))
+    return <Send className={className} />;
+  if (step.startsWith("Wait "))
+    return <Clock className={className} />;
+  return <Hand className={className} />;
 }
 const pick = (filters: FilterValues, key: string) => (filters[key]?.enabled ? filters[key].value : undefined);
 
@@ -145,7 +175,9 @@ const pick = (filters: FilterValues, key: string) => (filters[key]?.enabled ? fi
 export function DeviceModelApprovalTab() {
   const { timezone } = usePreferences();
   const query = useQuery(adminPartnerModelsQueryOptions());
-  const requests = query.data?.items ?? [];
+  // Waiting first, then newest first, as the design app.
+  const requests = [...(query.data?.items ?? [])].sort((a, b) =>
+    Number(!needsReview(a)) - Number(!needsReview(b)) || b.createdAt.localeCompare(a.createdAt));
   const approveModel = useApprovePartnerModel();
   const rejectModel = useRejectPartnerModel();
   const [
@@ -190,9 +222,9 @@ export function DeviceModelApprovalTab() {
     filters,
     "deviceType",
   );
-  const shown = requests.filter(r => (status === "all" || (status === "waiting" ? needsReview(r) : r.status === status)) && (!partnerFilter || r.partner.id === partnerFilter) && (!typeFilter || r.deviceType === typeFilter)
+  const shown = requests.filter(r => (status === "all" || reviewStatus(r) === status) && (!partnerFilter || r.partner.id === partnerFilter) && (!typeFilter || r.deviceType === typeFilter)
     && `${r.brand} ${r.manufacturer} ${r.model} ${r.partner.companyName}`.toLowerCase().includes(q.trim().toLowerCase()));
-  const count = (s: PartnerModelStatus) => requests.filter(r => (s === "waiting" ? needsReview(r) : r.status === s)).length;
+  const count = (s: ReviewStatus) => requests.filter(r => reviewStatus(r) === s).length;
   const partners = new Map(requests.map(r => [
     r.partner.id,
     r.partner.companyName,
@@ -207,7 +239,7 @@ export function DeviceModelApprovalTab() {
       })),
     },
     {
-      type: "select", key: "deviceType", label: "Device Type", options: [...new Set(requests.map(r => r.deviceType).filter(Boolean))].map(v => ({
+      type: "select", key: "deviceType", label: "Device Type", options: DEVICE_TYPES.map(v => ({
         value: v, label: v,
       })),
     },
@@ -262,21 +294,21 @@ export function DeviceModelApprovalTab() {
         />
         <StatCard
           title="Waiting for Approval"
-          value={count("waiting")}
+          value={count("Waiting for Approval")}
           icon={Hourglass}
           variant="warning"
           loading={query.isLoading}
         />
         <StatCard
           title="Approved"
-          value={count("approved")}
+          value={count("Approved")}
           icon={CheckCircle2}
           variant="success"
           loading={query.isLoading}
         />
         <StatCard
           title="Rejected"
-          value={count("rejected")}
+          value={count("Rejected")}
           icon={XCircle}
           variant="warning"
           loading={query.isLoading}
@@ -317,10 +349,13 @@ export function DeviceModelApprovalTab() {
                   header: "Device Partner", accessor: (r: AdminPartnerModel) => r.partner.companyName,
                 },
                 {
-                  header: "Status", accessor: (r: AdminPartnerModel) => STATUS_LABEL[r.status],
+                  header: "Version", accessor: (r: AdminPartnerModel) => `v${reviewed(r).version}`,
                 },
                 {
-                  header: "Rejection Reason", accessor: (r: AdminPartnerModel) => r.rejectionReason ?? "",
+                  header: "Status", accessor: (r: AdminPartnerModel) => reviewStatus(r),
+                },
+                {
+                  header: "Rejection Reason", accessor: (r: AdminPartnerModel) => (reviewStatus(r) === "Approved" ? "" : r.rejectionReason ?? ""),
                 },
                 {
                   header: "Date Added", accessor: (r: AdminPartnerModel) => stamp(r.createdAt),
@@ -334,12 +369,8 @@ export function DeviceModelApprovalTab() {
             searchPlaceholder="Search brand, manufacturer, model or partner..."
             status={status}
             onStatusChange={setStatus}
-            statusOptions={([
-              "waiting",
-              "approved",
-              "rejected",
-            ] as const).map(v => ({
-              value: v, label: STATUS_LABEL[v],
+            statusOptions={REVIEW_STATUSES.map(v => ({
+              value: v, label: v,
             }))}
             filterEntity="device models"
             filterFields={filterFields}
@@ -404,10 +435,13 @@ export function DeviceModelApprovalTab() {
                 )}
                 {shown.map(r => (
                   <TableRow key={r.id}>
-                    <TableCell className="font-medium">{r.brand || "-"}</TableCell>
+                    <TableCell className="font-medium">{r.brand || "—"}</TableCell>
                     <TableCell>{r.manufacturer}</TableCell>
-                    <TableCell>{r.model}</TableCell>
-                    <TableCell>{r.deviceType || "-"}</TableCell>
+                    <TableCell>
+                      <div>{r.model}</div>
+                      <p className="text-xs text-muted-foreground">{r.pendingRevision ? `New version v${r.pendingRevision.version}` : `v${r.version}`}</p>
+                    </TableCell>
+                    <TableCell>{r.deviceType || "—"}</TableCell>
                     <TableCell>
                       <div className="flex flex-nowrap gap-1.5">
                         {r.features.length ? r.features.map(f => (
@@ -420,12 +454,7 @@ export function DeviceModelApprovalTab() {
                     </TableCell>
                     <TableCell>{r.partner.companyName}</TableCell>
                     <TableCell>
-                      <div className="flex flex-col items-start gap-1">
-                        <StatusBadge value={r.status} />
-                        {r.pendingRevision && (
-                          <span className="text-xs text-warning">{`New version v${r.pendingRevision.version}`}</span>
-                        )}
-                      </div>
+                      <StatusBadge value={reviewStatus(r)} />
                     </TableCell>
                     <TableCell>{stamp(r.createdAt)}</TableCell>
                     <TableCell className="text-right">
@@ -476,202 +505,206 @@ export function DeviceModelApprovalTab() {
         onOpenChange={o => !o && setOpenId(null)}
       >
         <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-4xl">
-          {open && (
-            <>
-              <DialogHeader>
-                <DialogTitle>{name(open)}</DialogTitle>
-                <DialogDescription>
-                  Submitted by
-                  {" "}
-                  {open.partner.companyName}
-                </DialogDescription>
-              </DialogHeader>
-              <div className="flex flex-wrap gap-2"><StatusBadge value={open.status} /></div>
-              {open.pendingRevision && (
-                <div className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm">
-                  <p className="font-semibold">{`New version v${open.pendingRevision.version} waiting for approval`}</p>
-                  <p className="mt-1">
-                    {`Installers use v${open.version} until you approve. The installation details, commands, setup steps and security below are the new version.`}
-                  </p>
-                </div>
-              )}
-              {open.revisionRejectionReason && !open.pendingRevision && (
-                <div className="rounded-xl border p-3 text-sm">
-                  <p className="font-semibold">Last proposed version was rejected</p>
-                  <p className="mt-1">{open.revisionRejectionReason}</p>
-                </div>
-              )}
-              {open.status === "rejected" && open.rejectionReason && (
-                <div
-                  role="alert"
-                  className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm"
-                >
-                  <p className="font-semibold text-destructive">Reason for rejection</p>
-                  <p className="mt-1">{open.rejectionReason}</p>
-                </div>
-              )}
-              <div className="space-y-4">
-                <Section title="Model Details">
-                  <dl className="grid gap-3 sm:grid-cols-3">
-                    <Row
-                      label="Brand Name"
-                      value={open.brand}
-                    />
-                    <Row
-                      label="Manufacturer"
-                      value={open.manufacturer}
-                    />
-                    <Row
-                      label="Model Name"
-                      value={open.model}
-                    />
-                    <Row
-                      label="Device Type"
-                      value={open.deviceType}
-                    />
-                    <Row
-                      label="Device Partner"
-                      value={open.partner.companyName}
-                    />
-                    <Row
-                      label="Date Added"
-                      value={stamp(open.createdAt)}
-                    />
-                    <Row
-                      label="Version"
-                      value={open.pendingRevision ? `v${open.version} live, v${open.pendingRevision.version} proposed` : `v${open.version}`}
-                    />
-                  </dl>
-                </Section>
-                <Section title="Features">
-                  <div className="flex flex-wrap gap-1.5">
-                    {open.features.length
-                      ? open.features.map(f => (
-                          <FeatureChip
-                            key={f}
-                            name={f}
-                          />
-                        ))
-                      : <span className="text-sm text-muted-foreground">Basic tracking only</span>}
+          {open && (() => {
+            const model = reviewed(open);
+            const {
+              notes, guide,
+            } = splitGuide(model.wiringNotes);
+            const others = otherCommands(model);
+            const photos = detail.data?.photoUrls ?? [];
+            return (
+              <>
+                <DialogHeader>
+                  <DialogTitle>{name(open)}</DialogTitle>
+                  <DialogDescription>
+                    {`Submitted by ${open.partner.companyName}${open.pendingRevision ? ` · new version v${model.version} of an approved model` : ""}`}
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="flex flex-wrap gap-2"><StatusBadge value={reviewStatus(open)} /></div>
+                {open.revisionRejectionReason && !open.pendingRevision && (
+                  <div className="rounded-xl border p-3 text-sm">
+                    <p className="font-semibold">Last proposed version was rejected</p>
+                    <p className="mt-1">{open.revisionRejectionReason}</p>
                   </div>
-                </Section>
-                {!!detail.data?.photoUrls.length && (
-                  <Section title="Device Media">
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                      {detail.data.photoUrls.map((url, i) => (
-                        <img
-                          key={url}
-                          src={url}
-                          alt={`${open.model} photo ${i + 1}`}
-                          className="aspect-square w-full rounded-lg border object-cover"
-                        />
-                      ))}
+                )}
+                {reviewStatus(open) === "Rejected" && open.rejectionReason && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm"
+                  >
+                    <p className="font-semibold text-destructive">Reason for rejection</p>
+                    <p className="mt-1">{open.rejectionReason}</p>
+                  </div>
+                )}
+                <div className="space-y-4">
+                  <Section title="Model Details">
+                    <dl className="grid gap-3 sm:grid-cols-3">
+                      <Row
+                        label="Brand Name"
+                        value={model.brand}
+                      />
+                      <Row
+                        label="Manufacturer"
+                        value={model.manufacturer}
+                      />
+                      <Row
+                        label="Model Name"
+                        value={model.model}
+                      />
+                      <Row
+                        label="Device Type"
+                        value={model.deviceType}
+                      />
+                      <Row
+                        label="Device Partner"
+                        value={open.partner.companyName}
+                      />
+                      <Row
+                        label="Version"
+                        value={`v${model.version}`}
+                      />
+                      <Row
+                        label="Date Added"
+                        value={stamp(open.createdAt)}
+                      />
+                    </dl>
+                  </Section>
+                  <Section title="Features">
+                    <div className="flex flex-wrap gap-1.5">
+                      {model.features.length
+                        ? model.features.map(f => (
+                            <FeatureChip
+                              key={f}
+                              name={f}
+                            />
+                          ))
+                        : <span className="text-sm text-muted-foreground">Basic tracking only</span>}
                     </div>
                   </Section>
-                )}
-                <Section title="Installation Information">
-                  <dl className="grid gap-3 sm:grid-cols-2">
-                    <Row
-                      label="Wiring Notes"
-                      value={splitGuide((open.pendingRevision ?? open).wiringNotes).notes && <span className="whitespace-pre-line font-normal">{splitGuide((open.pendingRevision ?? open).wiringNotes).notes}</span>}
-                    />
-                    <Row
-                      label="Installation Guide"
-                      value={splitGuide((open.pendingRevision ?? open).wiringNotes).guide && <span className="whitespace-pre-line font-normal">{splitGuide((open.pendingRevision ?? open).wiringNotes).guide}</span>}
-                    />
-                  </dl>
-                </Section>
-                <Section title="Command Library">
-                  {(open.pendingRevision ?? open).commands.length
-                    ? (
-                        <div className="overflow-x-auto rounded-lg border">
-                          <Table>
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead>Command</TableHead>
-                                <TableHead>Purpose</TableHead>
-                                <TableHead>Command Text</TableHead>
-                              </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {(open.pendingRevision ?? open).commands.map((c, i) => (
-                                // eslint-disable-next-line react/no-array-index-key -- commands carry no id
-                                <TableRow key={i}>
-                                  <TableCell className="whitespace-nowrap font-medium">{c.name || "Untitled command"}</TableCell>
-                                  <TableCell>{c.description || "-"}</TableCell>
-                                  <TableCell><code className="break-all rounded bg-muted px-2 py-1 text-xs">{c.command || "-"}</code></TableCell>
+                  <Section title="Device Media">
+                    {photos.length
+                      ? (
+                          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                            {photos.map((url, i) => (
+                              <img
+                                key={url}
+                                src={url}
+                                alt={`${name(open)} photo ${i + 1}`}
+                                className="h-28 w-full rounded-xl border object-cover"
+                              />
+                            ))}
+                          </div>
+                        )
+                      : <p className="text-sm text-muted-foreground">{detail.isLoading ? "Loading device photos…" : "No device photos were uploaded."}</p>}
+                  </Section>
+                  <Section title="Installation Information">
+                    <dl className="grid gap-3 sm:grid-cols-2">
+                      <Row
+                        label="Wiring Notes"
+                        value={notes && <span className="whitespace-pre-line font-normal">{notes}</span>}
+                      />
+                      <Row
+                        label="Installation Guide"
+                        value={guide && <span className="whitespace-pre-line font-normal">{guide}</span>}
+                      />
+                    </dl>
+                  </Section>
+                  <Section title="Security">
+                    <dl>
+                      <Row
+                        label="SMS Password"
+                        value={model.smsPasswordSet ? "Set by the partner (hidden)" : "Not required"}
+                      />
+                    </dl>
+                  </Section>
+                  <Section title="Command Library">
+                    {model.commands.length
+                      ? (
+                          <div className="overflow-x-auto rounded-lg border">
+                            <Table>
+                              <TableHeader>
+                                <TableRow>
+                                  <TableHead>Command</TableHead>
+                                  <TableHead>Purpose</TableHead>
+                                  <TableHead>Command Text</TableHead>
                                 </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {model.commands.map((c, i) => (
+                                  // eslint-disable-next-line react/no-array-index-key -- commands carry no id
+                                  <TableRow key={i}>
+                                    <TableCell className="whitespace-nowrap font-medium">{c.name || "Untitled command"}</TableCell>
+                                    <TableCell>{c.description || "—"}</TableCell>
+                                    <TableCell><code className="break-all rounded bg-muted px-2 py-1 text-xs">{c.command || "—"}</code></TableCell>
+                                  </TableRow>
+                                ))}
+                              </TableBody>
+                            </Table>
+                          </div>
+                        )
+                      : <p className="text-sm text-muted-foreground">No commands were added.</p>}
+                  </Section>
+                  <Section title="Setup Sequence">
+                    {model.setupSequence.length
+                      ? (
+                          <ol className="space-y-2 text-sm">
+                            {model.setupSequence.map((step, i) => {
+                              return (
+                                <li
+                                  // eslint-disable-next-line react/no-array-index-key -- steps are plain strings and may repeat
+                                  key={i}
+                                  className="flex items-start gap-3 rounded-xl border p-3"
+                                >
+                                  <StepIcon step={step} />
+                                  <span>{`${i + 1}. ${step}`}</span>
+                                </li>
+                              );
+                            })}
+                          </ol>
+                        )
+                      : <p className="text-sm text-muted-foreground">No setup steps were added.</p>}
+                    <div className="space-y-1.5">
+                      <p className="text-xs text-muted-foreground">Other commands (not part of the sequence)</p>
+                      {others.length
+                        ? (
+                            <div className="flex flex-wrap gap-1.5">
+                              {others.map((c, i) => (
+                                <span
+                                  // eslint-disable-next-line react/no-array-index-key -- commands carry no id
+                                  key={i}
+                                  className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium"
+                                >
+                                  {c.name || "Untitled command"}
+                                </span>
                               ))}
-                            </TableBody>
-                          </Table>
-                        </div>
-                      )
-                    : <p className="text-sm text-muted-foreground">No commands were added.</p>}
-                </Section>
-                <Section title="Setup Sequence">
-                  {(open.pendingRevision ?? open).setupSequence.length
-                    ? (
-                        <ol className="space-y-2 text-sm">
-                          {(open.pendingRevision ?? open).setupSequence.map((s, i) => (
-                            <li
-                              // eslint-disable-next-line react/no-array-index-key -- steps are plain strings and may repeat
-                              key={i}
-                              className="flex items-start gap-3 rounded-xl border p-3"
-                            >
-                              <span>
-                                {i + 1}
-                                .
-                                {" "}
-                                {s}
-                              </span>
-                            </li>
-                          ))}
-                        </ol>
-                      )
-                    : <p className="text-sm text-muted-foreground">No setup steps were added.</p>}
-                </Section>
-                <Section title="Other Commands (not in the setup steps)">
-                  {otherCommands(open.pendingRevision ?? open).length
-                    ? (
-                        <ul className="flex flex-wrap gap-1.5 text-sm">
-                          {otherCommands(open.pendingRevision ?? open).map((c, i) => (
-                            // eslint-disable-next-line react/no-array-index-key -- commands carry no id
-                            <li key={i}><code className="rounded bg-muted px-2 py-1 text-xs">{c.name || c.command}</code></li>
-                          ))}
-                        </ul>
-                      )
-                    : <p className="text-sm text-muted-foreground">Every command is used in the setup steps.</p>}
-                </Section>
-                <Section title="Security">
-                  <dl className="grid gap-3 sm:grid-cols-2">
-                    <Row
-                      label="SMS Password"
-                      value={(open.pendingRevision ?? open).smsPasswordSet ? "Set by the partner (hidden)" : "Not required"}
-                    />
-                  </dl>
-                </Section>
-              </div>
-              {needsReview(open) && (
-                <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 gap-2 border-t bg-background px-6 py-4">
-                  <Button
-                    variant="outline"
-                    className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    onClick={() => startReject(open)}
-                  >
-                    <XCircle className="mr-2 h-4 w-4" />
-                    Reject
-                  </Button>
-                  <Button
-                    loading={approveModel.isPending}
-                    onClick={() => approve(open)}
-                  >
-                    <CheckCircle2 className="mr-2 h-4 w-4" />
-                    Approve
-                  </Button>
-                </DialogFooter>
-              )}
-            </>
-          )}
+                            </div>
+                          )
+                        : <p className="text-sm text-muted-foreground">None.</p>}
+                    </div>
+                  </Section>
+                </div>
+                {needsReview(open) && (
+                  <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 gap-2 border-t bg-background px-6 py-4">
+                    <Button
+                      variant="outline"
+                      className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      onClick={() => startReject(open)}
+                    >
+                      <XCircle className="mr-2 h-4 w-4" />
+                      Reject
+                    </Button>
+                    <Button
+                      loading={approveModel.isPending}
+                      onClick={() => approve(open)}
+                    >
+                      <CheckCircle2 className="mr-2 h-4 w-4" />
+                      Approve
+                    </Button>
+                  </DialogFooter>
+                )}
+              </>
+            );
+          })()}
         </DialogContent>
       </Dialog>
 

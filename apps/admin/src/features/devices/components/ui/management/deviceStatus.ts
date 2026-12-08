@@ -1,15 +1,13 @@
-import type {
-  SystemDeviceBucket, SystemDeviceInventoryItem,
-} from "@truckmoov/api/auth";
+import type { SystemDeviceInventoryItem } from "@truckmoov/api/auth";
 import {
   formatDayMonthTime,
   minutesBetween,
 } from "@truckmoov/app-core/utils/time-utils";
 
-// Assigned Devices table only uses Active, Inactive, Assigned and Unassigned (fork PlatformDeviceManagement).
-export type DeviceBucket = SystemDeviceBucket;
+// Design app Assigned Devices: every assigned device reads Active, Inactive or Suspended.
+export type AssignedDeviceStatus = "active" | "inactive" | "suspended";
 
-export const lifecycleStatuses = [
+export const deviceStatusOptions = [
   {
     value: "all",
     label: "All Statuses",
@@ -23,28 +21,29 @@ export const lifecycleStatuses = [
     label: "Inactive",
   },
   {
-    value: "assigned",
-    label: "Assigned",
-  },
-  {
-    value: "unassigned",
-    label: "Unassigned",
+    value: "suspended",
+    label: "Suspended",
   },
 ];
 
-export const statusLabels: Record<DeviceBucket, string> = {
+export const statusLabels: Record<AssignedDeviceStatus, string> = {
   active: "Active",
   inactive: "Inactive",
-  assigned: "Assigned",
-  unassigned: "Unassigned",
+  suspended: "Suspended",
 };
 
-export const statusClasses: Record<DeviceBucket, string> = {
+export const statusClasses: Record<AssignedDeviceStatus, string> = {
   active: "bg-success/10 text-success",
   inactive: "bg-muted text-muted-foreground",
-  assigned: "bg-primary/10 text-primary",
-  unassigned: "bg-warning/10 text-warning",
+  suspended: "bg-destructive/10 text-destructive",
 };
+
+/** Suspended wins; otherwise the server's `active` bucket is Active and everything else Inactive. */
+export function assignedDeviceStatus(device: Pick<SystemDeviceInventoryItem, "bucket" | "lifecycleStatus" | "operationalStatus">): AssignedDeviceStatus {
+  if (device.operationalStatus === "suspended" || device.lifecycleStatus === "suspended")
+    return "suspended";
+  return device.bucket === "active" ? "active" : "inactive";
+}
 
 /** Platform-side view of a device row from the inventory list. */
 export type PlatformDevice = SystemDeviceInventoryItem;

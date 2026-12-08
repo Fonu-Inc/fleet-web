@@ -14,7 +14,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/shadcn/dialog";
@@ -134,7 +133,7 @@ export function EditDeviceDialog({
       open={open}
       onOpenChange={onOpenChange}
     >
-      <DialogContent className="max-w-lg">
+      <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
           <DialogTitle>Edit Device Details</DialogTitle>
           <DialogDescription>
@@ -187,6 +186,7 @@ export function EditDeviceDialog({
               id="device-model"
               value={model}
               onChange={e => setModel(e.target.value)}
+              placeholder="FMC130"
             />
           </div>
           <div className="space-y-1.5">
@@ -198,7 +198,7 @@ export function EditDeviceDialog({
               placeholder="e.g. 1.0.0"
             />
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label>Protocol</Label>
               <Select
@@ -206,7 +206,7 @@ export function EditDeviceDialog({
                 onValueChange={value => setProtocol(value === "none" ? "" : value)}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Not recorded" />
+                  <SelectValue placeholder="Select protocol" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Not recorded</SelectItem>
@@ -228,7 +228,7 @@ export function EditDeviceDialog({
                 onValueChange={value => setStatus(value as "active" | "inactive")}
               >
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue placeholder="Select status" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="active">Active</SelectItem>
@@ -238,22 +238,22 @@ export function EditDeviceDialog({
             </div>
           </div>
           {error && <p className="text-sm text-destructive">{error}</p>}
+          <div className="flex justify-end gap-3 pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={submit}
+              loading={updateDevice.isPending}
+            >
+              Save Changes
+            </Button>
+          </div>
         </div>
-
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
-            Cancel
-          </Button>
-          <Button
-            onClick={submit}
-            loading={updateDevice.isPending}
-          >
-            Save Changes
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -113,7 +113,7 @@ Reference moved to `fleetflow-pro-fork-main` (`src/pages/platform/*`). Ported fr
 - [~] Truckmoov-only, kept because the live workflow needs them: Mark provisioned / Resend changes-requested / payment / setup link in a `MoreHorizontal` menu beside Back; Approve / Reject per document on the Submitted Documents rows (approval is refused while a document is rejected or missing); payment-mismatch notices; the provisioning hint. Dropped (not in the fork): registry verifications card, onboarding progress stepper, applicant card, activity timeline, application reference
 - [x] **Dashboard/tenant mock values removed:** Total Tenants growth is live; overdue-row tint uses `SystemTenant.overdueInvoices`; `getBillingModel` uses `SystemTenant.billingModel`; the returning-customer/application-kind placeholders, sheet `demoAudit`, KYC demo documents, notification demo feed and audit demo fallback are gone. Remaining non-mock placeholders: "Business location" / "State" read "—" (one address line); missing vehicle fields "—" (`FleetRequirementsReview.tsx`); `TenantHardwareAllocation` shows requested devices only; vehicle VIN/year/type/load and device firmware/protocol "—"; document View/Download only toast (no tenant-document download link)
 - [x] IoT SIMs — controlled tabs, `<PageTitle>` "SIM Inventory" / "SIMs Activation"; Import SIM / Register New SIM moved into `<PageActions>` — `PlatformSIMs.tsx`, `SimInventoryTab.tsx`. Fork's mock `deviceId` edits skipped (SIMs are live)
-- [x] Devices — `TAB_HEADINGS` + `<PageTitle>` under the tabs, wrapping `TabsList`; tabs renamed to the fork's Assigned Devices / Device Request / Device Inventory (card titles too); Add Device Model in `<PageActions>` — `PlatformDevices.tsx`, `PlatformDeviceManagement.tsx`, `DeviceCatalogManager.tsx`
+- [x] Devices — `TAB_HEADINGS` + `<PageTitle>` under the tabs, wrapping `TabsList`; tabs renamed to the fork's Assigned Devices / Device Request / Device Inventory (card titles too); Add Device Model in `<PageActions>` — `PlatformDevices.tsx`, `PlatformDeviceManagement.tsx`, `DeviceCatalogManager.tsx`. (8 Dec 2026: the design dropped the Device Inventory tab; tabs are now Assigned Devices / Device Approval / Device Request / Stock Waitlist. `DeviceCatalogManager`, `DeviceInventoryModels` and `ui/catalog/*` are no longer rendered.)
 - [x] Devices — fork's **Record Assignment** dialog in `<PageActions>` (`management/RecordDeviceAssignmentDialog.tsx`) wired to `POST /auth/system/devices/assign`; the platform moves stock devices to a tenant and records the assigned date
 - [x] Devices — **Edit Device Details** dialog (`management/EditDeviceDialog.tsx`) from the row menu, wired to `PATCH /auth/system/devices/:deviceId` for manufacturer, model, firmware, protocol and service state
 - [~] Devices — the fork's **Current Location** block in the details sheet is not shown: the system device detail endpoint carries no coordinates or speed
@@ -197,5 +197,55 @@ Reference: `PlatformPartners.tsx` + `components/platform/DevicePartnersTab.tsx`,
   ones, and it counts as Waiting for Approval), Security (whether an SMS password is set; the
   value never reaches the browser), and **Other Commands**: library commands no setup step
   sends. The POC called these "Troubleshooting commands"; renamed because they include
-  commands such as a reboot that are not troubleshooting.
+  commands such as a reboot that are not troubleshooting. Since 8 Dec they sit inside Setup
+  Sequence as "Other commands (not part of the sequence)" chips, where the design app puts them.
 - [x] Settings → Notifications: **Device Approvals** row, alert type `device_approvals`.
+
+## 11. Devices tab bodies — design app `/platform/devices` (8 Dec 2026)
+
+Reference: the design bundle's `Mqe` (Assigned Devices), `Gts` (Device Approval), `nqe` (Device
+Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup moved.
+
+- [x] Assigned Devices — four `StatCard`s above the card (All Devices · Active · Inactive ·
+  Suspended), search "Search by ID, IMEI, or tenant...", status All / Active / Inactive /
+  Suspended, table `min-w-[1150px]` with the design's column widths, SIM cell `msisdn · carrier`,
+  badges Active / Inactive / Suspended, empty states "No devices assigned to tenants." / "No
+  devices match your filters.", skeleton card while loading. Only Record Assignment sits in
+  `<PageActions>` — `PlatformDeviceManagement.tsx`, `management/deviceStatus.ts`
+- [~] 🔌 The list summary has no Suspended count: Suspended is the `total` of a
+  `lifecycleStatus=suspended` query, Inactive is All − Active − Suspended. The status filter sends
+  `bucket=active|inactive` or `lifecycleStatus=suspended`; the API has no "not active" filter, so
+  Inactive shows the `inactive` bucket only
+- [~] Removed with the design: the scope select (assigned / stock / all — the tab lists assigned
+  devices only) and the Send test telemetry button (`SendTestTelemetryDialog` is no longer
+  mounted). Kept, shown only when needed: Retry failed registrations (when the summary counts
+  failures), the row's Retry registration and the provisioning message under the badge
+- [x] Record Assignment and Edit Device Details dialogs follow the design's classes and copy
+  ("Select all" / "Clear selection", "Assign N devices", submit disabled until tenant, devices
+  and confirmation are set). The stock list keeps its pager (server-paged); IMEI stays read-only
+  (the update endpoint takes no IMEI)
+- [x] Device Approval — a new version of an approved model reads **Waiting for Approval**,
+  waiting rows sort first, the Model cell shows `vN` / "New version vN", Device Type filter uses
+  the design's four types, export adds Version. Review dialog: description names the new
+  version, Device Media always shown (empty copy), Security before Command Library, setup steps
+  carry Send / Clock / Hand icons. The in-dialog "new version waiting" banner is gone (the
+  description says it) — `DeviceModelApprovalTab.tsx`
+- [x] Device Request — hand-rolled table (`requests/DeviceSetupRequestsTable.tsx`): TENANT ·
+  Request Email · Quantity · Manufacturer/Model · Use Case · Status · Date Requested · Actions;
+  badges Pending Review / Approved / Rejected (`getQueueStatusConfig`); search "Search
+  organisation, email, use case or notes…"; `PlatformFilterPopover` Priority + Organisation;
+  skeleton rows and the Cpu empty state. `DeviceSetupFilterPopover.tsx` and
+  `deviceSetupColumns.tsx` deleted
+- [~] 🔌 Device setup requests carry no priority: every request counts as Normal (`ponytail:` in
+  `deviceSetupConfig.ts`). The Manufacturer filter is gone (not in the design). Verify Payment and
+  Assign Installer stay as row actions; the details dialog keeps its truckmoov sections (tracker,
+  location, decisions, stock review, timeline, approval note)
+- [x] Stock Waitlist — four `StatCard`s (Customers Waiting · Units Still Needed · Units Reserved ·
+  Requests Fully Reserved), `rounded-2xl` card, `TableToolbar` (model + date-joined filters),
+  `ExportButton`, columns Tenant · Reference · Manufacturer/Model · Requested · Reserved · Still
+  Waiting · Status · Date Joined · Action; details dialog with Requested / Reserved / Still Waiting
+  tiles and "Stock reserved" offers — `DeviceStockWaitlist.tsx`
+- [~] 🔌 The API's waitlist is offer-and-pay, not reserve-before-approval: Reserved is `offered`,
+  Requests Fully Reserved counts rows with nothing still waiting, statuses are the API's eight.
+  Dropped: the Offers Awaiting Payment and Units Needing Manual Assignment KPIs and the Offered /
+  Paid and Email Status columns (email status, resend and manual assignment stay in the dialog)

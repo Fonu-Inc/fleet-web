@@ -1,5 +1,9 @@
-import type { ColumnDef } from "@tanstack/react-table";
-import type { StockWaitlistRow } from "@truckmoov/api/auth/device-stock";
+import type {
+  StockOffer, StockStatus, StockWaitlistRow,
+} from "@truckmoov/api/auth/device-stock";
+import type {
+  FilterField, FilterValues,
+} from "@/components/shadcn/table-toolbar";
 import {
   useMutation, useQuery, useQueryClient,
 } from "@tanstack/react-query";
@@ -7,20 +11,31 @@ import {
   assignPaidStock, deviceStockSummary, getStockWaitlist, resendStockEmail,
   STOCK_WAITLIST_STATUSES, stockWaitlistDetail,
 } from "@truckmoov/api/auth/device-stock";
-import { DataTable } from "@truckmoov/reusables/components/shadcn/data-table";
+import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
+import {
+  ClipboardCheck, Package, PackageCheck, Users,
+} from "lucide-react";
 import {
   useMemo, useState,
 } from "react";
+import { StatCard } from "@/components/dashboard/StatCard";
+import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
+import {
+  Card, CardContent, CardDescription, CardHeader, CardTitle,
+} from "@/components/shadcn/card";
+import { Checkbox } from "@/components/shadcn/checkbox";
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from "@/components/shadcn/dialog";
-import { Input } from "@/components/shadcn/input";
+import { ExportButton } from "@/components/shadcn/export-button";
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from "@/components/shadcn/table";
+import { TableToolbar } from "@/components/shadcn/table-toolbar";
 
 const stockKey = ["platform-device-stock"] as const;
 const queueKey = ["platform-stock-waitlist"] as const;
-const field = "h-10 rounded-md border border-input bg-background px-3 text-sm";
-const day = (iso: string | null) => iso ? new Date(iso).toLocaleDateString() : "—";
 const model = (r: Pick<StockWaitlistRow, "manufacturer" | "model">) => `${r.manufacturer} ${r.model}`;
 function errorText(error: unknown) {
   const msg = (error as { message?: string } | null)?.message;
@@ -113,53 +128,32 @@ export function DeviceStockInventorySummary() {
   );
 }
 
-function exportRows(rows: StockWaitlistRow[]) {
-  const cell = (v: string | number | null) => {
-    const s = String(v ?? "");
-    const safe = /^\s*[=+@-]/.test(s) ? `'${s}` : s;
-    return `"${safe.replace(
-      /"/g,
-      "\"\"",
-    )}"`;
-  };
-  const csv = [
-    [
-      "Organisation",
-      "Reference",
-      "Model",
-      "Requested",
-      "Offered",
-      "Paid",
-      "Still Waiting",
-      "Date Joined",
-      "Email Status",
-      "Status",
-    ],
-    ...rows.map(r => [
-      r.organisation,
-      r.reference,
-      model(r),
-      r.requested,
-      r.offered,
-      r.paid,
-      r.waiting,
-      r.joinedAt,
-      r.emailStatus,
-      r.status,
-    ]),
-  ].map(row => row.map(cell).join(",")).join("\r\n");
-  const url = URL.createObjectURL(new Blob(
-    [csv],
-    { type: "text/csv;charset=utf-8" },
-  ));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "stock-waitlist.csv";
-  link.click();
-  setTimeout(
-    () => URL.revokeObjectURL(url),
-    1000,
+// The design app's badge tones, mapped onto the API's waitlist statuses.
+const STATUS_TONE: Record<StockStatus, string> = {
+  "Waiting for stock": "bg-muted text-muted-foreground",
+  "Stock offered": "bg-primary/15 text-primary",
+  "Payment pending": "bg-warning/15 text-warning",
+  "Paid, assigning devices": "bg-primary/15 text-primary",
+  "Auto-assignment failed": "bg-destructive/15 text-destructive",
+  "Partially fulfilled": "bg-warning/15 text-warning",
+  "Fulfilled": "bg-success/15 text-success",
+  "Opted out": "bg-destructive/15 text-destructive",
+};
+const OFFER_LABEL: Record<StockOffer["state"], string> = {
+  held: "Reserved",
+  paid: "Paid",
+  cancelled: "Released",
+};
+const waitlistModel = (r: Pick<StockWaitlistRow, "manufacturer" | "model">) => `${r.manufacturer} / ${r.model}`;
+function joined(iso: string | null) {
+  return formatDayMonthYearTime(
+    iso,
+    "—",
   );
+}
+
+function StatusBadge({ status }: { status: StockStatus }) {
+  return <Badge className={`rounded-full whitespace-nowrap hover:bg-inherit ${STATUS_TONE[status] ?? "bg-muted text-muted-foreground"}`}>{status}</Badge>;
 }
 
 export function DeviceStockWaitlist() {
@@ -175,205 +169,208 @@ export function DeviceStockWaitlist() {
   const [
     status,
     setStatus,
-  ] = useState("");
-  const [
-    modelFilter,
-    setModel,
-  ] = useState("");
-  const [
-    from,
-    setFrom,
-  ] = useState("");
-  const [
-    to,
-    setTo,
-  ] = useState("");
+  ] = useState("all");
   const [
     filters,
     setFilters,
-  ] = useState(false);
+  ] = useState<FilterValues>({});
   const [
     selected,
     setSelected,
   ] = useState<string>();
   const counts = data?.counts;
-  const rows = useMemo(
-    () => (data?.requests ?? []).filter((r) => {
-      const ts = r.joinedAt?.slice(
-        0,
-        10,
-      ) ?? "";
-      return (!search || [
-        r.organisation,
-        r.reference,
-        model(r),
-      ].some(s => s.toLowerCase().includes(search.trim().toLowerCase())))
-      && (!status || r.status === status) && (!modelFilter || model(r) === modelFilter) && (!from || ts >= from) && (!to || ts <= to);
-    }),
-    [
-      data,
-      search,
-      status,
-      modelFilter,
-      from,
-      to,
-    ],
+  // Oldest first.
+  const all = useMemo(
+    () => [...(data?.requests ?? [])].sort((a, b) => (a.joinedAt ?? "").localeCompare(b.joinedAt ?? "")),
+    [data],
   );
-  const columns = useMemo<ColumnDef<StockWaitlistRow>[]>(
-    () => [
-      {
-        accessorKey: "organisation", header: "Organisation",
-      },
-      {
-        accessorKey: "reference", header: "Reference",
-      },
-      {
-        id: "model", accessorFn: model, header: "Model",
-      },
-      {
-        accessorKey: "requested", header: "Requested",
-      },
-      {
-        id: "offeredPaid", header: "Offered / Paid", cell: ({ row }) => `${row.original.offered} / ${row.original.paid}`,
-      },
-      {
-        accessorKey: "waiting", header: "Still Waiting",
-      },
-      {
-        accessorKey: "joinedAt", header: "Date Joined", cell: ({ row }) => day(row.original.joinedAt),
-      },
-      {
-        accessorKey: "emailStatus", header: "Email Status", cell: ({ row }) => row.original.emailStatus ?? "—",
-      },
-      {
-        accessorKey: "status", header: "Status",
-      },
-      {
-        id: "action", header: "Action", cell: ({ row }) => (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setSelected(row.original.id)}
-          >
-            View
-          </Button>
-        ),
-      },
-    ],
-    [],
-  );
+  const models = [...new Set(all.map(waitlistModel))].sort();
+  const filterFields: FilterField[] = [
+    {
+      key: "model",
+      label: "Model",
+      type: "select",
+      options: models.map(m => ({
+        value: m, label: m,
+      })),
+    },
+    {
+      key: "joined",
+      label: "Date joined",
+      type: "daterange",
+    },
+  ];
+  const modelFilter = filters.model?.enabled ? filters.model.value : "";
+  const from = filters.joined?.enabled ? filters.joined.dateFrom ?? "" : "";
+  const to = filters.joined?.enabled ? filters.joined.dateTo ?? "" : "";
+  const rows = all.filter((r) => {
+    const day = r.joinedAt?.slice(
+      0,
+      10,
+    ) ?? "";
+    return (status === "all" || r.status === status)
+      && (!modelFilter || waitlistModel(r) === modelFilter)
+      && (!from || day >= from)
+      && (!to || day <= to)
+      && `${r.organisation} ${r.reference} ${waitlistModel(r)}`.toLowerCase().includes(search.toLowerCase());
+  });
+
+  let emptyText = "No waitlist requests match these filters.";
+  if (isPending)
+    emptyText = "Loading the stock waitlist…";
+  else if (isError)
+    emptyText = "Could not load the stock waitlist.";
+
   return (
-    <section
-      className="space-y-4"
-      aria-label="Stock waitlist"
-    >
-      {counts && (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <Kpi
-            label="Customers Waiting"
-            value={counts.customersWaiting}
-          />
-          <Kpi
-            label="Units Still Needed"
-            value={counts.unitsStillNeeded}
-          />
-          <Kpi
-            label="Offers Awaiting Payment"
-            value={counts.offersAwaitingPayment}
-          />
-          <Kpi
-            label="Units Needing Manual Assignment"
-            value={counts.paidReadyToAssign}
-          />
-        </div>
-      )}
-      <div className="space-y-3 rounded-lg border bg-card p-4">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-semibold">Stock Waitlist</h2>
-          <Button
-            variant="outline"
-            onClick={() => exportRows(rows)}
-            disabled={!rows.length}
-          >
-            Export
-          </Button>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Input
-            aria-label="Search waitlist"
-            placeholder="Search organisation, reference or model"
-            className="min-w-60 flex-1"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-          <select
-            className={field}
-            aria-label="Status"
-            value={status}
-            onChange={e => setStatus(e.target.value)}
-          >
-            <option value="">All statuses</option>
-            {STOCK_WAITLIST_STATUSES.map(v => <option key={v}>{v}</option>)}
-          </select>
-          <Button
-            variant="outline"
-            aria-expanded={filters}
-            onClick={() => setFilters(!filters)}
-          >
-            Filter
-          </Button>
-        </div>
-        {filters && (
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="grid gap-1 text-sm">
-              Model
-              <select
-                value={modelFilter}
-                onChange={e => setModel(e.target.value)}
-                className={field}
-              >
-                <option value="">All models</option>
-                {Array.from(new Set(data?.requests.map(model) ?? [])).sort().map(m => <option key={m}>{m}</option>)}
-              </select>
-            </label>
-            <label className="grid gap-1 text-sm">
-              Date joined from
-              <Input
-                type="date"
-                value={from}
-                onChange={e => setFrom(e.target.value)}
-              />
-            </label>
-            <label className="grid gap-1 text-sm">
-              Date joined to
-              <Input
-                type="date"
-                value={to}
-                onChange={e => setTo(e.target.value)}
-              />
-            </label>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setModel("");
-                setFrom("");
-                setTo("");
-              }}
-            >
-              Clear filters
-            </Button>
-          </div>
-        )}
-        <DataTable
-          columns={columns}
-          data={rows}
-          isLoading={isPending}
-          isError={isError}
-          onRetry={() => void refetch()}
-          emptyState="No customers on the stock waitlist yet."
-          hasActiveFilters={!!(search || status || modelFilter || from || to)}
+    <div className="space-y-6">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          title="Customers Waiting"
+          value={counts?.customersWaiting ?? 0}
+          icon={Users}
+          loading={isPending}
+        />
+        <StatCard
+          title="Units Still Needed"
+          value={counts?.unitsStillNeeded ?? 0}
+          icon={Package}
+          variant="warning"
+          loading={isPending}
+        />
+        <StatCard
+          title="Units Reserved"
+          value={all.reduce(
+            (n, r) => n + r.offered,
+            0,
+          )}
+          icon={PackageCheck}
+          variant="success"
+          loading={isPending}
+        />
+        <StatCard
+          title="Requests Fully Reserved"
+          value={all.filter(r => !r.optedOut && r.waiting === 0).length}
+          icon={ClipboardCheck}
+          variant="success"
+          loading={isPending}
         />
       </div>
+      <Card className="rounded-2xl">
+        <CardHeader className="space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <CardTitle>Stock Waitlist</CardTitle>
+              <CardDescription>
+                Customers who chose to wait for an unavailable device model, oldest first. New stock is reserved for them automatically so the shortage is settled before approval.
+              </CardDescription>
+            </div>
+            <ExportButton
+              rows={rows}
+              filename="stock-waitlist"
+              label="Export"
+              columns={[
+                {
+                  header: "Tenant", accessor: (r: StockWaitlistRow) => r.organisation,
+                },
+                {
+                  header: "Reference", accessor: (r: StockWaitlistRow) => r.reference,
+                },
+                {
+                  header: "Manufacturer/Model", accessor: (r: StockWaitlistRow) => waitlistModel(r),
+                },
+                {
+                  header: "Requested", accessor: (r: StockWaitlistRow) => String(r.requested),
+                },
+                {
+                  header: "Reserved", accessor: (r: StockWaitlistRow) => String(r.offered),
+                },
+                {
+                  header: "Still Waiting", accessor: (r: StockWaitlistRow) => String(r.waiting),
+                },
+                {
+                  header: "Status", accessor: (r: StockWaitlistRow) => r.status,
+                },
+                {
+                  header: "Date Joined", accessor: (r: StockWaitlistRow) => joined(r.joinedAt),
+                },
+              ]}
+            />
+          </div>
+          <TableToolbar
+            search={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search by tenant, reference or model…"
+            status={status}
+            onStatusChange={setStatus}
+            statusOptions={STOCK_WAITLIST_STATUSES.map(s => ({
+              value: s, label: s,
+            }))}
+            filterEntity="waitlist requests"
+            filterFields={filterFields}
+            filterValues={filters}
+            onFiltersApply={setFilters}
+          />
+        </CardHeader>
+        <CardContent className="overflow-x-auto">
+          <Table className="[&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Tenant</TableHead>
+                <TableHead>Reference</TableHead>
+                <TableHead>Manufacturer/Model</TableHead>
+                <TableHead>Requested</TableHead>
+                <TableHead>Reserved</TableHead>
+                <TableHead>Still Waiting</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Date Joined</TableHead>
+                <TableHead className="text-right">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map(r => (
+                <TableRow key={r.id}>
+                  <TableCell>
+                    <p className="font-medium">{r.organisation}</p>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">{r.reference}</TableCell>
+                  <TableCell className="whitespace-nowrap">{waitlistModel(r)}</TableCell>
+                  <TableCell>{r.requested}</TableCell>
+                  <TableCell>{r.offered}</TableCell>
+                  <TableCell>{r.waiting}</TableCell>
+                  <TableCell><StatusBadge status={r.status} /></TableCell>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">{joined(r.joinedAt)}</TableCell>
+                  <TableCell className="text-right">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setSelected(r.id)}
+                    >
+                      View Details
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          {!rows.length && (
+            <p className="py-8 text-center text-sm text-muted-foreground">
+              {emptyText}
+              {isError && (
+                <>
+                  {" "}
+                  <Button
+                    variant="link"
+                    className="h-auto p-0"
+                    onClick={() => void refetch()}
+                  >
+                    Try again
+                  </Button>
+                </>
+              )}
+            </p>
+          )}
+        </CardContent>
+      </Card>
       {selected && (
         <WaitlistWindow
           key={selected}
@@ -381,7 +378,7 @@ export function DeviceStockWaitlist() {
           onClose={() => setSelected(undefined)}
         />
       )}
-    </section>
+    </div>
   );
 }
 
@@ -437,70 +434,76 @@ function WaitlistWindow({
           onClose();
       }}
     >
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{data?.organisation ?? "Stock waitlist request"}</DialogTitle>
-          <DialogDescription>{data ? `${data.reference} · ${model(data)}` : "Request details"}</DialogDescription>
+          <DialogDescription>{data ? `${data.reference} · ${waitlistModel(data)}` : "Request details"}</DialogDescription>
         </DialogHeader>
-        {isPending && <p>Loading request…</p>}
+        {isPending && <p className="text-sm text-muted-foreground">Loading request…</p>}
         {isError && (
-          <div role="alert">
+          <p
+            role="alert"
+            className="text-sm text-destructive"
+          >
             Could not load request.
+            {" "}
             <Button
-              variant="outline"
+              variant="link"
+              className="h-auto p-0"
               onClick={() => void refetch()}
             >
-              Retry
+              Try again
             </Button>
-          </div>
+          </p>
         )}
         {data && (
           <>
-            <dl className="grid grid-cols-2 gap-3 rounded-lg border p-4 text-sm sm:grid-cols-4">
-              <div>
-                <dt>Requested</dt>
-                <dd>{data.requested}</dd>
-              </div>
-              <div>
-                <dt>Offered</dt>
-                <dd>{data.offered}</dd>
-              </div>
-              <div>
-                <dt>Paid</dt>
-                <dd>{data.paid}</dd>
-              </div>
-              <div>
-                <dt>Still waiting</dt>
-                <dd>{data.waiting}</dd>
-              </div>
-            </dl>
+            <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+              {([
+                [
+                  "Requested",
+                  data.requested,
+                ],
+                [
+                  "Reserved",
+                  data.offered,
+                ],
+                [
+                  "Still Waiting",
+                  data.waiting,
+                ],
+              ] as const).map(([
+                label,
+                value,
+              ]) => (
+                <div
+                  key={label}
+                  className="rounded-xl border border-border/60 p-3"
+                >
+                  <p className="text-xs text-muted-foreground">{label}</p>
+                  <p className="font-semibold">{value ?? "—"}</p>
+                </div>
+              ))}
+            </div>
             <p className="text-sm">
-              Status:
-              {data.status}
-              {" "}
-              · Email:
-              {data.emailStatus ?? "Not sent"}
+              {"Status: "}
+              <span className="font-medium">{data.status}</span>
+              {` · Email: ${data.emailStatus ?? "Not sent"}`}
             </p>
-            <section className="space-y-2">
-              <h3 className="font-semibold">Offer history</h3>
-              {!data.offers.length && <p className="text-sm text-muted-foreground">No offers yet.</p>}
+            <div className="space-y-2">
+              <p className="text-sm font-semibold">Stock reserved</p>
+              {!data.offers.length && <p className="text-sm text-muted-foreground">No stock has been reserved for this request yet.</p>}
               {data.offers.map(o => (
                 <div
                   key={o.id}
-                  className="rounded-md border p-3 text-sm"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 p-3 text-sm"
                 >
-                  <p>
-                    {o.quantity}
-                    {" "}
-                    unit(s) ·
-                    {" "}
-                    {o.state === "held" ? "Awaiting payment" : o.state === "paid" ? "Paid" : "Cancelled"}
-                    {" "}
-                    ·
-                    {" "}
-                    {day(o.createdAt)}
-                  </p>
-                  <p className="text-muted-foreground">{o.initialCheckout ? "Initial onboarding checkout" : `Email: ${o.emailStatus ?? "Not sent"}`}</p>
+                  <div>
+                    <p className="font-medium">{`${o.quantity} unit${o.quantity === 1 ? "" : "s"} · ${OFFER_LABEL[o.state]}`}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {`${joined(o.createdAt)} · ${o.initialCheckout ? "Initial onboarding checkout" : `Email: ${o.emailStatus ?? "Not sent"}`}`}
+                    </p>
+                  </div>
                   {o.emailStatus === "Failed" && (
                     <Button
                       variant="outline"
@@ -540,7 +543,7 @@ function WaitlistWindow({
                   {errorText(resend.error)}
                 </p>
               )}
-            </section>
+            </div>
             {data.manualAssignmentRequired && (
               <p className="text-sm text-muted-foreground">
                 {data.paidUnits.length
@@ -548,26 +551,29 @@ function WaitlistWindow({
                   : "Automatic assignment failed. No paid devices are currently eligible for manual assignment. Check the held units in inventory."}
               </p>
             )}
-            {data.manualAssignmentRequired && !!data.paidUnits.length && !picking && <Button onClick={() => setPicking(true)}>Assign devices</Button>}
+            {data.manualAssignmentRequired && !!data.paidUnits.length && !picking && (
+              <div>
+                <Button onClick={() => setPicking(true)}>Assign devices</Button>
+              </div>
+            )}
             {data.manualAssignmentRequired && !!data.paidUnits.length && picking && (
-              <section className="space-y-2 rounded-lg border p-4">
-                <h3 className="font-semibold">Select paid devices held for this order</h3>
+              <div className="space-y-2 rounded-xl border border-border/60 p-3">
+                <p className="text-sm font-semibold">Select paid devices held for this order</p>
                 {data.paidUnits.map(u => (
                   <label
                     key={u.id}
-                    className="flex items-center gap-2 text-sm"
+                    className="flex items-center gap-3 text-sm"
                   >
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={picked.includes(u.id)}
-                      onChange={e => setPicked(e.target.checked ? [
-                        ...picked,
-                        u.id,
-                      ] : picked.filter(i => i !== u.id))}
+                      onCheckedChange={checked => setPicked(checked === true
+                        ? [
+                            ...picked,
+                            u.id,
+                          ]
+                        : picked.filter(i => i !== u.id))}
                     />
-                    IMEI
-                    {" "}
-                    {u.imei}
+                    <span className="font-mono">{`IMEI ${u.imei}`}</span>
                   </label>
                 ))}
                 <Button
@@ -584,7 +590,7 @@ function WaitlistWindow({
                     {errorText(assign.error)}
                   </p>
                 )}
-              </section>
+              </div>
             )}
             {assign.isSuccess && (
               <p

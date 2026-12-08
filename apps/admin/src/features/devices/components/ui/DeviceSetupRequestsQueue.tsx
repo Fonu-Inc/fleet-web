@@ -2,7 +2,7 @@ import type {
   SystemDeviceSetupRequest,
   SystemDeviceSetupRequestsQuery,
 } from "@truckmoov/api/auth";
-import type { DeviceSetupFilters } from "./requests/deviceSetupConfig";
+import type { FilterDraft } from "@/components/shadcn/platform-filter-popover";
 import {
   useQuery, useQueryClient,
 } from "@tanstack/react-query";
@@ -40,11 +40,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/shadcn/card";
-import { DataTable } from "@/components/shadcn/data-table";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/shadcn/dialog";
 import { Input } from "@/components/shadcn/input";
+import { PlatformFilterPopover } from "@/components/shadcn/platform-filter-popover";
 import {
   Select,
   SelectContent,
@@ -52,19 +52,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
-import { getDeviceSetupColumns } from "./requests/deviceSetupColumns";
+import { Skeleton } from "@/components/shadcn/skeleton";
 import {
-  cloneFilters,
-  countActiveFilters,
-
   downloadBlob,
-  EMPTY_FILTERS,
   getStatusBucket,
+  PRIORITY_OPTIONS,
+  REQUEST_PRIORITY,
   STATUS_OPTIONS,
 } from "./requests/deviceSetupConfig";
-import { DeviceSetupFilterPopover } from "./requests/DeviceSetupFilterPopover";
 import { DeviceSetupRequestDetailsDialog } from "./requests/DeviceSetupRequestDetailsDialog";
+import { DeviceSetupRequestsTable } from "./requests/DeviceSetupRequestsTable";
 import { RejectDeviceSetupRequestDialog } from "./requests/RejectDeviceSetupRequestDialog";
+
+const EMPTY_FILTERS: FilterDraft = {
+  priority: { enabled: false },
+  organisation: { enabled: false },
+};
 
 const ALL_STATUSES = "all";
 
@@ -109,7 +112,7 @@ export function DeviceSetupRequestsQueue() {
   const [
     filters,
     setFilters,
-  ] = useState<DeviceSetupFilters>(() => cloneFilters(EMPTY_FILTERS));
+  ] = useState<FilterDraft>(EMPTY_FILTERS);
   const [
     selectedRequest,
     setSelectedRequest,
@@ -185,21 +188,17 @@ export function DeviceSetupRequestsQueue() {
     () => [...new Set((allRequests ?? []).map(r => r.organisationName).filter((n): n is string => Boolean(n)))].sort(),
     [allRequests],
   );
-  const manufacturers = useMemo(
-    () => [...new Set((allRequests ?? []).map(r => r.manufacturer).filter(Boolean))].sort(),
-    [allRequests],
-  );
   const requests = useMemo(
     () => {
       const {
-        organisation, manufacturer,
+        organisation, priority,
       } = filters;
       return (allRequests ?? []).filter((r) => {
         if (statusFilter !== ALL_STATUSES && getStatusBucket(r.status) !== statusFilter)
           return false;
-        if (organisation.enabled && organisation.value && r.organisationName !== organisation.value)
+        if (priority?.enabled && priority.value && priority.value !== REQUEST_PRIORITY)
           return false;
-        return !(manufacturer.enabled && manufacturer.value && r.manufacturer !== manufacturer.value);
+        return !(organisation?.enabled && organisation.value && r.organisationName !== organisation.value);
       });
     },
     [
@@ -209,9 +208,6 @@ export function DeviceSetupRequestsQueue() {
     ],
   );
   const detailRequest = detailQuery.data?.data ?? selectedRequest;
-  const hasActiveFilters = Boolean(debouncedSearch)
-    || statusFilter !== ALL_STATUSES
-    || countActiveFilters(filters) > 0;
   const isMutating = approveRequest.isPending || assignRequest.isPending || rejectRequest.isPending || paymentVerification.isPending;
 
   function handleApprove(request: SystemDeviceSetupRequest, note?: string, m2mPlanCode?: string) {
@@ -317,27 +313,64 @@ export function DeviceSetupRequestsQueue() {
     }
   }
 
-  const columns = getDeviceSetupColumns({
-    isMutating,
-    approvingId,
-    assigningId,
-    onView: setSelectedRequest,
-    onApprove: request => handleApprove(request),
-    onReject: openReject,
-    onVerify: handleVerify,
-    onAssign: (request) => {
-      setInstallerId("");
-      setInstallerTarget(request);
-    },
-  });
+  let body;
+  if (requestsQuery.isLoading) {
+    body = (
+      <div className="space-y-2">
+        {Array.from(
+          { length: 4 },
+          (_, i) => (
+            <Skeleton
 
-  const emptyState = (message: string) => (
-    <div className="py-12 text-center text-sm text-muted-foreground">
-      <Cpu className="mx-auto mb-4 h-12 w-12 opacity-50" />
-      <p>No device provisioning requests found</p>
-      <p className="text-xs">{message}</p>
-    </div>
-  );
+              key={i}
+              className="h-12 w-full"
+            />
+          ),
+        )}
+      </div>
+    );
+  }
+  else if (requestsQuery.isError) {
+    body = (
+      <div className="py-12 text-center text-sm">
+        <p className="text-destructive">Unable to load setup requests.</p>
+        <Button
+          variant="link"
+          className="mt-1"
+          onClick={() => requestsQuery.refetch()}
+        >
+          Try again
+        </Button>
+      </div>
+    );
+  }
+  else if (requests.length === 0) {
+    body = (
+      <div className="text-center py-12 text-muted-foreground text-sm">
+        <Cpu className="h-12 w-12 mx-auto mb-4 opacity-50" />
+        <p>No device provisioning requests found</p>
+        <p className="text-xs">Adjust filters or wait for tenants to request devices</p>
+      </div>
+    );
+  }
+  else {
+    body = (
+      <DeviceSetupRequestsTable
+        requests={requests}
+        isMutating={isMutating}
+        approvingId={approvingId}
+        assigningId={assigningId}
+        onView={setSelectedRequest}
+        onApprove={request => handleApprove(request)}
+        onReject={openReject}
+        onVerify={handleVerify}
+        onAssign={(request) => {
+          setInstallerId("");
+          setInstallerTarget(request);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -388,7 +421,7 @@ export function DeviceSetupRequestsQueue() {
               size="sm"
               onClick={handleExport}
               disabled={requestsQuery.isLoading || isExporting}
-              className="bg-transparent"
+              className="bg-transparent border-input"
             >
               {isExporting
                 ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -400,7 +433,7 @@ export function DeviceSetupRequestsQueue() {
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder="Search organisation, email, manufacturer, model…"
+                placeholder="Search organisation, email, use case or notes…"
                 value={search}
                 onChange={event => setSearch(event.target.value)}
                 className="pl-10"
@@ -425,29 +458,31 @@ export function DeviceSetupRequestsQueue() {
                 ))}
               </SelectContent>
             </Select>
-            <DeviceSetupFilterPopover
-              applied={filters}
+            <PlatformFilterPopover
+              entity="Requests"
+              fields={[
+                {
+                  key: "priority",
+                  label: "Priority",
+                  type: "select",
+                  options: PRIORITY_OPTIONS,
+                },
+                {
+                  key: "organisation",
+                  label: "Organisation",
+                  type: "select",
+                  options: organisations.map(o => ({
+                    value: o, label: o,
+                  })),
+                },
+              ]}
+              value={filters}
               onApply={setFilters}
-              organisations={organisations}
-              manufacturers={manufacturers}
+              onReset={() => setFilters(EMPTY_FILTERS)}
             />
           </div>
         </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto rounded-md border">
-            <DataTable
-              columns={columns}
-              data={requests}
-              isLoading={requestsQuery.isLoading}
-              isError={requestsQuery.isError}
-              errorMessage="Unable to load setup requests."
-              onRetry={() => requestsQuery.refetch()}
-              hasActiveFilters={hasActiveFilters}
-              emptyState={emptyState("Wait for tenants to request devices")}
-              filteredEmptyState={emptyState("Adjust filters or wait for tenants to request devices")}
-            />
-          </div>
-        </CardContent>
+        <CardContent>{body}</CardContent>
       </Card>
 
       <Dialog

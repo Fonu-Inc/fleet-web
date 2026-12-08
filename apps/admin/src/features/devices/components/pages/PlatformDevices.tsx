@@ -1,5 +1,4 @@
 import {
-  BookOpen,
   ClipboardCheck,
   Cpu,
   Hourglass,
@@ -12,8 +11,6 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/shadcn/tabs";
-import { DeviceCatalogManager } from "@/features/devices/components/ui/DeviceCatalogManager";
-import { DeviceInventoryModels } from "@/features/devices/components/ui/DeviceInventoryModels";
 import { DeviceModelApprovalTab } from "@/features/devices/components/ui/DeviceModelApprovalTab";
 import { DeviceSetupRequestsQueue } from "@/features/devices/components/ui/DeviceSetupRequestsQueue";
 import { DeviceStockWaitlist } from "@/features/devices/components/ui/DeviceStockWaitlist";
@@ -37,11 +34,8 @@ const TAB_HEADINGS: Record<string, {
     description: "Review and manage device requests submitted by customers, including their request status and approval progress.",
   },
   "waitlist": {
-    title: "Stock Waitlist", description: "Review stock requests, payment offers and paid units ready to assign.",
-  },
-  "catalog": {
-    title: "Device Inventory",
-    description: "Monitor available devices, track stock levels, and manage the platform's device inventory.",
+    title: "Stock Waitlist",
+    description: "See who is waiting for a device model, how many units are still needed, and stock reserved for them before approval.",
   },
 };
 
@@ -85,13 +79,6 @@ export default function PlatformDevices() {
               Device Request
             </TabsTrigger>
             <TabsTrigger
-              value="catalog"
-              className="flex items-center gap-2"
-            >
-              <BookOpen className="h-4 w-4" />
-              Device Inventory
-            </TabsTrigger>
-            <TabsTrigger
               value="waitlist"
               className="flex items-center gap-2"
             >
@@ -127,25 +114,6 @@ export default function PlatformDevices() {
           <DeviceSetupRequestsQueue />
         </TabsContent>
 
-        <TabsContent
-          value="catalog"
-          className="mt-4"
-        >
-          <Tabs defaultValue="inventory">
-            <div className="mb-4 flex justify-center">
-              <TabsList aria-label="Device Inventory views">
-                <TabsTrigger value="inventory">Inventory</TabsTrigger>
-                <TabsTrigger value="models">Models</TabsTrigger>
-              </TabsList>
-            </div>
-            <TabsContent value="inventory">
-              <DeviceCatalogManager />
-            </TabsContent>
-            <TabsContent value="models">
-              <DeviceInventoryModels />
-            </TabsContent>
-          </Tabs>
-        </TabsContent>
         <TabsContent
           value="waitlist"
           className="mt-4"
