@@ -17,6 +17,7 @@ import {
   formatDateTime,
   formatWithPattern,
 } from "@truckmoov/app-core/utils/time-utils";
+import NotFound from "@truckmoov/reusables/components/pages/NotFound";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -89,6 +90,8 @@ import {
 } from "@/features/tenants/utils/onboarding";
 import { formatCurrency } from "@/lib/currency";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
+import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
+import { backOfficeAccess } from "@/shared/utils/backOffice";
 
 type DialogKind = Exclude<Decision, "pending">;
 
@@ -188,6 +191,7 @@ export default function OnboardingApplicationPage() {
   const detailQuery = useQuery(getSystemOnboardingApplicationQueryOptions(id));
   const actions = useOnboardingApplicationActions();
   const app = detailQuery.data?.data;
+  const access = backOfficeAccess(useBackOfficeStore(s => s.persona));
   const [
     dialog,
     setDialog,
@@ -217,6 +221,11 @@ export default function OnboardingApplicationPage() {
   ] = useState<SystemOnboardingDocument | null>(null);
 
   const back = () => navigate("/tenants?tab=kyc-review");
+
+  // A back-office persona reviews enterprise applications only; the reference answers
+  // an Owner-Operator one with Not Found.
+  if (access.restricted && app?.applicantType === "owner_operator")
+    return <NotFound />;
 
   if (detailQuery.isLoading) {
     return (
@@ -508,7 +517,7 @@ export default function OnboardingApplicationPage() {
             ))}
           </section>
         )}
-        {decision === "approved" && <TenantHardwareAllocation application={app} />}
+        {decision === "approved" && !access.restricted && <TenantHardwareAllocation application={app} />}
         {app.reviewedAt && (
           <p className="text-xs text-muted-foreground">
             {`Decision recorded ${formatWithPattern(

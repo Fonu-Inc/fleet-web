@@ -2,6 +2,7 @@ import type { UserRole } from "@truckmoov/api/auth";
 import type {
   ComponentType, ElementType,
 } from "react";
+import type { BackOfficePersona } from "@/shared/utils/backOffice";
 import {
   Building2,
   Cpu,
@@ -9,11 +10,15 @@ import {
   Database,
   Handshake,
   LayoutDashboard,
+  LifeBuoy,
   Settings,
   ShieldCheck,
   Wifi,
   Wrench,
 } from "lucide-react";
+import {
+  BACK_OFFICE_HOME, DEVICE_PROVISIONING_PATH,
+} from "@/shared/utils/backOffice";
 
 /**
  * The nav is flat today. Fleetflow's fork dropped the platform "Communications"
@@ -123,6 +128,39 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
   },
 ];
 
+/**
+ * The back-office personas' nav (the design's `_W` for a restricted Platform
+ * Admin): Dashboard, Tenants, then Tickets or Device Provisioning.
+ */
+const BACK_OFFICE_ENTRIES: Record<BackOfficePersona, SidebarNavItem[]> = {
+  customer_support_partner: [
+    {
+      label: "Dashboard", href: BACK_OFFICE_HOME, icon: LayoutDashboard, manualTitle: true,
+    },
+    {
+      label: "Tenants", href: "/tenants", icon: Building2, manualTitle: true,
+    },
+    {
+      label: "Tickets", href: "/support", icon: LifeBuoy, manualTitle: true,
+    },
+  ],
+  order_management: [
+    {
+      label: "Dashboard", href: BACK_OFFICE_HOME, icon: LayoutDashboard, manualTitle: true,
+    },
+    {
+      label: "Tenants", href: "/tenants", icon: Building2, manualTitle: true,
+    },
+    {
+      label: "Device Provisioning", href: DEVICE_PROVISIONING_PATH, icon: Cpu, description: "Follow device requests submitted by customers and where each one stands.",
+    },
+  ],
+};
+
+export function getBackOfficeEntries(persona: BackOfficePersona): SidebarNavItem[] {
+  return BACK_OFFICE_ENTRIES[persona];
+}
+
 export function filterByPermission(entries: SidebarEntry[], permissions: string[]): SidebarEntry[] {
   const allowed = (item: SidebarNavItem) =>
     !item.requiredPermission || permissions.includes(item.requiredPermission);
@@ -214,5 +252,8 @@ export function matchNavEntry(pathname: string): SidebarNavItem | undefined {
     else
       consider(entry);
   }
+  // Pages only the back-office personas reach.
+  if (!best)
+    BACK_OFFICE_ENTRIES.order_management.filter(e => e.href !== "/tenants").forEach(consider);
   return best;
 }

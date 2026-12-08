@@ -17,7 +17,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/shadcn/dropdown-menu";
 import { getRoleLabel } from "@/features/auth/utils/role-label";
-import { useProfileName } from "@/features/dashboard/hooks/useProfileName";
+import { useProfileName } from "@/shared/hooks/useProfileName";
+import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
+import {
+  BACK_OFFICE_IDENTITY, personaLabel,
+} from "@/shared/utils/backOffice";
 import { useAuthStore } from "@/stores/authStore";
 
 /**
@@ -30,7 +34,11 @@ export function UserProfileDropdown() {
     user,
     logout,
   } = useAuthStore();
-  const name = useProfileName();
+  const persona = useBackOfficeStore(s => s.persona);
+  const profileName = useProfileName();
+  // A back-office persona shows its demo identity, as in the design app.
+  const name = persona ? BACK_OFFICE_IDENTITY[persona].name : profileName;
+  const email = persona ? BACK_OFFICE_IDENTITY[persona].email : user?.email;
   const navigate = useNavigate();
   const {
     theme,
@@ -38,10 +46,12 @@ export function UserProfileDropdown() {
   } = useTheme();
   const isDark = theme === "dark";
   const toggleTheme = () => setTheme(isDark ? "light" : "dark");
-  const roleLabel = getRoleLabel(
-    user?.role,
-    "User",
-  );
+  const roleLabel = persona
+    ? personaLabel(persona)
+    : getRoleLabel(
+        user?.role,
+        "User",
+      );
 
   const handleLogout = () => {
     logout();
@@ -81,7 +91,7 @@ export function UserProfileDropdown() {
           <div className="flex flex-col space-y-1">
             <p className="text-sm font-medium leading-none">{name || "User"}</p>
             <p className="text-xs leading-none text-muted-foreground">
-              {user?.email || "user@example.com"}
+              {email || "user@example.com"}
             </p>
             <p className="text-xs leading-none text-muted-foreground mt-1">
               {roleLabel}
@@ -89,13 +99,15 @@ export function UserProfileDropdown() {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onClick={handleSettingsClick}
-          className="cursor-pointer"
-        >
-          <Settings className="mr-2 h-4 w-4" />
-          <span>Settings</span>
-        </DropdownMenuItem>
+        {!persona && (
+          <DropdownMenuItem
+            onClick={handleSettingsClick}
+            className="cursor-pointer"
+          >
+            <Settings className="mr-2 h-4 w-4" />
+            <span>Settings</span>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem
           onSelect={(e) => {
             e.preventDefault();

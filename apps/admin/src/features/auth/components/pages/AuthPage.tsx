@@ -11,6 +11,9 @@ import {
   useLocation, useNavigate,
 } from "react-router";
 import { AdminSignInForm } from "@/features/auth/components/forms/AdminSignInForm";
+import { QuickDemoAccess } from "@/features/auth/components/ui/QuickDemoAccess";
+import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
+import { BACK_OFFICE_HOME } from "@/shared/utils/backOffice";
 import { useAuthStore } from "@/stores/authStore";
 
 const COPY = {
@@ -50,8 +53,9 @@ export default function AuthPage() {
   });
   const finish = async () => {
     await useAuthStore.getState().bootstrapFromSession();
+    useBackOfficeStore.getState().activate();
     navigate(
-      returnPathFromState(location.state) ?? "/",
+      useBackOfficeStore.getState().persona ? BACK_OFFICE_HOME : returnPathFromState(location.state) ?? "/",
       { replace: true },
     );
   };
@@ -92,6 +96,20 @@ export default function AuthPage() {
         <h2 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h2>
         <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
       </div>
+
+      {!challenge && (
+        <>
+          <QuickDemoAccess />
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-border" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-background px-3 text-muted-foreground tracking-wider">Or continue with email</span>
+            </div>
+          </div>
+        </>
+      )}
 
       {step}
     </div>

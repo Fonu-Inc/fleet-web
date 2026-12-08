@@ -94,7 +94,8 @@ function buildQueryPayload(search: string): SystemDeviceSetupRequestsQuery {
   return { params: search ? { search } : {} };
 }
 
-export function DeviceSetupRequestsQueue() {
+/** `readOnly`: the Order Management view, which follows requests without approve, reject or assign. */
+export function DeviceSetupRequestsQueue({ readOnly = false }: { readOnly?: boolean } = {}) {
   const queryClient = useQueryClient();
   const [
     search,
@@ -351,6 +352,7 @@ export function DeviceSetupRequestsQueue() {
         isMutating={isMutating}
         approvingId={approvingId}
         assigningId={assigningId}
+        readOnly={readOnly}
         onView={setSelectedRequest}
         onApprove={request => handleApprove(request)}
         onReject={openReject}
@@ -587,6 +589,7 @@ export function DeviceSetupRequestsQueue() {
         onClose={() => setSelectedRequest(null)}
         onApprove={handleApprove}
         onReject={openReject}
+        readOnly={readOnly}
       />
     </div>
   );

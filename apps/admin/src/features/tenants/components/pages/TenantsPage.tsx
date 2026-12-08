@@ -80,6 +80,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/shadcn/tabs";
+import { AssignSupportPartnerDialog } from "@/features/tenants/components/ui/AssignSupportPartnerDialog";
 import { SuspendAccessDialog } from "@/features/tenants/components/ui/SuspendAccessDialog";
 import { TenantDetailsSheet } from "@/features/tenants/components/ui/TenantDetailsSheet";
 import { TenantOnboardingPanel } from "@/features/tenants/components/ui/TenantOnboardingPanel";
@@ -93,6 +94,8 @@ import {
   toTime,
 } from "@/features/tenants/utils/tenants";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
+import { useBackOfficeTenants } from "@/shared/hooks/useBackOfficeScope";
+import { useSupportPartnerStore } from "@/shared/stores/supportPartnerStore";
 
 const tenantFilterFields: FilterField[] = [
   {
@@ -213,7 +216,16 @@ export default function TenantsPage() {
     searchParams,
     setSearchParams,
   ] = useSearchParams();
-  const activeTab = searchParams.get("tab") === "kyc-review" ? "kyc-review" : "all-tenants";
+  // Back-office personas: a narrower list, title and row menu (design `xrs`, PDF pages 8 and 10).
+  const {
+    access, tenants: scopedTenants,
+  } = useBackOfficeTenants();
+  const assignments = useSupportPartnerStore(s => s.assignments);
+  const [
+    partnerTarget,
+    setPartnerTarget,
+  ] = useState<SystemTenant | null>(null);
+  const activeTab = access.canReviewApplications && searchParams.get("tab") === "kyc-review" ? "kyc-review" : "all-tenants";
   const updateTenantStatusMutation = useUpdateTenantStatus();
 
   const [
@@ -249,8 +261,12 @@ export default function TenantsPage() {
   );
 
   const allTenants: SystemTenant[] = useMemo(
-    () => tenantsQuery.data?.data?.tenants ?? [],
-    [tenantsQuery.data],
+    () => (access.restricted ? scopedTenants : tenantsQuery.data?.data?.tenants ?? []),
+    [
+      access.restricted,
+      scopedTenants,
+      tenantsQuery.data,
+    ],
   );
   const isLoadingDbTenants = tenantsQuery.isLoading;
   const refetchDbTenants = tenantsQuery.refetch;
@@ -382,13 +398,14 @@ export default function TenantsPage() {
     ],
   );
 
-  // Stats — live from the summary endpoint.
+  // Stats — live from the summary endpoint; a persona counts its own tenants.
   const summaryPayload = summaryQuery.data?.data;
-  const totalTenants = summaryPayload?.totalTenants ?? "-";
-  const activeTenants = summaryPayload?.activeTenants ?? "-";
-  const suspendedTenants = summaryPayload?.suspendedTenants ?? "-";
-  const terminatedTenants = summaryPayload?.terminatedTenants ?? "-";
-  const inactiveTenants = summaryPayload?.inactiveTenants ?? "-";
+  const countStatus = (status: string) => (tenantsQuery.data ? allTenants.filter(t => normalizeStatus(t.status) === status).length : "-");
+  const totalTenants = access.restricted ? (tenantsQuery.data ? allTenants.length : "-") : summaryPayload?.totalTenants ?? "-";
+  const activeTenants = access.restricted ? countStatus("active") : summaryPayload?.activeTenants ?? "-";
+  const suspendedTenants = access.restricted ? countStatus("suspended") : summaryPayload?.suspendedTenants ?? "-";
+  const terminatedTenants = access.restricted ? countStatus("terminated") : summaryPayload?.terminatedTenants ?? "-";
+  const inactiveTenants = access.restricted ? countStatus("inactive") : summaryPayload?.inactiveTenants ?? "-";
 
   const handleReinstate = async (tenant: SystemTenant) => {
     try {
@@ -423,16 +440,23 @@ export default function TenantsPage() {
         onValueChange={v => setSearchParams(v === "all-tenants" ? {} : { tab: v })}
         className="space-y-4"
       >
-        <TabsList className="flex w-fit mx-auto h-auto max-w-full flex-wrap gap-1">
-          <TabsTrigger value="all-tenants">All Tenants</TabsTrigger>
-          <TabsTrigger value="kyc-review">Onboarding</TabsTrigger>
-        </TabsList>
+        {/* The Customer Support Partner has My Tenants only, without a tab bar (PDF page 8). */}
+        {!access.isCsp && (
+          <TabsList className="flex w-fit mx-auto h-auto max-w-full flex-wrap gap-1">
+            <TabsTrigger value="all-tenants">All Tenants</TabsTrigger>
+            {access.canReviewApplications && <TabsTrigger value="kyc-review">Onboarding</TabsTrigger>}
+          </TabsList>
+        )}
 
         <PageTitle
           title={activeTab === "kyc-review" ? "Tenants Onboarding" : "Tenants"}
           description={activeTab === "kyc-review"
             ? "Review tenant applications and manage their approval and onboarding progress."
-            : "View and manage all tenants, their account status, and subscription details."}
+            : access.isCsp
+              ? "Your assigned enterprise tenants, service details, and support requests."
+              : access.restricted
+                ? "Enterprise tenants, account status, onboarding, and support partner assignments."
+                : "View and manage all tenants, their account status, and subscription details."}
         />
 
         <TabsContent
@@ -483,10 +507,14 @@ export default function TenantsPage() {
                 <div className="space-y-1">
                   <CardTitle className="flex items-center gap-2">
                     <Building2 className="h-5 w-5 text-primary" />
-                    All Tenants
+                    {access.isCsp ? "My Tenants" : "All Tenants"}
                   </CardTitle>
                   <CardDescription>
-                    Complete directory of tenant organizations with plan, lifecycle status, and quota usage.
+                    {access.isCsp
+                      ? "Assigned enterprise customers and their current service status."
+                      : access.restricted
+                        ? "Enterprise customers and their current account and service status."
+                        : "Complete directory of tenant organizations with plan, lifecycle status, and quota usage."}
                   </CardDescription>
                 </div>
                 <ExportButton
@@ -715,6 +743,7 @@ export default function TenantsPage() {
                                             variant="ghost"
                                             size="icon"
                                             className="h-8 w-8"
+                                            aria-label={`Actions for ${tenant.name}`}
                                           >
                                             <MoreHorizontal className="h-4 w-4" />
                                           </Button>
@@ -728,36 +757,52 @@ export default function TenantsPage() {
                                             <Eye className="h-4 w-4 mr-2" />
                                             View Details
                                           </DropdownMenuItem>
-                                          <DropdownMenuSeparator />
-                                          {normalizeStatus(tenant.status) === "suspended"
-                                            ? (
-                                                <DropdownMenuItem
-                                                  onClick={() => handleReinstate(tenant)}
-                                                  className="text-success"
-                                                >
-                                                  <CheckCircle className="h-4 w-4 mr-2" />
-                                                  Reinstate
-                                                </DropdownMenuItem>
-                                              )
-                                            : (
-                                                // The API needs a reason to suspend, so this opens
-                                                // the reason dialog rather than suspending outright.
-                                                <DropdownMenuItem
-                                                  onClick={() => setSuspendDbTenant(tenant)}
-                                                  className="text-warning"
-                                                >
-                                                  <XCircle className="h-4 w-4 mr-2" />
-                                                  Suspend
+                                          {/* Inactive tenants show View Details only; suspended ones
+                                              have no support-partner item (PDF page 10, design `xrs`). */}
+                                          {normalizeStatus(tenant.status) !== "inactive" && (
+                                            <>
+                                              <DropdownMenuSeparator />
+                                              {access.canAssignPartners && normalizeStatus(tenant.status) !== "suspended" && tenantTypeOf(tenant) !== "OWNER_OPERATOR" && (
+                                                <DropdownMenuItem onClick={() => setPartnerTarget(tenant)}>
+                                                  <Users className="h-4 w-4 mr-2" />
+                                                  {assignments[tenant.id] ? "Change support partner" : "Assign support partner"}
                                                 </DropdownMenuItem>
                                               )}
-                                          <DropdownMenuSeparator />
-                                          <DropdownMenuItem
-                                            onClick={() => setDeleteConfirmDbTenant(tenant)}
-                                            className="text-destructive focus:text-destructive"
-                                          >
-                                            <Ban className="h-4 w-4 mr-2" />
-                                            Terminate
-                                          </DropdownMenuItem>
+                                              {access.canManageAccounts && (normalizeStatus(tenant.status) === "suspended"
+                                                ? (
+                                                    <DropdownMenuItem
+                                                      onClick={() => handleReinstate(tenant)}
+                                                      className="text-success"
+                                                    >
+                                                      <CheckCircle className="h-4 w-4 mr-2" />
+                                                      Reinstate
+                                                    </DropdownMenuItem>
+                                                  )
+                                                : (
+                                                    // The API needs a reason to suspend, so this opens
+                                                    // the reason dialog rather than suspending outright.
+                                                    <DropdownMenuItem
+                                                      onClick={() => setSuspendDbTenant(tenant)}
+                                                      className="text-warning"
+                                                    >
+                                                      <XCircle className="h-4 w-4 mr-2" />
+                                                      Suspend
+                                                    </DropdownMenuItem>
+                                                  ))}
+                                              {access.canTerminate && (
+                                                <>
+                                                  <DropdownMenuSeparator />
+                                                  <DropdownMenuItem
+                                                    onClick={() => setDeleteConfirmDbTenant(tenant)}
+                                                    className="text-destructive focus:text-destructive"
+                                                  >
+                                                    <Ban className="h-4 w-4 mr-2" />
+                                                    Terminate
+                                                  </DropdownMenuItem>
+                                                </>
+                                              )}
+                                            </>
+                                          )}
                                         </DropdownMenuContent>
                                       </DropdownMenu>
                                     </TableCell>
@@ -772,9 +817,11 @@ export default function TenantsPage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="kyc-review">
-          <TenantOnboardingPanel />
-        </TabsContent>
+        {access.canReviewApplications && (
+          <TabsContent value="kyc-review">
+            <TenantOnboardingPanel />
+          </TabsContent>
+        )}
       </Tabs>
 
       {/* Tenant Details */}
@@ -783,6 +830,15 @@ export default function TenantsPage() {
         tenantType={selectedDbTenant ? tenantTypeOf(selectedDbTenant) : "ENTERPRISE"}
         open={isDbDetailsSheetOpen}
         onOpenChange={setIsDbDetailsSheetOpen}
+      />
+
+      <AssignSupportPartnerDialog
+        customer={partnerTarget}
+        open={!!partnerTarget}
+        onOpenChange={(o) => {
+          if (!o)
+            setPartnerTarget(null);
+        }}
       />
 
       <SuspendAccessDialog

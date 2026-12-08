@@ -26,6 +26,8 @@ import {
   FormMessage,
 } from "@/components/shadcn/form";
 import { Input } from "@/components/shadcn/input";
+import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
+import { BACK_OFFICE_HOME } from "@/shared/utils/backOffice";
 import { useAuthStore } from "@/stores/authStore";
 
 const adminSignInSchema = z.object({
@@ -69,9 +71,11 @@ export function AdminSignInForm({ onChallenge }: { onChallenge: (challenge: TwoF
             return;
           }
           await useAuthStore.getState().bootstrapFromSession();
+          // A persona picked from Quick Demo Access applies now and opens its own dashboard.
+          useBackOfficeStore.getState().activate();
           toast.success("System login request completed.");
           navigate(
-            returnPathFromState(location.state) ?? "/",
+            useBackOfficeStore.getState().persona ? BACK_OFFICE_HOME : returnPathFromState(location.state) ?? "/",
             { replace: true },
           );
         },

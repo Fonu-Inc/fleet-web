@@ -38,6 +38,8 @@ type Props = {
   onClose: () => void;
   onApprove: (request: SystemDeviceSetupRequest, note: string) => void;
   onReject: (request: SystemDeviceSetupRequest) => void;
+  /** View only: no review note, Approve or Reject (Order Management). */
+  readOnly?: boolean;
 };
 
 function Field({
@@ -81,6 +83,7 @@ export function DeviceSetupRequestDetailsDialog({
   onClose,
   onApprove,
   onReject,
+  readOnly = false,
 }: Props) {
   const [
     note,
@@ -92,7 +95,7 @@ export function DeviceSetupRequestDetailsDialog({
     onClose();
   }
 
-  const isPending = isPendingReview(request?.status);
+  const isPending = !readOnly && isPendingReview(request?.status);
   const location = [
     request?.city,
     request?.state,

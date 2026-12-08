@@ -32,9 +32,9 @@ import {
   Popover, PopoverContent, PopoverTrigger,
 } from "@/components/shadcn/popover";
 import { ScrollArea } from "@/components/shadcn/scroll-area";
-import { useProfileName } from "@/features/dashboard/hooks/useProfileName";
 import { useLiveAgentSession } from "@/hooks/useLiveAgentSession";
 import { cn } from "@/lib/utils";
+import { useProfileName } from "@/shared/hooks/useProfileName";
 
 type Msg = {
   role: "user" | "assistant"; content: string;

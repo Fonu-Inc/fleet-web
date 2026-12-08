@@ -4,6 +4,7 @@ import type {
   SystemOnboardingDocument,
   SystemOnboardingStage,
 } from "@truckmoov/api/auth";
+import type { Decision } from "@/shared/utils/applicationDecision";
 
 export const ONBOARDING_STAGE_LABELS: Record<SystemOnboardingStage, string> = {
   application: "Application",
@@ -45,8 +46,8 @@ export function errorMessage(error: unknown, fallback: string) {
 
 // ─── Fleetflow decision vocabulary (applicationReviewStore) ──────────────────
 
-/** Fleetflow's four review decisions. The live status maps onto them for display. */
-export type Decision = "pending" | "approved" | "rejected" | "more_info";
+export type { Decision } from "@/shared/utils/applicationDecision";
+export { toDecision } from "@/shared/utils/applicationDecision";
 
 export const DECISIONS: Decision[] = [
   "pending",
@@ -63,17 +64,6 @@ export function decisionLabel(d: Decision) {
       : d === "more_info"
         ? "More information needed"
         : "Pending review";
-}
-
-/** draft / submitted / under_review are all still waiting on a reviewer. */
-export function toDecision(status: OnboardingApplicationStatus): Decision {
-  if (status === "approved")
-    return "approved";
-  if (status === "rejected")
-    return "rejected";
-  if (status === "changes_requested")
-    return "more_info";
-  return "pending";
 }
 
 export type SectionKey = "business" | "fleet" | "documents";

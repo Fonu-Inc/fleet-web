@@ -1,9 +1,8 @@
 import type {
   SystemSupportTicketCategory, SystemSupportTicketsQuery,
 } from "@truckmoov/api/auth";
-import type {
-  SupportTicket, TicketStatus,
-} from "./AdminTicketSheet";
+import type { SupportTicket } from "./AdminTicketSheet";
+import type { TicketPriority } from "./ticketTable";
 import {
   keepPreviousData,
   useQuery,
@@ -63,50 +62,14 @@ import {
   TableRow,
 } from "@/components/shadcn/table";
 import { AdminTicketSheet } from "./AdminTicketSheet";
+import {
+  channelFromContext,
+  formatCategory,
+  priorityConfig,
+  statusConfig,
+} from "./ticketTable";
 import { toSheetTicket } from "./toSheetTicket";
 import { useSupportTenantDirectory } from "./useSupportTenantDirectory";
-
-type TicketPriority = "low" | "medium" | "high" | "critical";
-
-const statusConfig: Record<TicketStatus, {
-  label: string; variant: "default" | "secondary" | "destructive" | "outline";
-}> = {
-  open: {
-    label: "Open", variant: "default",
-  },
-  in_progress: {
-    label: "In Progress", variant: "secondary",
-  },
-  waiting_on_tenant: {
-    label: "Awaiting Response", variant: "outline",
-  },
-  escalated: {
-    label: "Escalated", variant: "destructive",
-  },
-  resolved: {
-    label: "Resolved", variant: "secondary",
-  },
-  closed: {
-    label: "Closed", variant: "outline",
-  },
-};
-
-const priorityConfig: Record<TicketPriority, {
-  label: string; className: string;
-}> = {
-  low: {
-    label: "Low", className: "bg-muted text-muted-foreground",
-  },
-  medium: {
-    label: "Medium", className: "bg-primary/10 text-primary",
-  },
-  high: {
-    label: "High", className: "bg-chart-5/10 text-chart-5",
-  },
-  critical: {
-    label: "Critical", className: "bg-destructive/10 text-destructive",
-  },
-};
 
 // Not in fleetflow (its Filter button opens nothing) — the popover's category
 // field drives the live `category` query param.
@@ -144,27 +107,6 @@ const categoryOptions: {
     value: "other", label: "Other",
   },
 ];
-
-function channelFromContext(c?: string): string {
-  switch (c) {
-    case "device": return "Device";
-    case "sim": return "SIM";
-    case "vehicle": return "Vehicle";
-    case "whatsapp": return "WhatsApp";
-    case "billing": return "Billing";
-    default: return "Web";
-  }
-}
-
-function formatCategory(c: string) {
-  return c.replace(
-    /_/g,
-    " ",
-  ).replace(
-    /\b\w/g,
-    l => l.toUpperCase(),
-  );
-}
 
 function shortId(id?: string) {
   return id

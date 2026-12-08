@@ -23,6 +23,8 @@ const FIXED_ROLE_COLORS: Record<string, string> = {
   field_installer: ROLE_INDICATOR_CLASSES[2],
   maintenance_supervisor: ROLE_INDICATOR_CLASSES[3],
   supervisor: ROLE_INDICATOR_CLASSES[3],
+  // Our local key for the design's `order_manager`, pinned to the colour that key hashes to there.
+  order_management: ROLE_INDICATOR_CLASSES[0],
   viewer: ROLE_INDICATOR_CLASSES[5],
   installer_viewer: ROLE_INDICATOR_CLASSES[5],
 };

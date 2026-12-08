@@ -65,6 +65,11 @@ import {
 import { RoleBadge } from "@/features/settings/components/ui/RoleBadge";
 import { UserPermissionsDialog } from "@/features/settings/components/ui/UserPermissionsDialog";
 import { useStaffAccess } from "@/features/settings/hooks/useStaffAccess";
+import { useSupportPartnerStore } from "@/shared/stores/supportPartnerStore";
+import {
+  BACK_OFFICE_STAFF_ROLES,
+  isBackOfficeStaffRole,
+} from "@/shared/utils/backOffice";
 import { useAuthStore } from "@/stores/authStore";
 
 type AdminUser = {
@@ -76,6 +81,8 @@ type AdminUser = {
   status: "active" | "inactive" | string;
   /** Not in the typed response; read when the server sends it. */
   createdAt?: string;
+  /** A back-office staff member from the browser-local demo list, not an API user. */
+  local?: boolean;
   profile?: {
     fullName?: string;
     phoneNumber?: string;
@@ -108,12 +115,18 @@ export function PlatformAdminsPanel() {
   const {
     roles, hasPersonalRole,
   } = useStaffAccess();
-  const platformRoles = roles.map(r => ({
-    value: r.key, label: r.label, description: r.description,
-  }));
-  const inviteRoles = roles.filter(r => r.builtIn).map(r => ({
-    value: r.key, label: r.label, description: r.description,
-  }));
+  const platformRoles = [
+    ...roles.map(r => ({
+      value: r.key, label: r.label, description: r.description,
+    })),
+    ...BACK_OFFICE_STAFF_ROLES,
+  ];
+  const inviteRoles = [
+    ...roles.filter(r => r.builtIn).map(r => ({
+      value: r.key, label: r.label, description: r.description,
+    })),
+    ...BACK_OFFICE_STAFF_ROLES,
+  ];
   /** A shared custom role when they hold one, else their predefined role. */
   const roleKeyFor = (admin: AdminUser) =>
     admin.customRoleId && roles.some(r => r.key === admin.customRoleId) ? admin.customRoleId : admin.role;
@@ -123,7 +136,33 @@ export function PlatformAdminsPanel() {
 
   const adminsQuery = useQuery(getSystemAdminsQueryOptions());
   const rawAdmins = adminsQuery.data?.data as { users?: AdminUser[] } | undefined;
-  const platformUsers: AdminUser[] = rawAdmins?.users ?? [];
+  // ponytail: the API has no back-office staff, so the design's support partners and
+  // locally invited Order management / Customer Support Partner staff join the list.
+  const supportPartners = useSupportPartnerStore(s => s.partners);
+  const localStaff = useSupportPartnerStore(s => s.staff);
+  const inviteLocal = useSupportPartnerStore(s => s.invite);
+  const removeLocal = useSupportPartnerStore(s => s.remove);
+  const toLocalUser = (member: {
+    id: string; fullName: string; email: string; role: string; createdAt: string;
+  }): AdminUser => ({
+    userId: member.id,
+    email: member.email,
+    role: member.role,
+    accountStatus: "enabled",
+    status: "active",
+    createdAt: member.createdAt,
+    profile: { fullName: member.fullName },
+    local: true,
+  });
+  const platformUsers: AdminUser[] = [
+    ...(rawAdmins?.users ?? []),
+    ...supportPartners.map(p => toLocalUser({
+      ...p,
+      role: "customer_support_partner",
+      createdAt: localStaff.find(m => m.id === p.id)?.createdAt ?? "2026-11-26T09:00:00Z",
+    })),
+    ...localStaff.filter(m => m.role !== "customer_support_partner").map(toLocalUser),
+  ];
   const isLoading = adminsQuery.isLoading;
 
   useEffect(
@@ -207,6 +246,19 @@ export function PlatformAdminsPanel() {
       return;
     }
     const email = inviteEmail.trim();
+    if (isBackOfficeStaffRole(inviteRole)) {
+      inviteLocal(
+        inviteName.trim(),
+        email,
+        inviteRole,
+      );
+      toast.success("Team member added to the sample staff list. No email was sent.");
+      setInviteEmail("");
+      setInviteName("");
+      setInviteRole(DEFAULT_ROLE);
+      setIsInviteDialogOpen(false);
+      return;
+    }
     createInvite.mutate(
       {
         data: {
@@ -227,6 +279,12 @@ export function PlatformAdminsPanel() {
   };
 
   const handleRemoveUser = (platformUser: AdminUser) => {
+    if (platformUser.local) {
+      removeLocal(platformUser.userId);
+      setUserToRemove(null);
+      toast.success("Staff member removed. Their customers are now unassigned.");
+      return;
+    }
     if (platformUser.userId === user?.id) {
       toast.error("You cannot remove yourself");
       return;
@@ -265,7 +323,7 @@ export function PlatformAdminsPanel() {
                 <DialogTrigger asChild>
                   <Button variant="gradient">
                     <Plus className="h-4 w-4 mr-2" />
-                    Invite Admin
+                    Invite Staff
                   </Button>
                 </DialogTrigger>
                 <DialogContent>
@@ -529,15 +587,18 @@ export function PlatformAdminsPanel() {
                             </TableCell>
                             <TableCell className="text-right">
                               <div className="flex items-center justify-end gap-1">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  className="gap-1.5"
-                                  onClick={() => setPermissionsUser(platformUser)}
-                                >
-                                  <KeyRound className="h-4 w-4" />
-                                  Permissions
-                                </Button>
+                                {/* Back-office staff are demo-only: there are no API permissions to edit. */}
+                                {!platformUser.local && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="gap-1.5"
+                                    onClick={() => setPermissionsUser(platformUser)}
+                                  >
+                                    <KeyRound className="h-4 w-4" />
+                                    Permissions
+                                  </Button>
+                                )}
                                 {platformUser.userId !== user?.id
                                   ? (
                                       <Button

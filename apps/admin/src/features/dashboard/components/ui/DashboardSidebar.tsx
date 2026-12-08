@@ -1,6 +1,7 @@
 import type {
   SidebarEntry, SidebarNavGroup, SidebarNavItem,
 } from "@/features/dashboard/utils/sidebarNav";
+import type { BackOfficePersona } from "@/shared/utils/backOffice";
 import { useQuery } from "@tanstack/react-query";
 import mtnLogoDark from "@truckmoov/reusables/assets/mtn-logo-dark.svg";
 import {
@@ -35,10 +36,12 @@ import {
 import { capabilitiesOptions } from "@/features/communications/messagingQueries";
 import { useSidebarStore } from "@/features/dashboard/stores/sidebarStore";
 import {
-  filterByPermission, getEntriesForRole, isNavGroup,
+  filterByPermission, getBackOfficeEntries, getEntriesForRole, isNavGroup,
 } from "@/features/dashboard/utils/sidebarNav";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
+import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
+import { personaLabel } from "@/shared/utils/backOffice";
 import { useAuthStore } from "@/stores/authStore";
 
 /**
@@ -207,11 +210,13 @@ function SidebarBody({
   collapsed,
   navItems,
   role,
+  persona,
   onLogout,
 }: {
   collapsed: boolean;
   navItems: SidebarEntry[];
   role: string | undefined;
+  persona: BackOfficePersona | null;
   onLogout: () => void;
 }) {
   return (
@@ -256,7 +261,7 @@ function SidebarBody({
               Platform Administration
             </p>
             <p className="truncate text-[10px] font-medium text-primary uppercase tracking-wide">
-              Platform Admin
+              {persona ? personaLabel(persona) : "Platform Admin"}
             </p>
           </div>
         </div>
@@ -282,21 +287,24 @@ function SidebarBody({
 
       <div className="border-t border-sidebar-border p-3">
         <div className="space-y-0.5">
-          <FooterRow
-            collapsed={collapsed}
-            label="Support & Incident"
-          >
-            <NavLink
-              to="/support"
-              className={cn(
-                FOOTER_ROW,
-                "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-              )}
+          {/* Order Management has no support access (PDF page 8). */}
+          {persona !== "order_management" && (
+            <FooterRow
+              collapsed={collapsed}
+              label="Support & Incident"
             >
-              <Headphones className={ICON} />
-              {!collapsed && <span>Support & Incident</span>}
-            </NavLink>
-          </FooterRow>
+              <NavLink
+                to="/support"
+                className={cn(
+                  FOOTER_ROW,
+                  "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                )}
+              >
+                <Headphones className={ICON} />
+                {!collapsed && <span>Support & Incident</span>}
+              </NavLink>
+            </FooterRow>
+          )}
           <FooterRow
             collapsed={collapsed}
             label="Sign Out"
@@ -331,6 +339,7 @@ function SidebarBody({
  */
 function DashboardSidebarBase() {
   const role = useAuthStore(s => s.user?.role);
+  const persona = useBackOfficeStore(s => s.persona);
   const logout = useAuthStore(s => s.logout);
   const collapsed = useSidebarStore(s => s.collapsed);
   const mobileOpen = useSidebarStore(s => s.mobileOpen);
@@ -339,7 +348,7 @@ function DashboardSidebarBase() {
   const { pathname } = useLocation();
 
   const permissions = useQuery(capabilitiesOptions()).data?.permissions;
-  const roleEntries = role ? getEntriesForRole(role) : NO_ENTRIES;
+  const roleEntries = persona ? getBackOfficeEntries(persona) : role ? getEntriesForRole(role) : NO_ENTRIES;
   const navItems = useMemo(
     () => filterByPermission(
       roleEntries,
@@ -380,6 +389,7 @@ function DashboardSidebarBase() {
                 collapsed={false}
                 navItems={navItems}
                 role={role}
+                persona={persona}
                 onLogout={logout}
               />
             </div>
@@ -401,6 +411,7 @@ function DashboardSidebarBase() {
           collapsed={collapsed}
           navItems={navItems}
           role={role}
+          persona={persona}
           onLogout={logout}
         />
       </aside>

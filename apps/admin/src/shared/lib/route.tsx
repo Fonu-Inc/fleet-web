@@ -127,6 +127,15 @@ export const router = createBrowserRouter([
             lazy: async () => ({ Component: (await import("@/features/dashboard/components/pages/PlatformDashboard")).default }),
           },
           {
+            // Back-office demo personas (Order Management, Customer Support Partner) only.
+            path: "/back-office",
+            lazy: async () => ({ Component: (await import("@/features/dashboard/components/pages/BackOfficeDashboard")).default }),
+          },
+          {
+            path: "/device-provisioning",
+            lazy: async () => ({ Component: (await import("@/features/devices/components/pages/DeviceProvisioningPage")).default }),
+          },
+          {
             path: "/tenants",
             lazy: async () => ({ Component: (await import("@/features/tenants/components/pages/TenantsPage")).default }),
           },

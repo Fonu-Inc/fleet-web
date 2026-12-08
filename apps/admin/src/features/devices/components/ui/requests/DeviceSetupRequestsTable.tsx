@@ -33,6 +33,8 @@ type Props = {
   onReject: (request: SystemDeviceSetupRequest) => void;
   onVerify: (request: SystemDeviceSetupRequest) => void;
   onAssign: (request: SystemDeviceSetupRequest) => void;
+  /** Order Management monitors requests without deciding them: View details only. */
+  readOnly?: boolean;
 };
 
 /** The design app's Device Requests table. */
@@ -46,6 +48,7 @@ export function DeviceSetupRequestsTable({
   onReject,
   onVerify,
   onAssign,
+  readOnly = false,
 }: Props) {
   return (
     <div className="overflow-x-auto rounded-md border">
@@ -66,7 +69,7 @@ export function DeviceSetupRequestsTable({
           {requests.map((request) => {
             const status = getQueueStatusConfig(request.status);
             const stage = getApprovedStage(request.status);
-            const isPending = isPendingReview(request.status);
+            const isPending = !readOnly && isPendingReview(request.status);
             const ready = request.status === "ready_for_installation" && !request.stockManaged;
             return (
               <TableRow key={request.id}>
@@ -78,15 +81,15 @@ export function DeviceSetupRequestsTable({
                     )}
                   </div>
                 </TableCell>
-                <TableCell className="text-sm text-muted-foreground">{request.requestingEmail || "—"}</TableCell>
+                <TableCell className="text-sm text-muted-foreground">{request.requestingEmail || "-"}</TableCell>
                 <TableCell>{request.quantity ?? 1}</TableCell>
                 <TableCell className="whitespace-nowrap">
                   {[
                     request.manufacturer,
                     request.model,
-                  ].filter(Boolean).join(" / ") || "—"}
+                  ].filter(Boolean).join(" / ") || "-"}
                 </TableCell>
-                <TableCell>{request.useCase || "—"}</TableCell>
+                <TableCell>{request.useCase || "-"}</TableCell>
                 <TableCell>
                   <Badge
                     variant="outline"
@@ -142,7 +145,7 @@ export function DeviceSetupRequestsTable({
                         </Button>
                       </>
                     )}
-                    {request.status === "awaiting_payment" && (
+                    {!readOnly && request.status === "awaiting_payment" && (
                       <Button
                         size="sm"
                         variant="outline"
@@ -153,7 +156,7 @@ export function DeviceSetupRequestsTable({
                         Verify Payment
                       </Button>
                     )}
-                    {ready && (
+                    {!readOnly && ready && (
                       <Button
                         size="sm"
                         variant="outline"

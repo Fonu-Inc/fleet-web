@@ -1,4 +1,7 @@
 import type { SystemDeviceSetupStatus } from "@truckmoov/api/auth";
+import {
+  getStatusBucket, isPendingReview,
+} from "@/shared/utils/deviceRequestStatus";
 
 export const TRACKER_TYPE_LABELS: Record<string, string> = {
   hardwired: "Hardwired",
@@ -88,22 +91,9 @@ export const STATUS_OPTIONS: {
   },
 ];
 
-export const isPendingReview = (status: SystemDeviceSetupStatus | undefined) => status === "under_review" || status === "pending_review";
-
-const APPROVED_STATUSES: SystemDeviceSetupStatus[] = [
-  "awaiting_payment",
-  "ready_for_installation",
-  "installation_in_progress",
-  "completed",
-  "approved",
-  "in_progress",
-  "provisioned",
-  "assigned",
-];
-
-export function getStatusBucket(status: SystemDeviceSetupStatus): string {
-  return isPendingReview(status) ? "pending_review" : APPROVED_STATUSES.includes(status) ? "approved" : status;
-}
+export {
+  getStatusBucket, isPendingReview,
+};
 
 /** The stage inside the Approved badge, e.g. "Awaiting Payment"; null when the badge already says it all. */
 export function getApprovedStage(status: SystemDeviceSetupStatus): string | null {

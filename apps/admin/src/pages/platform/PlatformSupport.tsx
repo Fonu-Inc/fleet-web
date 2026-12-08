@@ -6,9 +6,12 @@ import {
   TabsTrigger,
 } from "@/components/shadcn/tabs";
 import { AllTickets } from "@/components/support/admin/AllTickets";
+import { BackOfficeTickets } from "@/components/support/admin/BackOfficeTickets";
 import { EscalatedTickets } from "@/components/support/admin/EscalatedTickets";
 import { SupportDashboard } from "@/components/support/admin/SupportDashboard";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
+import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
+import { backOfficeAccess } from "@/shared/utils/backOffice";
 
 const TAB_HEADINGS: Record<string, {
   title: string; description: string;
@@ -29,10 +32,24 @@ const TAB_HEADINGS: Record<string, {
 
 /** `/support` — off-nav, so no automatic heading: the per-tab heading renders under the bar. */
 export default function PlatformSupport() {
+  const access = backOfficeAccess(useBackOfficeStore(s => s.persona));
   const [
     activeTab,
     setActiveTab,
   ] = useState("dashboard");
+
+  // A back-office persona sees only its customers' tickets: no tab bar, no admin tools.
+  if (access.restricted) {
+    return (
+      <div className="space-y-6">
+        <PageTitle
+          title={access.isCsp ? "My Customers' Tickets" : "Enterprise Tickets"}
+          description={access.isCsp ? "Support requests for your assigned enterprise customers." : "Support requests for enterprise customers."}
+        />
+        <BackOfficeTickets isCsp={access.isCsp} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

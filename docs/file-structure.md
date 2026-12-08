@@ -80,6 +80,19 @@ Same categories as a feature, minus `pages/` and `forms/` under `components/`. A
 route and a form is a domain contract — both belong to a feature. `shared/` holds only
 feature-agnostic building blocks.
 
+Admin back-office personas (Order Management, Customer Support Partner) cut across
+auth, dashboard, tenants, devices, settings and support, so their pieces live in
+`shared/`. Each one is a browser-local demo view of a Platform Admin session, picked
+from Quick Demo Access on sign-in:
+
+- `utils/backOffice.ts`: persona keys, access flags, route allow-list, the Team roles.
+- `stores/backOfficeStore.ts`: the active persona, in sessionStorage.
+- `stores/supportPartnerStore.ts`: support partners, assignments, raised tickets, in localStorage.
+- `hooks/useBackOfficeScope.ts`: the tenants and tickets the persona looks after.
+- `components/ui/RaiseTicketDialog.tsx`, `utils/statusTone.ts`: shared UI.
+
+Gate persona-specific UI with `backOfficeAccess(persona)`, never by checking the persona string.
+
 ## No data folder
 
 There is no `data/` folder in `features/` or `shared/`. Hardcoded and mock data are not part

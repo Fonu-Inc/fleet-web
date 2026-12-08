@@ -3,6 +3,7 @@ import { revokeSession } from "@truckmoov/api/auth";
 import { useAuthStore as useApiAuthStore } from "@truckmoov/api/lib/auth-store";
 import { queryClient } from "@truckmoov/api/lib/query-client";
 import { create } from "zustand";
+import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
 
 type AuthState = {
   user: AuthUser | null;
@@ -41,6 +42,7 @@ export const useAuthStore = create<AuthState>(set => ({
     if (refreshToken)
       void revokeSession({ data: { refreshToken } }).catch(() => {});
     useApiAuthStore.getState().logout();
+    useBackOfficeStore.getState().clear();
     queryClient.clear();
     set({
       user: null,

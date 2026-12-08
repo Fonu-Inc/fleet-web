@@ -21,6 +21,7 @@ import {
   useGlobalShortcuts,
 } from "@/hooks/useKeyboardShortcuts";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
+import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
 import { NotificationCenter } from "./NotificationCenter";
 import { UserProfileDropdown } from "./UserProfileDropdown";
 
@@ -55,6 +56,8 @@ export function DashboardHeader({ onRefresh }: DashboardHeaderProps = {}) {
   const toggle = useSidebarStore(s => s.toggle);
   const openMobile = useSidebarStore(s => s.openMobile);
   const isMobile = useIsMobile();
+  // The back-office personas' top bar has no notification bell (design app).
+  const persona = useBackOfficeStore(s => s.persona);
 
   useGlobalShortcuts({
     onSearch: () => {
@@ -160,13 +163,15 @@ export function DashboardHeader({ onRefresh }: DashboardHeaderProps = {}) {
           </Button>
         </ShortcutTooltip>
 
-        <NotificationCenter
-          notifications={notifications}
-          unreadCount={unreadCount}
-          onMarkAsRead={markAsRead}
-          onMarkAllAsRead={markAllAsRead}
-          onClear={clearNotifications}
-        />
+        {!persona && (
+          <NotificationCenter
+            notifications={notifications}
+            unreadCount={unreadCount}
+            onMarkAsRead={markAsRead}
+            onMarkAllAsRead={markAllAsRead}
+            onClear={clearNotifications}
+          />
+        )}
 
         <UserProfileDropdown />
       </div>

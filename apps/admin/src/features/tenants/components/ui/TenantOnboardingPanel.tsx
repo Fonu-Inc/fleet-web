@@ -45,6 +45,8 @@ import {
   toDecision,
 } from "@/features/tenants/utils/onboarding";
 import { inDateWindow } from "@/features/tenants/utils/tenants";
+import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
+import { backOfficeAccess } from "@/shared/utils/backOffice";
 
 // ponytail: the list pages server-side and its max limit isn't documented. The reference
 // renders every application in one unpaged table with client-side filters, so this loads
@@ -67,19 +69,47 @@ export function TenantOnboardingPanel() {
     setFilters,
   ] = useState<FilterValues>({});
 
+  const access = backOfficeAccess(useBackOfficeStore(s => s.persona));
   const summaryQuery = useQuery(getSystemOnboardingApplicationsSummaryQueryOptions());
-  const summary = summaryQuery.data?.data;
   const listQuery = useQuery(getSystemOnboardingApplicationsQueryOptions({
     params: {
       page: 1,
       limit: APPLICATIONS_LIMIT,
     },
   }));
+  // A back-office persona only reviews enterprise applications (the reference hides
+  // Owner-Operator ones from it), so its tiles are counted from the loaded list.
   const applications = useMemo(
-    () => listQuery.data?.data.items ?? [],
-    [listQuery.data],
+    () => (listQuery.data?.data.items ?? []).filter(a => !access.restricted || a.applicantType !== "owner_operator"),
+    [
+      listQuery.data,
+      access.restricted,
+    ],
   );
-  const total = listQuery.data?.data.total ?? applications.length;
+  const total = access.restricted ? applications.length : listQuery.data?.data.total ?? applications.length;
+  const summary = useMemo(
+    () => {
+      if (!access.restricted)
+        return summaryQuery.data?.data;
+      if (!listQuery.data)
+        return undefined;
+      const count = (decision: string) => applications.filter(a => toDecision(a.status) === decision).length;
+      return {
+        total: applications.length,
+        pendingReview: count("pending"),
+        approved: count("approved"),
+        changesRequested: count("more_info"),
+        rejected: count("rejected"),
+      };
+    },
+    [
+      access.restricted,
+      applications,
+      listQuery.data,
+      summaryQuery.data,
+    ],
+  );
+  const summaryLoading = access.restricted ? listQuery.isPending : summaryQuery.isPending;
 
   const filtered = useMemo(
     () => {
@@ -351,34 +381,34 @@ export function TenantOnboardingPanel() {
           title="Total Applications"
           value={summary?.total ?? "-"}
           icon={FileText}
-          loading={summaryQuery.isPending}
+          loading={summaryLoading}
         />
         <StatCard
           title="Pending Review"
           value={summary?.pendingReview ?? "-"}
           icon={Clock}
-          loading={summaryQuery.isPending}
+          loading={summaryLoading}
         />
         <StatCard
           title="Approved"
           value={summary?.approved ?? "-"}
           icon={CheckCircle}
           variant="success"
-          loading={summaryQuery.isPending}
+          loading={summaryLoading}
         />
         <StatCard
           title="More Information Needed"
           value={summary?.changesRequested ?? "-"}
           icon={AlertTriangle}
           variant="warning"
-          loading={summaryQuery.isPending}
+          loading={summaryLoading}
         />
         <StatCard
           title="Rejected"
           value={summary?.rejected ?? "-"}
           icon={XCircle}
           variant="danger"
-          loading={summaryQuery.isPending}
+          loading={summaryLoading}
         />
       </div>
       <Card className="min-w-0 max-w-full">

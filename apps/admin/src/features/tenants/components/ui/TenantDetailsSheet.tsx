@@ -72,6 +72,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/shadcn/tabs";
+import { SupportPartnerSection } from "@/features/tenants/components/ui/AssignSupportPartnerDialog";
 import { SuspendAccessDialog } from "@/features/tenants/components/ui/SuspendAccessDialog";
 import {
   prettyDocumentType,
@@ -82,6 +83,9 @@ import {
   normalizeStatus,
   tenantTypeOf,
 } from "@/features/tenants/utils/tenants";
+import { RaiseTicketDialog } from "@/shared/components/ui/RaiseTicketDialog";
+import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
+import { backOfficeAccess } from "@/shared/utils/backOffice";
 import { TerminateTenantDialog } from "./TerminateTenantDialog";
 
 type TenantDetailsSheetProps = {
@@ -219,6 +223,11 @@ export function TenantDetailsSheet({
     setAuditFilters,
   ] = useState<FilterValues>({});
   const updateStatusMutation = useUpdateTenantStatus();
+  const access = backOfficeAccess(useBackOfficeStore(s => s.persona));
+  const [
+    raiseOpen,
+    setRaiseOpen,
+  ] = useState(false);
 
   const visible = open || asPage;
   const tenantId = tenant?.id ?? "";
@@ -306,55 +315,57 @@ export function TenantDetailsSheet({
             <div className="flex-1">
               <span>{tenant.name}</span>
             </div>
-            <div className="flex items-center gap-2">
-              {tenant.status === "suspended" || tenant.status === "inactive"
-                ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={updateStatusMutation.isPending}
-                      onClick={() => updateStatusMutation.mutate(
-                        {
-                          id: tenant.id,
-                          data: { status: "active" },
-                        },
-                        {
-                          onSuccess: () => toast.success("Tenant activated"),
-                          onError: () => toast.error("Failed to activate tenant"),
-                        },
-                      )}
-                      className="gap-2 border-success/40 text-success hover:bg-success/10"
-                    >
-                      <CheckCircle className="h-4 w-4" />
-                      Activate
-                    </Button>
-                  )
-                : tenant.status === "active"
+            {access.canManageAccounts && (
+              <div className="flex items-center gap-2">
+                {tenant.status === "suspended" || tenant.status === "inactive"
                   ? (
-                      // The API needs a reason to suspend, so this opens the reason dialog.
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => setSuspendOpen(true)}
-                        className="gap-2 border-warning/40 text-warning hover:bg-warning/10"
+                        disabled={updateStatusMutation.isPending}
+                        onClick={() => updateStatusMutation.mutate(
+                          {
+                            id: tenant.id,
+                            data: { status: "active" },
+                          },
+                          {
+                            onSuccess: () => toast.success("Tenant activated"),
+                            onError: () => toast.error("Failed to activate tenant"),
+                          },
+                        )}
+                        className="gap-2 border-success/40 text-success hover:bg-success/10"
                       >
-                        <Clock className="h-4 w-4" />
-                        Suspend
+                        <CheckCircle className="h-4 w-4" />
+                        Activate
                       </Button>
                     )
-                  : null}
-              {tenant.status !== "inactive" && tenant.status !== "terminated" && (
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => setTerminateOpen(true)}
-                  className="gap-2"
-                >
-                  <Ban className="h-4 w-4" />
-                  Terminate
-                </Button>
-              )}
-            </div>
+                  : tenant.status === "active"
+                    ? (
+                      // The API needs a reason to suspend, so this opens the reason dialog.
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setSuspendOpen(true)}
+                          className="gap-2 border-warning/40 text-warning hover:bg-warning/10"
+                        >
+                          <Clock className="h-4 w-4" />
+                          Suspend
+                        </Button>
+                      )
+                    : null}
+                {access.canTerminate && tenant.status !== "inactive" && tenant.status !== "terminated" && (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => setTerminateOpen(true)}
+                    className="gap-2"
+                  >
+                    <Ban className="h-4 w-4" />
+                    Terminate
+                  </Button>
+                )}
+              </div>
+            )}
           </ShellTitle>
           <ShellDescription className="flex items-center gap-2">
             <Calendar className="h-4 w-4" />
@@ -370,7 +381,7 @@ export function TenantDetailsSheet({
           onValueChange={setActiveTab}
           className="mt-6"
         >
-          <TabsList className="grid grid-cols-7 w-full">
+          <TabsList className="flex w-full h-auto flex-wrap gap-1">
             <TabsTrigger
               value="overview"
               className="flex items-center gap-2"
@@ -385,13 +396,15 @@ export function TenantDetailsSheet({
               <Truck className="w-4 h-4" />
               Vehicles
             </TabsTrigger>
-            <TabsTrigger
-              value="drivers"
-              className="flex items-center gap-2"
-            >
-              <Users className="w-4 h-4" />
-              Drivers
-            </TabsTrigger>
+            {type === "ENTERPRISE" && (
+              <TabsTrigger
+                value="drivers"
+                className="flex items-center gap-2"
+              >
+                <Users className="w-4 h-4" />
+                Drivers
+              </TabsTrigger>
+            )}
             <TabsTrigger
               value="devices"
               className="flex items-center gap-2"
@@ -406,13 +419,15 @@ export function TenantDetailsSheet({
               <FileText className="w-4 h-4" />
               Documents
             </TabsTrigger>
-            <TabsTrigger
-              value="audit"
-              className="flex items-center gap-2"
-            >
-              <FileText className="w-4 h-4" />
-              Audit Log
-            </TabsTrigger>
+            {!access.restricted && (
+              <TabsTrigger
+                value="audit"
+                className="flex items-center gap-2"
+              >
+                <FileText className="w-4 h-4" />
+                Audit Log
+              </TabsTrigger>
+            )}
           </TabsList>
 
           <TabsContent
@@ -421,6 +436,17 @@ export function TenantDetailsSheet({
           >
             <ScrollArea className="h-[calc(100vh-280px)]">
               <div className="space-y-6 pr-4">
+                {type === "ENTERPRISE" && (
+                  <div className="flex justify-end">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setRaiseOpen(true)}
+                    >
+                      Raise a ticket
+                    </Button>
+                  </div>
+                )}
                 <div className="space-y-3">
                   <h4 className="font-medium text-sm text-muted-foreground">Basic Details</h4>
                   <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
@@ -473,6 +499,14 @@ export function TenantDetailsSheet({
                     </div>
                   </dl>
                 </div>
+                {type === "ENTERPRISE" && (
+                  <SupportPartnerSection
+                    customer={{
+                      id: tenant.id,
+                      name: tenant.businessInfo?.companyName || company?.companyName || tenant.name,
+                    }}
+                  />
+                )}
               </div>
             </ScrollArea>
           </TabsContent>
@@ -876,6 +910,15 @@ export function TenantDetailsSheet({
       <SuspendAccessDialog
         tenant={suspendOpen ? tenant : null}
         onClose={() => setSuspendOpen(false)}
+      />
+      <RaiseTicketDialog
+        customer={raiseOpen
+          ? {
+              id: tenant.id,
+              name: tenant.name,
+            }
+          : null}
+        onOpenChange={setRaiseOpen}
       />
       <TerminateTenantDialog
         tenant={tenant}
