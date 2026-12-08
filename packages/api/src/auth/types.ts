@@ -338,7 +338,7 @@ export type InstallerJobsPage = {
 }
 
 export type InstallerJobsQuery = {
-  /** active (default): every status but completed and cancelled; history: completed. */
+  /** active (default): every status but completed and cancelled; history: completed and cancelled. */
   scope?: 'active' | 'history'
   status?: InstallerJobStatus
   search?: string

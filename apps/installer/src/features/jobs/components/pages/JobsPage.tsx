@@ -341,29 +341,21 @@ function IssuesList({ zone }: { zone: string }) {
   );
 }
 
-/** Completed (the history scope) and cancelled jobs. */
+/** Completed and cancelled jobs, newest first: the history scope. */
 function HistoryList({ zone }: { zone: string }) {
-  const completed = useInstallerJobs({
+  const history = useInstallerJobs({
     scope: "history",
     limit: LIST_LIMIT,
   });
-  const cancelled = useInstallerJobs({
-    status: "cancelled",
-    limit: LIST_LIMIT,
-  });
-  const jobs = [
-    ...(completed.data?.data.items ?? []),
-    ...(cancelled.data?.data.items ?? []),
-  ].filter((j, i, all) => all.findIndex(x => x.id === j.id) === i).sort((a, b) => (b.completedAt ?? b.scheduledAt).localeCompare(a.completedAt ?? a.scheduledAt));
-  const failed = completed.isError || cancelled.isError;
+  const jobs = history.data?.data.items ?? [];
   return (
     <JobsTableCard
       title="Installation History"
       description="Installations that were completed or cancelled."
       filename="installer-history"
       jobs={jobs}
-      loading={completed.isLoading || cancelled.isLoading}
-      error={failed ? "Unable to load your installation history." : undefined}
+      loading={history.isLoading}
+      error={history.isError ? "Unable to load your installation history." : undefined}
       statusOptions={[
         {
           value: "completed",
