@@ -1,14 +1,14 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  ArrowRight, Bell, CheckCircle2, ClipboardList, Clock, ShieldCheck,
+  ArrowRight, Bell, CircleCheck, ClipboardList, Clock, ShieldCheck,
 } from "lucide-react";
 import { Link } from "react-router";
-import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
-} from "@/components/shadcn/card";
-import { cn } from "@/lib/utils";
+} from "@/shared/components/ui/Card";
+import { StatusBadge } from "@/shared/components/ui/StatusBadge";
+import { ToneBadge } from "@/shared/components/ui/ToneBadge";
 
 export type SetupTask = {
   key: "kyc" | "work" | "offers" | "notifications";
@@ -25,8 +25,6 @@ const ICONS: Record<SetupTask["key"], LucideIcon> = {
   offers: ClipboardList,
   notifications: Bell,
 };
-
-const PILL = "shrink-0 rounded-full border-transparent font-semibold whitespace-nowrap";
 
 /** The design app's Get Started list: verification first, the optional steps after it. */
 export function SetupTaskList({ tasks }: { tasks: SetupTask[] }) {
@@ -48,41 +46,24 @@ export function SetupTaskList({ tasks }: { tasks: SetupTask[] }) {
       <CardContent>
         <ul className="space-y-3">
           {tasks.map((task) => {
-            const Icon = task.done ? CheckCircle2 : ICONS[task.key];
+            const Icon = task.done ? CircleCheck : ICONS[task.key];
             return (
               <li
                 key={task.key}
                 data-testid={`installer-step-${task.key}`}
                 className="flex flex-wrap items-center gap-4 rounded-2xl border p-4"
               >
-                <div className={cn(
-                  "flex h-10 w-10 shrink-0 items-center justify-center rounded-full",
-                  task.done ? "bg-success/15 text-success" : "bg-primary/15 text-primary",
-                )}
-                >
+                <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${task.done ? "bg-success/15 text-success" : "bg-primary/15 text-primary"}`}>
                   <Icon className="h-5 w-5" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
                     {task.label}
-                    {task.key === "kyc" && (
-                      <Badge
-                        variant="outline"
-                        className="rounded-full border-destructive/30 bg-destructive/10 text-destructive"
-                      >
-                        Required
-                      </Badge>
-                    )}
-                  </div>
+                    {task.key === "kyc" && <ToneBadge tone="danger">Required</ToneBadge>}
+                  </p>
                   <p className="text-sm text-muted-foreground">{task.description}</p>
                 </div>
-                <Badge className={cn(
-                  PILL,
-                  task.done ? "bg-success/15 text-success hover:bg-success/15" : "bg-muted text-muted-foreground hover:bg-muted",
-                )}
-                >
-                  {task.done ? "Completed" : "Not Started"}
-                </Badge>
+                <StatusBadge value={task.done ? "Completed" : "Not Started"} />
                 {task.done
                   ? (
                       <Button

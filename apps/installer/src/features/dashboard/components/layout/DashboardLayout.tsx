@@ -41,7 +41,7 @@ export function DashboardLayout() {
       <ErrorBoundary><DashboardSidebar /></ErrorBoundary>
       <div
         className={cn(
-          "flex min-h-screen min-w-0 flex-col bg-card",
+          "flex min-h-screen min-w-0 flex-col bg-card transition-all duration-300",
           // ponytail: mobile drops the fixed sidebar entirely (rendered as a
           // Sheet instead), so the content column takes the full width. `md:`
           // is the same 768px cutoff useIsMobile flips on.
@@ -51,7 +51,7 @@ export function DashboardLayout() {
         <ErrorBoundary>
           <DashboardHeader />
         </ErrorBoundary>
-        <main className="min-w-0 flex-1 p-4 md:p-6">
+        <main className="min-w-0 flex-1 p-3 sm:p-6">
           <ErrorBoundary>
             <Outlet />
           </ErrorBoundary>

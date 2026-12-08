@@ -1,9 +1,10 @@
 import type {
   SidebarEntry, SidebarNavItem,
 } from "@/features/dashboard/utils/sidebarNav";
+import { useQuery } from "@tanstack/react-query";
+import { installerGetStartedQueryOptions } from "@truckmoov/api/auth/installer-kyc";
 import mtnLogoDark from "@truckmoov/reusables/assets/mtn-logo-dark.svg";
 import {
-  Building2,
   LogOut,
   Truck,
 } from "lucide-react";
@@ -13,6 +14,7 @@ import {
 import {
   NavLink, useLocation,
 } from "react-router";
+import defaultLogo from "@/assets/company-logo.png";
 import {
   Sheet,
   SheetContent,
@@ -41,7 +43,7 @@ import { useAuthStore } from "@/stores/authStore";
  * navigation, so each click cost a layout pass instead of a repaint.
  * `pl-[10px]` + the 2px border is the same 12px as the old `px-3`.
  */
-const ROW = "flex items-center gap-3 rounded-md border-l-2 border-transparent py-2.5 pl-[10px] pr-3 text-sm font-medium transition-colors";
+const ROW = "flex items-center gap-3 rounded-md border-l-2 border-transparent py-2.5 pl-[10px] pr-3 text-sm font-medium transition-all duration-150";
 const ROW_ACTIVE = "border-primary bg-primary/10 text-primary";
 const ROW_IDLE = "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground";
 const ICON = "h-[18px] w-[18px] shrink-0";
@@ -58,19 +60,18 @@ function NavRowBase({
 }) {
   const Icon = item.icon;
 
-  // ponytail: only "/" needs `end`; every other entry should light up on its
-  // sub-routes too (`/jobs/FL-1024` → highlights "Installations").
+  // The design app lights a row on its exact path only, so a job page highlights nothing.
   const row = (
     <NavLink
       to={item.href}
-      end={item.href === "/"}
+      end
       className={({ isActive }) => cn(
         ROW,
         isActive ? ROW_ACTIVE : ROW_IDLE,
       )}
     >
       <Icon className={ICON} />
-      {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
+      {!collapsed && <span className="flex-1">{item.label}</span>}
     </NavLink>
   );
 
@@ -90,6 +91,33 @@ function NavRowBase({
 }
 
 const NavRow = memo(NavRowBase);
+
+/**
+ * The organization the installer works for, as the design app's sidebar shows it: its
+ * name (the partner from GET /auth/installer/get-started) over "Installer". Hidden when the
+ * installer has no partner. ponytail: the API has no organization logo, so the design's
+ * default logo stands in.
+ */
+function OrganizationCard() {
+  const organizationName = useQuery(installerGetStartedQueryOptions()).data?.partner?.companyName;
+  if (!organizationName)
+    return null;
+  return (
+    <div className="mx-3 mt-3 flex items-center gap-3 rounded-2xl border border-sidebar-border bg-sidebar-accent/40 px-3 py-2.5">
+      <img
+        src={defaultLogo}
+        alt={organizationName}
+        width={40}
+        height={40}
+        className="h-10 w-10 shrink-0 rounded-full object-cover bg-background ring-2 ring-primary/60"
+      />
+      <div className="flex-1 min-w-0">
+        <p className="truncate text-sm font-semibold text-sidebar-foreground">{organizationName}</p>
+        <p className="truncate text-[10px] font-medium text-primary uppercase tracking-wide">Installer</p>
+      </div>
+    </div>
+  );
+}
 
 /**
  * The nav content itself — logo, identity, entries, footer. Rendered inside
@@ -137,26 +165,9 @@ function SidebarBody({
         </div>
       </div>
 
-      {!collapsed && role && (
-        <div className="mx-3 mt-3 flex items-center gap-3 rounded-2xl border border-sidebar-border bg-sidebar-accent/40 px-3 py-2.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-transparent ring-2 ring-primary">
-            <Building2 className="h-5 w-5 text-primary" />
-          </div>
-          <div className="min-w-0 flex-1">
-            {/* ponytail: static app-identity strings, not signed-in user info
-                (mirrors the installer sidebar at :8080/installer). The block is a rail,
-                not a profile card — the header owns the identity avatar. */}
-            <p className="truncate text-sm font-semibold leading-tight text-sidebar-foreground">
-              Installer Workspace
-            </p>
-            <p className="mt-0.5 truncate text-[10px] font-medium uppercase tracking-wide text-primary">
-              Installer
-            </p>
-          </div>
-        </div>
-      )}
+      {!collapsed && role && <OrganizationCard />}
 
-      <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
+      <nav className="flex flex-1 flex-col space-y-0.5 overflow-y-auto p-3">
         {navItems.map(entry => (
           <NavRow
             key={entry.href}
@@ -257,7 +268,7 @@ function DashboardSidebarBase() {
     <TooltipProvider delayDuration={300}>
       <aside
         className={cn(
-          "fixed left-0 top-0 z-40 flex h-screen flex-col border-r border-sidebar-border bg-sidebar",
+          "fixed left-0 top-0 z-40 flex h-screen flex-col border-r border-sidebar-border bg-sidebar transition-all duration-300",
           collapsed ? "w-20" : "w-64",
         )}
       >

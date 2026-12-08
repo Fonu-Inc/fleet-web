@@ -52,10 +52,24 @@ Two consequences:
 >
 > Some design-app Settings controls have no installer API field yet. They are
 > shown but not saved, and each is marked `ponytail:` in code: Local Government
-> Area, Default Language, Installation capabilities, Portal Session Timeout and
-> Data Retention. The availability option "Busy, on a job" and the period
-> option "Flexible" show disabled until the API accepts them. Wire them to
-> `packages/api` when the backend adds them.
+> Area, Default Language, Portal Session Timeout and the photo's Remove button
+> (shown disabled). The availability option "Busy, on a job" shows disabled until
+> the API accepts it. Work Preferences' Working days and Available time slots
+> are saved as the API's `preferredPeriods` and one `workingHours` span
+> (`features/profile/utils/workSchedule.ts`), so only Mon–Fri, Sat–Sun or every
+> day, and a run of adjacent slots, can be saved. Support's ticket filter sends
+> one priority or category to the server; several, and the date range, narrow
+> the loaded page. The ticket dialog's Conversation reply is disabled (no
+> endpoint). Wire them to `packages/api` when the backend adds them.
+>
+> The job pages (`/jobs`, `/jobs/:jobId`) follow the same rule. Date Created,
+> Site Contact Name on the detail page, the cancellation reason, the device-model
+> guide (`DeviceGuideCard`) and the Report Issue "Affected Area" field have no API
+> field yet (Affected Area is sent inside the description). Device Setup is driven
+> by device verification; the design's per-device IMEI link, steps, troubleshooting
+> and Send It Myself are left out until the API supports them. Each is marked
+> `ponytail:`. The design's `/installer/partner-jobs/:jobId` page is not ported: it
+> is a demo of partner-store jobs, and real installer jobs all open at `/jobs/:jobId`.
 
 ## 1. Find the reference page
 

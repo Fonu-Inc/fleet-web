@@ -1,4 +1,6 @@
-import type { InstallerJobListItem } from "@truckmoov/api/auth";
+import type {
+  InstallerJobDetail, InstallerJobListItem,
+} from "@truckmoov/api/auth";
 import type { FilterValues } from "@/components/shadcn/table-toolbar";
 import { inDateFilter } from "@/shared/utils/filters";
 
@@ -44,7 +46,7 @@ export function jobPlace(job: InstallerJobListItem) {
   return [
     job.city,
     job.state,
-  ].filter(Boolean).join(", ") || "—";
+  ].filter(Boolean).join(", ") || "-";
 }
 
 /** "Address, City", as in the offers table. */
@@ -52,5 +54,12 @@ export function jobAddress(job: InstallerJobListItem) {
   return [
     job.address,
     job.city,
-  ].filter(Boolean).join(", ") || "—";
+  ].filter(Boolean).join(", ") || "-";
+}
+
+/** The device a job unit fits: its name, else "Manufacturer Model", else "-". */
+export function unitDeviceLabel(unit: InstallerJobDetail["units"][number]) {
+  if (!unit.device)
+    return "-";
+  return unit.device.name ?? (`${unit.device.manufacturer} ${unit.device.model}`.trim() || "-");
 }

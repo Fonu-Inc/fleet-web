@@ -2,7 +2,6 @@ import type { InstallerWorkPreferences } from "@truckmoov/api/auth";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useUpdateInstallerWorkPreferences } from "@truckmoov/api/auth";
 import { Save } from "lucide-react";
-import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import * as z from "zod";
@@ -15,7 +14,6 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/shadcn/form";
-import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
 import {
   Select,
@@ -25,45 +23,47 @@ import {
   SelectValue,
 } from "@/components/shadcn/select";
 import {
-  formatWorkingHours,
-  parseWorkingHours,
-} from "@/features/profile/utils/workingHours";
+  daysOfPeriod,
+  hoursOfSlots,
+  periodOfDays,
+  slotsOfHours,
+  TIME_SLOTS,
+  WORKING_DAYS,
+} from "@/features/profile/utils/workSchedule";
+import { MultiSelect } from "@/shared/components/ui/MultiSelect";
 
 const workSchema = z.object({
   availability: z.enum([
     "available",
     "unavailable",
   ]),
-  workingHours: z
-    .string()
-    .refine(
-      v => !!parseWorkingHours(v),
-      "Enter hours like 8:00 AM - 6:00 PM.",
+  workingDays: z
+    .array(z.string())
+    .min(
+      1,
+      "Select at least one working day.",
     )
     .refine(
-      (v) => {
-        const hours = parseWorkingHours(v);
-        // Zero-padded HH:MM compares correctly as a string.
-        return !hours || hours.start < hours.end;
-      },
-      "The end time must be after the start time.",
+      days => !!periodOfDays(days),
+      "Choose Monday to Friday, Saturday and Sunday, or every day.",
     ),
-  preferredPeriods: z.enum([
-    "weekdays",
-    "weekends",
-    "all_days",
-  ]),
+  timeSlots: z
+    .array(z.string())
+    .min(
+      1,
+      "Select at least one time slot.",
+    )
+    .refine(
+      slots => !!hoursOfSlots(slots),
+      "Choose time slots that follow on from each other.",
+    ),
 });
 
 type WorkValues = z.infer<typeof workSchema>;
 
 export const WORK_PREFERENCES_FORM_ID = "installer-work-preferences-form";
 
-/**
- * Fleetflow's option lists. "Busy, on a job" and "Flexible" have no API value
- * yet, so they show disabled; "Weekends" is not in fleetflow and only shows
- * for an installer who already has it saved.
- */
+/** The design's availability options. "Busy, on a job" has no API value yet, so it shows disabled. */
 const AVAILABILITY = [
   [
     "available",
@@ -79,67 +79,36 @@ const AVAILABILITY = [
   ],
 ] as const;
 
-const PERIODS = [
-  [
-    "weekdays",
-    "Weekdays",
-  ],
-  [
-    "weekends",
-    "Weekends",
-  ],
-  [
-    "all_days",
-    "Weekdays and weekends",
-  ],
-  [
-    "flexible",
-    "Flexible",
-  ],
-] as const;
-
-const UNSUPPORTED = new Set([
-  "busy",
-  "flexible",
-]);
-
+/** Current availability, working days and time slots, saved as the API's period and hours. */
 export function WorkPreferencesForm({ preferences }: { preferences: InstallerWorkPreferences }) {
   const update = useUpdateInstallerWorkPreferences();
-  // ponytail: the installer work-preferences API has no capabilities field yet; held on screen only.
-  const [
-    capabilities,
-    setCapabilities,
-  ] = useState("");
 
   const form = useForm<WorkValues>({
     resolver: zodResolver(workSchema),
     defaultValues: {
       availability: preferences.availability,
-      workingHours: formatWorkingHours(preferences.workingHours),
-      preferredPeriods: preferences.preferredPeriods,
+      workingDays: daysOfPeriod(preferences.preferredPeriods),
+      timeSlots: slotsOfHours(preferences.workingHours),
     },
   });
 
-  function onSubmit({
-    workingHours, ...rest
-  }: WorkValues) {
-    const hours = parseWorkingHours(workingHours);
-    if (!hours)
+  function onSubmit(values: WorkValues) {
+    const preferredPeriods = periodOfDays(values.workingDays);
+    const workingHours = hoursOfSlots(values.timeSlots);
+    if (!preferredPeriods || !workingHours)
       return;
     update.mutate(
       {
         data: {
-          ...rest,
-          workingHours: hours,
+          availability: values.availability,
+          preferredPeriods,
+          workingHours,
         },
       },
       {
         onSuccess: () => {
-          form.reset({
-            ...rest,
-            workingHours: formatWorkingHours(hours),
-          });
-          toast.success("Work preferences saved.");
+          form.reset(values);
+          toast.success("Preferences saved.");
         },
         onError: error => toast.error(error.message),
       },
@@ -158,8 +127,8 @@ export function WorkPreferencesForm({ preferences }: { preferences: InstallerWor
             control={form.control}
             name="availability"
             render={({ field }) => (
-              <FormItem>
-                <FormLabel required>Current availability</FormLabel>
+              <FormItem className="space-y-1.5">
+                <FormLabel>Current availability</FormLabel>
                 <Select
                   name={field.name}
                   value={field.value}
@@ -178,7 +147,7 @@ export function WorkPreferencesForm({ preferences }: { preferences: InstallerWor
                       <SelectItem
                         key={value}
                         value={value}
-                        disabled={UNSUPPORTED.has(value)}
+                        disabled={value === "busy"}
                       >
                         {label}
                       </SelectItem>
@@ -191,79 +160,44 @@ export function WorkPreferencesForm({ preferences }: { preferences: InstallerWor
           />
           <FormField
             control={form.control}
-            name="workingHours"
+            name="workingDays"
             render={({ field }) => (
-              <FormItem>
-                <FormLabel required>Working hours</FormLabel>
-                <FormControl>
-                  <Input
-                    placeholder="8:00 AM - 6:00 PM"
-                    {...field}
-                  />
-                </FormControl>
+              <FormItem
+                className="space-y-1.5"
+                role="group"
+                aria-label="Working days"
+              >
+                <Label required>Working days</Label>
+                <MultiSelect
+                  options={WORKING_DAYS}
+                  value={field.value}
+                  onChange={days => field.onChange(WORKING_DAYS.filter(d => days.includes(d)))}
+                  placeholder="Select working days"
+                />
                 <FormMessage />
               </FormItem>
             )}
           />
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="installer-service-areas">Service / work areas</Label>
-            <Input
-              id="installer-service-areas"
-              value={preferences.serviceAreas.join(", ")}
-              placeholder="None assigned"
-              readOnly
-              disabled
-            />
-            <p className="text-xs text-muted-foreground">Assigned by the Platform Admin. Contact Fleet Pro support to change your work areas.</p>
-          </div>
           <FormField
             control={form.control}
-            name="preferredPeriods"
+            name="timeSlots"
             render={({ field }) => (
-              <FormItem>
-                <FormLabel required>Preferred working periods</FormLabel>
-                <Select
-                  name={field.name}
+              <FormItem
+                className="space-y-1.5"
+                role="group"
+                aria-label="Available time slots"
+              >
+                <Label required>Available time slots</Label>
+                <MultiSelect
+                  options={TIME_SLOTS}
                   value={field.value}
-                  onValueChange={field.onChange}
-                >
-                  <FormControl>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    {PERIODS
-                      .filter(([value]) => value !== "weekends" || preferences.preferredPeriods === "weekends")
-                      .map(([
-                        value,
-                        label,
-                      ]) => (
-                        <SelectItem
-                          key={value}
-                          value={value}
-                          disabled={UNSUPPORTED.has(value)}
-                        >
-                          {label}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
+                  onChange={slots => field.onChange(TIME_SLOTS.filter(t => slots.includes(t)))}
+                  placeholder="Select time slots"
+                />
                 <FormMessage />
               </FormItem>
             )}
           />
-          <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="installer-capabilities">Installation capabilities</Label>
-            <Input
-              id="installer-capabilities"
-              value={capabilities}
-              onChange={e => setCapabilities(e.target.value)}
-              placeholder="e.g. Device installation, SIM activation, Device configuration"
-            />
-          </div>
         </div>
         <Button
           type="submit"
@@ -272,6 +206,7 @@ export function WorkPreferencesForm({ preferences }: { preferences: InstallerWor
           className="gap-2"
         >
           <Save className="h-4 w-4" />
+          {" "}
           Save preferences
         </Button>
       </form>

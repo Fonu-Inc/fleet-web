@@ -9,10 +9,8 @@ import { Button } from "@/components/shadcn/button";
 import {
   Form,
   FormControl,
-  FormDescription,
   FormField,
   FormItem,
-  FormLabel,
 } from "@/components/shadcn/form";
 import { Separator } from "@/components/shadcn/separator";
 import { Switch } from "@/components/shadcn/switch";
@@ -100,13 +98,14 @@ export function NotificationPreferencesForm({ preferences }: { preferences: Inst
       render={({ field }) => (
         <FormItem className="flex items-center justify-between gap-4 space-y-0 rounded-xl border p-3">
           <div>
-            <FormLabel className="text-sm font-medium">{label}</FormLabel>
-            <FormDescription className="text-xs">{description}</FormDescription>
+            <p className="text-sm font-medium">{label}</p>
+            <p className="text-xs text-muted-foreground">{description}</p>
           </div>
           <FormControl>
             <Switch
               checked={field.value}
               onCheckedChange={field.onChange}
+              aria-label={label}
             />
           </FormControl>
         </FormItem>

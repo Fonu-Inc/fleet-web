@@ -50,7 +50,10 @@ type RejectOfferFormProps = {
   onRejected?: () => void;
 };
 
-/** A rejected offer goes to the next installer and never comes back to this one. */
+/**
+ * The design's "Reject installation offer?" dialog. A rejected offer goes to the next installer
+ * and never comes back to this one.
+ */
 export function RejectOfferForm({
   offer, onClose, onRejected,
 }: RejectOfferFormProps) {
@@ -60,6 +63,7 @@ export function RejectOfferForm({
     resolver: zodResolver(rejectOfferSchema),
     defaultValues: { reason: "" },
   });
+  const reason = form.watch("reason");
 
   function close() {
     form.reset();
@@ -76,16 +80,13 @@ export function RejectOfferForm({
       },
       {
         onSuccess: () => {
-          toast.success(
-            `Offer ${offer.jobNumber} rejected.`,
-            { description: "It has gone to the next installer." },
-          );
+          toast.success("Offer rejected.");
           close();
           onRejected?.();
         },
         onError: (error) => {
           if (error.statusCode === 409) {
-            toast.error("This job changed. The dashboard has been refreshed.");
+            toast.error("This job changed. The list has been refreshed.");
             close();
             return;
           }
@@ -100,15 +101,10 @@ export function RejectOfferForm({
       open={!!offer}
       onOpenChange={open => !open && close()}
     >
-      <DialogContent>
+      <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>
-            Reject offer
-            {offer ? ` ${offer.jobNumber}` : ""}
-          </DialogTitle>
-          <DialogDescription>
-            The job goes to the next installer and won't be offered to you again.
-          </DialogDescription>
+          <DialogTitle>Reject installation offer?</DialogTitle>
+          <DialogDescription>Tell us why you are rejecting this installation offer.</DialogDescription>
         </DialogHeader>
 
         <Form {...form}>
@@ -120,13 +116,12 @@ export function RejectOfferForm({
               control={form.control}
               name="reason"
               render={({ field }) => (
-                <FormItem>
-                  <FormLabel required>Reason</FormLabel>
+                <FormItem className="space-y-2">
+                  <FormLabel required>Reason for rejection</FormLabel>
                   <FormControl>
                     <Textarea
                       rows={4}
-                      className="resize-none"
-                      placeholder="e.g. Already booked across town that morning"
+                      placeholder="e.g. I am unavailable on the scheduled date and another installer would be needed"
                       maxLength={500}
                       {...field}
                     />
@@ -141,7 +136,7 @@ export function RejectOfferForm({
         <DialogFooter>
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             onClick={close}
           >
             Cancel
@@ -150,9 +145,10 @@ export function RejectOfferForm({
             type="submit"
             form={REJECT_OFFER_FORM_ID}
             variant="destructive"
+            disabled={!reason.trim()}
             loading={reject.isPending}
           >
-            Reject offer
+            Reject Offer
           </Button>
         </DialogFooter>
       </DialogContent>

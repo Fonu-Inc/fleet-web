@@ -68,12 +68,7 @@ export function DisplayPreferencesForm({ preferences }: { preferences: Installer
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <div className="space-y-2">
-        <Label
-          htmlFor="installer-timezone"
-          required
-        >
-          Default Timezone
-        </Label>
+        <Label htmlFor="installer-timezone">Default Timezone</Label>
         <Select
           value={timezone}
           onValueChange={changeTimezone}

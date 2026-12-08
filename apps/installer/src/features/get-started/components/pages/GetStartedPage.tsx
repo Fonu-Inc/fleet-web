@@ -90,18 +90,20 @@ export default function GetStartedPage() {
       />
       {isVerification
         ? (
-            <QueryState
-              query={profile}
-              errorMessage="Unable to load your profile."
-              skeleton={<Skeleton className="h-96 w-full rounded-2xl" />}
-            >
-              {personal && (
-                <VerificationForm
-                  personal={personal}
-                  onSubmitted={() => navigate("/get-started")}
-                />
-              )}
-            </QueryState>
+            <div className="space-y-6">
+              <QueryState
+                query={profile}
+                errorMessage="Unable to load your profile."
+                skeleton={<Skeleton className="h-96 w-full rounded-2xl" />}
+              >
+                {personal && (
+                  <VerificationForm
+                    personal={personal}
+                    onSubmitted={() => navigate("/get-started")}
+                  />
+                )}
+              </QueryState>
+            </div>
           )
         : <SetupTaskList tasks={tasks} />}
       <WelcomeDialog

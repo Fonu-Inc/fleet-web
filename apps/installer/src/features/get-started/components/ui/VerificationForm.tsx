@@ -24,19 +24,12 @@ import { toast } from "sonner";
 import {
   Avatar, AvatarFallback, AvatarImage,
 } from "@/components/shadcn/avatar";
-import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
-import {
-  Card, CardContent, CardDescription, CardHeader, CardTitle,
-} from "@/components/shadcn/card";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
-import {
-  citiesOf, lgasOf,
-} from "@/features/get-started/utils/locations";
 import {
   DOCUMENT_TYPES,
   draftFromKyc,
@@ -48,8 +41,15 @@ import {
   validateVerification,
   WORKING_DAYS,
 } from "@/features/get-started/utils/verification";
+import {
+  Card, CardContent, CardDescription, CardHeader, CardTitle,
+} from "@/shared/components/ui/Card";
 import { MultiSelect } from "@/shared/components/ui/MultiSelect";
+import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { useOnboardingStore } from "@/shared/stores/onboardingStore";
+import {
+  citiesOf, lgasOf,
+} from "@/shared/utils/locations";
 
 type TextField = "firstName" | "lastName" | "email" | "phone" | "idNumber";
 
@@ -88,14 +88,14 @@ function PickOne({
   );
 }
 
-const STATUS_LABEL: Record<KycView["status"], string> = {
-  not_started: "Not Started",
-  in_progress: "In Progress",
-  verifying: "Verifying",
-  verified: "Verified",
-  rejected: "Rejected",
-  manual_review: "In Review",
-};
+/** The design's status pill: "Not Started" until sent, then "Submitted"; the review outcome once known. */
+function statusLabel(status: KycView["status"]) {
+  if (status === "verified")
+    return "Verified";
+  if (status === "rejected")
+    return "Rejected";
+  return status === "not_started" || status === "in_progress" ? "Not Started" : "Submitted";
+}
 
 /** Load the saved KYC before showing the form, so its fields start from the server. */
 export function VerificationForm({
@@ -292,16 +292,7 @@ function VerificationFormBody({
             <CardDescription>Set up your profile, tell us where and when you work, and add a form of identification.</CardDescription>
             {kyc.decisionReason && <p className="mt-2 text-sm text-destructive">{kyc.decisionReason}</p>}
           </div>
-          <Badge className={kyc.status === "verified"
-            ? "shrink-0 rounded-full border-transparent bg-success/15 text-success hover:bg-success/15"
-            : kyc.status === "rejected"
-              ? "shrink-0 rounded-full border-transparent bg-destructive/15 text-destructive hover:bg-destructive/15"
-              : "shrink-0 rounded-full border-transparent bg-muted text-muted-foreground hover:bg-muted"}
-          >
-            {kyc.submittedAt && kyc.status !== "verified" && kyc.status !== "rejected"
-              ? `Submitted ${formatDayMonthYear(kyc.submittedAt)}`
-              : STATUS_LABEL[kyc.status]}
-          </Badge>
+          <StatusBadge value={statusLabel(kyc.status)} />
         </CardHeader>
       </Card>
 
@@ -519,9 +510,7 @@ function VerificationFormBody({
               </p>
               {fieldError("idDocument")}
             </div>
-            {form.idDocument && (
-              <Badge className="rounded-full bg-success/15 text-success hover:bg-success/15">Uploaded</Badge>
-            )}
+            {form.idDocument && <StatusBadge value="Uploaded" />}
             <label className="cursor-pointer">
               <span className="inline-flex h-9 items-center rounded-xl border px-3 text-sm font-medium hover:bg-muted/50">
                 <Upload className="mr-1 h-4 w-4" />
@@ -547,7 +536,7 @@ function VerificationFormBody({
         onClick={submit}
         loading={submitting}
       >
-        {submitted ? "Update Verification" : "Submit Verification"}
+        Submit Verification
       </Button>
     </div>
   );

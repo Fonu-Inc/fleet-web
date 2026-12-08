@@ -165,7 +165,8 @@ Scrollbars are restyled globally to a 6px muted thumb.
   **not animated** — `transition-all duration-300` on a full-height fixed element
   and its content column forced a layout pass on the whole page for 300ms per
   toggle. Width snaps instead. Nothing in the sidebar transitions a layout
-  property; rows use `transition-colors` only.
+  property; rows use `transition-colors` only. Exception: `apps/installer` (both roles' shells)
+  copies the design app's `transition-all duration-300` collapse verbatim.
 - Collapse state lives in `features/dashboard/stores/sidebarStore.ts` (Zustand
   with `persist`), so it survives navigation *and* reload. The localStorage key
   is per app (`main-sidebar` / `admin-sidebar`) because both dev servers share

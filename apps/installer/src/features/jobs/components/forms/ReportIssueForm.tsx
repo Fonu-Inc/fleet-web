@@ -5,6 +5,12 @@ import {
   useInstallerOptions,
   useReportInstallerJobIssue,
 } from "@truckmoov/api/auth";
+import { Upload } from "lucide-react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import * as z from "zod";
@@ -47,9 +53,10 @@ const reportIssueSchema = z.object({
     INSTALLER_ISSUE_TYPES,
     { message: "Select an issue type." },
   ),
+  affectedArea: z.string().trim(),
   description: z.string().trim().min(
-    1,
-    "Describe the issue.",
+    10,
+    "Describe the issue in a little more detail.",
   ),
   photo: z
     .instanceof(File)
@@ -74,11 +81,19 @@ type ReportIssueFormProps = {
   onOpenChange: (open: boolean) => void;
 };
 
-/** Raises a support ticket and moves the job to issue_reported (POST /auth/installer/jobs/:id/issues). */
+/**
+ * The design's "Report an Installation Issue" dialog. Raises a support ticket and moves the job to
+ * issue_reported (POST /auth/installer/jobs/:id/issues).
+ *
+ * ponytail: the API takes one issue type from its own list (no "Other" / "Specify Issue Type"),
+ * no affected area and one photo. The affected area is sent inside the description, and Evidence
+ * holds a single JPG, PNG or WebP photo until the endpoint takes more.
+ */
 export function ReportIssueForm({
   jobId, open, onOpenChange,
 }: ReportIssueFormProps) {
   const report = useReportInstallerJobIssue();
+  const fileRef = useRef<HTMLInputElement>(null);
   // Categories come from GET /auth/installer/options; the documented enum is the fallback.
   const categories = useInstallerOptions().data?.data.supportCategories
     ?? INSTALLER_ISSUE_TYPES.map(key => ({
@@ -89,10 +104,23 @@ export function ReportIssueForm({
     resolver: zodResolver(reportIssueSchema),
     defaultValues: {
       issueType: undefined,
+      affectedArea: "",
       description: "",
       photo: undefined,
     },
   });
+  const photo = form.watch("photo");
+  const preview = useMemo(
+    () => (photo ? URL.createObjectURL(photo) : null),
+    [photo],
+  );
+  useEffect(
+    () => () => {
+      if (preview)
+        URL.revokeObjectURL(preview);
+    },
+    [preview],
+  );
 
   function close() {
     form.reset();
@@ -104,15 +132,14 @@ export function ReportIssueForm({
       {
         jobId,
         issueType: values.issueType,
-        description: values.description,
+        description: values.affectedArea
+          ? `${values.description}\n\nAffected area: ${values.affectedArea}`
+          : values.description,
         photo: values.photo,
       },
       {
         onSuccess: () => {
-          toast.success(
-            "Issue reported.",
-            { description: "A support ticket has been raised for this job." },
-          );
+          toast.success("Issue reported successfully.");
           close();
         },
         onError: error => toast.error(error.message),
@@ -128,9 +155,7 @@ export function ReportIssueForm({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Report an Installation Issue</DialogTitle>
-          <DialogDescription>
-            This raises a support ticket and moves the job to Issue reported until it is resolved.
-          </DialogDescription>
+          <DialogDescription>The job moves into an exception state so the system and Platform Admin can act.</DialogDescription>
         </DialogHeader>
 
         <Form {...form}>
@@ -143,7 +168,7 @@ export function ReportIssueForm({
               control={form.control}
               name="issueType"
               render={({ field }) => (
-                <FormItem>
+                <FormItem className="space-y-1.5">
                   <FormLabel required>Issue type</FormLabel>
                   <Select
                     name={field.name}
@@ -173,14 +198,30 @@ export function ReportIssueForm({
 
             <FormField
               control={form.control}
+              name="affectedArea"
+              render={({ field }) => (
+                <FormItem className="space-y-1.5">
+                  <FormLabel>Affected Area</FormLabel>
+                  <FormControl>
+                    <Input
+                      placeholder="Device, SIM, vehicle, site or schedule"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
               name="description"
               render={({ field }) => (
-                <FormItem>
+                <FormItem className="space-y-1.5">
                   <FormLabel required>Describe the issue</FormLabel>
                   <FormControl>
                     <Textarea
                       rows={5}
-                      className="resize-none"
                       placeholder="Describe what happened on site"
                       {...field}
                     />
@@ -194,18 +235,50 @@ export function ReportIssueForm({
               control={form.control}
               name="photo"
               render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Photo (optional)</FormLabel>
-                  <FormControl>
-                    <Input
-                      type="file"
-                      accept={PHOTO_TYPES.join(",")}
-                      name={field.name}
-                      ref={field.ref}
-                      onBlur={field.onBlur}
-                      onChange={e => field.onChange(e.target.files?.[0])}
-                    />
-                  </FormControl>
+                <FormItem className="space-y-1.5">
+                  <FormLabel>Evidence</FormLabel>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept={PHOTO_TYPES.join(",")}
+                    className="hidden"
+                    name={field.name}
+                    onChange={(e) => {
+                      field.onChange(e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
+                  />
+                  <div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="gap-2"
+                      onClick={() => fileRef.current?.click()}
+                    >
+                      <Upload className="h-4 w-4" />
+                      {" "}
+                      Upload Evidence
+                    </Button>
+                  </div>
+                  {photo && preview && (
+                    <div className="flex flex-wrap gap-2 pt-2">
+                      <div className="relative">
+                        <img
+                          src={preview}
+                          alt={photo.name}
+                          className="h-16 w-16 rounded-lg object-cover"
+                        />
+                        <button
+                          type="button"
+                          aria-label={`Remove ${photo.name}`}
+                          onClick={() => field.onChange(undefined)}
+                          className="absolute -right-1.5 -top-1.5 rounded-full bg-destructive px-1.5 text-[10px] leading-4 text-destructive-foreground"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   <FormMessage />
                 </FormItem>
               )}
@@ -224,10 +297,9 @@ export function ReportIssueForm({
           <Button
             type="submit"
             form={REPORT_ISSUE_FORM_ID}
-            variant="destructive"
             loading={report.isPending}
           >
-            Submit issue
+            Submit Issue
           </Button>
         </DialogFooter>
       </DialogContent>

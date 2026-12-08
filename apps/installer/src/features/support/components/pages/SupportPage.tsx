@@ -6,7 +6,9 @@ import type {
   InstallerSupportTicketStatus,
   SupportTicketPriority,
 } from "@truckmoov/api/auth";
-import type { ElementType } from "react";
+import type {
+  ElementType, ReactNode,
+} from "react";
 import {
   getInstallerSupportTicketAttachmentLink,
   useCreateInstallerSupportTicket,
@@ -20,25 +22,27 @@ import {
 import { debounce } from "@truckmoov/app-core/utils/general-utils";
 import {
   formatDateInTimezone,
-  formatDateOnlyInTimezone,
+  toDateParam,
 } from "@truckmoov/app-core/utils/time-utils";
 import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
 import {
   ArrowLeft,
-  CheckCircle2,
+  CircleCheck,
   CircleDot,
+  CircleHelp,
   ClipboardList,
   Cpu,
   Download,
   Eye,
   FileText,
-  HelpCircle,
   LifeBuoy,
   Lightbulb,
   Loader,
   MapPin,
+  Paperclip,
   Plus,
   Search,
+  Send,
   SlidersHorizontal,
   Truck,
   Wifi,
@@ -54,23 +58,12 @@ import { Link } from "react-router";
 import { toast } from "sonner";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { QueryState } from "@/components/QueryState";
-import {
-  Badge,
-  badgeVariants,
-} from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/shadcn/card";
+import { Checkbox } from "@/components/shadcn/checkbox";
 import { DataTable } from "@/components/shadcn/data-table";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -97,8 +90,15 @@ import {
   TabsTrigger,
 } from "@/components/shadcn/tabs";
 import { Textarea } from "@/components/shadcn/textarea";
-import { cn } from "@/lib/utils";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/shared/components/ui/Card";
+import { ToneBadge } from "@/shared/components/ui/ToneBadge";
 
 type SupportCategory = {
   /** The API category (POST /auth/installer/support/tickets `category`). */
@@ -176,7 +176,7 @@ const CATEGORIES: SupportCategory[] = [
     key: "account_tools",
     label: "My Account & Tools",
     description: "Portal access, notifications, profile or capability changes.",
-    icon: HelpCircle,
+    icon: CircleHelp,
     issues: [
       "I cannot sign in or my session keeps expiring",
       "Not receiving job notifications",
@@ -208,14 +208,6 @@ const CLOSED_JOB_STATUSES = new Set([
   "completed",
   "cancelled",
 ]);
-
-/** A label from the options list, else the key with underscores spaced out. */
-function labelOf(list: InstallerOptionItem[] | undefined, key: string) {
-  return list?.find(o => o.key === key)?.label ?? key.replace(
-    /_/g,
-    " ",
-  );
-}
 
 /**
  * A category's "What is happening?" chips. The server's chips win when it sends any (their keys
@@ -351,7 +343,7 @@ function AttachmentsField({
   );
 }
 
-/** The "What is happening?" chips: outline pills, the picked one filled. */
+/** The "What is happening?" chips: the design's outline badges, the picked one filled. */
 function IssueChips({
   chips, value, onChange,
 }: {
@@ -364,18 +356,24 @@ function IssueChips({
       <Label>What is happening?</Label>
       <div className="flex flex-wrap gap-2">
         {chips.map(c => (
-          <button
+          <ToneBadge
             key={c.key}
-            type="button"
+            tone={false}
+            variant={value === c.key ? "default" : "outline"}
+            className="cursor-pointer px-3 py-1.5"
+            role="button"
+            tabIndex={0}
             aria-pressed={value === c.key}
-            className={cn(
-              badgeVariants({ variant: value === c.key ? "default" : "outline" }),
-              "cursor-pointer rounded-full px-3 py-1.5 font-medium",
-            )}
             onClick={() => onChange(c.key)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onChange(c.key);
+              }
+            }}
           >
             {c.label}
-          </button>
+          </ToneBadge>
         ))}
       </div>
     </div>
@@ -393,7 +391,7 @@ export default function SupportPage() {
   ] = useState(false);
 
   return (
-    <div className="space-y-6">
+    <>
       <PageTitle
         title="Support"
         description="Raise field issues with the Fleet Pro installation desk and track your tickets"
@@ -401,11 +399,12 @@ export default function SupportPage() {
       <Tabs
         value={tab}
         onValueChange={setTab}
+        className="space-y-6"
       >
-        <TabsList>
+        <TabsList className="rounded-xl">
           <TabsTrigger
             value="report"
-            className="gap-2"
+            className="gap-2 rounded-lg px-3.5"
           >
             <LifeBuoy className="h-4 w-4" />
             {" "}
@@ -413,7 +412,7 @@ export default function SupportPage() {
           </TabsTrigger>
           <TabsTrigger
             value="tickets"
-            className="gap-2"
+            className="gap-2 rounded-lg px-3.5"
           >
             <Wrench className="h-4 w-4" />
             {" "}
@@ -423,7 +422,7 @@ export default function SupportPage() {
 
         <TabsContent
           value="report"
-          className="mt-3 space-y-6"
+          className="space-y-6"
         >
           <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm">
             <p className="font-semibold">Support Tickets are for broader help and escalation.</p>
@@ -434,7 +433,7 @@ export default function SupportPage() {
 
         <TabsContent
           value="tickets"
-          className="mt-3 space-y-4"
+          className="space-y-4"
         >
           <div className="flex justify-end">
             <Button onClick={() => setLogging(true)}>
@@ -445,20 +444,20 @@ export default function SupportPage() {
           </div>
           <MyTickets />
         </TabsContent>
-      </Tabs>
 
-      <Dialog
-        open={logging}
-        onOpenChange={setLogging}
-      >
-        <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Log Ticket</DialogTitle>
-          </DialogHeader>
-          <LogTicketForm onClose={() => setLogging(false)} />
-        </DialogContent>
-      </Dialog>
-    </div>
+        <Dialog
+          open={logging}
+          onOpenChange={setLogging}
+        >
+          <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Log Ticket</DialogTitle>
+            </DialogHeader>
+            <LogTicketForm onClose={() => setLogging(false)} />
+          </DialogContent>
+        </Dialog>
+      </Tabs>
+    </>
   );
 }
 
@@ -506,14 +505,14 @@ function ReportIssue({ onSubmitted }: { onSubmitted: () => void }) {
           return (
             <Card
               key={c.key}
-              className="surface-sleek rounded-2xl cursor-pointer transition-colors hover:border-primary/50"
+              className="cursor-pointer transition-colors hover:border-primary/50"
               onClick={() => setSelected(c)}
             >
-              <CardHeader className="p-6 pb-4 space-y-3">
+              <CardHeader className="space-y-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
                   <c.icon className="h-5 w-5 text-primary" />
                 </div>
-                <CardTitle className="font-display">{server?.label ?? c.label}</CardTitle>
+                <CardTitle className="text-base">{server?.label ?? c.label}</CardTitle>
                 <CardDescription>{server?.description ?? c.description}</CardDescription>
               </CardHeader>
             </Card>
@@ -521,24 +520,19 @@ function ReportIssue({ onSubmitted }: { onSubmitted: () => void }) {
         })}
       </div>
 
-      <Card className="surface-sleek rounded-2xl">
-        <CardHeader className="p-6 pb-4">
-          <CardTitle className="font-display flex items-center gap-2">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
             <Lightbulb className="h-4 w-4 text-primary" />
             {" "}
             Field tips before you raise a ticket
           </CardTitle>
-          <CardDescription>Reported issues, support requests, and resolution progress.</CardDescription>
+          {/* The design's CardTitle adds this description to every card without one. */}
+          <CardDescription className="mt-1.5">Reported issues, support requests, and resolution progress.</CardDescription>
         </CardHeader>
-        <CardContent className="p-6 pt-0 space-y-2 text-sm text-muted-foreground">
+        <CardContent className="space-y-2 text-sm text-muted-foreground">
           {options?.fieldTips.length
-            ? options.fieldTips.map(tip => (
-                <p key={tip}>
-                  •
-                  {" "}
-                  {tip}
-                </p>
-              ))
+            ? options.fieldTips.map(tip => <p key={tip}>{`• ${tip}`}</p>)
             : <p>No field tips yet.</p>}
         </CardContent>
       </Card>
@@ -593,8 +587,8 @@ function CategoryForm({
   ] = useState<File[]>([]);
 
   return (
-    <Card className="surface-sleek rounded-2xl">
-      <CardHeader className="p-6 pb-4 space-y-3">
+    <Card>
+      <CardHeader className="space-y-3">
         <Button
           variant="ghost"
           size="sm"
@@ -605,14 +599,14 @@ function CategoryForm({
           {" "}
           Back to categories
         </Button>
-        <CardTitle className="font-display flex items-center gap-2 text-base">
+        <CardTitle className="flex items-center gap-2 text-base">
           <category.icon className="h-4 w-4 text-primary" />
           {" "}
           {server?.label ?? category.label}
         </CardTitle>
         <CardDescription>{server?.description ?? category.description}</CardDescription>
       </CardHeader>
-      <CardContent className="p-6 pt-0 space-y-5">
+      <CardContent className="space-y-5">
         {chips.length > 0 && (
           <IssueChips
             chips={chips}
@@ -914,7 +908,43 @@ function LogTicketForm({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** GET /auth/installer/support/tickets — every filter goes to the server. ponytail: first page only; add paging when installers carry more. */
+type TicketFilters = {
+  pri: SupportTicketPriority[];
+  cat: string[];
+  from: string;
+  to: string;
+};
+
+const NO_FILTERS: TicketFilters = {
+  pri: [],
+  cat: [],
+  from: "",
+  to: "",
+};
+
+function toggle<T>(list: T[], item: T) {
+  return list.includes(item) ? list.filter(x => x !== item) : [
+    ...list,
+    item,
+  ];
+}
+
+const DAY_MONTH_YEAR: Intl.DateTimeFormatOptions = {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+};
+const DATE_TIME: Intl.DateTimeFormatOptions = {
+  dateStyle: "medium",
+  timeStyle: "short",
+};
+
+/**
+ * GET /auth/installer/support/tickets. Search, status and a single priority or category go to the
+ * server. ponytail: the API filters on one priority and one category and has no date filter, so
+ * several ticked boxes and the Date Submitted range narrow the loaded page in the browser. Send
+ * them as query params once the endpoint takes lists and dates.
+ */
 function MyTickets() {
   const options = useInstallerOptions().data?.data;
   const zone = useInstallerDisplayPreferences().data?.data.timezone;
@@ -931,9 +961,9 @@ function MyTickets() {
     setStatus,
   ] = useState<"all" | InstallerSupportTicketStatus>("all");
   const [
-    filters,
-    setFilters,
-  ] = useState<TicketFilters>({});
+    applied,
+    setApplied,
+  ] = useState<TicketFilters>(NO_FILTERS);
   const applySearch = useMemo(
     () => debounce(
       (v: string) => setSearch(v.trim()),
@@ -951,30 +981,39 @@ function MyTickets() {
   } = useServerPagination([
     status,
     search,
-    filters,
+    applied,
   ]);
   const ticketsQuery = useInstallerSupportTickets({
     params: {
       ...(status !== "all" && { status }),
       ...(search && { search }),
-      ...filters,
+      ...(applied.pri.length === 1 && { priority: applied.pri[0] }),
+      ...(applied.cat.length === 1 && { category: applied.cat[0] }),
       page: currentPage,
       limit: pageSize,
     },
   });
   const page = ticketsQuery.data?.data;
-  const tickets = page?.items ?? [];
+  const tickets = (page?.items ?? []).filter((t) => {
+    if (applied.pri.length > 1 && !applied.pri.includes(t.priority))
+      return false;
+    if (applied.cat.length > 1 && !applied.cat.includes(t.category))
+      return false;
+    const day = toDateParam(t.createdAt);
+    return !(applied.from && day < applied.from) && !(applied.to && day > applied.to);
+  });
   const [
     openId,
     setOpenId,
   ] = useState<string>();
-  const filtering = !!(search || status !== "all" || filters.category || filters.priority);
+  const activeFilters = applied.pri.length + applied.cat.length + (applied.from ? 1 : 0) + (applied.to ? 1 : 0);
+  const filtering = !!(search || status !== "all" || activeFilters);
 
   const columns = useMemo<ColumnDef<InstallerSupportTicket>[]>(
     () => [
       {
         header: "Title",
-        // The design's row icon tile; the ticket number is in the details dialog.
+        // The design adds a row icon tile to every table's first cell.
         cell: ({ row }) => (
           <span className="flex items-center gap-3 font-medium">
             <span
@@ -990,27 +1029,24 @@ function MyTickets() {
       {
         header: "Message",
         cell: ({ row }) => (
-          <span
-            className="block max-w-[260px] truncate text-muted-foreground"
-            title={row.original.message}
-          >
+          <span className="block max-w-[260px] truncate text-muted-foreground">
             {row.original.message}
           </span>
         ),
       },
       {
         header: "Category",
-        cell: ({ row }) => row.original.categoryLabel,
+        cell: ({ row }) => <span className="capitalize">{row.original.categoryLabel}</span>,
       },
       {
         header: "Status",
         cell: ({ row }) => (
-          <Badge
+          <ToneBadge
             variant="outline"
-            className="rounded-full px-2.5"
+            className="capitalize"
           >
             {row.original.statusLabel}
-          </Badge>
+          </ToneBadge>
         ),
       },
       {
@@ -1019,9 +1055,10 @@ function MyTickets() {
       },
       {
         header: "Date Submitted",
-        cell: ({ row }) => formatDateOnlyInTimezone(
+        cell: ({ row }) => formatDateInTimezone(
           row.original.createdAt,
           zone,
+          DAY_MONTH_YEAR,
         ),
       },
       {
@@ -1068,18 +1105,17 @@ function MyTickets() {
         <StatCard
           title="Resolved"
           value={page?.counts.closed ?? 0}
-          icon={CheckCircle2}
+          icon={CircleCheck}
           variant="success"
           loading={ticketsQuery.isLoading}
         />
       </div>
 
-      <Card className="surface-sleek rounded-2xl">
-        <CardHeader className="p-6 pb-4 space-y-4">
-          <div className="space-y-1.5">
-            <CardTitle className="font-display">My Support Tickets</CardTitle>
-            <CardDescription>Reported issues, support requests, and resolution progress.</CardDescription>
-          </div>
+      <Card>
+        <CardHeader className="space-y-4">
+          <CardTitle>My Support Tickets</CardTitle>
+          {/* The design's CardTitle adds this description to every card without one. */}
+          <CardDescription className="mt-1.5">Reported issues, support requests, and resolution progress.</CardDescription>
           <div className="flex flex-col gap-2 sm:flex-row">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -1106,6 +1142,7 @@ function MyTickets() {
                   <SelectItem
                     key={s.key}
                     value={s.key}
+                    className="capitalize"
                   >
                     {s.label}
                   </SelectItem>
@@ -1113,12 +1150,13 @@ function MyTickets() {
               </SelectContent>
             </Select>
             <TicketFilter
-              value={filters}
-              onApply={setFilters}
+              value={applied}
+              active={activeFilters}
+              onApply={setApplied}
             />
           </div>
         </CardHeader>
-        <CardContent className="p-6 pt-0">
+        <CardContent>
           <div className="overflow-x-auto rounded-xl border">
             <DataTable
               columns={columns}
@@ -1129,18 +1167,8 @@ function MyTickets() {
               onRetry={() => ticketsQuery.refetch()}
               hasActiveFilters={filtering}
               pagination={pagination(page?.total ?? 0)}
-              emptyState={(
-                <div className="py-4">
-                  <p className="text-sm font-medium text-foreground">No tickets yet</p>
-                  <p className="text-xs">Report an issue and it will appear here.</p>
-                </div>
-              )}
-              filteredEmptyState={(
-                <div className="py-4">
-                  <p className="text-sm font-medium text-foreground">No matching tickets</p>
-                  <p className="text-xs">Nothing matches these filters.</p>
-                </div>
-              )}
+              emptyState={<p className="py-6">No tickets match your filters.</p>}
+              filteredEmptyState={<p className="py-6">No tickets match your filters.</p>}
             />
           </div>
         </CardContent>
@@ -1155,14 +1183,12 @@ function MyTickets() {
   );
 }
 
-type TicketFilters = {
-  category?: string; priority?: SupportTicketPriority;
-};
-
+/** The design's "Only show tickets by..." popover: Date Submitted, Priority and Category. */
 function TicketFilter({
-  value, onApply,
+  value, active, onApply,
 }: {
   value: TicketFilters;
+  active: number;
   onApply: (v: TicketFilters) => void;
 }) {
   const options = useInstallerOptions().data?.data;
@@ -1174,7 +1200,6 @@ function TicketFilter({
     draft,
     setDraft,
   ] = useState(value);
-  const active = Object.values(value).filter(Boolean).length;
 
   return (
     <Popover
@@ -1192,70 +1217,115 @@ function TicketFilter({
         >
           <SlidersHorizontal className="h-4 w-4" />
           Filter
-          {active > 0 && <span className="rounded-full bg-primary px-1.5 text-[10px] text-primary-foreground">{active}</span>}
+          {active > 0 && (
+            <ToneBadge
+              tone={false}
+              className="ml-1 h-5 px-1.5"
+            >
+              {active}
+            </ToneBadge>
+          )}
         </Button>
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-80 p-4 space-y-4"
+        className="w-80 space-y-4"
       >
-        <h4 className="text-xs font-medium text-foreground px-0.5">Only show tickets by...</h4>
+        <p className="text-sm font-semibold">Only show tickets by...</p>
         <div className="space-y-2">
-          <Label>Category</Label>
-          <Select
-            value={draft.category ?? "all"}
-            onValueChange={v => setDraft(d => ({
-              ...d,
-              category: v === "all" ? undefined : v,
-            }))}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All categories</SelectItem>
-              {(options?.supportCategories ?? []).map(c => (
-                <SelectItem
-                  key={c.key}
-                  value={c.key}
-                >
-                  {c.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <p className="text-xs font-medium uppercase text-muted-foreground">Date Submitted</p>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <Label
+                htmlFor="installer-tickets-from"
+                className="text-xs"
+              >
+                From
+              </Label>
+              <Input
+                id="installer-tickets-from"
+                type="date"
+                value={draft.from}
+                onChange={e => setDraft({
+                  ...draft,
+                  from: e.target.value,
+                })}
+              />
+            </div>
+            <div>
+              <Label
+                htmlFor="installer-tickets-to"
+                className="text-xs"
+              >
+                To
+              </Label>
+              <Input
+                id="installer-tickets-to"
+                type="date"
+                value={draft.to}
+                onChange={e => setDraft({
+                  ...draft,
+                  to: e.target.value,
+                })}
+              />
+            </div>
+          </div>
         </div>
         <div className="space-y-2">
-          <Label>Priority</Label>
-          <Select
-            value={draft.priority ?? "all"}
-            onValueChange={v => setDraft(d => ({
-              ...d,
-              priority: v === "all" ? undefined : v as SupportTicketPriority,
-            }))}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All priorities</SelectItem>
-              {PRIORITIES.map(p => (
-                <SelectItem
-                  key={p}
-                  value={p}
-                >
-                  {labelOf(
-                    options?.priorities,
+          <p className="text-xs font-medium uppercase text-muted-foreground">Priority</p>
+          {PRIORITIES.map(p => (
+            <label
+              key={p}
+              className="flex items-center gap-2 text-sm capitalize"
+            >
+              <Checkbox
+                checked={draft.pri.includes(p)}
+                onCheckedChange={() => setDraft({
+                  ...draft,
+                  pri: toggle(
+                    draft.pri,
                     p,
-                  )}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+                  ),
+                })}
+              />
+              {p}
+            </label>
+          ))}
         </div>
-        <div className="flex gap-2 pt-2 border-t border-border">
+        <div className="space-y-2">
+          <p className="text-xs font-medium uppercase text-muted-foreground">Category</p>
+          {(options?.supportCategories ?? []).map(c => (
+            <label
+              key={c.key}
+              className="flex items-center gap-2 text-sm capitalize"
+            >
+              <Checkbox
+                checked={draft.cat.includes(c.key)}
+                onCheckedChange={() => setDraft({
+                  ...draft,
+                  cat: toggle(
+                    draft.cat,
+                    c.key,
+                  ),
+                })}
+              />
+              {c.label}
+            </label>
+          ))}
+        </div>
+        <div className="flex justify-between border-t pt-3">
           <Button
-            className="flex-1"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              onApply(NO_FILTERS);
+              setOpen(false);
+            }}
+          >
+            Show All
+          </Button>
+          <Button
+            size="sm"
             onClick={() => {
               onApply(draft);
               setOpen(false);
@@ -1263,23 +1333,31 @@ function TicketFilter({
           >
             Apply
           </Button>
-          <Button
-            variant="outline"
-            className="flex-1"
-            onClick={() => {
-              onApply({});
-              setOpen(false);
-            }}
-          >
-            Show All
-          </Button>
         </div>
       </PopoverContent>
     </Popover>
   );
 }
 
-/** GET /auth/installer/support/tickets/:id — read-only, with its related job and attachments. */
+function Item({
+  label, value,
+}: {
+  label: string;
+  value: ReactNode;
+}) {
+  return (
+    <div>
+      <p className="text-[11px] font-medium uppercase text-muted-foreground">{label}</p>
+      <p className="mt-1 text-sm capitalize">{value}</p>
+    </div>
+  );
+}
+
+/**
+ * GET /auth/installer/support/tickets/:id: the design's Ticket Details and Conversation tabs.
+ * ponytail: the installer ticket API has no conversation and no `updatedAt` yet, so the reply box
+ * is disabled (as on the design's sample tickets) and Ticket History shows only when it was raised.
+ */
 function TicketDialog({
   id, zone, onClose,
 }: {
@@ -1287,7 +1365,6 @@ function TicketDialog({
   zone: string | undefined;
   onClose: () => void;
 }) {
-  const options = useInstallerOptions().data?.data;
   const ticketQuery = useInstallerSupportTicket(id);
   const ticket = ticketQuery.data?.data;
   const [
@@ -1324,89 +1401,156 @@ function TicketDialog({
       open={!!id}
       onOpenChange={o => !o && onClose()}
     >
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{ticket?.displayId ?? "Ticket"}</DialogTitle>
-          <DialogDescription>
-            {ticket
-              ? `${ticket.categoryLabel} · raised ${formatDateInTimezone(
-                ticket.createdAt,
-                zone,
-              )}`
-              : "Support ticket details"}
-          </DialogDescription>
+          <DialogTitle>{ticket ? `Ticket ${ticket.displayId.toUpperCase()}` : "Ticket"}</DialogTitle>
         </DialogHeader>
-
         <QueryState
           query={ticketQuery}
           errorMessage="Unable to load this ticket."
           skeleton={(
             <div className="space-y-3">
-              <Skeleton className="h-6 w-40" />
-              <Skeleton className="h-20 w-full rounded-xl" />
+              <Skeleton className="h-10 w-56 rounded-xl" />
+              <Skeleton className="h-40 w-full rounded-xl" />
             </div>
           )}
         >
           {ticket && (
-            <div className="space-y-4 text-sm">
-              <div className="flex flex-wrap gap-2">
-                <Badge
-                  variant="outline"
-                  className="capitalize"
+            <Tabs
+              defaultValue="details"
+              className="space-y-4"
+            >
+              <TabsList className="rounded-xl">
+                <TabsTrigger
+                  value="details"
+                  className="rounded-lg px-3.5"
                 >
-                  {labelOf(
-                    options?.ticketStatuses,
-                    ticket.status,
-                  )}
-                </Badge>
-                <Badge
-                  variant="outline"
-                  className="capitalize"
+                  Ticket Details
+                </TabsTrigger>
+                <TabsTrigger
+                  value="conversation"
+                  className="rounded-lg px-3.5"
                 >
-                  {labelOf(
-                    options?.priorities,
-                    ticket.priority,
-                  )}
-                </Badge>
-              </div>
-
-              <p className="whitespace-pre-wrap">{ticket.description}</p>
-
-              {ticket.relatedJob && (
-                <p>
-                  <span className="text-muted-foreground">Related job: </span>
-                  <Link
-                    to={`/jobs/${ticket.relatedJob.id}`}
-                    className="font-medium text-primary hover:underline"
-                  >
-                    {ticket.relatedJob.jobNumber}
-                  </Link>
-                </p>
-              )}
-
-              {ticket.attachments.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-muted-foreground">Attachments</p>
-                  {ticket.attachments.map(a => (
-                    <div
-                      key={a.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border p-2 pl-3"
-                    >
-                      <span className="truncate">{a.fileName}</span>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => download(a.id)}
-                        loading={downloading === a.id}
-                        aria-label={`Download ${a.fileName}`}
-                      >
-                        <Download className="h-4 w-4" />
-                      </Button>
+                  Conversation
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent
+                value="details"
+                className="space-y-4"
+              >
+                <div className="grid gap-3 rounded-xl border p-4 sm:grid-cols-2">
+                  <Item
+                    label="Title"
+                    value={ticket.title}
+                  />
+                  <Item
+                    label="Category"
+                    value={ticket.categoryLabel}
+                  />
+                  <Item
+                    label="Priority"
+                    value={ticket.priority}
+                  />
+                  <Item
+                    label="Status"
+                    value={ticket.statusLabel}
+                  />
+                  <div className="sm:col-span-2">
+                    <Item
+                      label="Message"
+                      value={ticket.description}
+                    />
+                  </div>
+                  {ticket.relatedJob && (
+                    <div className="sm:col-span-2">
+                      <Item
+                        label="Related Job"
+                        value={(
+                          <Link
+                            to={`/jobs/${ticket.relatedJob.id}`}
+                            className="font-medium text-primary hover:underline"
+                          >
+                            {ticket.relatedJob.jobNumber}
+                          </Link>
+                        )}
+                      />
                     </div>
-                  ))}
+                  )}
                 </div>
-              )}
-            </div>
+                <div className="rounded-xl border p-4">
+                  <p className="mb-3 flex items-center gap-2 text-xs font-medium uppercase text-muted-foreground">
+                    <Paperclip className="h-3.5 w-3.5" />
+                    Attachments
+                  </p>
+                  {ticket.attachments.length === 0
+                    ? <p className="text-sm text-muted-foreground">No attachments on this ticket.</p>
+                    : (
+                        <div className="space-y-2">
+                          {ticket.attachments.map(a => (
+                            <div
+                              key={a.id}
+                              className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2"
+                            >
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-medium">{a.fileName}</p>
+                                <p className="text-xs text-muted-foreground">
+                                  {`${(a.fileName.split(".").pop() || "file").toUpperCase()} · ${Math.max(
+                                    1,
+                                    Math.ceil(a.size / 1024),
+                                  )} KB`}
+                                </p>
+                              </div>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                loading={downloading === a.id}
+                                onClick={() => download(a.id)}
+                              >
+                                <Download className="mr-2 h-4 w-4" />
+                                Download
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                </div>
+                <div className="rounded-xl border p-3">
+                  <p className="text-xs font-medium uppercase text-muted-foreground">Ticket History</p>
+                  <p className="mt-2 text-sm">
+                    {`Created ${formatDateInTimezone(
+                      ticket.createdAt,
+                      zone,
+                      DATE_TIME,
+                    )}`}
+                  </p>
+                </div>
+              </TabsContent>
+              <TabsContent value="conversation">
+                <div className="space-y-3">
+                  <div className="max-h-72 space-y-3 overflow-y-auto rounded-xl bg-muted/30 p-3">
+                    <div className="rounded-xl bg-background p-3 text-sm">
+                      <p>{ticket.description}</p>
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        {`Submitted ${formatDateInTimezone(
+                          ticket.createdAt,
+                          zone,
+                          DATE_TIME,
+                        )}`}
+                      </p>
+                    </div>
+                  </div>
+                  <Textarea
+                    placeholder="Reply to Fleet Pro support"
+                    rows={3}
+                    disabled
+                  />
+                  <Button disabled>
+                    <Send className="mr-2 h-4 w-4" />
+                    Send Reply
+                  </Button>
+                </div>
+              </TabsContent>
+            </Tabs>
           )}
         </QueryState>
       </DialogContent>

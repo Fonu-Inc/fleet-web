@@ -35,13 +35,6 @@ import {
 } from "@/components/shadcn/avatar";
 import { Button } from "@/components/shadcn/button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/shadcn/card";
-import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -64,6 +57,13 @@ import {
   TabsTrigger,
 } from "@/components/shadcn/tabs";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/shared/components/ui/Card";
 import { useOnboardingStore } from "@/shared/stores/onboardingStore";
 import { DisplayPreferencesForm } from "../forms/DisplayPreferencesForm";
 import { NotificationPreferencesForm } from "../forms/NotificationPreferencesForm";
@@ -74,6 +74,24 @@ import { WorkPreferencesForm } from "../forms/WorkPreferencesForm";
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 
 type SettingsTab = "profile" | "notifications" | "work";
+
+/** The design's in-page heading for each tab. */
+const TAB_TITLES: Record<SettingsTab, [string, string]> = {
+  profile: [
+    "Profile",
+    "Manage your personal details and profile picture.",
+  ],
+  notifications: [
+    "Notification Settings",
+    "Choose how and when you are notified about installation jobs.",
+  ],
+  work: [
+    "Work Preferences",
+    "Set your availability, working days and available time slots.",
+  ],
+};
+
+const TRIGGER = "gap-2 rounded-lg px-3.5";
 
 /** Settings: Profile / Notification Settings / Work Preferences, switched by `?tab=` like the design. */
 export default function SettingsPage() {
@@ -110,38 +128,42 @@ export default function SettingsPage() {
       )}
       className="space-y-6"
     >
-      <TabsList className="mx-auto flex h-auto w-fit max-w-full flex-wrap justify-center gap-1">
+      <TabsList className="mx-auto flex h-auto w-fit max-w-full flex-wrap justify-center gap-1 rounded-xl">
         <TabsTrigger
           value="profile"
-          className="gap-2"
+          className={TRIGGER}
         >
           <User className="h-4 w-4" />
+          {" "}
           Profile
         </TabsTrigger>
         <TabsTrigger
           value="notifications"
-          className="gap-2"
+          className={TRIGGER}
         >
           <Bell className="h-4 w-4" />
+          {" "}
           Notification Settings
         </TabsTrigger>
         <TabsTrigger
           value="work"
-          className="gap-2"
+          className={TRIGGER}
         >
           <Wrench className="h-4 w-4" />
+          {" "}
           Work Preferences
         </TabsTrigger>
       </TabsList>
 
+      <PageTitle
+        title={TAB_TITLES[tab][0]}
+        description={TAB_TITLES[tab][1]}
+      />
+
       <TabsContent
         value="profile"
-        className="mt-3 space-y-6"
+        className="space-y-6"
       >
-        <PageTitle
-          title="Profile"
-          description="Manage your personal details and profile picture."
-        />
         <Loaded query={profile}>
           {({ data }) => (
             <>
@@ -169,12 +191,8 @@ export default function SettingsPage() {
 
       <TabsContent
         value="notifications"
-        className="mt-3 space-y-6"
+        className="space-y-6"
       >
-        <PageTitle
-          title="Notification Settings"
-          description="Choose how and when you are notified about installation jobs."
-        />
         <Section
           title="Job Notifications"
           description="Choose what you want to be alerted about."
@@ -187,12 +205,8 @@ export default function SettingsPage() {
 
       <TabsContent
         value="work"
-        className="mt-3 space-y-6"
+        className="space-y-6"
       >
-        <PageTitle
-          title="Work Preferences"
-          description="Set your availability, working days and available time slots."
-        />
         <Section
           title="Work Preferences"
           description="Helps the system schedule your installations."
@@ -224,23 +238,24 @@ function Loaded<T>({
 }
 
 function Section({
-  icon: Icon, title, description, children,
+  icon: Icon, title, description, contentClassName, children,
 }: {
   icon?: ElementType;
   title: string;
   description: string;
+  contentClassName?: string;
   children: ReactNode;
 }) {
   return (
     <Card className="surface-sleek rounded-2xl">
-      <CardHeader className="p-6 pb-4 space-y-1.5">
-        <CardTitle className="font-display flex items-center gap-2">
+      <CardHeader>
+        <CardTitle className={Icon ? "flex items-center gap-2" : undefined}>
           {Icon && <Icon className="h-5 w-5 text-primary" />}
           {title}
         </CardTitle>
         <CardDescription>{description}</CardDescription>
       </CardHeader>
-      <CardContent className="p-6 pt-0">{children}</CardContent>
+      <CardContent className={contentClassName}>{children}</CardContent>
     </Card>
   );
 }
@@ -284,49 +299,50 @@ function AccountSecurity() {
       icon={Shield}
       title="Account & Security"
       description="Manage sign-in protection and account access."
+      contentClassName="space-y-4"
     >
-      <div className="space-y-4">
-        <Row
-          title="Two-Factor Authentication"
-          description="Require an additional verification step when signing in."
+      <Row
+        title="Two-Factor Authentication"
+        description="Require an additional verification step when signing in."
+      >
+        <Switch
+          checked={enrolled}
+          onCheckedChange={() => setDialog("2fa")}
+          aria-label="Two-Factor Authentication"
+        />
+      </Row>
+      <Row
+        title="Portal Session Timeout"
+        description="Automatically sign out after a period of inactivity."
+      >
+        <Select
+          value={sessionTimeout}
+          onValueChange={setSessionTimeout}
         >
-          <Switch
-            checked={enrolled}
-            onCheckedChange={() => setDialog("2fa")}
-            aria-label="Two-factor authentication"
-          />
-        </Row>
-        <Row
-          title="Portal Session Timeout"
-          description="Automatically sign out after a period of inactivity."
+          <SelectTrigger className="w-[150px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="15">15 minutes</SelectItem>
+            <SelectItem value="30">30 minutes</SelectItem>
+            <SelectItem value="60">1 hour</SelectItem>
+            <SelectItem value="120">2 hours</SelectItem>
+            <SelectItem value="240">4 hours</SelectItem>
+            <SelectItem value="480">8 hours</SelectItem>
+          </SelectContent>
+        </Select>
+      </Row>
+      <Row
+        title="Change Password"
+        description="Update the password used to sign in to your account."
+      >
+        <Button
+          variant="outline"
+          onClick={() => setDialog("password")}
         >
-          <Select
-            value={sessionTimeout}
-            onValueChange={setSessionTimeout}
-          >
-            <SelectTrigger className="w-[150px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="15">15 minutes</SelectItem>
-              <SelectItem value="30">30 minutes</SelectItem>
-              <SelectItem value="60">1 hour</SelectItem>
-              <SelectItem value="240">4 hours</SelectItem>
-            </SelectContent>
-          </Select>
-        </Row>
-        <Row
-          title="Change Password"
-          description="Update the password used to sign in to your account."
-        >
-          <Button
-            variant="outline"
-            onClick={() => setDialog("password")}
-          >
-            Change Password
-          </Button>
-        </Row>
-      </div>
+          Change Password
+        </Button>
+      </Row>
 
       <Dialog
         open={dialog === "2fa"}
@@ -345,12 +361,12 @@ function AccountSecurity() {
         open={dialog === "password"}
         onOpenChange={o => !o && setDialog(null)}
       >
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Change Password</DialogTitle>
-            <DialogDescription>Use at least 8 characters. Changing it signs you out everywhere else.</DialogDescription>
+            <DialogDescription>Confirm your current password, then choose a new password.</DialogDescription>
           </DialogHeader>
-          <PasswordForm />
+          <PasswordForm onDone={() => setDialog(null)} />
         </DialogContent>
       </Dialog>
     </Section>
@@ -391,40 +407,53 @@ function PhotoCard({ personal }: { personal: InstallerProfile["personal"] }) {
     <Section
       title="Profile Picture"
       description="Shown to customers on installation jobs."
+      contentClassName="flex flex-wrap items-center gap-6"
     >
-      <div className="flex flex-wrap items-center gap-6">
-        <Avatar className="h-20 w-20">
-          {personal.photoUrl
-            ? (
-                <AvatarImage
-                  src={personal.photoUrl}
-                  alt={`${personal.firstName} ${personal.lastName}`}
-                />
-              )
-            : null}
-          <AvatarFallback className="bg-primary text-primary-foreground text-xl">
-            {initials}
-          </AvatarFallback>
-        </Avatar>
-        <div className="space-y-2">
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/jpeg,image/png"
-            className="hidden"
-            onChange={e => pick(e.target.files?.[0])}
-          />
-          <Button
-            variant="outline"
-            onClick={() => fileRef.current?.click()}
-            loading={upload.isPending}
-            className="gap-2"
-          >
-            <Upload className="h-4 w-4" />
-            Upload photo
-          </Button>
-          <p className="text-xs text-muted-foreground">JPG or PNG, up to 2MB.</p>
-        </div>
+      <Avatar className="h-20 w-20">
+        {personal.photoUrl
+          ? (
+              <AvatarImage
+                src={personal.photoUrl}
+                alt={`${personal.firstName} ${personal.lastName}`.trim()}
+              />
+            )
+          : null}
+        <AvatarFallback className="bg-gradient-to-br from-primary to-accent text-xl">
+          {initials}
+        </AvatarFallback>
+      </Avatar>
+      <div className="space-y-2">
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/jpeg,image/png"
+          className="hidden"
+          onChange={e => pick(e.target.files?.[0])}
+        />
+        <Button
+          variant="outline"
+          onClick={() => fileRef.current?.click()}
+          loading={upload.isPending}
+          className="gap-2"
+        >
+          <Upload className="h-4 w-4" />
+          {" "}
+          Upload photo
+        </Button>
+        {/* ponytail: the installer API has no way to delete a photo yet, so Remove is shown but disabled. */}
+        {personal.photoUrl
+          ? (
+              <Button
+                variant="ghost"
+                className="ml-2"
+                disabled
+                title="Removing a profile picture is not available yet."
+              >
+                Remove
+              </Button>
+            )
+          : null}
+        <p className="text-xs text-muted-foreground">JPG or PNG, up to 2MB.</p>
       </div>
     </Section>
   );

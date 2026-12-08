@@ -8,6 +8,8 @@ import { formatRelative } from "@truckmoov/app-core/utils/time-utils";
 import {
   ArrowLeft,
   Bell,
+  CheckCheck,
+  ExternalLink,
   Keyboard,
   PanelLeftClose,
   PanelLeftOpen,
@@ -36,10 +38,12 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/shadcn/popover";
+import { ScrollArea } from "@/components/shadcn/scroll-area";
 import { ShortcutTooltip } from "@/components/shadcn/shortcut-tooltip";
 import { Skeleton } from "@/components/shadcn/skeleton";
+import { TooltipWrapper } from "@/components/shadcn/tooltip-wrapper";
 import { useSidebarStore } from "@/features/dashboard/stores/sidebarStore";
-import { cn } from "@/lib/utils";
+import { ToneBadge } from "@/shared/components/ui/ToneBadge";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
 import { UserProfileDropdown } from "./UserProfileDropdown";
 
@@ -141,14 +145,35 @@ function HeaderLeading() {
   );
 }
 
+const IS_MAC = typeof navigator !== "undefined" && navigator.platform.toUpperCase().includes("MAC");
+
+/** A shortcut as the design app prints it: "Ctrl+K" here, "⌘K" on a Mac. */
+function shortcutLabel(key: string, mods: {
+  ctrl?: boolean;
+  shift?: boolean;
+} = {}) {
+  const parts = [
+    ...(mods.ctrl ? [IS_MAC ? "⌘" : "Ctrl"] : []),
+    ...(mods.shift ? [IS_MAC ? "⇧" : "Shift"] : []),
+    key === "Escape" ? "Esc" : key.toUpperCase(),
+  ];
+  return parts.join(IS_MAC ? "" : "+");
+}
+
+const SEARCH_SHORTCUT = shortcutLabel(
+  "k",
+  { ctrl: true },
+);
+
 function isTyping(e: KeyboardEvent) {
   const t = e.target as HTMLElement;
   return t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable;
 }
 
 /**
- * ponytail: jobs are the only searchable thing in this portal, so Enter hands
- * the query to /jobs (JobsPage seeds its search box from `?search=`).
+ * The design app's search box ("Search...", Ctrl+K or `/`, Esc closes). ponytail: the design's
+ * Enter does nothing; here it hands the query to /jobs (JobsPage seeds its search box from
+ * `?search=`), since jobs are the searchable thing in this portal.
  */
 function HeaderSearch() {
   const navigate = useNavigate();
@@ -196,7 +221,7 @@ function HeaderSearch() {
               <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 autoFocus
-                placeholder="Search jobs..."
+                placeholder="Search..."
                 value={value}
                 onChange={e => setValue(e.target.value)}
                 onKeyDown={(e) => {
@@ -221,7 +246,7 @@ function HeaderSearch() {
         : (
             <ShortcutTooltip
               content="Search"
-              shortcut="Ctrl+K"
+              shortcut={SEARCH_SHORTCUT}
             >
               <Button
                 variant="ghost"
@@ -238,24 +263,60 @@ function HeaderSearch() {
   );
 }
 
-const SHORTCUTS = [
-  [
-    "Ctrl+K",
-    "Search jobs",
-  ],
-  [
-    "/",
-    "Search jobs",
-  ],
-  [
-    "Esc",
-    "Close dialog / Cancel",
-  ],
-  [
-    "Shift+?",
-    "Show keyboard shortcuts",
-  ],
-] as const;
+/** The design app's shortcut sheet, grouped by category in this order. */
+const SHORTCUT_GROUPS = [
+  {
+    category: "Navigation",
+    items: [
+      {
+        keys: SEARCH_SHORTCUT,
+        description: "Open search",
+      },
+      {
+        keys: "/",
+        description: "Focus search field",
+      },
+    ],
+  },
+  {
+    category: "Actions",
+    items: [
+      {
+        keys: shortcutLabel(
+          "r",
+          {
+            ctrl: true,
+            shift: true,
+          },
+        ),
+        description: "Refresh data",
+      },
+      {
+        keys: shortcutLabel(
+          "n",
+          { ctrl: true },
+        ),
+        description: "Create new item",
+      },
+    ],
+  },
+  {
+    category: "General",
+    items: [
+      {
+        keys: shortcutLabel("Escape"),
+        description: "Close dialog / Cancel",
+      },
+      {
+        keys: shortcutLabel(
+          "?",
+          { shift: true },
+        ),
+        description: "Show keyboard shortcuts",
+      },
+    ],
+  },
+];
 
 function ShortcutsButton() {
   const [
@@ -305,51 +366,66 @@ function ShortcutsButton() {
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Keyboard Shortcuts</DialogTitle>
+            <DialogTitle className="flex items-center gap-2">⌨️ Keyboard Shortcuts</DialogTitle>
             <DialogDescription>Use these shortcuts to navigate faster</DialogDescription>
           </DialogHeader>
-          <div className="space-y-2 pt-2">
-            {SHORTCUTS.map(([
-              keys,
-              label,
-            ]) => (
-              <div
-                key={keys}
-                className="flex items-center justify-between py-2 border-b border-border/50 last:border-0"
-              >
-                <span className="text-sm">{label}</span>
-                <kbd className="inline-flex h-6 min-w-[24px] items-center justify-center gap-1 rounded border border-border bg-muted px-2 font-mono text-xs font-medium text-muted-foreground">
-                  {keys}
-                </kbd>
+          <div className="space-y-6 pt-4">
+            {SHORTCUT_GROUPS.map(group => (
+              <div key={group.category}>
+                <h4 className="text-sm font-medium text-muted-foreground mb-3">{group.category}</h4>
+                <div className="space-y-2">
+                  {group.items.map(item => (
+                    <div
+                      key={item.description}
+                      className="flex items-center justify-between py-2 border-b border-border/50 last:border-0"
+                    >
+                      <span className="text-sm">{item.description}</span>
+                      <kbd className="inline-flex h-6 min-w-[24px] items-center justify-center gap-1 rounded border border-border bg-muted px-2 font-mono text-xs font-medium text-muted-foreground">
+                        {item.keys}
+                      </kbd>
+                    </div>
+                  ))}
+                </div>
               </div>
             ))}
           </div>
+          <p className="text-xs text-muted-foreground text-center pt-2">
+            Press
+            {" "}
+            <kbd className="inline-flex h-5 items-center rounded border border-border bg-muted px-1.5 font-mono text-[10px]">Esc</kbd>
+            {" "}
+            to close
+          </p>
         </DialogContent>
       </Dialog>
     </>
   );
 }
 
-/** The five newest notifications (GET /auth/installer/notifications?limit=5). */
+/**
+ * The design app's installer notification bell: every update, newest first, in a scrolling
+ * list (GET /auth/installer/notifications). A click marks it read and opens its job, or
+ * Installations when it has none. The design has no notifications page: its
+ * /installer/notifications redirects to the dashboard.
+ */
 function NotificationBell() {
   const navigate = useNavigate();
   const [
     open,
     setOpen,
   ] = useState(false);
-  const notifications = useInstallerNotifications(5);
+  const notifications = useInstallerNotifications();
   const markRead = useMarkInstallerNotificationRead();
   const markAllRead = useMarkAllInstallerNotificationsRead();
   const page = notifications.data?.data;
+  const items = page?.items ?? [];
   const unread = page?.unreadCount ?? 0;
 
   function openNotification(n: InstallerNotification) {
     if (!n.read)
       markRead.mutate({ id: n.id });
-    if (n.jobId) {
-      setOpen(false);
-      navigate(`/jobs/${n.jobId}`);
-    }
+    setOpen(false);
+    navigate(n.jobId ? `/jobs/${n.jobId}` : "/jobs");
   }
 
   return (
@@ -357,85 +433,84 @@ function NotificationBell() {
       open={open}
       onOpenChange={setOpen}
     >
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="relative h-9 w-9"
-          aria-label={unread ? `Installer notifications, ${unread} unread` : "Installer notifications"}
-        >
-          <Bell className="h-4 w-4" />
-          {unread > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-destructive ring-2 ring-background" />}
-        </Button>
-      </PopoverTrigger>
+      <TooltipWrapper content="Installer notifications">
+        <PopoverTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="relative h-9 w-9"
+            aria-label="Installer notifications"
+          >
+            <Bell className="h-4 w-4" />
+            {unread > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-destructive ring-2 ring-background" />}
+          </Button>
+        </PopoverTrigger>
+      </TooltipWrapper>
       <PopoverContent
+        className="w-[min(24rem,calc(100vw-1rem))] p-0"
         align="end"
-        className="w-80 p-0"
       >
-        <div className="flex items-center justify-between border-b px-4 py-3">
-          <p className="text-sm font-semibold">Notifications</p>
-          {unread > 0 && (
+        <div className="flex items-center justify-between border-b p-4">
+          <div className="flex items-center gap-2">
+            <span className="font-semibold">Notifications</span>
+            {unread > 0 && (
+              <ToneBadge variant="secondary">
+                {unread}
+                {" "}
+                new
+              </ToneBadge>
+            )}
+          </div>
+          <TooltipWrapper content="Mark all as read">
             <Button
               variant="ghost"
-              size="sm"
-              className="h-auto px-2 py-1 text-xs"
+              size="icon"
+              className="h-8 w-8"
+              disabled={unread === 0 || markAllRead.isPending}
               onClick={() => markAllRead.mutate()}
-              loading={markAllRead.isPending}
+              aria-label="Mark all as read"
             >
-              Mark all as read
+              <CheckCheck className="h-4 w-4" />
             </Button>
-          )}
+          </TooltipWrapper>
         </div>
-        <div className="max-h-80 overflow-y-auto">
+        <ScrollArea className="h-[390px]">
           <QueryState
             query={notifications}
-            isEmpty={!page?.items.length}
-            empty="No notifications yet."
             errorMessage="Unable to load notifications."
             skeleton={(
-              <div className="space-y-2 p-3">
-                <Skeleton className="h-12 w-full" />
-                <Skeleton className="h-12 w-full" />
+              <div className="space-y-2 p-4">
+                <Skeleton className="h-14 w-full" />
+                <Skeleton className="h-14 w-full" />
               </div>
             )}
           >
-            {page?.items.map(n => (
-              <button
-                key={n.id}
-                onClick={() => openNotification(n)}
-                className={cn(
-                  "block w-full border-b px-4 py-3 text-left last:border-b-0 hover:bg-accent",
-                  !n.read && "bg-primary/5",
+            {items.length === 0
+              ? <div className="p-10 text-center text-sm text-muted-foreground">No operational updates yet.</div>
+              : (
+                  <div className="divide-y">
+                    {items.map(n => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        className="flex w-full gap-3 p-4 text-left transition-colors hover:bg-muted/50"
+                        onClick={() => openNotification(n)}
+                      >
+                        <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${n.read ? "bg-muted" : "bg-primary"}`} />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-start justify-between gap-2">
+                            <span className="text-sm font-medium">{n.title}</span>
+                            {n.jobId && <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+                          </span>
+                          <span className="mt-1 block text-xs text-muted-foreground">{n.body}</span>
+                          <span className="mt-2 block text-[11px] text-muted-foreground">{formatRelative(n.createdAt)}</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 )}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <p className={cn(
-                    "truncate text-sm",
-                    !n.read && "font-medium",
-                  )}
-                  >
-                    {n.title}
-                  </p>
-                  <span className="shrink-0 text-xs text-muted-foreground">{formatRelative(n.createdAt)}</span>
-                </div>
-                <p className="line-clamp-2 text-xs text-muted-foreground">{n.body}</p>
-              </button>
-            ))}
           </QueryState>
-        </div>
-        <div className="border-t p-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="w-full"
-            onClick={() => {
-              setOpen(false);
-              navigate("/notifications");
-            }}
-          >
-            View all
-          </Button>
-        </div>
+        </ScrollArea>
       </PopoverContent>
     </Popover>
   );

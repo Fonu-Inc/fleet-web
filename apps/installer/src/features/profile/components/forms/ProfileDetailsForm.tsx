@@ -1,11 +1,9 @@
 import type { InstallerProfile } from "@truckmoov/api/auth";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  CITIES_BY_STATE,
   NIGERIAN_STATES,
   useUpdateInstallerProfile,
 } from "@truckmoov/api/auth";
-import { CityCombobox } from "@truckmoov/reusables/components/location/CityCombobox";
 import { Save } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -29,6 +27,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
+import {
+  citiesOf, lgasOf,
+} from "@/shared/utils/locations";
 
 // Mirrors UpdateInstallerProfileDto (TRU-FE-21).
 const profileDetailsSchema = z.object({
@@ -94,13 +95,25 @@ export function ProfileDetailsForm({ personal }: { personal: InstallerProfile["p
   });
 
   const state = form.watch("state");
-  const lgas = (state && CITIES_BY_STATE[state]) || [];
+  const city = form.watch("city");
+  // The design's city list; a saved city from before it is kept as an option.
+  const designCities = citiesOf(state ?? "");
+  const cities = city && state && !designCities.includes(city)
+    ? [
+        city,
+        ...designCities,
+      ]
+    : designCities;
+  const lgas = lgasOf(
+    state ?? "",
+    city,
+  );
   // ponytail: the installer profile API has no LGA field yet, so this is held on
-  // screen only and not saved. It starts on the city when the city is an LGA.
+  // screen only and not saved.
   const [
     lgaChoice,
     setLgaChoice,
-  ] = useState(personal.city ?? "");
+  ] = useState("");
   const lga = lgas.includes(lgaChoice) ? lgaChoice : "";
 
   function onSubmit(values: ProfileDetailsValues) {
@@ -125,7 +138,7 @@ export function ProfileDetailsForm({ personal }: { personal: InstallerProfile["p
             control={form.control}
             name="firstName"
             render={({ field }) => (
-              <FormItem>
+              <FormItem className="space-y-1.5">
                 <FormLabel required>First name</FormLabel>
                 <FormControl>
                   <Input {...field} />
@@ -138,7 +151,7 @@ export function ProfileDetailsForm({ personal }: { personal: InstallerProfile["p
             control={form.control}
             name="lastName"
             render={({ field }) => (
-              <FormItem>
+              <FormItem className="space-y-1.5">
                 <FormLabel required>Last name</FormLabel>
                 <FormControl>
                   <Input {...field} />
@@ -151,7 +164,7 @@ export function ProfileDetailsForm({ personal }: { personal: InstallerProfile["p
             control={form.control}
             name="phoneNumber"
             render={({ field }) => (
-              <FormItem>
+              <FormItem className="space-y-1.5">
                 <FormLabel required>Phone number</FormLabel>
                 <FormControl>
                   <Input
@@ -164,10 +177,11 @@ export function ProfileDetailsForm({ personal }: { personal: InstallerProfile["p
             )}
           />
           {/* The sign-in email — only the Platform Admin can change it. */}
-          <div className="space-y-2">
-            <Label htmlFor="installer-email">Email address</Label>
+          <div className="space-y-1.5">
+            <Label htmlFor="installer-profile-email">Email address</Label>
             <Input
-              id="installer-email"
+              id="installer-profile-email"
+              type="email"
               value={personal.email}
               readOnly
               disabled
@@ -177,22 +191,25 @@ export function ProfileDetailsForm({ personal }: { personal: InstallerProfile["p
             control={form.control}
             name="state"
             render={({ field }) => (
-              <FormItem>
+              <FormItem className="space-y-1.5">
                 <FormLabel required>State</FormLabel>
                 <Select
                   name={field.name}
                   value={field.value}
                   onValueChange={(value) => {
+                    if (value !== field.value) {
+                      form.setValue(
+                        "city",
+                        "",
+                      );
+                      setLgaChoice("");
+                    }
                     field.onChange(value);
-                    form.setValue(
-                      "city",
-                      "",
-                    );
                   }}
                 >
                   <FormControl>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select a state" />
+                    <SelectTrigger aria-label="State">
+                      <SelectValue placeholder="Select state" />
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
@@ -214,28 +231,50 @@ export function ProfileDetailsForm({ personal }: { personal: InstallerProfile["p
             control={form.control}
             name="city"
             render={({ field }) => (
-              <FormItem>
+              <FormItem className="space-y-1.5">
                 <FormLabel required>City / base location</FormLabel>
-                <FormControl>
-                  <CityCombobox
-                    state={state ?? ""}
-                    value={field.value ?? ""}
-                    onChange={field.onChange}
-                  />
-                </FormControl>
+                <Select
+                  name={field.name}
+                  value={cities.includes(field.value) ? field.value : ""}
+                  onValueChange={(value) => {
+                    if (value !== field.value)
+                      setLgaChoice("");
+                    field.onChange(value);
+                  }}
+                  disabled={!state}
+                >
+                  <FormControl>
+                    <SelectTrigger aria-label="City">
+                      <SelectValue placeholder={state ? "Select city" : "Select state first"} />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {cities.map(c => (
+                      <SelectItem
+                        key={c}
+                        value={c}
+                      >
+                        {c}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <FormMessage />
               </FormItem>
             )}
           />
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <Label htmlFor="installer-profile-lga">Local Government Area</Label>
             <Select
               value={lga}
               onValueChange={setLgaChoice}
-              disabled={!lgas.length}
+              disabled={!city}
             >
-              <SelectTrigger id="installer-profile-lga">
-                <SelectValue placeholder="Select an LGA" />
+              <SelectTrigger
+                id="installer-profile-lga"
+                aria-label="Local Government Area"
+              >
+                <SelectValue placeholder={city ? "Select local government area" : "Select city first"} />
               </SelectTrigger>
               <SelectContent>
                 {lgas.map(l => (

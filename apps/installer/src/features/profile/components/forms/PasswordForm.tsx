@@ -41,23 +41,26 @@ export const PASSWORD_FORM_ID = "installer-password-form";
 const FIELDS = [
   [
     "currentPassword",
-    "Current password",
+    "Current Password",
     "current-password",
   ],
   [
     "newPassword",
-    "New password",
+    "New Password",
     "new-password",
   ],
   [
     "confirmPassword",
-    "Confirm new password",
+    "Confirm New Password",
     "new-password",
   ],
 ] as const;
 
-/** The server ends every other session; the hook swaps in the new token pair. */
-export function PasswordForm() {
+/**
+ * The design's Change Password dialog body. The server ends every other session; the hook swaps in
+ * the new token pair.
+ */
+export function PasswordForm({ onDone }: { onDone: () => void }) {
   const change = useChangeInstallerPassword();
 
   const form = useForm<PasswordValues>({
@@ -80,9 +83,10 @@ export function PasswordForm() {
         onSuccess: () => {
           form.reset();
           toast.success(
-            "Password updated.",
+            "Password changed successfully",
             { description: "Other devices have been signed out." },
           );
+          onDone();
         },
         onError: (error) => {
           if (error.statusCode === 401) {
@@ -105,39 +109,47 @@ export function PasswordForm() {
         onSubmit={form.handleSubmit(onSubmit)}
         className="space-y-4"
       >
-        <div className="grid gap-4 sm:grid-cols-3">
-          {FIELDS.map(([
-            name,
-            label,
-            autoComplete,
-          ]) => (
-            <FormField
-              key={name}
-              control={form.control}
-              name={name}
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel required>{label}</FormLabel>
-                  <FormControl>
-                    <Input
-                      type="password"
-                      autoComplete={autoComplete}
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          ))}
+        {FIELDS.map(([
+          name,
+          label,
+          autoComplete,
+        ]) => (
+          <FormField
+            key={name}
+            control={form.control}
+            name={name}
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel required>{label}</FormLabel>
+                <FormControl>
+                  <Input
+                    type="password"
+                    autoComplete={autoComplete}
+                    {...field}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        ))}
+        <div className="flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onDone}
+            disabled={change.isPending}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form={PASSWORD_FORM_ID}
+            disabled={change.isPending}
+          >
+            {change.isPending ? "Changing Password…" : "Change Password"}
+          </Button>
         </div>
-        <Button
-          type="submit"
-          form={PASSWORD_FORM_ID}
-          loading={change.isPending}
-        >
-          Update password
-        </Button>
       </form>
     </Form>
   );

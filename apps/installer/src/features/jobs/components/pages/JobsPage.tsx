@@ -158,7 +158,7 @@ export default function JobsPage() {
 
       <TabsContent
         value="installations"
-        className="mt-0 space-y-6"
+        className="space-y-6"
       >
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
           <StatCard
@@ -226,7 +226,7 @@ export default function JobsPage() {
 
       <TabsContent
         value="offers"
-        className="mt-0 space-y-6"
+        className="space-y-6"
       >
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatCard
@@ -302,10 +302,6 @@ function ActiveList({ zone }: { zone: string }) {
           value: "in_progress",
           label: "In Progress",
         },
-        {
-          value: "overdue",
-          label: "Overdue",
-        },
       ]}
       searchPlaceholder="Search company, job, location or vehicle"
       empty="No active installations. New installations appear once you accept an offer."
@@ -331,6 +327,11 @@ function IssuesList({ zone }: { zone: string }) {
         {
           value: "issue_reported",
           label: "Issue Reported",
+        },
+        // ponytail: the API has no unable_to_complete status yet, so this option matches nothing.
+        {
+          value: "unable_to_complete",
+          label: "Unable to Complete",
         },
       ]}
       searchPlaceholder="Search installations with issues"

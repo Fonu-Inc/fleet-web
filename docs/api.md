@@ -238,8 +238,8 @@ Every PATCH answers with the whole record, which is written straight into the qu
 ### Installer notifications & support (TRU-FE-22)
 
 - `useInstallerNotifications(limit?)` — `GET /auth/installer/notifications`, newest first with
-  `unreadCount`. The header bell (`limit=5`), the dashboard preview (`limit=3`) and `/notifications`
-  share the `installerNotifications` prefix key, so `useMarkInstallerNotificationRead()` and
+  `unreadCount`. The header bell and `/notifications` both read the first page (no `limit`, as in the
+  design app's scrolling bell list) and share the `installerNotifications` prefix key, so `useMarkInstallerNotificationRead()` and
   `useMarkAllInstallerNotificationsRead()` refresh all three.
 - `useCreateInstallerSupportTicket()` — `POST /auth/installer/support/tickets`. `category` is the
   same enum as `INSTALLER_ISSUE_TYPES`; `issueCode` is required when the category has chips

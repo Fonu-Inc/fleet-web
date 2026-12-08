@@ -2,14 +2,10 @@ import type { InstallerJobListItem } from "@truckmoov/api/auth";
 import type { FilterValues } from "@/components/shadcn/table-toolbar";
 import { useAcceptInstallerJob } from "@truckmoov/api/auth";
 import { formatDayMonthYearTimeInTimezone } from "@truckmoov/app-core/utils/time-utils";
-import { HardHat } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
-import {
-  Card, CardContent, CardDescription, CardHeader, CardTitle,
-} from "@/components/shadcn/card";
 import { ExportButton } from "@/components/shadcn/export-button";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -17,13 +13,13 @@ import {
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
 import { RejectOfferForm } from "@/features/jobs/components/forms/RejectOfferForm";
 import { InstallerJobStatusBadge } from "@/features/jobs/components/ui/InstallerJobStatusBadge";
-import {
-  MessageRow, TABLE_CLASS,
-} from "@/features/jobs/components/ui/JobsTableCard";
+import { MessageRow } from "@/features/jobs/components/ui/JobsTableCard";
 import {
   filterJobs, jobAddress,
 } from "@/features/jobs/utils/jobRows";
-import { IconCell } from "@/shared/components/ui/IconCell";
+import {
+  Card, CardContent, CardDescription, CardHeader, CardTitle,
+} from "@/shared/components/ui/Card";
 import { useConfirmAction } from "@/shared/hooks/useConfirmAction";
 
 /** Installations → Installation Offers: the offers waiting for Accept or Reject. */
@@ -84,7 +80,7 @@ export function OffersTableCard({
   });
 
   return (
-    <Card className="rounded-2xl">
+    <Card>
       <CardHeader className="space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1.5">
@@ -131,6 +127,11 @@ export function OffersTableCard({
                 header: "Date Scheduled",
                 accessor: scheduled,
               },
+              {
+                header: "Date Created",
+                // ponytail: the jobs list has no creation date yet; fill once the API sends `createdAt`.
+                accessor: () => "",
+              },
             ]}
           />
         </div>
@@ -152,11 +153,7 @@ export function OffersTableCard({
       </CardHeader>
       <CardContent>
         <div className="overflow-x-auto rounded-2xl border">
-          <Table className={TABLE_CLASS.replace(
-            "min-w-[1300px]",
-            "min-w-[1500px]",
-          )}
-          >
+          <Table className="min-w-[1500px] [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap [&_td]:px-5 [&_th]:px-5">
             <TableHeader>
               <TableRow>
                 <TableHead>Company Name</TableHead>
@@ -174,21 +171,16 @@ export function OffersTableCard({
             <TableBody>
               {rows.map(j => (
                 <TableRow key={j.id}>
-                  <IconCell
-                    icon={HardHat}
-                    className="font-medium"
-                  >
-                    {j.companyName || "—"}
-                  </IconCell>
-                  <TableCell>{j.siteContactName || "—"}</TableCell>
-                  <TableCell>{j.siteContactPhone || "—"}</TableCell>
+                  <TableCell className="font-medium">{j.companyName || "-"}</TableCell>
+                  <TableCell>{j.siteContactName || "-"}</TableCell>
+                  <TableCell>{j.siteContactPhone || "-"}</TableCell>
                   <TableCell>{jobAddress(j)}</TableCell>
                   <TableCell>{j.vehicleCount}</TableCell>
                   <TableCell>{j.deviceCount}</TableCell>
-                  <TableCell><InstallerJobStatusBadge status={j.status} /></TableCell>
+                  <TableCell><InstallerJobStatusBadge status="assigned" /></TableCell>
                   <TableCell>{scheduled(j)}</TableCell>
                   {/* ponytail: the jobs list has no creation date yet; fill once the API sends `createdAt`. */}
-                  <TableCell className="text-muted-foreground">—</TableCell>
+                  <TableCell>-</TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-2">
                       <Button
@@ -203,15 +195,13 @@ export function OffersTableCard({
                       </Button>
                       <Button
                         size="sm"
-                        disabled={accept.isPending}
                         onClick={() => confirmAccept(j)}
                       >
                         Accept
                       </Button>
                       <Button
-                        size="sm"
                         variant="destructive"
-                        disabled={accept.isPending}
+                        size="sm"
                         onClick={() => setRejecting(j)}
                       >
                         Reject
@@ -222,9 +212,7 @@ export function OffersTableCard({
               ))}
               {!rows.length && (
                 <MessageRow colSpan={10}>
-                  {loading
-                    ? "Loading offers…"
-                    : error ?? (offers.length ? "No offers match your search or filters." : "No offers awaiting your decision.")}
+                  {loading ? "Loading offers…" : error ?? "No offers awaiting your decision."}
                 </MessageRow>
               )}
             </TableBody>
