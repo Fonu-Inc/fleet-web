@@ -585,8 +585,7 @@ export type DriverDetail = {
 // § 9
 export type DriverBehaviorSeverity = 'low' | 'medium' | 'high' | 'critical'
 // ponytail: the spec documents no response bodies for /fleet/drivers/behavior/*;
-// these shapes are from dev responses (2026-10-01). Geofence alerts were empty there,
-// so DriverGeofenceAlert is unverified.
+// these shapes are from dev responses (2026-10-01). DriverGeofenceAlert follows the fleet feed's own schema.
 export type DriverBehaviorSummary = {
   averageScore: number | null
   eventsLast24h: number
@@ -658,11 +657,12 @@ export type DriverBehaviorEventsQuery = {
 }
 export type DriverGeofenceAlert = {
   id: string
-  vehicleId: string
-  driverId: string | null
-  geofenceId: string
-  type: 'entry' | 'exit' | 'dwell'
-  at: string
+  type: 'geofence_entry' | 'geofence_exit' | 'geofence_dwell' | 'geofence_speeding'
+  direction: 'entry' | 'exit' | 'dwell' | 'speeding'
+  severity: DriverBehaviorSeverity
+  vehicleId: string | null
+  details: { zoneId?: string; zoneName?: string; zoneCategory?: string; lat?: number; lng?: number; at?: string }
+  triggeredAt: string
   read: boolean
 }
 export type DriverGeofenceAlertsResult = {

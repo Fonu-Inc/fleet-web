@@ -1,3 +1,4 @@
+import type { DriverGeofenceAlert } from "@truckmoov/api/fleet";
 import { useQuery } from "@tanstack/react-query";
 import {
   getDriverQueryOptions,
@@ -25,7 +26,6 @@ import {
 
 type DriverScore = any;
 type DriverBehaviorEvent = any;
-type GeofenceAlert = any;
 
 function ScoreGauge({
   score, label,
@@ -235,8 +235,8 @@ function EventItem({ event }: { event: DriverBehaviorEvent }) {
   );
 }
 
-function GeofenceAlertItem({ alert }: { alert: GeofenceAlert }) {
-  const isEntry = alert.alertType === "entry";
+function GeofenceAlertItem({ alert }: { alert: DriverGeofenceAlert }) {
+  const isEntry = alert.direction === "entry";
 
   return (
     <div className={`p-3 rounded-lg border ${isEntry ? "bg-success/10 border-success/30" : "bg-warning/10 border-warning/30"}`}>
@@ -244,15 +244,12 @@ function GeofenceAlertItem({ alert }: { alert: GeofenceAlert }) {
         <div className="flex items-center gap-2">
           <MapPin className={`h-4 w-4 ${isEntry ? "text-success" : "text-warning"}`} />
           <div>
-            <p className="font-medium text-sm">{alert.geofenceName}</p>
+            <p className="font-medium text-sm">{alert.details.zoneName ?? "Geofence"}</p>
             <p className="text-xs text-muted-foreground">
-              Device
-              {" "}
-              {alert.deviceId.slice(
+              {alert.vehicleId ? `Vehicle ${alert.vehicleId.slice(
                 0,
                 8,
-              )}
-              ...
+              )}...` : "Vehicle -"}
             </p>
           </div>
         </div>
@@ -261,10 +258,10 @@ function GeofenceAlertItem({ alert }: { alert: GeofenceAlert }) {
             variant={isEntry ? "default" : "secondary"}
             className="text-xs"
           >
-            {alert.alertType.toUpperCase()}
+            {alert.direction.toUpperCase()}
           </Badge>
           <p className="text-xs text-muted-foreground mt-1">
-            {formatRelative(alert.triggeredAt)}
+            {formatRelative(alert.details.at ?? alert.triggeredAt)}
           </p>
         </div>
       </div>
@@ -298,15 +295,15 @@ export function DriverBehaviorTab() {
     eventsQuery.refetch();
   };
 
-  const realAlerts: GeofenceAlert[] = geofenceQuery.data?.data?.items ?? [];
+  const realAlerts: DriverGeofenceAlert[] = geofenceQuery.data?.data?.items ?? [];
   const realGeofenceStats = {
-    entries: realAlerts.filter((a: any) => a.type === "entry").length,
-    exits: realAlerts.filter((a: any) => a.type === "exit").length,
+    entries: realAlerts.filter(a => a.direction === "entry").length,
+    exits: realAlerts.filter(a => a.direction === "exit").length,
   };
   const geofenceConnected = !geofenceQuery.isError;
-  const realUnreadCount = realAlerts.filter((a: any) => !a.read).length;
+  const realUnreadCount = realAlerts.filter(a => !a.read).length;
   const markAllRead = () => {
-    const alertIds = realAlerts.filter((a: any) => !a.read).map((a: any) => a.id);
+    const alertIds = realAlerts.filter(a => !a.read).map(a => a.id);
     if (alertIds.length > 0)
       markReadMutation.mutate({ data: { alertIds } });
   };
