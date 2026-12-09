@@ -249,3 +249,18 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
   Requests Fully Reserved counts rows with nothing still waiting, statuses are the API's eight.
   Dropped: the Offers Awaiting Payment and Units Needing Manual Assignment KPIs and the Offered /
   Paid and Email Status columns (email status, resend and manual assignment stay in the dialog)
+
+## 12. KYC Review — design app `/platform/kyc` (9 Dec 2026)
+
+- [x] **KYC Review** sidebar entry (`FileCheck`, after Partners) → `/kyc` —
+  `features/kyc/components/pages/KycReviewPage.tsx`. KPIs, KYC Review / Completed KYC Review tabs
+  (`?tab=completed`), search, status and Submitted by / Date submitted filters, Export, and the
+  review dialog (`?view=<type>:<id>`) with Approve and Reject (reason required).
+- [~] 🔌 No KYC submissions endpoint: `hooks/useKycSubmissions.ts` builds the list from the
+  device partners list (submitted ones load their KYC) and the installers list (every installer's
+  KYC loads, one request each), 100 of each at most. Channel partners have no API, so no rows.
+- [~] 🔌 Shown as "-": installer company, Decided By, Company Logo. The API has no "Failed" state,
+  so manual review reads "Under Review" and the Failed status option matches nothing. Only
+  `manual_review`, `verified` and `rejected` appear; `verifying` is still being checked automatically.
+- [~] Document file names open the document (the design has no way to); the installer ID document
+  drops the design's "(Optional)" because the API requires it.

@@ -8,6 +8,7 @@ import {
   Cpu,
   CreditCard,
   Database,
+  FileCheck,
   Handshake,
   LayoutDashboard,
   LifeBuoy,
@@ -107,6 +108,9 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
   },
   {
     label: "Partners", href: "/partners", icon: Handshake, manualTitle: true, hasPermission: ADMIN_ROLES,
+  },
+  {
+    label: "KYC Review", href: "/kyc", icon: FileCheck, manualTitle: true, hasPermission: ADMIN_ROLES,
   },
   {
     label: "Devices", href: "/devices", icon: Cpu, manualTitle: true, hasPermission: ADMIN_ROLES,

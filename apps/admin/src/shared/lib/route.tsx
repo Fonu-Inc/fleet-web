@@ -156,6 +156,10 @@ export const router = createBrowserRouter([
             lazy: async () => ({ Component: (await import("@/features/partners/components/pages/PartnersPage")).default }),
           },
           {
+            path: "/kyc",
+            lazy: async () => ({ Component: (await import("@/features/kyc/components/pages/KycReviewPage")).default }),
+          },
+          {
             path: "/devices",
             lazy: async () => ({ Component: (await import("@/features/devices/components/pages/PlatformDevices")).default }),
           },
