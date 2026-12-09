@@ -1,9 +1,9 @@
-import { queryOptions, useMutation } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useMutation } from "@tanstack/react-query";
 import { axiosInstance } from "../lib/axios-instance";
 import { queryClient } from "../lib/query-client";
 import type { ServerResponse } from "../lib/types";
 import type { StockWaitlistRow } from "./device-stock";
-import type { SystemInstallationJob, SystemInstallationJobDetail, SystemInstaller, SystemInstallerStatus } from "./types";
+import type { SystemInstallationJob, SystemInstallationJobDetail, SystemInstaller, SystemInstallerKycStatus, SystemInstallerStatus } from "./types";
 
 /*
  * Device partners (services-ts e394cb24). A partner signs in through the installer portal
@@ -14,7 +14,7 @@ import type { SystemInstallationJob, SystemInstallationJobDetail, SystemInstalle
 // ── Types ────────────────────────────────────────────────────────────────────
 
 export type DevicePartnerStatus = "invited" | "active" | "suspended";
-export type KycStatus = "not_started" | "in_progress" | "verifying" | "verified" | "rejected" | "manual_review";
+export type KycStatus = SystemInstallerKycStatus;
 export type PartnerModelStatus = "waiting" | "approved" | "rejected";
 export type PartnerUnitState = "pending" | "available" | "held" | "deployed" | "unavailable" | "rejected";
 export type RestockStatus = "pending" | "approved" | "rejected";
@@ -47,6 +47,53 @@ export type KycView = {
   submittedAt: string | null;
   verifiedAt: string | null;
   decisionReason: string | null;
+};
+
+export type KycCheck = { check: string; label: string; verdict: string };
+export type KycDecidedBy = { kind: "system" } | { kind: "admin"; id: string; email: string } | null;
+
+/** The admin's KYC view (partner detail, installer KYC, both decision answers). */
+export type AdminKycView = KycView & {
+  /** Rejected by the automated registry checks. */
+  failed: boolean;
+  checks: KycCheck[];
+  decidedBy: KycDecidedBy;
+  decidedAt: string | null;
+};
+
+export type KycSubjectType = "partner" | "installer";
+
+/** One row of GET /auth/system/device-partners/kyc: submitted KYC only. */
+export type AdminKycSubmission = {
+  subjectType: KycSubjectType;
+  subjectId: string;
+  /** The company for a partner, the full name for an installer. */
+  name: string;
+  email: string | null;
+  phone: string | null;
+  /** The partner itself, or the installer's partner. */
+  partner: { id: string; companyName: string } | null;
+  status: KycStatus;
+  failed: boolean;
+  submittedAt: string | null;
+  decidedAt: string | null;
+  decidedBy: KycDecidedBy;
+  decisionReason: string | null;
+  checks: KycCheck[];
+};
+
+export type AdminKycQuery = {
+  subjectType?: KycSubjectType;
+  /** Any of these; none means every submitted KYC. */
+  statuses?: (KycStatus | "failed")[];
+  /** ISO, on the submission time. */
+  dateFrom?: string;
+  dateTo?: string;
+  /** Name, company or email. */
+  search?: string;
+  page?: number;
+  /** Up to 100. */
+  limit?: number;
 };
 
 export type PartnerProfile = DevicePartner & {
@@ -91,6 +138,7 @@ export type PartnerModel = {
   revisionRejectionReason: string | null;
   /** Units available now; null on create/update answers. */
   available: number | null;
+  sampleImei: string | null;
   createdAt: string;
   reviewedAt: string | null;
 };
@@ -135,7 +183,7 @@ export type PartnerDashboard = {
   alerts: { type: "model_rejected" | "out_of_stock" | "waitlist"; modelId: string | null; message: string }[];
 };
 
-export type PartnerInstaller = SystemInstaller & { kycStatus: KycStatus };
+export type PartnerInstaller = SystemInstaller;
 
 export type PartnerInstallersPage = Paged<PartnerInstaller> & {
   summary: { total: number; active: number; invited: number; suspended: number };
@@ -147,6 +195,9 @@ export type PartnerInstallationsQuery = { status?: string; search?: string; page
 
 export type AdminDevicePartnersPage = Paged<DevicePartner> & {
   summary: { total: number; active: number; invited: number; suspended: number };
+};
+export type AdminKycPage = Paged<AdminKycSubmission> & {
+  summary: { total: number; verifying: number; manual_review: number; verified: number; rejected: number; failed: number };
 };
 export type AdminPartnerModel = PartnerModel & { partner: { id: string; companyName: string } };
 export type AdminRestock = {
@@ -220,14 +271,15 @@ export const partnerRequests = {
 
 export const adminPartnerRequests = {
   list: (q?: { search?: string; status?: DevicePartnerStatus; page?: number; limit?: number }) => get<AdminDevicePartnersPage>(A, q),
-  get: (partnerId: string) => get<DevicePartner & { kyc: KycView }>(`${A}/${id(partnerId)}`),
+  get: (partnerId: string) => get<DevicePartner & { kyc: AdminKycView; logoUrl: string | null }>(`${A}/${id(partnerId)}`),
+  kyc: ({ statuses, ...q }: AdminKycQuery = {}) => get<AdminKycPage>(`${A}/kyc`, { ...q, status: statuses?.join(",") || undefined }),
   invite: (body: { fullName: string; companyName: string; email: string; phoneNumber: string }) => post<DevicePartner>(A, body),
   suspend: (partnerId: string) => post<DevicePartner>(`${A}/${id(partnerId)}/suspend`),
   reactivate: (partnerId: string) => post<DevicePartner>(`${A}/${id(partnerId)}/reactivate`),
   resendInvite: (partnerId: string) => post<DevicePartner>(`${A}/${id(partnerId)}/resend-invite`),
   kycDocumentLink: ({ partnerId, type }: { partnerId: string; type: string }) => get<{ url: string }>(`${A}/${id(partnerId)}/kyc/documents/${id(type)}`),
   decideKyc: ({ partnerId, approve, reason }: { partnerId: string; approve: boolean; reason?: string }) =>
-    post<KycView>(`${A}/${id(partnerId)}/kyc/decision`, { approve, reason }),
+    post<AdminKycView>(`${A}/${id(partnerId)}/kyc/decision`, { approve, reason }),
   models: (status?: PartnerModelStatus) => get<{ items: AdminPartnerModel[] }>(`${A}/models`, { status }),
   model: (modelId: string) => get<AdminPartnerModel & { photoUrls: string[] }>(`${A}/models/${id(modelId)}`),
   approveModel: (modelId: string) => post<PartnerModel>(`${A}/models/${id(modelId)}/approve`),
@@ -235,11 +287,11 @@ export const adminPartnerRequests = {
   restocks: (status?: RestockStatus) => get<{ items: AdminRestock[] }>(`${A}/restocks`, { status }),
   approveRestocks: (ids: string[]) => post<{ approved: number; rejected: number }>(`${A}/restocks/approve`, { ids }),
   rejectRestocks: ({ ids, reason }: { ids: string[]; reason: string }) => post<{ rejected: number }>(`${A}/restocks/reject`, { ids, reason }),
-  installerKyc: (installerId: string) => get<KycView>(`${A}/installers/${id(installerId)}/kyc`),
+  installerKyc: (installerId: string) => get<AdminKycView>(`${A}/installers/${id(installerId)}/kyc`),
   installerKycDocumentLink: ({ installerId, type }: { installerId: string; type: string }) =>
     get<{ url: string }>(`${A}/installers/${id(installerId)}/kyc/documents/${id(type)}`),
   decideInstallerKyc: ({ installerId, approve, reason }: { installerId: string; approve: boolean; reason?: string }) =>
-    post<KycView>(`${A}/installers/${id(installerId)}/kyc/decision`, { approve, reason }),
+    post<AdminKycView>(`${A}/installers/${id(installerId)}/kyc/decision`, { approve, reason }),
 };
 
 // ── Query keys and options ───────────────────────────────────────────────────
@@ -263,6 +315,7 @@ export const DEVICE_PARTNER_QUERY_KEY = {
   admin: ["systemDevicePartners"],
   adminList: (q?: object) => ["systemDevicePartners", "list", q],
   adminPartner: (partnerId: string) => ["systemDevicePartners", "partner", partnerId],
+  adminKyc: (q?: AdminKycQuery) => ["systemDevicePartners", "kyc", q],
   adminModels: (status?: PartnerModelStatus) => ["systemDevicePartners", "models", status],
   adminModel: (modelId: string) => ["systemDevicePartners", "model", modelId],
   adminRestocks: (status?: RestockStatus) => ["systemDevicePartners", "restocks", status],
@@ -297,6 +350,8 @@ export const adminDevicePartnersQueryOptions = (q?: Parameters<typeof adminPartn
   queryOptions({ queryKey: K.adminList(q), queryFn: () => adminPartnerRequests.list(q) });
 export const adminDevicePartnerQueryOptions = (partnerId: string) =>
   queryOptions({ queryKey: K.adminPartner(partnerId), queryFn: () => adminPartnerRequests.get(partnerId), enabled: !!partnerId });
+export const adminKycQueryOptions = (q?: AdminKycQuery) =>
+  queryOptions({ queryKey: K.adminKyc(q), queryFn: () => adminPartnerRequests.kyc(q), placeholderData: keepPreviousData });
 export const adminPartnerModelsQueryOptions = (status?: PartnerModelStatus) =>
   queryOptions({ queryKey: K.adminModels(status), queryFn: () => adminPartnerRequests.models(status) });
 export const adminPartnerModelQueryOptions = (modelId: string) =>

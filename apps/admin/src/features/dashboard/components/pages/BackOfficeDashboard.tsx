@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   getSystemDeviceSetupRequestsQueryOptions,
   getSystemOnboardingApplicationsQueryOptions,
+  getSystemOnboardingApplicationsSummaryQueryOptions,
 } from "@truckmoov/api/auth";
 import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
 import {
@@ -29,7 +30,9 @@ import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { PeriodSelect } from "@/features/dashboard/components/overview/PeriodSelect";
-import { filterByPeriod } from "@/features/dashboard/utils/dashboardPeriod";
+import {
+  filterByPeriod, periodRange,
+} from "@/features/dashboard/utils/dashboardPeriod";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
 import { RaiseTicketDialog } from "@/shared/components/ui/RaiseTicketDialog";
@@ -61,8 +64,7 @@ const REQUEST_LABEL: Record<string, string> = {
   pending_review: "Pending Review", approved: "Approved", rejected: "Rejected",
 };
 
-// ponytail: applications and device requests page server-side; the dashboard
-// counts the first 100 of each, as the Onboarding tab does.
+// The awaiting list reads the first 100 applications; the counts come from the summary.
 const LIST_LIMIT = 100;
 
 const ticketStatusLabel = (status: string) => TICKET_STATUS_LABEL[status] ?? status;
@@ -417,6 +419,16 @@ function OrderManagementDashboard({
   const requestsQuery = useQuery(getSystemDeviceSetupRequestsQueryOptions({ params: {} }));
   // Fixed when the dashboard opens, so the period window does not shift on re-render.
   const [now] = useState(() => new Date());
+  const range = periodRange(
+    period,
+    now,
+  );
+  const summaryQuery = useQuery(getSystemOnboardingApplicationsSummaryQueryOptions({
+    excludeApplicantType: "owner_operator",
+    dateFrom: range?.start?.toISOString(),
+    dateTo: range?.end?.toISOString(),
+  }));
+  const summary = summaryQuery.data?.data;
 
   // Enterprise applications only: owner-operators are not part of this persona's work.
   const applications = filterByPeriod(
@@ -425,8 +437,6 @@ function OrderManagementDashboard({
     now,
     a => a.submittedAt ?? a.createdAt,
   );
-  const decisions = applications.map(a => toDecision(a.status));
-  const count = (d: string) => decisions.filter(x => x === d).length;
   const awaiting = applications
     .filter(a => toDecision(a.status) === "pending")
     .sort((a, b) => (a.submittedAt ?? a.createdAt).localeCompare(b.submittedAt ?? b.createdAt));
@@ -458,29 +468,29 @@ function OrderManagementDashboard({
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <KpiTile
               label="Awaiting Review"
-              loading={applicationsQuery.isLoading}
-              value={count("pending")}
+              loading={summaryQuery.isLoading}
+              value={summary?.pendingReview ?? 0}
               icon={ClipboardCheck}
               tone="warning"
             />
             <KpiTile
               label="More Info Needed"
-              loading={applicationsQuery.isLoading}
-              value={count("more_info")}
+              loading={summaryQuery.isLoading}
+              value={summary?.changesRequested ?? 0}
               icon={FileQuestion}
               tone="warning"
             />
             <KpiTile
               label="Approved"
-              loading={applicationsQuery.isLoading}
-              value={count("approved")}
+              loading={summaryQuery.isLoading}
+              value={summary?.approved ?? 0}
               icon={CheckCircle2}
               tone="success"
             />
             <KpiTile
               label="Rejected"
-              loading={applicationsQuery.isLoading}
-              value={count("rejected")}
+              loading={summaryQuery.isLoading}
+              value={summary?.rejected ?? 0}
               icon={XCircle}
             />
           </div>

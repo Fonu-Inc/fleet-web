@@ -1,5 +1,5 @@
 import type {
-  InstallerCapability, InstallerJobStatus, SystemInstaller,
+  InstallerCapability, InstallerJobStatus, SystemInstaller, SystemInstallerKycStatus, SystemInstallerReportReason,
 } from "@truckmoov/api/auth";
 import { NIGERIAN_STATES } from "@truckmoov/api/auth";
 
@@ -55,3 +55,37 @@ export const JOB_STATUS_LABEL: Record<InstallerJobStatus, string> = {
   completed: "Completed",
   cancelled: "Cancelled",
 };
+
+export const KYC_STATUS_LABEL: Record<SystemInstallerKycStatus, string> = {
+  not_started: "Not Started",
+  in_progress: "In Progress",
+  verifying: "Verifying",
+  manual_review: "Under Review",
+  verified: "Verified",
+  rejected: "Rejected",
+};
+
+export const REPORT_REASON_LABEL: Record<SystemInstallerReportReason, string> = {
+  no_show: "No-show",
+  late: "Late arrival",
+  poor_workmanship: "Poor workmanship",
+  misconduct: "Misconduct",
+  damaged_vehicle: "Damaged vehicle",
+  other: "Other",
+};
+
+/** "mon" → "Mon". */
+export const dayLabel = (day: string) => day.charAt(0).toUpperCase() + day.slice(1);
+/** "08:00-10:00" → "08:00 - 10:00". */
+export function slotLabel(slot: string) {
+  return slot.replace(
+    "-",
+    " - ",
+  );
+}
+
+export function ratingLabel(installer: Pick<SystemInstaller, "averageRating" | "ratingCount">) {
+  if (installer.averageRating === null)
+    return "-";
+  return `${installer.averageRating.toFixed(1)} (${installer.ratingCount})`;
+}

@@ -26,6 +26,8 @@ export type PlanView = {
   /** Null: not sold monthly. */
   perDeviceMonthlyNgn: number | null
   validityDays: number
+  /** Days one monthly payment covers. */
+  monthlyValidityDays: number
   components: string[]
   isActive: boolean
   sortOrder: number
@@ -61,6 +63,8 @@ export type CreatePlanBody = {
   perDeviceRenewalNgn: number
   perDeviceMonthlyNgn?: number | null
   validityDays?: number
+  /** 1-366; the server defaults it to 30. */
+  monthlyValidityDays?: number
   components?: string[]
   isActive?: boolean
 }
@@ -70,6 +74,8 @@ export type UpdatePlanBody = {
   name?: string
   description?: string
   validityDays?: number
+  /** 1-366. */
+  monthlyValidityDays?: number
   components?: string[]
   perDeviceYear1Ngn?: number
   perDeviceRenewalNgn?: number
@@ -265,6 +271,8 @@ export type PaymentBreakdown = {
   taxRateBp: number
   taxNgn: number
   totalNgn: number
+  billingCycle: 'monthly' | 'annual'
+  validityDays: number | null
 }
 
 export type PaymentDetail = PaymentRow & {

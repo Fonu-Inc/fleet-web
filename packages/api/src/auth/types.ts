@@ -491,6 +491,7 @@ export type CreateSystemInstallerPayload = {
 
 export type SystemInstallerStatus = 'invited' | 'active' | 'suspended'
 export type SystemInstallerAvailability = 'not_onboarded' | 'unavailable' | 'at_capacity' | 'available'
+export type SystemInstallerKycStatus = 'not_started' | 'in_progress' | 'verifying' | 'verified' | 'rejected' | 'manual_review'
 
 /** One row of GET /auth/system/installers. */
 export type SystemInstaller = {
@@ -512,7 +513,55 @@ export type SystemInstaller = {
   jobsCompleted: number
   createdAt: string
   lastActivityAt: string | null
+  partner: { id: string, companyName: string } | null
+  kycStatus: SystemInstallerKycStatus
+  lga: string | null
+  /** mon..sun */
+  workingDays: string[]
+  /** e.g. '08:00-10:00' */
+  timeSlots: string[]
+  averageRating: number | null
+  ratingCount: number
+  reportCount: number
 }
+
+export type SystemInstallerReportReason =
+  | 'no_show' | 'late' | 'poor_workmanship' | 'misconduct' | 'damaged_vehicle' | 'other'
+
+/** POST /auth/system/installers/:id/report. 409 when the installer has no device partner. */
+export type ReportSystemInstallerPayload = {
+  id: string
+  /** `details` is required when reason is 'other'; up to 1000 characters. */
+  data: { reason: SystemInstallerReportReason, details?: string }
+}
+
+export type SystemInstallerReport = {
+  id: string
+  installerId: string
+  partnerId: string
+  reason: SystemInstallerReportReason
+  details: string | null
+  reportedBy: { id: string, email: string, role: string }
+  createdAt: string
+  installerName: string
+  installerCode: string
+  partnerName: string
+}
+
+export type SystemInstallerReportsQuery = {
+  installerId?: string
+  partnerId?: string
+  page?: number
+  limit?: number
+}
+
+export type SystemInstallerReportResponse = ServerResponse<SystemInstallerReport>
+export type SystemInstallerReportsResponse = ServerResponse<{
+  items: SystemInstallerReport[]
+  page: number
+  limit: number
+  total: number
+}>
 
 export type SystemInstallersQuery = {
   search?: string
@@ -954,6 +1003,8 @@ export type SystemDevicesQuery = {
     bucket?: SystemDeviceBucket
     lastSeenDays?: 7 | 30 | 90
     hideFaulty?: boolean
+    /** `failed` leaves out decommissioned devices. */
+    provisionStatus?: 'pending' | 'registered' | 'failed'
     /** At most 100 device ids. */
     ids?: string[]
   }
@@ -2011,7 +2062,7 @@ export type SystemDefaultTimeRange
     | 'this_year'
 
 // TRU-FE-7 § C — enforced (session-timeout is checked on every refresh); one of 15|30|60|120|480.
-export type SystemSessionTimeoutMinutes = 15 | 30 | 60 | 120 | 480
+export type SystemSessionTimeoutMinutes = 15 | 30 | 60 | 120 | 240 | 480
 
 export type SystemDateFormat = 'dd/MM/yyyy' | 'MM/dd/yyyy' | 'yyyy-MM-dd' | 'd MMM yyyy'
 export type SystemTimeFormat = '12h' | '24h'
@@ -2299,6 +2350,7 @@ export type SystemTenant = SystemTenantSuspension & {
   planAssigned: boolean
   /** Prepaid/postpaid, from the tenant's plan entitlements. Null when unknown. */
   billingModel?: 'prepaid' | 'postpaid' | null
+  billingCycle: 'monthly' | 'annual' | null
   /** Overdue invoices for this tenant, counted at read time. */
   overdueInvoices?: number
   status: 'active' | 'pending' | 'trial' | 'suspended' | 'inactive' | 'terminated'
@@ -4458,6 +4510,7 @@ export type OnboardingM2mPlan = {
   /** Null until an admin prices the plan monthly; until then it sells annually only. */
   perDeviceMonthlyNgn: number | null
   validityDays: number
+  monthlyValidityDays: number
 }
 export type OnboardingM2mPlansResponse = ServerResponse<{ plans: OnboardingM2mPlan[], telecomMasterSimNgn?: number }>
 export type OnboardingEmailAvailabilityResponse = ServerResponse<{ available: boolean }>
@@ -5299,6 +5352,12 @@ export type SystemOnboardingApplicationsSummary = {
   approved: number
   rejected: number
   changesRequested: number
+}
+/** `dateFrom` / `dateTo` (ISO) match on submittedAt, else createdAt. */
+export type SystemOnboardingApplicationsSummaryQuery = {
+  excludeApplicantType?: OnboardingApplicantType
+  dateFrom?: string
+  dateTo?: string
 }
 export type SystemOnboardingApplicationsSummaryResponse =
   ServerResponse<SystemOnboardingApplicationsSummary>

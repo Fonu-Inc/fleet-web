@@ -152,6 +152,10 @@ const OFFER_LABEL: Record<StockOffer["state"], string> = {
   cancelled: "Released",
 };
 const waitlistModel = (r: Pick<StockWaitlistRow, "manufacturer" | "model">) => `${r.manufacturer} / ${r.model}`;
+/** The partner holding the request's units, else every partner that could supply the model. */
+function waitlistPartner(r: Pick<StockWaitlistRow, "partners" | "supplier">) {
+  return r.supplier?.companyName ?? (r.partners?.map(p => p.companyName).join(", ") || "-");
+}
 function joined(iso: string | null) {
   return formatDayMonthYearTime(
     iso,
@@ -301,8 +305,10 @@ export function DeviceStockWaitlist() {
     {
       id: "partner",
       header: "Device Partner",
-      // ponytail: the waitlist API sends no device partner per request
-      cell: () => "-",
+      meta: { className: "max-w-[220px] truncate" },
+      cell: ({ row: { original: r } }) => (
+        <span title={waitlistPartner(r)}>{waitlistPartner(r)}</span>
+      ),
     },
     {
       id: "paid",
@@ -459,6 +465,9 @@ export function DeviceStockWaitlist() {
               label="Export"
               columns={[
                 ...exportColumns,
+                {
+                  header: "Device Partner", accessor: (r: StockWaitlistRow) => waitlistPartner(r),
+                },
                 {
                   header: "Units Paid", accessor: (r: StockWaitlistRow) => String(r.paid),
                 },

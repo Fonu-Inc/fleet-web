@@ -49,24 +49,38 @@ import {
 } from "@/components/shadcn/tabs";
 import { InstallerAvatar } from "@/features/installers/components/ui/InstallerAvatar";
 import { InstallerProfileSheet } from "@/features/installers/components/ui/InstallerProfileSheet";
-import { InstallerStatusBadge } from "@/features/installers/components/ui/InstallerStatusBadge";
+import {
+  InstallerKycBadge, InstallerStatusBadge,
+} from "@/features/installers/components/ui/InstallerStatusBadge";
 import { PlatformInstallationsTab } from "@/features/installers/components/ui/PlatformInstallationsTab";
 import { PlatformWaitlistTab } from "@/features/installers/components/ui/PlatformWaitlistTab";
+import { ReportInstallerDialog } from "@/features/installers/components/ui/ReportInstallerDialog";
 import {
   INSTALLATIONS_FETCH_LIMIT, usePlatformInstallations,
 } from "@/features/installers/hooks/usePlatformInstallations";
 import {
   fromApiState,
   installerName,
+  KYC_STATUS_LABEL,
+  ratingLabel,
   STATUS_LABEL,
 } from "@/features/installers/installerOptions";
 import { installerHasActiveAssignment } from "@/features/installers/utils/platformInstallations";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
 
-// ponytail: the design also filters by KYC status; the installer API sends no
-// KYC status, so that field is left out until it does.
 const INSTALLER_FILTER_FIELDS: FilterField[] = [
+  {
+    key: "kycStatus",
+    label: "KYC status",
+    type: "select",
+    options: Object.entries(KYC_STATUS_LABEL).map(([
+      value,
+      label,
+    ]) => ({
+      value, label,
+    })),
+  },
   {
     key: "availability",
     label: "Availability",
@@ -158,6 +172,10 @@ export default function InstallersPage() {
     selectedId,
     setSelectedId,
   ] = useState<string | null>(null);
+  const [
+    reportId,
+    setReportId,
+  ] = useState<string | null>(null);
 
   useEffect(
     () => {
@@ -192,6 +210,8 @@ export default function InstallersPage() {
   const loaded = data?.data.items ?? [];
   const installers = filtering
     ? loaded.filter((i) => {
+        const fK = filters.kycStatus;
+        const matchKyc = !fK?.enabled || !fK.value || i.kycStatus === fK.value;
         const fA = filters.availability;
         const matchAvailability
           = !fA?.enabled
@@ -209,12 +229,13 @@ export default function InstallersPage() {
           fL.from,
           fL.to,
         );
-        return matchAvailability && matchAdded && matchActivity;
+        return matchKyc && matchAvailability && matchAdded && matchActivity;
       })
     : loaded;
   const summary = data?.data.summary;
   const total = data?.data.total ?? 0;
   const selected = installers.find(i => i.id === selectedId) ?? null;
+  const reportTarget = installers.find(i => i.id === reportId) ?? null;
 
   const columns: ColumnDef<SystemInstaller>[] = [
     {
@@ -232,8 +253,7 @@ export default function InstallersPage() {
       id: "company",
       header: "Company Name",
       meta: { className: "min-w-[180px]" },
-      // ponytail: the installer API sends no company (device partner) name yet
-      cell: () => "-",
+      cell: ({ row: { original: i } }) => i.partner?.companyName ?? "-",
     },
     {
       id: "email",
@@ -266,8 +286,7 @@ export default function InstallersPage() {
     {
       id: "kyc",
       header: "KYC Status",
-      // ponytail: the installer API sends no KYC status yet
-      cell: () => "-",
+      cell: ({ row: { original: i } }) => <InstallerKycBadge status={i.kycStatus} />,
     },
     {
       id: "status",
@@ -294,8 +313,7 @@ export default function InstallersPage() {
       id: "rating",
       header: "Average Rating",
       meta: { className: "tabular-nums" },
-      // ponytail: the installer API sends no rating yet
-      cell: () => "-",
+      cell: ({ row: { original: i } }) => ratingLabel(i),
     },
     {
       id: "createdAt",
@@ -323,8 +341,10 @@ export default function InstallersPage() {
               <Eye className="mr-2 h-4 w-4" />
               View Installer Details
             </DropdownMenuItem>
-            {/* ponytail: no endpoint to report an installer to their device partner yet */}
-            <DropdownMenuItem disabled>
+            <DropdownMenuItem
+              disabled={!i.partner}
+              onClick={() => setReportId(i.id)}
+            >
               <Flag className="mr-2 h-4 w-4" />
               Report to Device Partner
             </DropdownMenuItem>
@@ -405,6 +425,9 @@ export default function InstallersPage() {
                         header: "Email", accessor: i => i.email,
                       },
                       {
+                        header: "Company Name", accessor: i => i.partner?.companyName ?? "-",
+                      },
+                      {
                         header: "Phone Number", accessor: i => i.phoneNumber,
                       },
                       {
@@ -414,6 +437,9 @@ export default function InstallersPage() {
                         header: "City", accessor: i => i.city,
                       },
                       {
+                        header: "KYC Status", accessor: i => KYC_STATUS_LABEL[i.kycStatus] ?? "-",
+                      },
+                      {
                         header: "Status", accessor: i => STATUS_LABEL[i.status],
                       },
                       {
@@ -421,6 +447,9 @@ export default function InstallersPage() {
                       },
                       {
                         header: "Completed Job", accessor: i => i.jobsCompleted,
+                      },
+                      {
+                        header: "Average Rating", accessor: i => ratingLabel(i),
                       },
                       {
                         header: "Date Added", accessor: i => fmt(i.createdAt),
@@ -515,6 +544,10 @@ export default function InstallersPage() {
         installer={selected}
         open={selectedId !== null}
         onOpenChange={v => !v && setSelectedId(null)}
+      />
+      <ReportInstallerDialog
+        installer={reportTarget}
+        onOpenChange={v => !v && setReportId(null)}
       />
     </>
   );

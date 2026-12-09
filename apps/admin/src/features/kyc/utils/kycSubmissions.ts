@@ -1,5 +1,5 @@
 import type {
-  KycStatus, KycView,
+  AdminKycSubmission, KycCheck, KycDecidedBy, KycStatus, KycSubjectType,
 } from "@truckmoov/api/auth/device-partner";
 
 /** Who sent the KYC. Channel partners have no API yet, so no row carries that type today. */
@@ -18,29 +18,62 @@ export type KycSubmission = {
   type: KycSubmitterType;
   name: string;
   company: string | null;
-  email: string;
-  phone: string;
+  email: string | null;
+  phone: string | null;
   status: KycStatus;
-  /** Undefined until the submission's KYC has loaded. */
-  kyc?: KycView;
+  /** Rejected by the automated registry checks. */
+  failed: boolean;
+  submittedAt: string | null;
+  decidedAt: string | null;
+  decidedBy: KycDecidedBy;
+  decisionReason: string | null;
+  checks: KycCheck[];
 };
 
-/** Only these reach the page: the rest are unsubmitted or still being checked automatically. */
-export const REVIEW_STATUSES: KycStatus[] = [
-  "manual_review",
-  "verified",
-  "rejected",
-];
+export const SUBJECT_TYPE: Record<KycSubjectType, KycSubmitterType> = {
+  partner: "Device Partner",
+  installer: "Installer",
+};
 
 export const KYC_STATUS_LABEL: Partial<Record<KycStatus, string>> = {
+  verifying: "Verifying",
   manual_review: "Under Review",
   verified: "Approved",
   rejected: "Rejected",
 };
 
-export const kycStatusLabel = (status: KycStatus) => KYC_STATUS_LABEL[status] ?? "-";
+export const kycStatusLabel = (status: KycStatus, failed = false) => (failed ? "Failed" : KYC_STATUS_LABEL[status] ?? "-");
 
 export const submissionKey = (type: KycSubmitterType, id: string) => `${type}:${id}`;
+
+export function toSubmission(item: AdminKycSubmission): KycSubmission {
+  const type = SUBJECT_TYPE[item.subjectType];
+  return {
+    key: submissionKey(
+      type,
+      item.subjectId,
+    ),
+    id: item.subjectId,
+    type,
+    name: item.name,
+    company: item.partner?.companyName ?? null,
+    email: item.email,
+    phone: item.phone,
+    status: item.status,
+    failed: item.failed,
+    submittedAt: item.submittedAt,
+    decidedAt: item.decidedAt,
+    decidedBy: item.decidedBy,
+    decisionReason: item.decisionReason,
+    checks: item.checks,
+  };
+}
+
+export function decidedByLabel(decidedBy: KycDecidedBy) {
+  if (!decidedBy)
+    return "-";
+  return decidedBy.kind === "system" ? "System" : decidedBy.email;
+}
 
 export const DOCUMENT_LABEL: Record<string, string> = {
   certificate_of_incorporation: "Certificate of Incorporation",

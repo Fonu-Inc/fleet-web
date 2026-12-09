@@ -1,9 +1,11 @@
 import type { ColumnDef } from "@tanstack/react-table";
+import type { AdminKycQuery } from "@truckmoov/api/auth/device-partner";
 import type {
   FilterDraft, FilterField,
 } from "@/components/shadcn/platform-filter-popover";
 import type { KycSubmission } from "@/features/kyc/utils/kycSubmissions";
 import { formatDayMonthYearTimeInTimezone } from "@truckmoov/app-core/utils/time-utils";
+import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
 import {
   CircleCheck, CircleX, Clock, FileCheck, Search,
 } from "lucide-react";
@@ -23,11 +25,14 @@ import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/shadcn/tabs";
 import { usePreferences } from "@/contexts/PreferencesContext";
+import { useDebouncedValue } from "@/features/communications/useDebouncedValue";
 import { KycReviewDialog } from "@/features/kyc/components/ui/KycReviewDialog";
 import { KycStatusBadge } from "@/features/kyc/components/ui/KycStatusBadge";
-import { useKycSubmissions } from "@/features/kyc/hooks/useKycSubmissions";
 import {
-  kycStatusLabel, SUBMITTER_TYPES,
+  useKycSubmissions, useKycSummary,
+} from "@/features/kyc/hooks/useKycSubmissions";
+import {
+  decidedByLabel, kycStatusLabel, SUBMITTER_TYPES,
 } from "@/features/kyc/utils/kycSubmissions";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
@@ -47,38 +52,51 @@ const FILTER_FIELDS: FilterField[] = [
 ];
 
 type Tab = "open" | "completed";
+type KycFilterStatus = NonNullable<AdminKycQuery["statuses"]>[number];
+type StatusFilter = KycFilterStatus | "all";
 
 const TAB_COPY: Record<Tab, {
-  title: string; description: string; statuses: string[];
+  title: string; description: string; statuses: {
+    value: KycFilterStatus; label: string;
+  }[];
 }> = {
   open: {
     title: "KYC Needing Manual Review",
-    description: "Submissions the automatic check could not decide. Approve or reject them yourself.",
-    // ponytail: the API has no separate "Failed" state; every KYC waiting for a person reads
-    // "Under Review", so the Failed option matches nothing yet.
+    description: "Submissions the automatic check could not decide or rejected. Approve or reject them yourself.",
     statuses: [
-      "Failed",
-      "Under Review",
+      {
+        value: "manual_review", label: "Under Review",
+      },
+      {
+        value: "failed", label: "Failed",
+      },
     ],
   },
   completed: {
     title: "Completed KYC Reviews",
     description: "Submissions approved or rejected by the system or by a Platform Admin",
     statuses: [
-      "Approved",
-      "Rejected",
+      {
+        value: "verified", label: "Approved",
+      },
+      {
+        value: "rejected", label: "Rejected",
+      },
     ],
   },
 };
 
+const SUBJECT_FILTER: Record<string, AdminKycQuery["subjectType"] | null> = {
+  "Device Partner": "partner",
+  "Installer": "installer",
+  // Channel partners have no KYC API yet, so that choice lists nothing.
+  "Channel Partner": null,
+};
+
 function SubmissionTable({
-  tab, rows, isLoading, isError, onRetry, onView,
+  tab, onView,
 }: {
   tab: Tab;
-  rows: KycSubmission[];
-  isLoading: boolean;
-  isError: boolean;
-  onRetry: () => void;
   onView: (row: KycSubmission) => void;
 }) {
   const { timezone } = usePreferences();
@@ -90,34 +108,50 @@ function SubmissionTable({
   const [
     status,
     setStatus,
-  ] = useState("all");
+  ] = useState<StatusFilter>("all");
   const [
     filters,
     setFilters,
   ] = useState<FilterDraft>(() => buildEmptyDraft(FILTER_FIELDS));
 
+  const term = useDebouncedValue(
+    search.trim(),
+    300,
+  );
+  const by = filters.submittedBy;
+  const subjectType = by?.enabled && by.value ? SUBJECT_FILTER[by.value] : undefined;
+  const date = filters.dateSubmitted;
+  const dateFrom = date?.enabled && date.from ? new Date(`${date.from}T00:00:00`).toISOString() : undefined;
+  const dateTo = date?.enabled && date.to ? new Date(`${date.to}T23:59:59.999`).toISOString() : undefined;
+  const {
+    page, pageSize, pagination,
+  } = useServerPagination([
+    term,
+    status,
+    subjectType,
+    dateFrom,
+    dateTo,
+  ]);
+  const {
+    rows, total, isLoading, isError, refetch,
+  } = useKycSubmissions(
+    {
+      statuses: status === "all" ? copy.statuses.map(s => s.value) : [status],
+      subjectType: subjectType ?? undefined,
+      dateFrom,
+      dateTo,
+      search: term || undefined,
+      page,
+      limit: pageSize,
+    },
+    subjectType !== null,
+  );
+
   const submitted = (r: KycSubmission) => formatDayMonthYearTimeInTimezone(
-    r.kyc?.submittedAt,
+    r.submittedAt,
     timezone,
     "-",
   );
-  const term = search.trim().toLowerCase();
-  const by = filters.submittedBy;
-  const date = filters.dateSubmitted;
-  const visible = rows.filter((r) => {
-    const day = r.kyc?.submittedAt?.slice(
-      0,
-      10,
-    );
-    return (!term || [
-      r.name,
-      r.company ?? "",
-      r.email,
-    ].some(v => v.toLowerCase().includes(term)))
-    && (status === "all" || kycStatusLabel(r.status) === status)
-    && (!by?.enabled || !by.value || r.type === by.value)
-    && (!date?.enabled || (!!day && (!date.from || day >= date.from) && (!date.to || day <= date.to)));
-  });
 
   const columns: ColumnDef<KycSubmission>[] = [
     {
@@ -145,7 +179,7 @@ function SubmissionTable({
       header: "Contact",
       cell: ({ row: { original: r } }) => (
         <>
-          <p>{r.email}</p>
+          <p>{r.email || "-"}</p>
           <p className="text-xs text-muted-foreground">{r.phone || "-"}</p>
         </>
       ),
@@ -159,15 +193,19 @@ function SubmissionTable({
     {
       id: "status",
       header: "Status",
-      cell: ({ row: { original: r } }) => <KycStatusBadge status={r.status} />,
+      cell: ({ row: { original: r } }) => (
+        <KycStatusBadge
+          status={r.status}
+          failed={r.failed}
+        />
+      ),
     },
     ...(tab === "completed"
       ? [
           {
             id: "decidedBy",
             header: "Decided By",
-            // ponytail: the API does not say whether the system or an admin decided
-            cell: () => "-",
+            cell: ({ row: { original: r } }) => decidedByLabel(r.decidedBy),
           } satisfies ColumnDef<KycSubmission>,
         ]
       : []),
@@ -198,7 +236,7 @@ function SubmissionTable({
           </div>
           <ExportButton
             filename={tab === "open" ? "kyc-manual-review" : "kyc-completed"}
-            rows={visible}
+            rows={rows}
             columns={[
               {
                 header: "Name", accessor: r => r.name,
@@ -210,17 +248,27 @@ function SubmissionTable({
                 header: "Submitted By", accessor: r => r.type,
               },
               {
-                header: "Email", accessor: r => r.email,
+                header: "Email", accessor: r => r.email ?? "-",
               },
               {
-                header: "Phone Number", accessor: r => r.phone,
+                header: "Phone Number", accessor: r => r.phone ?? "-",
               },
               {
                 header: "Date Submitted", accessor: submitted,
               },
               {
-                header: "Status", accessor: r => kycStatusLabel(r.status),
+                header: "Status", accessor: r => kycStatusLabel(
+                  r.status,
+                  r.failed,
+                ),
               },
+              ...(tab === "completed"
+                ? [
+                    {
+                      header: "Decided By", accessor: (r: KycSubmission) => decidedByLabel(r.decidedBy),
+                    },
+                  ]
+                : []),
             ]}
           />
         </div>
@@ -236,7 +284,7 @@ function SubmissionTable({
           </div>
           <Select
             value={status}
-            onValueChange={setStatus}
+            onValueChange={v => setStatus(v as StatusFilter)}
           >
             <SelectTrigger className="h-9 w-[150px] shrink-0 border-border bg-transparent font-semibold hover:bg-secondary">
               <SelectValue />
@@ -245,10 +293,10 @@ function SubmissionTable({
               <SelectItem value="all">All Status</SelectItem>
               {copy.statuses.map(s => (
                 <SelectItem
-                  key={s}
-                  value={s}
+                  key={s.value}
+                  value={s.value}
                 >
-                  {s}
+                  {s.label}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -265,11 +313,12 @@ function SubmissionTable({
       <div className="p-6 pt-0">
         <DataTable
           columns={columns}
-          data={visible}
+          data={rows}
           isLoading={isLoading}
           isError={isError}
           errorMessage="Couldn't load KYC submissions."
-          onRetry={onRetry}
+          onRetry={refetch}
+          pagination={pagination(total)}
           hasActiveFilters={!!term || status !== "all" || countActiveFilters(filters) > 0}
           emptyState={tab === "open" ? "No KYC needs manual review" : "No completed KYC reviews yet"}
           filteredEmptyState="No KYC submissions match your search or filters."
@@ -287,12 +336,12 @@ export default function KycReviewPage() {
   const tab: Tab = searchParams.get("tab") === "completed" ? "completed" : "open";
   const view = searchParams.get("view");
   const {
-    rows, isLoading, isError, refetch,
-  } = useKycSubmissions();
-
-  const open = rows.filter(r => r.status === "manual_review");
-  const completed = rows.filter(r => r.status !== "manual_review");
-  const count = (status: KycSubmission["status"]) => rows.filter(r => r.status === status).length;
+    summary, isLoading,
+  } = useKycSummary();
+  const [
+    viewed,
+    setViewed,
+  ] = useState<KycSubmission | null>(null);
 
   const setParams = (next: {
     tab?: Tab; view?: string | null;
@@ -316,11 +365,10 @@ export default function KycReviewPage() {
   const table = (which: Tab) => (
     <SubmissionTable
       tab={which}
-      rows={which === "open" ? open : completed}
-      isLoading={isLoading}
-      isError={isError}
-      onRetry={refetch}
-      onView={r => setParams({ view: r.key })}
+      onView={(r) => {
+        setViewed(r);
+        setParams({ view: r.key });
+      }}
     />
   );
 
@@ -333,27 +381,27 @@ export default function KycReviewPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiTile
           label="Total KYC Submissions"
-          value={rows.length}
+          value={summary?.total ?? 0}
           loading={isLoading}
           icon={FileCheck}
         />
         <KpiTile
           label="Needs Manual Review"
-          value={open.length}
+          value={summary?.manual_review ?? 0}
           loading={isLoading}
           icon={Clock}
           tone="warning"
         />
         <KpiTile
           label="Approved"
-          value={count("verified")}
+          value={summary?.verified ?? 0}
           loading={isLoading}
           icon={CircleCheck}
           tone="success"
         />
         <KpiTile
           label="Rejected"
-          value={count("rejected")}
+          value={summary?.rejected ?? 0}
           loading={isLoading}
           icon={CircleX}
           tone="warning"
@@ -372,7 +420,7 @@ export default function KycReviewPage() {
         <TabsContent value="completed">{table("completed")}</TabsContent>
       </Tabs>
       <KycReviewDialog
-        submission={rows.find(r => r.key === view) ?? null}
+        submission={viewed && viewed.key === view ? viewed : null}
         onOpenChange={o => !o && setParams({ view: null })}
       />
     </div>

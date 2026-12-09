@@ -59,8 +59,7 @@ export function PaymentDetailsDialog({
             perDeviceNgn: breakdown?.perDeviceNgn ?? null,
             totalNgn: breakdown?.devicesNgn ?? null,
             productName: payment.productName || breakdown?.planName || null,
-            // ponytail: a payment's breakdown carries no validity, so the days show "-".
-            validityDays: null,
+            validityDays: breakdown?.validityDays ?? null,
           }}
           />
         </>

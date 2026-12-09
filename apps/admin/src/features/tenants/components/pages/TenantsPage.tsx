@@ -189,6 +189,11 @@ const BILLING_MODEL_LABEL = {
   postpaid: "Postpaid",
 } as const;
 
+const BILLING_CYCLE_LABEL = {
+  monthly: "Monthly",
+  annual: "Annual",
+} as const;
+
 /** Fleetflow's PlatformTenants (Tenants → All Tenants / Onboarding). */
 export default function TenantsPage() {
   const [
@@ -403,9 +408,15 @@ export default function TenantsPage() {
       accessorFn: t => getBillingModel(t) ?? "",
       cell: ({ row: { original: tenant } }) => {
         const model = getBillingModel(tenant);
-        return model
-          ? <p className="text-sm font-medium">{BILLING_MODEL_LABEL[model]}</p>
-          : <span className="text-muted-foreground">-</span>; // ponytail: no billing cycle (Annual/Monthly) on the tenant API yet
+        const cycle = tenant.billingCycle ? BILLING_CYCLE_LABEL[tenant.billingCycle] : null;
+        if (!model && !cycle)
+          return <span className="text-muted-foreground">-</span>;
+        return (
+          <>
+            <p className="text-sm font-medium">{model ? BILLING_MODEL_LABEL[model] : cycle}</p>
+            {model && cycle && <p className="text-xs text-muted-foreground">{cycle}</p>}
+          </>
+        );
       },
     },
     {

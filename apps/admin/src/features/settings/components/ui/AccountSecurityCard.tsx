@@ -20,7 +20,7 @@ import {
 import { Switch } from "@/components/shadcn/switch";
 import { cn } from "@/lib/utils";
 
-/** The design app's options. ponytail: the API has no 4-hour timeout, so that option is shown disabled. */
+/** The design app's options. */
 const SESSION_TIMEOUTS: {
   minutes: number; label: string;
 }[] = [
@@ -43,7 +43,6 @@ const SESSION_TIMEOUTS: {
     minutes: 480, label: "8 hours",
   },
 ];
-const UNSUPPORTED_TIMEOUT = 240;
 
 /** `security.sessionTimeoutMinutes`: platform-wide, checked by the server on every token refresh. */
 function SessionTimeoutSelect() {
@@ -80,7 +79,6 @@ function SessionTimeoutSelect() {
           <SelectItem
             key={t.minutes}
             value={String(t.minutes)}
-            disabled={t.minutes === UNSUPPORTED_TIMEOUT}
           >
             {t.label}
           </SelectItem>

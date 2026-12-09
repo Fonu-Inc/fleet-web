@@ -12,6 +12,10 @@ export type StockWaitlistRow = {
   id: string; reference: string; organisation: string; manufacturer: string; model: string;
   requested: number; offered: number; paid: number; assigned: number; ready: number; waiting: number;
   manualAssignmentRequired: boolean; joinedAt: string | null; emailStatus: "Pending" | "Queued" | "Sent" | "Failed" | null; optedOut: boolean; status: StockStatus;
+  /** Admin waitlist only: partners with an approved model of this catalog entry. */
+  partners?: { id: string; companyName: string }[];
+  /** Admin waitlist only: whose units are held, paid or assigned to the request. */
+  supplier?: { id: string; companyName: string } | null;
 };
 export type StockOffer = {
   id: string; quantity: number; state: "held" | "paid" | "cancelled"; initialCheckout: boolean;

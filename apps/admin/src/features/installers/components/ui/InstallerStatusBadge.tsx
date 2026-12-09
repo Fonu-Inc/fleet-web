@@ -1,9 +1,9 @@
 import type {
-  InstallerJobStatus, SystemInstallerStatus,
+  InstallerJobStatus, SystemInstallerKycStatus, SystemInstallerStatus,
 } from "@truckmoov/api/auth";
 import { Badge } from "@/components/shadcn/badge";
 import {
-  JOB_STATUS_LABEL, STATUS_LABEL,
+  JOB_STATUS_LABEL, KYC_STATUS_LABEL, STATUS_LABEL,
 } from "@/features/installers/installerOptions";
 import { cn } from "@/lib/utils";
 import { statusToneClass } from "@/shared/utils/statusTone";
@@ -11,6 +11,21 @@ import { statusToneClass } from "@/shared/utils/statusTone";
 /** The design's installer status chip: tone from the label, as its Badge does. */
 export function InstallerStatusBadge({ status }: { status: SystemInstallerStatus }) {
   const label = STATUS_LABEL[status];
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        "whitespace-nowrap rounded-full",
+        statusToneClass(label),
+      )}
+    >
+      {label}
+    </Badge>
+  );
+}
+
+export function InstallerKycBadge({ status }: { status: SystemInstallerKycStatus }) {
+  const label = KYC_STATUS_LABEL[status] ?? "-";
   return (
     <Badge
       variant="outline"

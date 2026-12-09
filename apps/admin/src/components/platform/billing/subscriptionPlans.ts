@@ -13,9 +13,6 @@ export type SubscriptionProduct = {
   validityDays: number;
 };
 
-/** A month of service. ponytail: the API has no monthly validity, so the design's 30 days is fixed here. */
-export const MONTHLY_VALIDITY_DAYS = 30;
-
 const CYCLE_LABEL: Record<BillingCycle, string> = {
   monthly: "Monthly",
   annual: "Annual",
@@ -32,7 +29,7 @@ export function toSubscriptionProducts(plans: PlanView[]): SubscriptionProduct[]
           cycle: "monthly" as const,
           name: `${plan.name} (${CYCLE_LABEL.monthly})`,
           priceNgn: plan.perDeviceMonthlyNgn,
-          validityDays: MONTHLY_VALIDITY_DAYS,
+          validityDays: plan.monthlyValidityDays,
         },
       ]);
   const annual = plans.map(plan => ({

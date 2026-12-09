@@ -161,20 +161,19 @@ export function PlatformDeviceManagement() {
   const manufacturer = filterDraft.manufacturer?.enabled ? filterDraft.manufacturer.value : undefined;
   const lastSeen = filterDraft.lastSeen?.enabled && filterDraft.lastSeen.value ? LAST_SEEN_DAYS[filterDraft.lastSeen.value] : undefined;
   // The API has no Suspended bucket: Suspended filters on the lifecycle state, Active and Inactive on the bucket.
-  // ponytail: nor a failed-registration filter, so Failed loads one wide page and filters it here.
-  const failedOnly = statusFilter === "failed";
   const filters: NonNullable<SystemDevicesQuery["params"]> = {
     scope: SCOPE,
     search: debouncedSearch || undefined,
     bucket: statusFilter === "active" || statusFilter === "inactive" ? statusFilter : undefined,
     lifecycleStatus: statusFilter === "suspended" ? "suspended" : undefined,
+    provisionStatus: statusFilter === "failed" ? "failed" : undefined,
     tenantId,
     manufacturer,
     lastSeenDays: lastSeen,
     hideFaulty: true,
   };
   const {
-    page: serverPage, pageSize, pagination, setPage,
+    page, pageSize, pagination, setPage,
   } = useServerPagination(
     [
       debouncedSearch,
@@ -185,20 +184,18 @@ export function PlatformDeviceManagement() {
     ],
     50,
   );
-  const page = failedOnly ? 1 : serverPage;
   const devicesQuery = useQuery({
     ...getSystemDevicesQueryOptions({
       params: {
         ...filters,
         page,
-        limit: failedOnly ? 100 : pageSize,
+        limit: pageSize,
       },
     }),
     placeholderData: keepPreviousData,
   });
 
-  const loaded = devicesQuery.data?.data.items ?? [];
-  const devices = failedOnly ? loaded.filter(d => assignedDeviceStatus(d) === "failed") : loaded;
+  const devices = devicesQuery.data?.data.items ?? [];
   const deviceIds = devices.map(d => d.id).join(",");
   const simsQuery = useQuery({
     ...getSystemSimsQueryOptions({
@@ -242,7 +239,7 @@ export function PlatformDeviceManagement() {
   // Last row of the last page was removed: step back to the last valid page.
   useEffect(
     () => {
-      if (!failedOnly && devices.length === 0 && total > 0 && page > 1) {
+      if (devices.length === 0 && total > 0 && page > 1) {
         setPage(Math.max(
           1,
           Math.ceil(total / pageSize),
@@ -250,7 +247,6 @@ export function PlatformDeviceManagement() {
       }
     },
     [
-      failedOnly,
       devices.length,
       total,
       page,
@@ -692,7 +688,7 @@ export function PlatformDeviceManagement() {
               hasActiveFilters={hasActiveFilters}
               emptyState="No devices assigned to tenants."
               filteredEmptyState="No devices match your filters."
-              pagination={failedOnly ? undefined : pagination(devicesQuery.data?.data.total ?? 0)}
+              pagination={pagination(devicesQuery.data?.data.total ?? 0)}
             />
           </div>
         </div>

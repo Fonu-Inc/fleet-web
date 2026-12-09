@@ -156,6 +156,10 @@ import type {
   SystemInstallationJobsResponse,
   SystemInstallationJobDetailResponse,
   SystemInstallerActionPayload,
+  ReportSystemInstallerPayload,
+  SystemInstallerReportResponse,
+  SystemInstallerReportsQuery,
+  SystemInstallerReportsResponse,
   SystemInstallerResponse,
   SystemInstallersQuery,
   SystemInstallersResponse,
@@ -447,6 +451,7 @@ import type {
   SystemWalletsResponse,
   SystemAuditLogEntry,
   SystemOnboardingApplicationsQuery,
+  SystemOnboardingApplicationsSummaryQuery,
   SystemOnboardingApplicationsSummaryResponse,
   SystemTenantAuditLogResponse,
   SystemTenantDocumentsResponse,
@@ -873,6 +878,19 @@ export async function createSystemInstaller({ data }: CreateSystemInstallerPaylo
 
 export async function getSystemInstallers(params?: SystemInstallersQuery) {
   const { data } = await axiosInstance.get<SystemInstallersResponse>('/auth/system/installers', { params })
+  return data
+}
+
+export async function reportSystemInstaller({ id, data }: ReportSystemInstallerPayload) {
+  const { data: res } = await axiosInstance.post<SystemInstallerReportResponse>(
+    `/auth/system/installers/${encodeURIComponent(id)}/report`,
+    data,
+  )
+  return res
+}
+
+export async function getSystemInstallerReports(params?: SystemInstallerReportsQuery) {
+  const { data } = await axiosInstance.get<SystemInstallerReportsResponse>('/auth/system/installers/reports', { params })
   return data
 }
 
@@ -2989,9 +3007,10 @@ export async function getSystemTenantAuditLog({ id }: { id: string }) {
   return data
 }
 
-export async function getSystemOnboardingApplicationsSummary() {
+export async function getSystemOnboardingApplicationsSummary(params?: SystemOnboardingApplicationsSummaryQuery) {
   const { data } = await axiosInstance.get<SystemOnboardingApplicationsSummaryResponse>(
     '/auth/system/onboarding/applications/summary',
+    { params },
   )
   return data
 }

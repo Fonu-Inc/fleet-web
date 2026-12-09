@@ -256,12 +256,17 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
   `features/kyc/components/pages/KycReviewPage.tsx`. KPIs, KYC Review / Completed KYC Review tabs
   (`?tab=completed`), search, status and Submitted by / Date submitted filters, Export, and the
   review dialog (`?view=<type>:<id>`) with Approve and Reject (reason required).
-- [~] 🔌 No KYC submissions endpoint: `hooks/useKycSubmissions.ts` builds the list from the
-  device partners list (submitted ones load their KYC) and the installers list (every installer's
-  KYC loads, one request each), 100 of each at most. Channel partners have no API, so no rows.
-- [~] 🔌 Shown as "-": installer company, Decided By, Company Logo. The API has no "Failed" state,
-  so manual review reads "Under Review" and the Failed status option matches nothing. Only
-  `manual_review`, `verified` and `rejected` appear; `verifying` is still being checked automatically.
+- [x] The list is `GET /auth/system/device-partners/kyc` (`adminKycQueryOptions`), server-paged,
+  with search, status and Submitted by (`subjectType`) sent to the server. KPIs come from its
+  `summary`. Failed (`status=failed`: rejected by the registry checks) sits in the KYC Review tab
+  and can still be approved; the dialog lists each check's label and verdict, Decided By reads
+  System or the admin's email, and the partner logo is the detail's `logoUrl`. The dialog loads
+  the partner detail or installer KYC for the fields and documents.
+- [x] "All Status" sends both of the tab's statuses (`status=manual_review,failed` or
+  `verified,rejected`); Date submitted goes to the server as `dateFrom`/`dateTo`; the phone is
+  the list's `phone`.
+- [~] 🔌 Channel partners have no API, so that Submitted by choice lists nothing. A pasted
+  `?view=` link opens only when that row is on the loaded page.
 - [~] Document file names open the document (the design has no way to); the installer ID document
   drops the design's "(Optional)" because the API requires it.
 
@@ -274,12 +279,12 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
   Cpu row icon, Failed status (tracking-network registration failed; the reason is the badge
   tooltip), dates as `dd/MM/yyyy, HH:mm:ss`. Removed: Record Assignment (and its dialog), Retry
   failed registrations, Retry registration. Send test telemetry stays, dev builds only.
-- [~] 🔌 No failed-registration filter in the API: the Failed status option loads one 100-row page
-  and filters it in the browser.
+- [x] The Failed status option sends `provisionStatus=failed` and pages on the server.
 - [x] Device Approval: KPIs, card and `DataTable`; Manufacturer / Model in one column
-  (`model · vN`), Cpu row icon, IMEI Number shows "-" (a model has no IMEI).
+  (`model · vN`), Cpu row icon, IMEI Number is the model's `sampleImei`.
 - [x] Stock Waitlist: five KPIs (adds Failed Assignments), a **Failed Automatic Assignments** card
-  (rows with status "Auto-assignment failed"; Device Partner shows "-") above the Stock Waitlist
+  (rows with status "Auto-assignment failed"; Device Partner is the `supplier`, else the
+  `partners` that could supply the model) above the Stock Waitlist
   card, both on `DataTable`. The design's "sample records are labelled" wording is dropped
   (no sample records).
 
@@ -298,8 +303,8 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
   updated) and Edit dialog (rhf + zod; name, description, what is included, validity, status;
   price read-only) in `SubscriptionPlanDialogs.tsx`.
 - [~] 🔌 A plan has one name, description, inclusion list and active flag for both cycles, so an
-  edit or toggle on one row changes both. Monthly validity is not in the API: it shows a fixed
-  30 days and its input is disabled.
+  edit or toggle on one row changes both. The monthly row's validity is the plan's
+  `monthlyValidityDays` (1-366), edited as "Monthly validity (days)".
 - [x] Installation Price card: Enterprise Customer and Owner-Operator prices only, saved directly
   with "Save installation price" and a "Last updated" date. The Telecom Master SIM price field
   and the reason / effective-date dialog are removed (the SIM price is left unchanged on save).
@@ -310,7 +315,7 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
   linked quotation, delivery, totals and "Payment Method used"; payments add amount, date,
   method and linked quotation. Customer type, billing email, line-item table, tax totals and the
   payment provider / reconciliation fields are no longer shown.
-- [~] 🔌 A payment's breakdown has no validity, so its "charged per device for … days" shows "-".
+- [x] A payment's "charged per device for … days" reads the breakdown's `validityDays`.
 
 ## 15. Settings matched exactly — design app `/platform/settings` (9 Dec 2026)
 
@@ -323,6 +328,5 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
 - [x] Team & Access: Account & Security gains **Portal Session Timeout** (15 minutes … 8 hours),
   saved to the platform-wide `security.sessionTimeoutMinutes`. Permission rows carry the design's
   shield row icon; cell tooltips use its wording ("Granted, role can perform this action").
-- [~] 🔌 The API has no 4-hour session timeout, so that option is shown disabled.
 - [x] Notifications: the Device Approvals event category is removed (not in the design).
 - [x] My Profile description uses the design's wording.

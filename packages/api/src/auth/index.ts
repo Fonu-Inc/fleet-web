@@ -45,6 +45,8 @@ import {
   getSystemInstallationJobs,
   getSystemInstallationJob,
   getSystemInstallers,
+  getSystemInstallerReports,
+  reportSystemInstaller,
   reactivateSystemInstaller,
   resendSystemInstallerInvite,
   suspendSystemInstaller,
@@ -413,6 +415,8 @@ import type {
   AIRequestsQuery,
   SystemInstallationJobsQuery,
   SystemInstallersQuery,
+  SystemInstallerReportsQuery,
+  SystemOnboardingApplicationsSummaryQuery,
   AIUsageQuery,
   ActivityLogQuery,
   CommunicationChannel,
@@ -510,6 +514,7 @@ export const AUTH_QUERY_KEY = {
   systemInstallationJobs: (payload?: SystemInstallationJobsQuery) => ['systemInstallationJobs', payload],
   systemInstallationJob: (id: string) => ['systemInstallationJob', id],
   systemInstallersList: (payload?: SystemInstallersQuery) => ['systemInstallers', 'list', payload],
+  systemInstallerReports: (payload?: SystemInstallerReportsQuery) => ['systemInstallers', 'reports', payload],
   systemAdminInvites: ['systemAdminInvites'],
 
   systemSecurityOverview: ['systemSecurityOverview'],
@@ -695,6 +700,8 @@ export const AUTH_QUERY_KEY = {
   systemTenantDocuments: (id: string) => ['systemTenantDocuments', id],
   systemTenantAuditLog: (id: string) => ['systemTenantAuditLog', id],
   systemOnboardingApplicationsSummary: ['systemOnboardingApplicationsSummary'],
+  systemOnboardingApplicationsSummaryFiltered: (payload?: SystemOnboardingApplicationsSummaryQuery) =>
+    payload ? ['systemOnboardingApplicationsSummary', payload] : ['systemOnboardingApplicationsSummary'],
 } as const
 
 // Public auth/session
@@ -791,6 +798,14 @@ export function getSystemInstallersQueryOptions(payload?: SystemInstallersQuery)
   })
 }
 
+export function getSystemInstallerReportsQueryOptions(payload?: SystemInstallerReportsQuery) {
+  return queryOptions({
+    queryKey: AUTH_QUERY_KEY.systemInstallerReports(payload),
+    queryFn: () => getSystemInstallerReports(payload),
+    placeholderData: keepPreviousData,
+  })
+}
+
 export function getSystemInstallationJobQueryOptions(id: string) {
   return queryOptions({
     queryKey: AUTH_QUERY_KEY.systemInstallationJob(id),
@@ -825,6 +840,10 @@ export function useReactivateSystemInstaller() {
 
 export function useResendSystemInstallerInvite() {
   return useMutation({ mutationFn: resendSystemInstallerInvite, onSuccess: refreshInstallers })
+}
+
+export function useReportSystemInstaller() {
+  return useMutation({ mutationFn: reportSystemInstaller, onSuccess: refreshInstallers })
 }
 
 export function useCreateSystemInstaller() {
@@ -3668,10 +3687,10 @@ export function getSystemTenantAuditLogQueryOptions(id: string) {
   })
 }
 
-export function getSystemOnboardingApplicationsSummaryQueryOptions() {
+export function getSystemOnboardingApplicationsSummaryQueryOptions(payload?: SystemOnboardingApplicationsSummaryQuery) {
   return queryOptions({
-    queryKey: AUTH_QUERY_KEY.systemOnboardingApplicationsSummary,
-    queryFn: getSystemOnboardingApplicationsSummary,
+    queryKey: AUTH_QUERY_KEY.systemOnboardingApplicationsSummaryFiltered(payload),
+    queryFn: () => getSystemOnboardingApplicationsSummary(payload),
   })
 }
 

@@ -313,8 +313,7 @@ export function DeviceModelApprovalTab() {
       id: "imei",
       header: "IMEI Number",
       meta: { className: "font-mono text-sm" },
-      // ponytail: a submitted model carries no IMEI in the API
-      cell: () => "-",
+      cell: ({ row: { original: r } }) => r.sampleImei || "-",
     },
     {
       id: "deviceType",
@@ -447,6 +446,9 @@ export function DeviceModelApprovalTab() {
                 },
                 {
                   header: "Model", accessor: (r: AdminPartnerModel) => r.model,
+                },
+                {
+                  header: "IMEI Number", accessor: (r: AdminPartnerModel) => r.sampleImei ?? "",
                 },
                 {
                   header: "Device Type", accessor: (r: AdminPartnerModel) => r.deviceType,

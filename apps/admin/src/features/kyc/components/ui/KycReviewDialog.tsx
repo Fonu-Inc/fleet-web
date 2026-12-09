@@ -2,7 +2,10 @@ import type { KycDocumentInfo } from "@truckmoov/api/auth/device-partner";
 import type { ReactNode } from "react";
 import type { KycSubmission } from "@/features/kyc/utils/kycSubmissions";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQuery } from "@tanstack/react-query";
 import {
+  adminDevicePartnerQueryOptions,
+  adminInstallerKycQueryOptions,
   adminPartnerRequests,
   useDecideDevicePartnerKyc,
   useDecideInstallerKyc,
@@ -23,6 +26,7 @@ import {
 import {
   Form, FormControl, FormField, FormItem, FormLabel, FormMessage,
 } from "@/components/shadcn/form";
+import { Skeleton } from "@/components/shadcn/skeleton";
 import { Textarea } from "@/components/shadcn/textarea";
 import { usePreferences } from "@/contexts/PreferencesContext";
 import { capabilityLabel } from "@/features/installers/installerOptions";
@@ -189,14 +193,26 @@ export function KycReviewDialog({
   ] = useState(false);
   const decidePartner = useDecideDevicePartnerKyc();
   const decideInstaller = useDecideInstallerKyc();
+  const isPartner = submission?.type === "Device Partner";
+  const partnerQuery = useQuery({
+    ...adminDevicePartnerQueryOptions(submission?.id ?? ""),
+    enabled: !!submission && isPartner,
+  });
+  const installerQuery = useQuery({
+    ...adminInstallerKycQueryOptions(submission?.id ?? ""),
+    enabled: !!submission && !isPartner,
+  });
   if (!submission)
     return null;
 
-  const {
-    kyc, type,
-  } = submission;
+  const { type } = submission;
+  const partner = partnerQuery.data;
+  const detail = isPartner ? partnerQuery : installerQuery;
+  const kyc = isPartner ? partner?.kyc : installerQuery.data;
   const f = kyc?.fields ?? {};
-  const isPartner = type === "Device Partner";
+  const checks = kyc?.checks ?? submission.checks;
+  const failed = kyc?.failed ?? submission.failed;
+  const decidable = submission.status === "manual_review" || failed;
   const pending = decidePartner.isPending || decideInstaller.isPending;
 
   const decide = (approve: boolean, reason?: string) => {
@@ -266,28 +282,47 @@ export function KycReviewDialog({
               <p className="font-semibold">{`${type} KYC`}</p>
               <p className="text-xs text-muted-foreground">
                 {`Submitted ${formatDayMonthYearTimeInTimezone(
-                  kyc?.submittedAt,
+                  submission.submittedAt,
                   timezone,
                   "-",
                 )}`}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <KycStatusBadge status={submission.status} />
+              <KycStatusBadge
+                status={submission.status}
+                failed={failed}
+              />
             </div>
           </div>
 
-          {submission.status === "manual_review" && (
+          {decidable && (
             <>
               <div className="flex gap-3 rounded-xl border border-warning/40 bg-warning/10 p-4">
                 <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-                <div>
-                  <p className="font-medium">Automatic check failed</p>
-                  <p className="text-xs text-muted-foreground">
-                    {/* ponytail: the API does not say which check failed; decisionReason is shown when it does */}
-                    {kyc?.decisionReason ? `${kyc.decisionReason} ` : ""}
-                    This KYC was not decided by the system. Check the details below, then approve or reject it yourself.
-                  </p>
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div>
+                    <p className="font-medium">Automatic check failed</p>
+                    <p className="text-xs text-muted-foreground">
+                      {submission.decisionReason ? `${submission.decisionReason} ` : ""}
+                      {failed
+                        ? "The registry checks rejected this KYC. Check the details below; you can still approve it."
+                        : "This KYC was not decided by the system. Check the details below, then approve or reject it yourself."}
+                    </p>
+                  </div>
+                  {checks.length > 0 && (
+                    <ul className="space-y-1 text-xs">
+                      {checks.map(c => (
+                        <li
+                          key={c.check}
+                          className="flex flex-wrap justify-between gap-2"
+                        >
+                          <span>{c.label}</span>
+                          <span className="font-medium">{c.verdict}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </div>
               {rejecting
@@ -323,67 +358,94 @@ export function KycReviewDialog({
             </>
           )}
 
-          {isPartner
-            ? (
-                <>
-                  <Section title="Company Profile">
-                    <Field label="Company Name">{text(f.companyName ?? submission.company)}</Field>
-                    <Field label="Registration Number">{text(f.cacNumber)}</Field>
-                    <Field label="Tax Identification Number">{text(f.tin)}</Field>
-                    {/* ponytail: the admin partner API sends no logo */}
-                    <Field label="Company Logo">-</Field>
-                  </Section>
-                  <Section title="Contact Information">
-                    <Field label="Contact Person">{text(f.contactName ?? submission.name)}</Field>
-                    <Field label="Email Address">{text(f.companyEmail ?? submission.email)}</Field>
-                    <Field label="Phone Number">{text(f.companyPhone ?? submission.phone)}</Field>
-                  </Section>
-                  <Section title="Business Address">
-                    <Field label="Address">{text(f.address)}</Field>
-                    <Field label="State">{text(f.state)}</Field>
-                    <Field label="City">{text(f.city)}</Field>
-                  </Section>
-                </>
-              )
-            : (
-                <>
-                  <Section title="Profile">
-                    <Field label="First Name">{text(f.firstName ?? submission.name.split(" ")[0])}</Field>
-                    <Field label="Last Name">{text(f.lastName)}</Field>
-                    <Field label="Email Address">{text(f.email ?? submission.email)}</Field>
-                    <Field label="Phone Number">{text(f.phoneNumber ?? submission.phone)}</Field>
-                  </Section>
-                  <Section title="Location and Service Areas">
-                    <Field label="State">{text(f.state)}</Field>
-                    <Field label="City">{text(f.city)}</Field>
-                    <Field label="Local Government Area">{text(f.lga)}</Field>
-                    <Field label="Service Areas">{joined(list(f.serviceAreas))}</Field>
-                    <Field label="Installer Capabilities">{joined(list(f.capabilities).map(capabilityLabel))}</Field>
-                  </Section>
-                  <Section title="Working Schedule">
-                    <Field label="Working Days">{joined(list(f.workingDays).map(dayLabel))}</Field>
-                    <Field label="Available Time Slots">{joined(list(f.timeSlots).map(slotLabel))}</Field>
-                  </Section>
-                  <Section title="Identification">
-                    <Field label="Identification Type">{ID_TYPE_LABEL[String(f.idType)] ?? "-"}</Field>
-                    <Field label="Identification Number">{text(f.idNumber)}</Field>
-                  </Section>
-                </>
-              )}
+          {detail.isLoading && <Skeleton className="h-48 w-full rounded-xl" />}
+          {detail.isError && (
+            <div className="flex items-center gap-2 rounded-xl border p-4 text-muted-foreground">
+              Couldn't load the KYC details.
+              <Button
+                variant="link"
+                className="h-auto p-0"
+                onClick={() => void detail.refetch()}
+              >
+                Try again
+              </Button>
+            </div>
+          )}
 
-          <section className="space-y-3 rounded-xl border p-4">
-            <h3 className="text-sm font-semibold">Documents</h3>
-            <ul className="space-y-2">
-              {(isPartner ? PARTNER_DOCUMENTS : INSTALLER_DOCUMENTS).map(docType => (
-                <DocumentRow
-                  key={docType}
-                  label={DOCUMENT_LABEL[docType] ?? docType}
-                  doc={kyc?.documents[docType]}
-                  onOpen={() => void openDocument(docType)}
-                />
-              ))}
-            </ul>
-          </section>
+          {detail.isLoading || detail.isError
+            ? null
+            : isPartner
+              ? (
+                  <>
+                    <Section title="Company Profile">
+                      <Field label="Company Name">{text(f.companyName ?? submission.company)}</Field>
+                      <Field label="Registration Number">{text(f.cacNumber)}</Field>
+                      <Field label="Tax Identification Number">{text(f.tin)}</Field>
+                      <Field label="Company Logo">
+                        {partner?.logoUrl
+                          ? (
+                              <img
+                                src={partner.logoUrl}
+                                alt={`${submission.company ?? submission.name} logo`}
+                                className="h-12 w-12 rounded-md border object-contain"
+                              />
+                            )
+                          : "-"}
+                      </Field>
+                    </Section>
+                    <Section title="Contact Information">
+                      <Field label="Contact Person">{text(f.contactName ?? partner?.contactName)}</Field>
+                      <Field label="Email Address">{text(f.companyEmail ?? partner?.email ?? submission.email)}</Field>
+                      <Field label="Phone Number">{text(f.companyPhone ?? partner?.phoneNumber)}</Field>
+                    </Section>
+                    <Section title="Business Address">
+                      <Field label="Address">{text(f.address)}</Field>
+                      <Field label="State">{text(f.state)}</Field>
+                      <Field label="City">{text(f.city)}</Field>
+                    </Section>
+                  </>
+                )
+              : (
+                  <>
+                    <Section title="Profile">
+                      <Field label="First Name">{text(f.firstName ?? submission.name.split(" ")[0])}</Field>
+                      <Field label="Last Name">{text(f.lastName)}</Field>
+                      <Field label="Email Address">{text(f.email ?? submission.email)}</Field>
+                      <Field label="Phone Number">{text(f.phoneNumber)}</Field>
+                    </Section>
+                    <Section title="Location and Service Areas">
+                      <Field label="State">{text(f.state)}</Field>
+                      <Field label="City">{text(f.city)}</Field>
+                      <Field label="Local Government Area">{text(f.lga)}</Field>
+                      <Field label="Service Areas">{joined(list(f.serviceAreas))}</Field>
+                      <Field label="Installer Capabilities">{joined(list(f.capabilities).map(capabilityLabel))}</Field>
+                    </Section>
+                    <Section title="Working Schedule">
+                      <Field label="Working Days">{joined(list(f.workingDays).map(dayLabel))}</Field>
+                      <Field label="Available Time Slots">{joined(list(f.timeSlots).map(slotLabel))}</Field>
+                    </Section>
+                    <Section title="Identification">
+                      <Field label="Identification Type">{ID_TYPE_LABEL[String(f.idType)] ?? "-"}</Field>
+                      <Field label="Identification Number">{text(f.idNumber)}</Field>
+                    </Section>
+                  </>
+                )}
+
+          {kyc && (
+            <section className="space-y-3 rounded-xl border p-4">
+              <h3 className="text-sm font-semibold">Documents</h3>
+              <ul className="space-y-2">
+                {(isPartner ? PARTNER_DOCUMENTS : INSTALLER_DOCUMENTS).map(docType => (
+                  <DocumentRow
+                    key={docType}
+                    label={DOCUMENT_LABEL[docType] ?? docType}
+                    doc={kyc.documents[docType]}
+                    onOpen={() => void openDocument(docType)}
+                  />
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
       </DialogContent>
     </Dialog>
