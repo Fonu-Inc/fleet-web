@@ -4,8 +4,8 @@ import {
   minutesBetween,
 } from "@truckmoov/app-core/utils/time-utils";
 
-// Design app Assigned Devices: every assigned device reads Active, Inactive or Suspended.
-export type AssignedDeviceStatus = "active" | "inactive" | "suspended";
+// Design app Assigned Devices: every assigned device reads Active, Inactive, Suspended or Failed.
+export type AssignedDeviceStatus = "active" | "inactive" | "suspended" | "failed";
 
 export const deviceStatusOptions = [
   {
@@ -24,24 +24,28 @@ export const deviceStatusOptions = [
     value: "suspended",
     label: "Suspended",
   },
+  {
+    value: "failed",
+    label: "Failed",
+  },
 ];
 
 export const statusLabels: Record<AssignedDeviceStatus, string> = {
   active: "Active",
   inactive: "Inactive",
   suspended: "Suspended",
+  failed: "Failed",
 };
 
-export const statusClasses: Record<AssignedDeviceStatus, string> = {
-  active: "bg-success/10 text-success",
-  inactive: "bg-muted text-muted-foreground",
-  suspended: "bg-destructive/10 text-destructive",
-};
-
-/** Suspended wins; otherwise the server's `active` bucket is Active and everything else Inactive. */
-export function assignedDeviceStatus(device: Pick<SystemDeviceInventoryItem, "bucket" | "lifecycleStatus" | "operationalStatus">): AssignedDeviceStatus {
+/**
+ * Suspended wins; a device that failed to register with the tracking network is Failed;
+ * otherwise the server's `active` bucket is Active and everything else Inactive.
+ */
+export function assignedDeviceStatus(device: Pick<SystemDeviceInventoryItem, "bucket" | "lifecycleStatus" | "operationalStatus" | "provisionStatus">): AssignedDeviceStatus {
   if (device.operationalStatus === "suspended" || device.lifecycleStatus === "suspended")
     return "suspended";
+  if (isRetryableProvisionFailure(device))
+    return "failed";
   return device.bucket === "active" ? "active" : "inactive";
 }
 

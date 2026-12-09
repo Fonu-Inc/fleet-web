@@ -264,3 +264,21 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
   `manual_review`, `verified` and `rejected` appear; `verifying` is still being checked automatically.
 - [~] Document file names open the document (the design has no way to); the installer ID document
   drops the design's "(Optional)" because the API requires it.
+
+## 13. Devices page matched exactly — design app `/platform/devices` (9 Dec 2026)
+
+- [x] Three tabs as the design: Assigned Devices, Device Approval, Stock Waitlist. The **Device
+  Request** tab is removed; device requests are now only listed (read-only) on Order Management's
+  `/device-provisioning`, so admins can no longer approve or reject them.
+- [x] Assigned Devices: five KPIs (adds **Failed** = `summary.failedProvision`), design card,
+  Cpu row icon, Failed status (tracking-network registration failed; the reason is the badge
+  tooltip), dates as `dd/MM/yyyy, HH:mm:ss`. Removed: Record Assignment (and its dialog), Retry
+  failed registrations, Retry registration. Send test telemetry stays, dev builds only.
+- [~] 🔌 No failed-registration filter in the API: the Failed status option loads one 100-row page
+  and filters it in the browser.
+- [x] Device Approval: KPIs, card and `DataTable`; Manufacturer / Model in one column
+  (`model · vN`), Cpu row icon, IMEI Number shows "-" (a model has no IMEI).
+- [x] Stock Waitlist: five KPIs (adds Failed Assignments), a **Failed Automatic Assignments** card
+  (rows with status "Auto-assignment failed"; Device Partner shows "-") above the Stock Waitlist
+  card, both on `DataTable`. The design's "sample records are labelled" wording is dropped
+  (no sample records).

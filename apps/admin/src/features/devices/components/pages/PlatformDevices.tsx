@@ -1,5 +1,4 @@
 import {
-  ClipboardCheck,
   Cpu,
   Hourglass,
   ShieldCheck,
@@ -12,7 +11,6 @@ import {
   TabsTrigger,
 } from "@/components/shadcn/tabs";
 import { DeviceModelApprovalTab } from "@/features/devices/components/ui/DeviceModelApprovalTab";
-import { DeviceSetupRequestsQueue } from "@/features/devices/components/ui/DeviceSetupRequestsQueue";
 import { DeviceStockWaitlist } from "@/features/devices/components/ui/DeviceStockWaitlist";
 import { PlatformDeviceManagement } from "@/features/devices/components/ui/PlatformDeviceManagement";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
@@ -29,13 +27,9 @@ const TAB_HEADINGS: Record<string, {
     title: "Device Approval",
     description: "Review the device models submitted by device partners, then approve or reject each request.",
   },
-  "approval": {
-    title: "Device Requests",
-    description: "Review and manage device requests submitted by customers, including their request status and approval progress.",
-  },
   "waitlist": {
     title: "Stock Waitlist",
-    description: "See who is waiting for a device model, how many units are still needed, and stock reserved for them before approval.",
+    description: "See who is waiting for a device model, how many units are still needed, and stock reserved for them.",
   },
 };
 
@@ -72,13 +66,6 @@ export default function PlatformDevices() {
               Device Approval
             </TabsTrigger>
             <TabsTrigger
-              value="approval"
-              className="flex items-center gap-2"
-            >
-              <ClipboardCheck className="h-4 w-4" />
-              Device Request
-            </TabsTrigger>
-            <TabsTrigger
               value="waitlist"
               className="flex items-center gap-2"
             >
@@ -105,13 +92,6 @@ export default function PlatformDevices() {
           className="mt-4"
         >
           <DeviceModelApprovalTab />
-        </TabsContent>
-
-        <TabsContent
-          value="approval"
-          className="mt-4"
-        >
-          <DeviceSetupRequestsQueue />
         </TabsContent>
 
         <TabsContent

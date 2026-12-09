@@ -1,3 +1,4 @@
+import type { ColumnDef } from "@tanstack/react-table";
 import type {
   AdminPartnerModel, PartnerModelStatus,
 } from "@truckmoov/api/auth/device-partner";
@@ -11,16 +12,13 @@ import {
 } from "@truckmoov/api/auth/device-partner";
 import { formatDayMonthYearTimeInTimezone } from "@truckmoov/app-core/utils/time-utils";
 import {
-  AlertTriangle, Bluetooth, CheckCircle2, ClipboardList, Clock, Eye, Fuel, Gauge, Hand, Hourglass, Lock, MoreHorizontal, Network, Send, ShieldCheck, Tag, Thermometer, XCircle,
+  AlertTriangle, Bluetooth, CheckCircle2, CircleCheck, CircleX, ClipboardList, Clock, Cpu, Eye, Fuel, Gauge, Hand, Hourglass, Lock, MoreHorizontal, Network, Send, ShieldCheck, Tag, Thermometer, XCircle,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { StatCard } from "@/components/dashboard/StatCard";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
-import {
-  Card, CardContent, CardDescription, CardHeader, CardTitle,
-} from "@/components/shadcn/card";
+import { DataTable } from "@/components/shadcn/data-table";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/shadcn/dialog";
@@ -36,6 +34,7 @@ import { TableToolbar } from "@/components/shadcn/table-toolbar";
 import { Textarea } from "@/components/shadcn/textarea";
 import { usePreferences } from "@/contexts/PreferencesContext";
 import { cn } from "@/lib/utils";
+import { KpiTile } from "@/shared/components/ui/KpiTile";
 
 const STATUS_LABEL = {
   waiting: "Waiting for Approval",
@@ -283,47 +282,157 @@ export function DeviceModelApprovalTab() {
     );
   };
 
+  const columns: ColumnDef<AdminPartnerModel>[] = [
+    {
+      id: "brand",
+      header: "Brand Name",
+      meta: { className: "font-medium" },
+      cell: ({ row: { original: r } }) => (
+        <div className="flex items-center gap-3">
+          <span
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+            aria-hidden="true"
+          >
+            <Cpu className="h-5 w-5" />
+          </span>
+          {r.brand || "-"}
+        </div>
+      ),
+    },
+    {
+      id: "model",
+      header: "Manufacturer / Model",
+      cell: ({ row: { original: r } }) => (
+        <>
+          <div className="font-medium">{r.manufacturer}</div>
+          <p className="text-xs text-muted-foreground">{`${r.model} · v${reviewed(r).version}`}</p>
+        </>
+      ),
+    },
+    {
+      id: "imei",
+      header: "IMEI Number",
+      meta: { className: "font-mono text-sm" },
+      // ponytail: a submitted model carries no IMEI in the API
+      cell: () => "-",
+    },
+    {
+      id: "deviceType",
+      header: "Device Type",
+      cell: ({ row: { original: r } }) => r.deviceType || "-",
+    },
+    {
+      id: "features",
+      header: "Features",
+      cell: ({ row: { original: r } }) => (
+        <div className="flex flex-nowrap gap-1.5">
+          {r.features.length ? r.features.map(f => (
+            <FeatureChip
+              key={f}
+              name={f}
+            />
+          )) : <span className="text-sm text-muted-foreground">Basic</span>}
+        </div>
+      ),
+    },
+    {
+      id: "partner",
+      header: "Device Partner",
+      cell: ({ row: { original: r } }) => r.partner.companyName,
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: ({ row: { original: r } }) => <StatusBadge value={reviewStatus(r)} />,
+    },
+    {
+      id: "createdAt",
+      header: "Date Added",
+      cell: ({ row: { original: r } }) => stamp(r.createdAt),
+    },
+    {
+      id: "action",
+      header: "Action",
+      meta: { className: "text-right" },
+      cell: ({ row: { original: r } }) => (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              aria-label={`Actions for ${name(r)}`}
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => setOpenId(r.id)}>
+              <Eye className="mr-2 h-4 w-4" />
+              View Details
+            </DropdownMenuItem>
+            {needsReview(r) && (
+              <>
+                <DropdownMenuItem onClick={() => approve(r)}>
+                  <CheckCircle2 className="mr-2 h-4 w-4" />
+                  Approve
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="text-destructive focus:text-destructive"
+                  onClick={() => startReject(r)}
+                >
+                  <XCircle className="mr-2 h-4 w-4" />
+                  Reject
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard
-          title="Total Requests"
+        <KpiTile
+          label="Total Requests"
           value={requests.length}
           icon={ClipboardList}
           loading={query.isLoading}
         />
-        <StatCard
-          title="Waiting for Approval"
+        <KpiTile
+          label="Waiting for Approval"
           value={count("Waiting for Approval")}
           icon={Hourglass}
-          variant="warning"
+          tone="warning"
           loading={query.isLoading}
         />
-        <StatCard
-          title="Approved"
+        <KpiTile
+          label="Approved"
           value={count("Approved")}
-          icon={CheckCircle2}
-          variant="success"
+          icon={CircleCheck}
+          tone="success"
           loading={query.isLoading}
         />
-        <StatCard
-          title="Rejected"
+        <KpiTile
+          label="Rejected"
           value={count("Rejected")}
-          icon={XCircle}
-          variant="warning"
+          icon={CircleX}
+          tone="warning"
           loading={query.isLoading}
         />
       </div>
 
-      <Card>
-        <CardHeader className="space-y-3 pb-4">
+      <div className="rounded-2xl surface-sleek text-card-foreground min-w-0">
+        <div className="flex flex-col p-6 space-y-3 pb-4">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <CardTitle className="flex items-center gap-2">
+              <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
                 <ShieldCheck className="h-5 w-5 text-primary" />
                 Device Model Requests
-              </CardTitle>
-              <CardDescription>Device models submitted by device partners for approval.</CardDescription>
+              </h3>
+              <p className="text-sm text-muted-foreground">Device models submitted by device partners for approval.</p>
             </div>
             <ExportButton
               rows={shown}
@@ -377,128 +486,24 @@ export function DeviceModelApprovalTab() {
             filterValues={filters}
             onFiltersApply={setFilters}
           />
-        </CardHeader>
-        <CardContent>
+        </div>
+        <div className="p-6 pt-0">
           <div className="overflow-x-auto rounded-lg border">
-            <Table className="w-max min-w-full [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap [&_td]:px-5 [&_th]:px-5">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Brand Name</TableHead>
-                  <TableHead>Manufacturer</TableHead>
-                  <TableHead>Model</TableHead>
-                  <TableHead>Device Type</TableHead>
-                  <TableHead>Features</TableHead>
-                  <TableHead>Device Partner</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Date Added</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {query.isLoading && (
-                  <TableRow>
-                    <TableCell
-                      colSpan={9}
-                      className="py-8 text-center text-muted-foreground"
-                    >
-                      Loading device models…
-                    </TableCell>
-                  </TableRow>
-                )}
-                {query.isError && (
-                  <TableRow>
-                    <TableCell
-                      colSpan={9}
-                      className="py-8 text-center text-muted-foreground"
-                    >
-                      {query.error.message}
-                      {" "}
-                      <Button
-                        variant="link"
-                        className="h-auto p-0"
-                        onClick={() => void query.refetch()}
-                      >
-                        Try again
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                )}
-                {query.isSuccess && !shown.length && (
-                  <TableRow>
-                    <TableCell
-                      colSpan={9}
-                      className="py-8 text-center text-muted-foreground"
-                    >
-                      {requests.length ? "No device models match your search." : "No device models have been submitted for approval yet."}
-                    </TableCell>
-                  </TableRow>
-                )}
-                {shown.map(r => (
-                  <TableRow key={r.id}>
-                    <TableCell className="font-medium">{r.brand || "—"}</TableCell>
-                    <TableCell>{r.manufacturer}</TableCell>
-                    <TableCell>
-                      <div>{r.model}</div>
-                      <p className="text-xs text-muted-foreground">{r.pendingRevision ? `New version v${r.pendingRevision.version}` : `v${r.version}`}</p>
-                    </TableCell>
-                    <TableCell>{r.deviceType || "—"}</TableCell>
-                    <TableCell>
-                      <div className="flex flex-nowrap gap-1.5">
-                        {r.features.length ? r.features.map(f => (
-                          <FeatureChip
-                            key={f}
-                            name={f}
-                          />
-                        )) : <span className="text-sm text-muted-foreground">Basic</span>}
-                      </div>
-                    </TableCell>
-                    <TableCell>{r.partner.companyName}</TableCell>
-                    <TableCell>
-                      <StatusBadge value={reviewStatus(r)} />
-                    </TableCell>
-                    <TableCell>{stamp(r.createdAt)}</TableCell>
-                    <TableCell className="text-right">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8"
-                            aria-label={`Actions for ${name(r)}`}
-                          >
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => setOpenId(r.id)}>
-                            <Eye className="mr-2 h-4 w-4" />
-                            View Details
-                          </DropdownMenuItem>
-                          {needsReview(r) && (
-                            <>
-                              <DropdownMenuItem onClick={() => approve(r)}>
-                                <CheckCircle2 className="mr-2 h-4 w-4" />
-                                Approve
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                className="text-destructive focus:text-destructive"
-                                onClick={() => startReject(r)}
-                              >
-                                <XCircle className="mr-2 h-4 w-4" />
-                                Reject
-                              </DropdownMenuItem>
-                            </>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DataTable
+              columns={columns}
+              data={shown}
+              className="w-max min-w-full"
+              isLoading={query.isLoading}
+              isError={query.isError}
+              errorMessage={query.error?.message ?? "Couldn't load device models."}
+              onRetry={() => void query.refetch()}
+              hasActiveFilters={requests.length > 0}
+              emptyState="No device models have been submitted for approval yet."
+              filteredEmptyState="No device models match your search."
+            />
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       <Dialog
         open={!!open}

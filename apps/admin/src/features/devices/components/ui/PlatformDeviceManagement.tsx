@@ -16,7 +16,6 @@ import {
   getSystemSimsQueryOptions,
   getSystemTenantsQueryOptions,
   useReinstateSystemDevice,
-  useRetryDeviceProvisioning,
   useSuspendSystemDevice,
 } from "@truckmoov/api/auth";
 import { downloadBlob } from "@truckmoov/app-core/utils/general-utils";
@@ -26,20 +25,19 @@ import {
   Ban,
   Building2,
   CheckCircle,
-  CheckCircle2,
+  CircleCheck,
+  CirclePause,
+  CircleX,
   Cpu,
   Download,
   Eye,
   MoreHorizontal,
-  PauseCircle,
   Pencil,
   Radio,
-  RefreshCw,
   Search,
   Signal,
   SignalLow,
   SignalZero,
-  UserPlus,
   XCircle,
 } from "lucide-react";
 import {
@@ -48,22 +46,13 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
-import { StatCard } from "@/components/dashboard/StatCard";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/shadcn/card";
 import { DataTable } from "@/components/shadcn/data-table";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/shadcn/dropdown-menu";
 import { Input } from "@/components/shadcn/input";
@@ -78,23 +67,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
-import { Skeleton } from "@/components/shadcn/skeleton";
 import { useDebouncedValue } from "@/features/communications/useDebouncedValue";
+import { cn } from "@/lib/utils";
 import { PageActions } from "@/shared/components/layout/PageTitle";
-import { useConfirmAction } from "@/shared/hooks/useConfirmAction";
+import { KpiTile } from "@/shared/components/ui/KpiTile";
+import { statusToneClass } from "@/shared/utils/statusTone";
 import { DeviceDetailSheet } from "./management/DeviceDetailSheet";
 import {
   assignedDeviceStatus,
   deviceStatusOptions,
   formatLastSeen,
-  isRetryableProvisionFailure,
   LAST_SEEN_DAYS,
   provisionFailureMessage,
-  statusClasses,
   statusLabels,
 } from "./management/deviceStatus";
 import { EditDeviceDialog } from "./management/EditDeviceDialog";
-import { RecordDeviceAssignmentDialog } from "./management/RecordDeviceAssignmentDialog";
 import { SendTestTelemetryDialog } from "./management/SendTestTelemetryDialog";
 
 // A testing aid the API refuses outside test environments, so production builds leave it out.
@@ -128,10 +115,6 @@ export function PlatformDeviceManagement() {
   const manufacturersQuery = useQuery(getSystemDeviceManufacturersQueryOptions("all"));
   const suspendMutation = useSuspendSystemDevice();
   const reinstateMutation = useReinstateSystemDevice();
-  const retryMutation = useRetryDeviceProvisioning();
-  const {
-    confirm, confirmDialog,
-  } = useConfirmAction();
 
   const [
     searchQuery,
@@ -162,10 +145,6 @@ export function PlatformDeviceManagement() {
     setEditingDevice,
   ] = useState<PlatformDevice | null>(null);
   const [
-    assignmentOpen,
-    setAssignmentOpen,
-  ] = useState(false);
-  const [
     telemetryOpen,
     setTelemetryOpen,
   ] = useState(false);
@@ -182,6 +161,8 @@ export function PlatformDeviceManagement() {
   const manufacturer = filterDraft.manufacturer?.enabled ? filterDraft.manufacturer.value : undefined;
   const lastSeen = filterDraft.lastSeen?.enabled && filterDraft.lastSeen.value ? LAST_SEEN_DAYS[filterDraft.lastSeen.value] : undefined;
   // The API has no Suspended bucket: Suspended filters on the lifecycle state, Active and Inactive on the bucket.
+  // ponytail: nor a failed-registration filter, so Failed loads one wide page and filters it here.
+  const failedOnly = statusFilter === "failed";
   const filters: NonNullable<SystemDevicesQuery["params"]> = {
     scope: SCOPE,
     search: debouncedSearch || undefined,
@@ -193,7 +174,7 @@ export function PlatformDeviceManagement() {
     hideFaulty: true,
   };
   const {
-    page, pageSize, pagination, setPage,
+    page: serverPage, pageSize, pagination, setPage,
   } = useServerPagination(
     [
       debouncedSearch,
@@ -204,18 +185,20 @@ export function PlatformDeviceManagement() {
     ],
     50,
   );
+  const page = failedOnly ? 1 : serverPage;
   const devicesQuery = useQuery({
     ...getSystemDevicesQueryOptions({
       params: {
         ...filters,
         page,
-        limit: pageSize,
+        limit: failedOnly ? 100 : pageSize,
       },
     }),
     placeholderData: keepPreviousData,
   });
 
-  const devices = devicesQuery.data?.data.items ?? [];
+  const loaded = devicesQuery.data?.data.items ?? [];
+  const devices = failedOnly ? loaded.filter(d => assignedDeviceStatus(d) === "failed") : loaded;
   const deviceIds = devices.map(d => d.id).join(",");
   const simsQuery = useQuery({
     ...getSystemSimsQueryOptions({
@@ -252,14 +235,14 @@ export function PlatformDeviceManagement() {
               0,
               stats.all - stats.active - suspendedCount,
             ),
-        suspended: suspendedCount ?? "—",
+        suspended: suspendedCount ?? "-",
       }
     : undefined;
   const total = devicesQuery.data?.data.total ?? 0;
   // Last row of the last page was removed: step back to the last valid page.
   useEffect(
     () => {
-      if (devices.length === 0 && total > 0 && page > 1) {
+      if (!failedOnly && devices.length === 0 && total > 0 && page > 1) {
         setPage(Math.max(
           1,
           Math.ceil(total / pageSize),
@@ -267,6 +250,7 @@ export function PlatformDeviceManagement() {
       }
     },
     [
+      failedOnly,
       devices.length,
       total,
       page,
@@ -314,28 +298,7 @@ export function PlatformDeviceManagement() {
     );
   };
 
-  const retryRegistration = (deviceIds?: string[]) =>
-    retryMutation.mutateAsync(
-      deviceIds ? { deviceIds } : {},
-      {
-        onSuccess: res => toast.success(`${res.data.requeued} device(s) queued for registration retry`),
-        onError: error => toast.error(error.message),
-      },
-    ).catch(() => undefined);
-
   const failedCount = stats?.failedProvision;
-
-  const handleRetryAllFailed = () => {
-    confirm({
-      title: "Retry failed registrations?",
-      description: failedCount === undefined
-        ? "Every device that failed to register with the tracking network will be retried."
-        : `${failedCount} device(s) that failed to register with the tracking network will be retried.`,
-      confirmLabel: "Retry",
-      destructive: false,
-      onConfirm: () => retryRegistration(),
-    });
-  };
 
   const handleExport = async () => {
     setIsExporting(true);
@@ -358,13 +321,23 @@ export function PlatformDeviceManagement() {
     {
       id: "imei",
       header: "IMEI",
-      meta: { className: "whitespace-nowrap min-w-[150px]" },
-      cell: ({ row }) => <span className="font-mono text-sm whitespace-nowrap">{row.original.imei}</span>,
+      meta: { className: "min-w-[150px]" },
+      cell: ({ row }) => (
+        <div className="flex items-center gap-3">
+          <span
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+            aria-hidden="true"
+          >
+            <Cpu className="h-5 w-5" />
+          </span>
+          <span className="font-mono text-sm">{row.original.imei}</span>
+        </div>
+      ),
     },
     {
       id: "model",
       header: "Manufacturer / Model",
-      meta: { className: "whitespace-nowrap min-w-[150px]" },
+      meta: { className: "min-w-[150px]" },
       cell: ({ row }) => (
         <div>
           <p className="font-medium">{row.original.manufacturer}</p>
@@ -377,7 +350,7 @@ export function PlatformDeviceManagement() {
     {
       id: "tenant",
       header: "Tenant",
-      meta: { className: "whitespace-nowrap min-w-[170px]" },
+      meta: { className: "min-w-[170px]" },
       cell: ({ row }) => {
         const device = row.original;
         return (
@@ -392,7 +365,7 @@ export function PlatformDeviceManagement() {
                     {device.tenantName ?? "Unknown tenant"}
                   </span>
                 )
-              : <span className="text-xs text-muted-foreground">—</span>}
+              : <span className="text-xs text-muted-foreground">-</span>}
           </div>
         );
       },
@@ -400,7 +373,7 @@ export function PlatformDeviceManagement() {
     {
       id: "sim",
       header: "SIM Card",
-      meta: { className: "whitespace-nowrap min-w-[190px]" },
+      meta: { className: "min-w-[190px]" },
       cell: ({ row }) => {
         const sim = simByDevice[row.original.id];
         return sim
@@ -409,46 +382,49 @@ export function PlatformDeviceManagement() {
                 {[
                   sim.msisdn,
                   sim.carrier,
-                ].filter(Boolean).join(" · ") || "—"}
+                ].filter(Boolean).join(" · ") || "-"}
               </p>
             )
-          : <span className="text-xs text-muted-foreground">{simsLoading ? "…" : simsQuery.isError ? "—" : "No SIM linked"}</span>;
+          : <span className="text-xs text-muted-foreground">{simsLoading ? "…" : simsQuery.isError ? "-" : "No SIM linked"}</span>;
       },
     },
     {
       id: "status",
       header: "Status",
-      meta: { className: "whitespace-nowrap min-w-[110px]" },
+      meta: { className: "min-w-[110px]" },
       cell: ({ row }) => {
         const device = row.original;
-        const status = assignedDeviceStatus(device);
-        const provisionMessage = provisionFailureMessage(device);
+        const label = statusLabels[assignedDeviceStatus(device)];
         return (
-          <>
-            <Badge
-              variant="outline"
-              className={`border-transparent ${statusClasses[status]}`}
-            >
-              {statusLabels[status]}
-            </Badge>
-            {provisionMessage && (
-              <p
-                className="mt-1 max-w-[220px] whitespace-normal text-xs text-destructive"
-                title={device.provisionError ?? undefined}
-              >
-                {provisionMessage}
-              </p>
+          <Badge
+            variant="outline"
+            className={cn(
+              "rounded-full",
+              statusToneClass(label),
             )}
-          </>
+            title={provisionFailureMessage(device) ?? undefined}
+          >
+            {label}
+          </Badge>
         );
       },
     },
     {
       id: "signal",
       header: "Signal",
-      meta: { className: "whitespace-nowrap min-w-[90px]" },
+      meta: { className: "min-w-[90px]" },
       cell: ({ row }) => {
         const device = row.original;
+        if (assignedDeviceStatus(device) === "failed") {
+          return (
+            <span
+              className="text-muted-foreground"
+              title="Not registered with the tracking network"
+            >
+              -
+            </span>
+          );
+        }
         return (
           <div className="flex items-center gap-2">
             {getSignalIcon(
@@ -465,21 +441,21 @@ export function PlatformDeviceManagement() {
     {
       id: "lastSeen",
       header: "Last Seen",
-      meta: { className: "whitespace-nowrap min-w-[110px]" },
-      cell: ({ row }) => <span className="text-sm text-muted-foreground whitespace-nowrap">{formatLastSeen(row.original.lastSeen)}</span>,
+      meta: { className: "min-w-[110px]" },
+      cell: ({ row }) => <span className="text-sm text-muted-foreground">{formatLastSeen(row.original.lastSeen)}</span>,
     },
     {
       id: "assignedAt",
       header: "Date Assigned",
-      meta: { className: "whitespace-nowrap min-w-[170px]" },
+      meta: { className: "min-w-[170px]" },
       cell: ({ row }) => (
-        <span className="text-sm text-muted-foreground whitespace-nowrap">
+        <span className="text-sm text-muted-foreground">
           {row.original.tenantId && row.original.assignedAt
             ? formatWithPattern(
                 row.original.assignedAt,
-                "M/d/yyyy, h:mm:ss a",
+                "dd/MM/yyyy, HH:mm:ss",
               )
-            : "—"}
+            : "-"}
         </span>
       ),
     },
@@ -511,16 +487,6 @@ export function PlatformDeviceManagement() {
                 <Pencil className="h-4 w-4 mr-2" />
                 Edit Details
               </DropdownMenuItem>
-              {isRetryableProvisionFailure(device) && (
-                <DropdownMenuItem
-                  disabled={retryMutation.isPending}
-                  onClick={() => retryRegistration([device.id])}
-                >
-                  <RefreshCw className="h-4 w-4 mr-2" />
-                  Retry registration
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuSeparator />
               {device.tenantId && (
                 isSuspended
                   ? (
@@ -551,101 +517,67 @@ export function PlatformDeviceManagement() {
     },
   ];
 
-  const pageActions = (
-    <PageActions>
-      {!!failedCount && (
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={retryMutation.isPending}
-          onClick={handleRetryAllFailed}
-        >
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Retry failed registrations
-        </Button>
-      )}
-      {TEST_TELEMETRY && (
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => setTelemetryOpen(true)}
-        >
-          <Radio className="h-4 w-4 mr-2" />
-          Send test telemetry
-        </Button>
-      )}
-      <Button
-        size="sm"
-        onClick={() => setAssignmentOpen(true)}
-      >
-        <UserPlus className="h-4 w-4 mr-2" />
-        Record Assignment
-      </Button>
-    </PageActions>
-  );
-
-  if (devicesQuery.isLoading) {
-    return (
-      <>
-        {pageActions}
-        <Card>
-          <CardHeader>
-            <CardTitle>Assigned Devices</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-64 w-full" />
-            </div>
-          </CardContent>
-        </Card>
-      </>
-    );
-  }
-
   return (
     <div className="space-y-6">
-      {pageActions}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          title="All Devices"
+      {TEST_TELEMETRY && (
+        <PageActions>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setTelemetryOpen(true)}
+          >
+            <Radio className="h-4 w-4 mr-2" />
+            Send test telemetry
+          </Button>
+        </PageActions>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <KpiTile
+          label="All Devices"
           value={kpis?.all ?? 0}
           icon={Cpu}
           loading={!kpis}
         />
-        <StatCard
-          title="Active"
+        <KpiTile
+          label="Active"
           value={kpis?.active ?? 0}
-          icon={CheckCircle2}
-          variant="success"
+          icon={CircleCheck}
+          tone="success"
           loading={!kpis}
         />
-        <StatCard
-          title="Inactive"
+        <KpiTile
+          label="Inactive"
           value={kpis?.inactive ?? 0}
-          icon={PauseCircle}
-          variant="warning"
+          icon={CirclePause}
+          tone="warning"
           loading={!kpis}
         />
-        <StatCard
-          title="Suspended"
+        <KpiTile
+          label="Suspended"
           value={kpis?.suspended ?? 0}
           icon={Ban}
-          variant="danger"
+          tone="warning"
+          loading={!kpis}
+        />
+        <KpiTile
+          label="Failed"
+          value={failedCount ?? 0}
+          icon={CircleX}
+          tone="warning"
           loading={!kpis}
         />
       </div>
-      <Card>
-        <CardHeader className="pb-4">
+      <div className="rounded-2xl surface-sleek text-card-foreground min-w-0">
+        <div className="flex flex-col space-y-1.5 p-6 pb-4">
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div>
-              <CardTitle className="flex items-center gap-2">
+              <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
                 <Cpu className="h-5 w-5 text-primary" />
                 Assigned Devices
-              </CardTitle>
-              <CardDescription>
+              </h3>
+              <p className="text-sm text-muted-foreground">
                 Devices that have been assigned to tenants across the platform
-              </CardDescription>
+              </p>
             </div>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -660,8 +592,8 @@ export function PlatformDeviceManagement() {
               </Button>
             </div>
           </div>
-        </CardHeader>
-        <CardContent>
+        </div>
+        <div className="p-6 pt-0">
           <div className="flex flex-col gap-4 md:flex-row md:items-center mb-6">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -677,7 +609,7 @@ export function PlatformDeviceManagement() {
               onValueChange={setStatusFilter}
             >
               <SelectTrigger className="w-[180px]">
-                <SelectValue placeholder="All Status" />
+                <SelectValue placeholder="All Statuses" />
               </SelectTrigger>
               <SelectContent>
                 {deviceStatusOptions.map(s => (
@@ -753,17 +685,18 @@ export function PlatformDeviceManagement() {
               className="min-w-[1150px]"
               columns={columns}
               data={devices}
+              isLoading={devicesQuery.isLoading}
               isError={devicesQuery.isError && !devicesQuery.data}
               errorMessage="Unable to load devices."
               onRetry={() => devicesQuery.refetch()}
               hasActiveFilters={hasActiveFilters}
               emptyState="No devices assigned to tenants."
               filteredEmptyState="No devices match your filters."
-              pagination={pagination(devicesQuery.data?.data.total ?? 0)}
+              pagination={failedOnly ? undefined : pagination(devicesQuery.data?.data.total ?? 0)}
             />
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       <DeviceDetailSheet
         device={selectedDevice}
@@ -778,17 +711,12 @@ export function PlatformDeviceManagement() {
         open={!!editingDevice}
         onOpenChange={open => !open && setEditingDevice(null)}
       />
-      <RecordDeviceAssignmentDialog
-        open={assignmentOpen}
-        onOpenChange={setAssignmentOpen}
-      />
       {TEST_TELEMETRY && (
         <SendTestTelemetryDialog
           open={telemetryOpen}
           onOpenChange={setTelemetryOpen}
         />
       )}
-      {confirmDialog}
     </div>
   );
 }
