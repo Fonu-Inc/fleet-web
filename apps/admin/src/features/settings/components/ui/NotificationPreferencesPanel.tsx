@@ -8,14 +8,11 @@ import {
   useUpdatePlatformAlertSetting,
 } from "@truckmoov/api/auth";
 import {
-  AlertTriangle, Bell, Cpu, CreditCard, FileCheck2, Mail, MessageSquare, Send, ServerCrash, ShieldAlert,
+  AlertTriangle, Bell, CreditCard, FileCheck2, Mail, MessageSquare, Send, ServerCrash, ShieldAlert,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
-import {
-  Card, CardContent, CardDescription, CardHeader, CardTitle,
-} from "@/components/shadcn/card";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
 import { Separator } from "@/components/shadcn/separator";
@@ -32,9 +29,6 @@ const CATEGORIES: Array<{
   },
   {
     type: "billing_alerts", icon: CreditCard, tone: "text-muted-foreground", title: "Billing", desc: "Failed payments and billing issues",
-  },
-  {
-    type: "device_approvals", icon: Cpu, tone: "text-muted-foreground", title: "Device Approvals", desc: "Device models waiting for approval",
   },
   {
     type: "system_errors", icon: ServerCrash, tone: "text-muted-foreground", title: "System Errors", desc: "Critical platform errors and outages",
@@ -189,15 +183,15 @@ export function NotificationPreferencesPanel() {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
+    <div className="rounded-2xl surface-sleek text-card-foreground">
+      <div className="flex flex-col space-y-1.5 p-6 pb-4">
+        <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
           <Bell className="h-5 w-5 text-primary" />
           Notification Preferences
-        </CardTitle>
-        <CardDescription>Who receives platform alerts, through which channels, and for which events</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
+        </h3>
+        <p className="text-sm text-muted-foreground">Who receives platform alerts, through which channels, and for which events</p>
+      </div>
+      <div className="p-6 pt-0 space-y-6">
         {isError && <p className="text-sm text-destructive">{error.message}</p>}
 
         <div className="flex items-center justify-between rounded-lg border p-4">
@@ -336,7 +330,7 @@ export function NotificationPreferencesPanel() {
             />
           </div>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

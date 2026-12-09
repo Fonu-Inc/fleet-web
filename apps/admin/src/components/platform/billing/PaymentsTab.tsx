@@ -1,3 +1,4 @@
+import type { ColumnDef } from "@tanstack/react-table";
 import type {
   PaymentMethod, PaymentRow, PaymentStatus,
 } from "@truckmoov/api/billing";
@@ -18,16 +19,15 @@ import {
   BillingCard,
   BillingCardBody,
   BillingCardHeader,
-  BillingPager,
   FILTER_TRIGGER,
-  ListErrorBanner,
   PaymentStatusBadge,
   ProductChip,
-  TableStateRows,
+  RowIcon,
 } from "@/components/platform/billing/billingUi";
 import { PaymentDetailsDialog } from "@/components/platform/billing/PaymentDetailsDialog";
 import { useBillingList } from "@/components/platform/billing/useBillingList";
 import { Button } from "@/components/shadcn/button";
+import { DataTable } from "@/components/shadcn/data-table";
 import { ExportButton } from "@/components/shadcn/export-button";
 import { Input } from "@/components/shadcn/input";
 import {
@@ -37,9 +37,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from "@/components/shadcn/table";
 
 const PAGE_SIZE = 10;
 
@@ -89,7 +86,7 @@ export function PaymentsTab() {
     status: "all", method: "all",
   });
   const {
-    filters, page, setPage,
+    filters, page,
   } = list;
   const [
     viewingId,
@@ -110,6 +107,61 @@ export function PaymentsTab() {
 
   const rows = data?.data.items ?? [];
   const total = data?.data.total ?? 0;
+
+  const hasActiveFilters = !!list.debouncedSearch || filters.status !== "all" || filters.method !== "all";
+  const columns: ColumnDef<PaymentRow>[] = [
+    {
+      id: "reference", header: "Payment Reference", meta: { className: "font-medium min-w-[150px]" },
+      cell: ({ row: { original: r } }) => <RowIcon>{r.reference}</RowIcon>,
+    },
+    {
+      id: "customer", header: "Customer", meta: { className: "min-w-[180px]" },
+      cell: ({ row: { original: r } }) => r.customerName,
+    },
+    {
+      id: "product", header: "Product", meta: { className: "min-w-[180px]" },
+      cell: ({ row: { original: r } }) => (r.productName ? <ProductChip>{r.productName}</ProductChip> : NONE),
+    },
+    {
+      id: "quotation", header: "Linked Quotation", meta: { className: "min-w-[140px]" },
+      cell: ({ row: { original: r } }) => r.quotationNumber ?? NONE,
+    },
+    {
+      id: "devices", header: "Devices Requested", meta: { className: "font-medium min-w-[140px]" },
+      cell: ({ row: { original: r } }) => (r.deviceCount > 0 ? r.deviceCount : NONE),
+    },
+    {
+      id: "amount", header: "Amount Paid", meta: { className: "font-medium min-w-[120px]" },
+      cell: ({ row: { original: r } }) => formatNgn(r.amountNgn),
+    },
+    {
+      id: "date", header: "Payment Date", meta: { className: "text-sm text-muted-foreground min-w-[170px]" },
+      cell: ({ row: { original: r } }) => formatIsoDateTime(r.paidAt ?? r.createdAt),
+    },
+    {
+      id: "method", header: "Method", meta: { className: "min-w-[120px]" },
+      cell: ({ row: { original: r } }) => methodLabel(r.method),
+    },
+    {
+      id: "status", header: "Status", meta: { className: "min-w-[140px]" },
+      cell: ({ row: { original: r } }) => <PaymentStatusBadge status={r.status} />,
+    },
+    {
+      id: "actions", header: "Actions", meta: { className: "text-right min-w-[120px]" },
+      cell: ({ row: { original: r } }) => (
+        <div className="flex justify-end">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setViewingId(r.id)}
+          >
+            <Eye className="mr-1.5 h-3.5 w-3.5" />
+            View Detail
+          </Button>
+        </div>
+      ),
+    },
+  ];
 
   return (
     <div className="space-y-4">
@@ -183,81 +235,26 @@ export function PaymentsTab() {
             </Select>
           </div>
 
-          {isError && rows.length > 0 && (
-            <ListErrorBanner
-              title="Couldn't load payments"
-              message={error?.message}
+          <div className="overflow-x-auto rounded-xl border border-border/60">
+            <DataTable
+              columns={columns}
+              data={rows}
+              className="w-max min-w-full"
+              pagination={{
+                page: list.page,
+                pageSize: PAGE_SIZE,
+                total,
+                onPageChange: list.setPage,
+              }}
+              isLoading={isLoading}
+              isError={isError}
+              errorMessage={error?.message ?? "Couldn't load payments."}
               onRetry={() => void refetch()}
+              hasActiveFilters={hasActiveFilters}
+              emptyState="No payments yet."
+              filteredEmptyState="No payments match your search."
             />
-          )}
-
-          <div className="rounded-xl border border-border/60">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Payment Reference</TableHead>
-                  <TableHead>Customer</TableHead>
-                  <TableHead>Product</TableHead>
-                  <TableHead>Linked Quotation</TableHead>
-                  <TableHead>Devices Requested</TableHead>
-                  <TableHead>Amount Paid</TableHead>
-                  <TableHead>Payment Date</TableHead>
-                  <TableHead>Method</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                <TableStateRows
-                  colSpan={10}
-                  isLoading={isLoading}
-                  isError={isError}
-                  isEmpty={rows.length === 0}
-                  errorTitle="Couldn't load payments"
-                  errorMessage={error?.message}
-                  onRetry={() => void refetch()}
-                  emptyTitle="No payments found"
-                />
-                {rows.map(row => (
-                  <TableRow key={row.id}>
-                    <TableCell className="font-medium">{row.reference}</TableCell>
-                    <TableCell>{row.customerName}</TableCell>
-                    <TableCell>
-                      {row.productName
-                        ? <ProductChip>{row.productName}</ProductChip>
-                        : <span className="text-muted-foreground">{NONE}</span>}
-                    </TableCell>
-                    <TableCell>{row.quotationNumber ?? NONE}</TableCell>
-                    <TableCell className="font-medium">{row.deviceCount > 0 ? row.deviceCount : NONE}</TableCell>
-                    <TableCell className="font-medium">{formatNgn(row.amountNgn)}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{formatIsoDateTime(row.paidAt ?? row.createdAt)}</TableCell>
-                    <TableCell>{methodLabel(row.method)}</TableCell>
-                    <TableCell>
-                      <PaymentStatusBadge status={row.status} />
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setViewingId(row.id)}
-                        >
-                          <Eye className="mr-1.5 h-3.5 w-3.5" />
-                          View Detail
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
           </div>
-          <BillingPager
-            page={page}
-            pageSize={PAGE_SIZE}
-            total={total}
-            onPageChange={setPage}
-          />
         </BillingCardBody>
       </BillingCard>
       <PaymentDetailsDialog

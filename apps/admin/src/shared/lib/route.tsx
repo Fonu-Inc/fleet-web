@@ -230,8 +230,8 @@ export const router = createBrowserRouter([
                 lazy: async () => ({ Component: (await import("@/features/settings/components/pages/MyProfileSettingsPage")).default }),
               },
               {
-                path: "platform-profile",
-                lazy: async () => ({ Component: (await import("@/features/settings/components/ui/PlatformProfilePanel")).PlatformProfilePanel }),
+                // Not in the design app: the old Platform Profile tab now lands on My Profile.
+                path: "platform-profile", loader: () => redirect("/settings"),
               },
               {
                 path: "features",

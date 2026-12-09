@@ -2,7 +2,6 @@ import type {
   InvoiceStatus,
   PaymentMethod,
   PaymentStatus,
-  QuotationStatus,
 } from "@truckmoov/api/billing";
 import { formatCurrency } from "@/lib/currency";
 
@@ -25,27 +24,6 @@ export type Tone = "success" | "warning" | "destructive" | "muted" | "info" | "p
 
 export type StatusMeta = {
   label: string; tone: Tone;
-};
-
-export const QUOTATION_STATUS: Record<QuotationStatus, StatusMeta> = {
-  draft: {
-    label: "Draft", tone: "muted",
-  },
-  pending_review: {
-    label: "Pending Review", tone: "warning",
-  },
-  sent: {
-    label: "Sent", tone: "info",
-  },
-  accepted: {
-    label: "Accepted", tone: "success",
-  },
-  expired: {
-    label: "Expired", tone: "destructive",
-  },
-  cancelled: {
-    label: "Cancelled", tone: "muted",
-  },
 };
 
 export const INVOICE_STATUS: Record<InvoiceStatus, StatusMeta> = {
@@ -87,16 +65,6 @@ export const PAYMENT_STATUS: Record<PaymentStatus, StatusMeta> = {
   },
 };
 
-export const QUOTATION_STATUS_LABEL = Object.fromEntries(
-  Object.entries(QUOTATION_STATUS).map(([
-    k,
-    v,
-  ]) => [
-    k,
-    v.label,
-  ]),
-) as Record<QuotationStatus, string>;
-
 export const INVOICE_STATUS_LABEL = Object.fromEntries(
   Object.entries(INVOICE_STATUS).map(([
     k,
@@ -116,65 +84,6 @@ export const PAYMENT_STATUS_LABEL = Object.fromEntries(
     v.label,
   ]),
 ) as Record<PaymentStatus, string>;
-
-const DAY_MS = 86_400_000;
-
-function lagosToday() {
-  return new Date().toLocaleDateString(
-    "en-CA",
-    { timeZone: TIME_ZONE },
-  );
-}
-
-function daysBetween(from: string, to: string) {
-  return Math.round((Date.parse(`${to.slice(
-    0,
-    10,
-  )}T00:00:00Z`) - Date.parse(`${from.slice(
-    0,
-    10,
-  )}T00:00:00Z`)) / DAY_MS);
-}
-
-export function dueStateText(
-  invoice: {
-    status: InvoiceStatus; dueDate: string; outstandingNgn: number;
-  },
-  graceDays: number | null,
-) {
-  if (invoice.status === "paid" || invoice.status === "cancelled" || invoice.status === "draft" || invoice.outstandingNgn <= 0)
-    return null;
-  const late = daysBetween(
-    invoice.dueDate,
-    lagosToday(),
-  );
-  if (late < 0) {
-    const left = -late;
-    return {
-      tone: "muted" as const, text: left === 1 ? "Due tomorrow" : `Due in ${left} days`,
-    };
-  }
-  if (late === 0) {
-    return {
-      tone: "warning" as const, text: "Due today",
-    };
-  }
-  const overdue = `Overdue by ${late} ${late === 1 ? "day" : "days"}`;
-  if (graceDays === null) {
-    return {
-      tone: "destructive" as const, text: overdue,
-    };
-  }
-  const graceLeft = graceDays - late;
-  if (graceLeft >= 0) {
-    return {
-      tone: "warning" as const, text: `${overdue}, in grace period (${graceLeft} ${graceLeft === 1 ? "day" : "days"} left)`,
-    };
-  }
-  return {
-    tone: "destructive" as const, text: `${overdue}, grace period ended`,
-  };
-}
 
 export const METHOD_LABEL: Record<PaymentMethod, string> = {
   card: "Card",
@@ -223,26 +132,4 @@ export function formatDateOnly(date: string | null | undefined) {
     new Date(`${date}T00:00:00+01:00`),
     false,
   ) : "-";
-}
-
-export function customerTypeLabel(type: string) {
-  if (type === "fleet_provider")
-    return "Enterprise";
-  if (type === "owner_operator")
-    return "Owner-Operator";
-  return type
-    .split("_")
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
-export function todayInLagos() {
-  return new Intl.DateTimeFormat(
-    "en-CA",
-    { timeZone: TIME_ZONE },
-  ).format(new Date());
-}
-
-export function formatTaxRate(rateBp: number) {
-  return `${rateBp / 100}%`;
 }

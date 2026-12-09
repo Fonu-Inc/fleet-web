@@ -1,14 +1,11 @@
-import { useBillingSummary } from "@truckmoov/api/billing";
 import {
-  CreditCard, FileText, Package, ReceiptText, Wallet,
+  CreditCard, FileText, Package, ReceiptText,
 } from "lucide-react";
 import { useState } from "react";
-import { StatCard } from "@/components/dashboard/StatCard";
-import { formatNgn } from "@/components/platform/billing/billingFormat";
 import { InvoicesTab } from "@/components/platform/billing/InvoicesTab";
-import { LicensePlansTab } from "@/components/platform/billing/LicensePlansTab";
 import { PaymentsTab } from "@/components/platform/billing/PaymentsTab";
 import { QuotationsTab } from "@/components/platform/billing/QuotationsTab";
+import { SubscriptionPlansTab } from "@/components/platform/billing/SubscriptionPlansTab";
 import {
   Tabs,
   TabsContent,
@@ -32,7 +29,7 @@ const TABS = [
   },
 ];
 
-// Tab labels, headings and descriptions are copied verbatim from the design app.
+// Tab labels, headings and descriptions are copied verbatim from the design app, which shows no KPI tiles here.
 const TAB_HEADINGS: Record<string, {
   title: string; description: string;
 }> = {
@@ -56,11 +53,6 @@ export default function PlatformCommercialBilling() {
     tab,
     setTab,
   ] = useState("items");
-  const {
-    data, isLoading,
-  } = useBillingSummary();
-  const summary = data?.data;
-  const outstanding = summary?.outstandingNgn ?? 0;
 
   return (
     <div className="space-y-6">
@@ -85,37 +77,8 @@ export default function PlatformCommercialBilling() {
         </div>
         <PageTitle {...TAB_HEADINGS[tab]} />
 
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            title="Active License Plans"
-            value={summary?.activePlans ?? 0}
-            icon={Package}
-            loading={isLoading}
-          />
-          <StatCard
-            title="Quotations Issued"
-            value={summary?.quotationsCount ?? 0}
-            icon={FileText}
-            loading={isLoading}
-          />
-          <StatCard
-            title="Outstanding Balance"
-            value={formatNgn(outstanding)}
-            icon={Wallet}
-            variant={outstanding > 0 ? "warning" : "default"}
-            loading={isLoading}
-          />
-          <StatCard
-            title="Payments Collected"
-            value={formatNgn(summary?.collectedNgn ?? 0)}
-            icon={CreditCard}
-            variant="success"
-            loading={isLoading}
-          />
-        </div>
-
         <TabsContent value="items">
-          <LicensePlansTab />
+          <SubscriptionPlansTab />
         </TabsContent>
         <TabsContent value="quotations">
           <QuotationsTab />

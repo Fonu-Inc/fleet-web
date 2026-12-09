@@ -20,6 +20,7 @@ export type SettingsTab = {
  * Telephony (`/settings/telephony/*`) is deliberately off the bar — its routes
  * and components stay, reachable by URL, as in fleetflow. `/settings/security`
  * redirects to Team & Access, whose Account & Security card holds two-factor.
+ * The design has no Platform Profile tab: `/settings/platform-profile` redirects to My Profile.
  *
  * ponytail: `hasPermissions` is empty on every tab today. The list is the seam;
  * fill a row in the day a tab needs locking down, and nothing else changes.
@@ -31,12 +32,6 @@ export const SETTINGS_TABS: SettingsTab[] = [
     to: "/settings", label: "My Profile",
     title: "My Profile",
     description: "View and manage your personal account information and profile details.",
-    hasPermissions: [],
-  },
-  {
-    to: "/settings/platform-profile", label: "Platform Profile",
-    title: "Platform Profile",
-    description: "Manage the platform's general information, business details, and organisational identity.",
     hasPermissions: [],
   },
   {

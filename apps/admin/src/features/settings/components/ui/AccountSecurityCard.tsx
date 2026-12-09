@@ -1,5 +1,7 @@
+import type { SystemSessionTimeoutMinutes } from "@truckmoov/api/auth";
+import { useQuery } from "@tanstack/react-query";
 import {
-  useSystemChangePassword, useTwoFactor,
+  getSystemSettingsQueryOptions, useSystemChangePassword, useTwoFactor, useUpdateSystemSettings,
 } from "@truckmoov/api/auth";
 import { useAuthStore as useApiAuthStore } from "@truckmoov/api/lib/auth-store";
 import { TwoFactorSetupCard } from "@truckmoov/reusables/components/auth/TwoFactorSetupCard";
@@ -8,18 +10,89 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
 import {
-  Card, CardContent, CardDescription, CardHeader, CardTitle,
-} from "@/components/shadcn/card";
-import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from "@/components/shadcn/dialog";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/shadcn/select";
 import { Switch } from "@/components/shadcn/switch";
+import { cn } from "@/lib/utils";
+
+/** The design app's options. ponytail: the API has no 4-hour timeout, so that option is shown disabled. */
+const SESSION_TIMEOUTS: {
+  minutes: number; label: string;
+}[] = [
+  {
+    minutes: 15, label: "15 minutes",
+  },
+  {
+    minutes: 30, label: "30 minutes",
+  },
+  {
+    minutes: 60, label: "1 hour",
+  },
+  {
+    minutes: 120, label: "2 hours",
+  },
+  {
+    minutes: 240, label: "4 hours",
+  },
+  {
+    minutes: 480, label: "8 hours",
+  },
+];
+const UNSUPPORTED_TIMEOUT = 240;
+
+/** `security.sessionTimeoutMinutes`: platform-wide, checked by the server on every token refresh. */
+function SessionTimeoutSelect() {
+  const settings = useQuery(getSystemSettingsQueryOptions());
+  const update = useUpdateSystemSettings();
+  const current = settings.data?.data?.security?.sessionTimeoutMinutes ?? 60;
+  const save = (value: string) => update.mutate(
+    {
+      data: {
+        security: {
+          ...settings.data?.data?.security, sessionTimeoutMinutes: Number(value) as SystemSessionTimeoutMinutes,
+        },
+      },
+    },
+    {
+      onSuccess: () => toast.success("Session timeout updated"),
+      onError: error => toast.error(error.message),
+    },
+  );
+  return (
+    <Select
+      value={String(current)}
+      onValueChange={save}
+      disabled={settings.isLoading || update.isPending}
+    >
+      <SelectTrigger
+        className="h-10 w-[150px] rounded-xl"
+        aria-label="Portal Session Timeout"
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {SESSION_TIMEOUTS.map(t => (
+          <SelectItem
+            key={t.minutes}
+            value={String(t.minutes)}
+            disabled={t.minutes === UNSUPPORTED_TIMEOUT}
+          >
+            {t.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
 
 /**
  * Settings → Team & Access, under the team — fleetflow's `AccountSecurityCard`
- * (Two-Factor Authentication, Change Password).
+ * (Two-Factor Authentication, Portal Session Timeout, Change Password).
  *
  * - **Two-Factor** reflects the signed-in admin's real status
  *   (`useTwoFactor`). Turning it on or off needs an authenticator code, so the
@@ -82,15 +155,19 @@ export function AccountSecurityCard({ className }: { className?: string }) {
 
   return (
     <>
-      <Card className={className}>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
+      <div className={cn(
+        "rounded-2xl surface-sleek text-card-foreground",
+        className,
+      )}
+      >
+        <div className="flex flex-col space-y-1.5 p-6 pb-4">
+          <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
             <Shield className="h-5 w-5 text-primary" />
             Account &amp; Security
-          </CardTitle>
-          <CardDescription>Manage sign-in protection and account access.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
+          </h3>
+          <p className="text-sm text-muted-foreground">Manage sign-in protection and account access.</p>
+        </div>
+        <div className="p-6 pt-0 space-y-4">
           <SettingRow
             label="Two-Factor Authentication"
             description="Require an additional verification step when signing in."
@@ -103,6 +180,12 @@ export function AccountSecurityCard({ className }: { className?: string }) {
             />
           </SettingRow>
           <SettingRow
+            label="Portal Session Timeout"
+            description="Automatically sign out after a period of inactivity."
+          >
+            <SessionTimeoutSelect />
+          </SettingRow>
+          <SettingRow
             label="Change Password"
             description="Update the password used to sign in to your account."
           >
@@ -113,8 +196,8 @@ export function AccountSecurityCard({ className }: { className?: string }) {
               Change Password
             </Button>
           </SettingRow>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       <Dialog
         open={twoFactorOpen}

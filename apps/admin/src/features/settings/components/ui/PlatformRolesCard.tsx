@@ -4,9 +4,6 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/shadcn/button";
-import {
-  Card, CardContent, CardDescription, CardHeader, CardTitle,
-} from "@/components/shadcn/card";
 import { Input } from "@/components/shadcn/input";
 import { PlatformRoleEditorDialog } from "@/features/settings/components/ui/PlatformRoleEditorDialog";
 import { useStaffAccess } from "@/features/settings/hooks/useStaffAccess";
@@ -51,19 +48,19 @@ export function PlatformRolesCard() {
 
   return (
     <>
-      <Card>
-        <CardHeader>
+      <div className="rounded-2xl surface-sleek text-card-foreground">
+        <div className="flex flex-col space-y-1.5 p-6 pb-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <CardTitle className="flex items-center gap-2 text-base">
+              <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
                 <Shield className="h-4 w-4 text-primary" />
                 Roles (
                 {roles.length}
                 )
-              </CardTitle>
-              <CardDescription>
+              </h3>
+              <p className="text-sm text-muted-foreground">
                 Platform roles, what they do, and the permissions assigned to each.
-              </CardDescription>
+              </p>
             </div>
             <div className="flex items-center gap-2">
               <Button
@@ -93,9 +90,9 @@ export function PlatformRolesCard() {
               </Button>
             </div>
           </div>
-        </CardHeader>
+        </div>
         {rolesOpen && (
-          <CardContent>
+          <div className="p-6 pt-0">
             <div className="relative mb-4 max-w-sm">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -149,9 +146,9 @@ export function PlatformRolesCard() {
                 );
               })}
             </div>
-          </CardContent>
+          </div>
         )}
-      </Card>
+      </div>
 
       <PlatformRoleEditorDialog
         open={isCreateRoleOpen}

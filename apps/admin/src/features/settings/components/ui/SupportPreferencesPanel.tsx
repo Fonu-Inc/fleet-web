@@ -14,9 +14,6 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/shadcn/button";
 import {
-  Card, CardContent, CardDescription, CardHeader, CardTitle,
-} from "@/components/shadcn/card";
-import {
   Form, FormControl, FormField, FormItem, FormLabel, FormMessage,
 } from "@/components/shadcn/form";
 import { Input } from "@/components/shadcn/input";
@@ -50,8 +47,7 @@ const DEFAULT_SUPPORT_PREFERENCES: SupportPreferencesFormValues = {
 
 /**
  * `/settings/support` — fleetflow's Support Preferences card. Support Contact
- * Email is system settings `supportEmail` (the same value Platform Profile
- * edits); Support Phone and Response Time Commitment are `support`.
+ * Email is system settings `supportEmail`; Support Phone and Response Time Commitment are `support`.
  */
 export function SupportPreferencesPanel() {
   const systemSettingsQuery = useQuery(getSystemSettingsQueryOptions());
@@ -98,15 +94,15 @@ export function SupportPreferencesPanel() {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
+    <div className="rounded-2xl surface-sleek text-card-foreground">
+      <div className="flex flex-col space-y-1.5 p-6 pb-4">
+        <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
           <Mail className="h-5 w-5 text-primary" />
           Support Preferences
-        </CardTitle>
-        <CardDescription>How tenants reach platform support and how quickly you respond.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+        </h3>
+        <p className="text-sm text-muted-foreground">How tenants reach platform support and how quickly you respond.</p>
+      </div>
+      <div className="p-6 pt-0 space-y-4">
         <Form {...form}>
           <form
             id={SUPPORT_PREFERENCES_FORM_ID}
@@ -182,7 +178,7 @@ export function SupportPreferencesPanel() {
             </PageActions>
           </form>
         </Form>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

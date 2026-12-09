@@ -25,13 +25,6 @@ import {
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/shadcn/card";
-import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -303,17 +296,17 @@ export function PlatformAdminsPanel() {
 
   return (
     <>
-      <Card>
-        <CardHeader>
+      <div className="rounded-2xl surface-sleek text-card-foreground">
+        <div className="flex flex-col space-y-1.5 p-6 pb-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <CardTitle className="flex items-center gap-2">
+              <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
                 <Users className="h-5 w-5 text-primary" />
                 Platform Team
-              </CardTitle>
-              <CardDescription>
+              </h3>
+              <p className="text-sm text-muted-foreground">
                 Manage internal platform administrators and support staff
-              </CardDescription>
+              </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Dialog
@@ -409,8 +402,8 @@ export function PlatformAdminsPanel() {
               </Dialog>
             </div>
           </div>
-        </CardHeader>
-        <CardContent>
+        </div>
+        <div className="p-6 pt-0">
           {!isLoading && platformUsers.length > 0 && (
             <div className="flex flex-col sm:flex-row gap-2 mb-4">
               <div className="relative flex-1">
@@ -621,8 +614,8 @@ export function PlatformAdminsPanel() {
                     </TableBody>
                   </Table>
                 )}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       {permissionsUser && (
         <UserPermissionsDialog

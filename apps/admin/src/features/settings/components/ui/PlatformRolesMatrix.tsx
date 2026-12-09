@@ -2,15 +2,12 @@ import type {
   PermissionDef, PermissionDomain,
 } from "@/features/settings/utils/platformPermissions";
 import {
-  Check, Eye, Search, Shield, X,
+  Check, Eye, Search, Shield, ShieldAlert, X,
 } from "lucide-react";
 import {
   Fragment, useMemo, useState,
 } from "react";
 import { Badge } from "@/components/shadcn/badge";
-import {
-  Card, CardContent, CardDescription, CardHeader, CardTitle,
-} from "@/components/shadcn/card";
 import { Input } from "@/components/shadcn/input";
 import {
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
@@ -49,10 +46,10 @@ const LEVEL_META: Record<Level, {
   icon: typeof Check; label: string; className: string;
 }> = {
   full: {
-    icon: Check, label: "Granted: role can perform this action", className: "bg-success/10 text-success",
+    icon: Check, label: "Granted, role can perform this action", className: "bg-success/10 text-success",
   },
   view: {
-    icon: Eye, label: "View only: read access, no changes", className: "bg-warning/10 text-warning",
+    icon: Eye, label: "View only, read access, no changes", className: "bg-warning/10 text-warning",
   },
   none: {
     icon: X, label: "Not granted", className: "bg-muted text-muted-foreground",
@@ -128,17 +125,17 @@ export function PlatformRolesMatrix() {
   );
 
   return (
-    <Card className="surface-sleek">
-      <CardHeader className="gap-3">
+    <div className="rounded-2xl surface-sleek text-card-foreground surface-sleek">
+      <div className="flex flex-col space-y-1.5 p-6 pb-4 gap-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <CardTitle className="flex items-center gap-2 text-base">
+            <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
               <Shield className="h-4 w-4 text-primary" />
               What each role can do
-            </CardTitle>
-            <CardDescription>
+            </h3>
+            <p className="text-sm text-muted-foreground">
               Every platform permission and whether each role has it. Hover a cell for details.
-            </CardDescription>
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs">
             {([
@@ -175,8 +172,8 @@ export function PlatformRolesMatrix() {
             className="pl-9"
           />
         </div>
-      </CardHeader>
-      <CardContent>
+      </div>
+      <div className="p-6 pt-0">
         <TooltipProvider delayDuration={150}>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] border-separate border-spacing-0 text-sm">
@@ -225,17 +222,25 @@ export function PlatformRolesMatrix() {
                         className="border-t border-border/60"
                       >
                         <td className="sticky left-0 z-10 bg-card px-3 py-2">
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <span className="font-medium">{row.permission.label}</span>
-                            </TooltipTrigger>
-                            <TooltipContent
-                              side="right"
-                              className="max-w-xs"
+                          <div className="flex items-center gap-3">
+                            <span
+                              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+                              aria-hidden="true"
                             >
-                              {row.permission.description}
-                            </TooltipContent>
-                          </Tooltip>
+                              <ShieldAlert className="h-5 w-5" />
+                            </span>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span className="font-medium">{row.permission.label}</span>
+                              </TooltipTrigger>
+                              <TooltipContent
+                                side="right"
+                                className="max-w-xs"
+                              >
+                                {row.permission.description}
+                              </TooltipContent>
+                            </Tooltip>
+                          </div>
                         </td>
                         {roles.map(role => (
                           <td
@@ -267,7 +272,7 @@ export function PlatformRolesMatrix() {
             </table>
           </div>
         </TooltipProvider>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

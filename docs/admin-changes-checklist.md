@@ -124,7 +124,7 @@ Reference moved to `fleetflow-pro-fork-main` (`src/pages/platform/*`). Ported fr
 - [x] Settings — Save Profile (My Profile, Platform Profile) and Save Support Preferences moved into `<PageActions>` (submit buttons keep `form={…_FORM_ID}`, so they still submit from the portal) — `MyProfileCard.tsx`, `PlatformProfilePanel.tsx`, `SupportPreferencesPanel.tsx`
 - [x] Telephony — fork dropped transcription: Transcriptions cost tile removed — `TelephonySettings.tsx`
 - [x] Audit & Compliance — saved views are Radix `Tabs` (`TabsList aria-label="Audit views" className="h-auto flex-wrap"`, `TabsContent value={view}`); in-body subtitle removed (automatic heading shows it); overflow-aware scroll hint kept — `AuditCompliancePage.tsx`
-- [x] Billing — own h1/intro removed; centred `TabsList` (`flex w-max mx-auto`) moved above the KPI cards with `<PageTitle {...TAB_HEADINGS[tab]}>` under it; Add M2M License Plan in `<PageActions>` — `PlatformCommercialBilling.tsx`, `LicensePlansTab.tsx`. First tab and heading now match the design app: "Chargeable Items"; each plan lists as a `_Yr1` and a `_RENEW` product row
+- [x] Billing — own h1/intro removed; centred `TabsList` (`flex w-max mx-auto`) moved above the KPI cards with `<PageTitle {...TAB_HEADINGS[tab]}>` under it; Add M2M License Plan in `<PageActions>` — `PlatformCommercialBilling.tsx`, `LicensePlansTab.tsx`. First tab and heading now match the design app: "Chargeable Items"; each plan lists as a `_Yr1` and a `_RENEW` product row (replaced by section 14)
 - [x] M2M IoT Bundles — controlled top-level tabs above the KPI strip (`flex w-fit mx-auto …`), `<PageTitle>` "M2M Data Bundles" / "Tenant Adoption", Add Bundle in `<PageActions>`, `p-6` dropped; Tenant Adoption loses the Carrier filter, column, search term and CSV column — `PlatformDataBundles.tsx`
 - [x] Support — `TAB_HEADINGS` (Support Dashboard / All Tickets / Escalated Tickets) + `<PageTitle>` under the wrapping `TabsList` — `PlatformSupport.tsx`
 - [x] All Tickets — **Tenant Type** column (Owner-Operator / Enterprise / —) from each tenant's organisation types (`getSystemTenantsQueryOptions`) — `AllTickets.tsx`. Not in the CSV: export is server-side
@@ -282,3 +282,47 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
   (rows with status "Auto-assignment failed"; Device Partner shows "-") above the Stock Waitlist
   card, both on `DataTable`. The design's "sample records are labelled" wording is dropped
   (no sample records).
+
+## 14. Billing matched exactly — design app `/platform/billing` (9 Dec 2026)
+
+- [x] `/subscription` (`PlatformCommercialBilling.tsx`): the four KPI cards are gone (the design
+  has none on any tab).
+- [x] Chargeable Items → **Subscription Plans** card (`SubscriptionPlansTab.tsx`): one row per
+  billing cycle, `<plan> (Monthly)` at the monthly price "per month" and `<plan> (Annual)` at the
+  year-1 price "per year"; credit-card row icon, `DataTable`, icon actions View details / Edit
+  subscription plan / Deactivate product (toggles at once, no confirmation, as the design does),
+  "Showing N of N subscription plans". Removed: Add M2M License Plan, the `_RENEW` renewal rows,
+  price editing and price history (`PlanFormDialog`, `PlanDetailsDialog`, `PriceChangeFields`,
+  `priceChange.ts`, `LicensePlansTab` deleted).
+- [x] View dialog (Subscription amount · Validity · Product ID, What is included, Created / Last
+  updated) and Edit dialog (rhf + zod; name, description, what is included, validity, status;
+  price read-only) in `SubscriptionPlanDialogs.tsx`.
+- [~] 🔌 A plan has one name, description, inclusion list and active flag for both cycles, so an
+  edit or toggle on one row changes both. Monthly validity is not in the API: it shows a fixed
+  30 days and its input is disabled.
+- [x] Installation Price card: Enterprise Customer and Owner-Operator prices only, saved directly
+  with "Save installation price" and a "Last updated" date. The Telecom Master SIM price field
+  and the reason / effective-date dialog are removed (the SIM price is left unchanged on save).
+- [x] Quotation History, Invoices and Payments History on `DataTable` (server-paged), credit-card
+  row icon, the design's columns and wording.
+- [x] Record dialogs rebuilt to the design (`BillingRecordDialog.tsx`, `PlanBreakdown.tsx`):
+  devices × price = total box and "What makes up this plan"; invoices add issue / due date,
+  linked quotation, delivery, totals and "Payment Method used"; payments add amount, date,
+  method and linked quotation. Customer type, billing email, line-item table, tax totals and the
+  payment provider / reconciliation fields are no longer shown.
+- [~] 🔌 A payment's breakdown has no validity, so its "charged per device for … days" shows "-".
+
+## 15. Settings matched exactly — design app `/platform/settings` (9 Dec 2026)
+
+- [x] Six tabs as the design: My Profile, Platform Features, Display Defaults, Team & Access,
+  Notifications, Support Preferences. The **Platform Profile** tab is removed (its panel is
+  deleted); `/settings/platform-profile` redirects to My Profile. Platform name, contact address
+  and logo can no longer be edited here; the support email still is, on Support Preferences.
+- [x] Every settings card uses the design's card (`rounded-2xl surface-sleek`, `p-6`, `font-display`
+  title) instead of the shared `Card`.
+- [x] Team & Access: Account & Security gains **Portal Session Timeout** (15 minutes … 8 hours),
+  saved to the platform-wide `security.sessionTimeoutMinutes`. Permission rows carry the design's
+  shield row icon; cell tooltips use its wording ("Granted, role can perform this action").
+- [~] 🔌 The API has no 4-hour session timeout, so that option is shown disabled.
+- [x] Notifications: the Device Approvals event category is removed (not in the design).
+- [x] My Profile description uses the design's wording.

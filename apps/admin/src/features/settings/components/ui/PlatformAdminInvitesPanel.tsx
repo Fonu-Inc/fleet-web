@@ -22,9 +22,6 @@ import {
 } from "@/components/shadcn/alert-dialog";
 import { Button } from "@/components/shadcn/button";
 import {
-  Card, CardContent, CardHeader, CardTitle,
-} from "@/components/shadcn/card";
-import {
   Table,
   TableBody,
   TableCell,
@@ -65,14 +62,14 @@ export function PlatformAdminInvitesPanel() {
   return (
     <>
       {pendingInvitations.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
+        <div className="rounded-2xl surface-sleek text-card-foreground">
+          <div className="flex flex-col space-y-1.5 p-6 pb-4">
+            <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
               <Clock className="h-4 w-4 text-warning" />
               Pending Invitations
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
+            </h3>
+          </div>
+          <div className="p-6 pt-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -113,8 +110,8 @@ export function PlatformAdminInvitesPanel() {
                 ))}
               </TableBody>
             </Table>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       )}
 
       {/* Cancel Invitation Confirmation */}

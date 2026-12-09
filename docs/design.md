@@ -432,14 +432,16 @@ Three consequences worth copying:
   `/settings/subscription/invoices` and `/subscription-invoices` URLs now
   redirect to Billing.
 
-`apps/admin`'s bar is fleetflow's seven `PlatformSettings` tabs, in its order
-and with its labels, kept as routes: My Profile (`/settings`), Platform Profile
-(`/settings/platform-profile`), Platform Features (`/settings/features`),
+`apps/admin`'s bar is the design app's six `/platform/settings` tabs, in its
+order and with its labels, kept as routes: My Profile (`/settings`), Platform
+Features (`/settings/features`),
 Display Defaults (`/settings/display`), Team & Access (`/settings/team`),
 Notifications (`/settings/notifications`), Support Preferences
 (`/settings/support`). A route can stay off the bar on purpose: Telephony
 (`/settings/telephony/*`) is reachable by URL only, and the old
-`/settings/security` redirects to My Profile, which now holds two-factor.
+`/settings/security` redirects to Team & Access, whose Account & Security
+card holds two-factor. `/settings/platform-profile` (no longer in the design)
+redirects to My Profile.
 
 `?tab=` survives on `/fleet` and `/integrations`. Those are the next ones to
 convert; nothing new should use a query param for a tab. `/messages` is already

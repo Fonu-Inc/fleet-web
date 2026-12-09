@@ -17,13 +17,6 @@ import {
 } from "@/components/shadcn/avatar";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/shadcn/card";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
 import { PageActions } from "@/shared/components/layout/PageTitle";
@@ -202,17 +195,17 @@ export function MyProfileCard() {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
+    <div className="rounded-2xl surface-sleek text-card-foreground">
+      <div className="flex flex-col space-y-1.5 p-6 pb-4">
+        <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
           <UserIcon className="h-5 w-5 text-primary" />
           My Profile
-        </CardTitle>
-        <CardDescription>
-          Your personal account only. These details are not shown as the platform profile.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
+        </h3>
+        <p className="text-sm text-muted-foreground">
+          Your personal account only, these details are not shown as the platform profile.
+        </p>
+      </div>
+      <div className="p-6 pt-0 space-y-6">
         <div className="flex items-center gap-4">
           <div className="relative">
             <Avatar className="h-20 w-20">
@@ -311,7 +304,7 @@ export function MyProfileCard() {
                 )}
           </Button>
         </PageActions>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

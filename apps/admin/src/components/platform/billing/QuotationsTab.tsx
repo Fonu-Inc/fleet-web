@@ -1,3 +1,4 @@
+import type { ColumnDef } from "@tanstack/react-table";
 import type {
   QuotationPaymentStatusFilter, QuotationRow,
 } from "@truckmoov/api/billing";
@@ -17,16 +18,15 @@ import {
   BillingCard,
   BillingCardBody,
   BillingCardHeader,
-  BillingPager,
   FILTER_TRIGGER,
-  ListErrorBanner,
   PaymentCompleteBadge,
   ProductChip,
-  TableStateRows,
+  RowIcon,
 } from "@/components/platform/billing/billingUi";
 import { QuotationDetailsDialog } from "@/components/platform/billing/QuotationDetailsDialog";
 import { useBillingList } from "@/components/platform/billing/useBillingList";
 import { Button } from "@/components/shadcn/button";
+import { DataTable } from "@/components/shadcn/data-table";
 import { ExportButton } from "@/components/shadcn/export-button";
 import { Input } from "@/components/shadcn/input";
 import {
@@ -36,9 +36,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from "@/components/shadcn/table";
 import { exportToCSV } from "@/lib/exportTable";
 
 const PAGE_SIZE = 10;
@@ -112,6 +109,65 @@ export function QuotationsTab() {
   const rows = data?.data.items ?? [];
   const total = data?.data.total ?? 0;
 
+  const hasActiveFilters = !!list.debouncedSearch || filters.paymentStatus !== "all";
+  const columns: ColumnDef<QuotationRow>[] = [
+    {
+      id: "number", header: "Quotation Number", meta: { className: "font-medium min-w-[140px]" },
+      cell: ({ row: { original: r } }) => <RowIcon>{r.number}</RowIcon>,
+    },
+    {
+      id: "customer", header: "Customer / Organization", meta: { className: "min-w-[190px]" },
+      cell: ({ row: { original: r } }) => r.customerName,
+    },
+    {
+      id: "product", header: "Product", meta: { className: "min-w-[190px]" },
+      cell: ({ row: { original: r } }) => (r.productName ? <ProductChip>{r.productName}</ProductChip> : NONE),
+    },
+    {
+      id: "date", header: "Date", meta: { className: "text-sm text-muted-foreground min-w-[110px]" },
+      cell: ({ row: { original: r } }) => formatIsoDate(r.createdAt),
+    },
+    {
+      id: "devices", header: "Devices Requested", meta: { className: "font-medium min-w-[140px]" },
+      cell: ({ row: { original: r } }) => (r.deviceCount > 0 ? r.deviceCount : NONE),
+    },
+    {
+      id: "total", header: "Total Amount", meta: { className: "font-medium min-w-[120px]" },
+      cell: ({ row: { original: r } }) => formatNgn(r.totalNgn),
+    },
+    {
+      id: "paid", header: "Amount Paid", meta: { className: "min-w-[120px]" },
+      cell: ({ row: { original: r } }) => formatNgn(r.paidNgn),
+    },
+    {
+      id: "status", header: "Payment Status", meta: { className: "min-w-[150px]" },
+      cell: ({ row: { original: r } }) => <PaymentCompleteBadge complete={r.paymentComplete} />,
+    },
+    {
+      id: "actions", header: "Actions", meta: { className: "text-right min-w-[150px]" },
+      cell: ({ row: { original: r } }) => (
+        <div className="flex justify-end gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setViewingId(r.id)}
+          >
+            <Eye className="mr-1.5 h-3.5 w-3.5" />
+            View
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => exportQuotation(r)}
+          >
+            <Download className="mr-1.5 h-3.5 w-3.5" />
+            Export
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-4">
       <BillingCard>
@@ -157,87 +213,26 @@ export function QuotationsTab() {
             </Select>
           </div>
 
-          {isError && rows.length > 0 && (
-            <ListErrorBanner
-              title="Couldn't load quotations"
-              message={error.message}
+          <div className="overflow-x-auto rounded-xl border border-border/60">
+            <DataTable
+              columns={columns}
+              data={rows}
+              className="w-max min-w-full"
+              pagination={{
+                page: list.page,
+                pageSize: PAGE_SIZE,
+                total,
+                onPageChange: list.setPage,
+              }}
+              isLoading={isLoading}
+              isError={isError}
+              errorMessage={error?.message ?? "Couldn't load quotations."}
               onRetry={() => void refetch()}
+              hasActiveFilters={hasActiveFilters}
+              emptyState="No quotations yet."
+              filteredEmptyState="No quotations match your search."
             />
-          )}
-
-          <div className="rounded-xl border border-border/60">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Quotation Number</TableHead>
-                  <TableHead>Customer / Organization</TableHead>
-                  <TableHead>Product</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Devices Requested</TableHead>
-                  <TableHead>Total Amount</TableHead>
-                  <TableHead>Amount Paid</TableHead>
-                  <TableHead>Payment Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                <TableStateRows
-                  colSpan={9}
-                  isLoading={isLoading}
-                  isError={isError}
-                  isEmpty={rows.length === 0}
-                  errorTitle="Couldn't load quotations"
-                  errorMessage={error?.message}
-                  onRetry={() => void refetch()}
-                  emptyTitle="No quotations found"
-                />
-                {rows.map(row => (
-                  <TableRow key={row.id}>
-                    <TableCell className="font-medium">{row.number}</TableCell>
-                    <TableCell>{row.customerName}</TableCell>
-                    <TableCell>
-                      {row.productName
-                        ? <ProductChip>{row.productName}</ProductChip>
-                        : <span className="text-muted-foreground">{NONE}</span>}
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{formatIsoDate(row.createdAt)}</TableCell>
-                    <TableCell className="font-medium">{row.deviceCount > 0 ? row.deviceCount : NONE}</TableCell>
-                    <TableCell className="font-medium">{formatNgn(row.totalNgn)}</TableCell>
-                    <TableCell>{formatNgn(row.paidNgn)}</TableCell>
-                    <TableCell>
-                      <PaymentCompleteBadge complete={row.paymentComplete} />
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-wrap justify-end gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setViewingId(row.id)}
-                        >
-                          <Eye className="mr-1.5 h-3.5 w-3.5" />
-                          View
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => exportQuotation(row)}
-                        >
-                          <Download className="mr-1.5 h-3.5 w-3.5" />
-                          Export
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
           </div>
-          <BillingPager
-            page={page}
-            pageSize={PAGE_SIZE}
-            total={total}
-            onPageChange={list.setPage}
-          />
         </BillingCardBody>
       </BillingCard>
 
