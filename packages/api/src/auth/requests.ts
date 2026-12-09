@@ -7,6 +7,12 @@ import type {
   ActivityLogQuery,
   ActivityLogResponse,
   ActivityLogVerifyResponse,
+  AuditEventsQuery,
+  AuditEventsResponse,
+  AuditReportQuery,
+  ChangePasswordPayload,
+  PendingInviteActionResponse,
+  UpdatePendingInvitePayload,
   ApproveSIMRequestPayload,
   AssignSystemSupportTicketPayload,
   AttachSupportTicketFilesPayload,
@@ -653,6 +659,22 @@ export async function deleteOrganizationUser({ id }: { id: string }) {
   return data
 }
 
+export async function updatePendingInvite({ id, data }: UpdatePendingInvitePayload) {
+  const { data: res } = await axiosInstance.patch<PendingInviteActionResponse>(`/auth/organization/invites/${id}`, data)
+  return res
+}
+
+/** The invite link stops working at once. */
+export async function revokePendingInvite({ id }: { id: string }) {
+  const { data } = await axiosInstance.delete<PendingInviteActionResponse>(`/auth/organization/invites/${id}`)
+  return data
+}
+
+export async function changePassword({ data: body }: ChangePasswordPayload) {
+  const { data } = await axiosInstance.post<AuthTokenResponse>('/auth/profile/change-password', body)
+  return data
+}
+
 export async function updateOrganizationUserStatus({ id, data }: UpdateUserStatusPayload) {
   const { data: res } = await axiosInstance.patch<OrganizationUserResponse>(`/auth/organization/users/${id}/status`, data)
   return res
@@ -675,6 +697,22 @@ export async function getActivityLog(payload?: ActivityLogQuery) {
     params: payload?.params,
   })
   return data
+}
+
+export async function getAuditEvents(payload?: AuditEventsQuery) {
+  const { data } = await axiosInstance.get<AuditEventsResponse>('/auth/activity-log/events', {
+    params: payload?.params,
+  })
+  return data
+}
+
+/** CSV of every event matching the filters (up to 5000), with readable columns. */
+export async function getAuditReport(payload?: AuditReportQuery) {
+  const res = await axiosInstance.get<Blob>('/auth/activity-log/report', {
+    params: payload?.params,
+    responseType: 'blob',
+  })
+  return res.data
 }
 
 // ─── System admin — admins & invites ─────────────────────────────────────────

@@ -41,3 +41,15 @@ export function convertCurrency(amount: number, from: Currency, to: Currency): n
 export function getCurrencySymbol(currency: Currency): string {
   return CURRENCIES[currency].symbol;
 }
+
+const COMPACT_NGN = new Intl.NumberFormat(
+  "en-NG",
+  {
+    notation: "compact", maximumFractionDigits: 1,
+  },
+);
+
+/** ₦0, ₦850, ₦28K, ₦1.2M. */
+export function formatCompactNgn(amount: number): string {
+  return `₦${COMPACT_NGN.format(Number.isFinite(amount) ? amount : 0)}`;
+}

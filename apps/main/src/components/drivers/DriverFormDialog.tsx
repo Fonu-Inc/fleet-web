@@ -196,7 +196,7 @@ export function DriverFormDialog({
                     <FormLabel required>Phone Number</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="+27 82 123 4567"
+                        placeholder="+234 801 234 5678"
                         {...field}
                       />
                     </FormControl>

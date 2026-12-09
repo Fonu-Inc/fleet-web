@@ -6,7 +6,7 @@ import type { JobFormPrefill } from "@/features/jobs/utils/jobPayload";
 import type { Job } from "@/types";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  formatHumanDuration, formatTimeInTimezone, formatWithPattern, toDateTimeInputValue,
+  formatHumanDuration, formatTimeInTimezone, formatWithPattern, toDate, toDateTimeInputValue,
 } from "@truckmoov/app-core/utils/time-utils";
 import {
   ArrowLeft,
@@ -121,7 +121,7 @@ const jobSchema = z.object({
   ),
   priority: z.enum([
     "low",
-    "medium",
+    "normal",
     "high",
     "urgent",
   ]),
@@ -345,7 +345,7 @@ export function JobFormDialog({
       pickupAddress: "", pickupLat: 0, pickupLng: 0,
       deliveryAddress: "", deliveryLat: 0, deliveryLng: 0,
       cargoType: "", cargoWeight: 0, cargoDescription: "",
-      amount: 0, startDate: "", deadline: "", priority: "medium",
+      amount: 0, startDate: "", deadline: "", priority: "normal",
       cargoCategory: "", cargoCategoryOther: "",
       packagesCount: undefined, cargoUnit: "kg", cargoValue: undefined,
       vehicleType: ANY_VEHICLE_TYPE,
@@ -389,7 +389,7 @@ export function JobFormDialog({
           amount: job.amount,
           startDate: prefill?.startDate ? toDateTimeInputValue(prefill.startDate) : "",
           deadline: toDateTimeInputValue(job.deadline),
-          priority: job.priority ?? "medium",
+          priority: job.priority ?? "normal",
           cargoCategory: prefill?.cargoCategory ?? "", cargoCategoryOther: prefill?.cargoCategoryOther ?? "",
           packagesCount: prefill?.packagesCount, cargoUnit: prefill?.cargoUnit ?? "kg", cargoValue: prefill?.cargoValue,
           vehicleType: prefill?.vehicleType ?? ANY_VEHICLE_TYPE,
@@ -434,7 +434,7 @@ export function JobFormDialog({
           pickupAddress: "", pickupLat: 0, pickupLng: 0,
           deliveryAddress: "", deliveryLat: 0, deliveryLng: 0,
           cargoType: "", cargoWeight: 0, cargoDescription: "",
-          amount: 0, startDate: "", deadline: "", priority: "medium",
+          amount: 0, startDate: "", deadline: "", priority: "normal",
           cargoCategory: "", cargoCategoryOther: "",
           packagesCount: undefined, cargoUnit: "kg", cargoValue: undefined,
           vehicleType: ANY_VEHICLE_TYPE,
@@ -550,9 +550,16 @@ export function JobFormDialog({
   );
 
   // The design's estimate (straight-line legs at 50 km/h), shown above the map and kept with the job.
+  // The ETA counts from the scheduled start, or from now until one is picked.
   const routeEstimate = useMemo(
-    () => estimateRoute(routePoints),
-    [routePoints],
+    () => estimateRoute(
+      routePoints,
+      toDate(values.startDate)?.getTime(),
+    ),
+    [
+      routePoints,
+      values.startDate,
+    ],
   );
 
   // Stops whose contact details are switched on and filled, in route order, for the Review step.
@@ -1284,7 +1291,7 @@ export function JobFormDialog({
                             </FormControl>
                             <SelectContent>
                               <SelectItem value="low">Low</SelectItem>
-                              <SelectItem value="medium">Medium</SelectItem>
+                              <SelectItem value="normal">Normal</SelectItem>
                               <SelectItem value="high">High</SelectItem>
                               <SelectItem value="urgent">Urgent</SelectItem>
                             </SelectContent>

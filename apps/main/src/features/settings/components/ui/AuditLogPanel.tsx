@@ -1,11 +1,18 @@
-import type { ActivityLog } from "@truckmoov/api/auth";
+import type {
+  AuditEvent, AuditEventsFilters, AuditVerb,
+} from "@truckmoov/api/auth";
 import type {
   FilterField, FilterValues,
 } from "@/components/shadcn/table-toolbar";
 import { useQuery } from "@tanstack/react-query";
 import {
-  getActivityLogQueryOptions, getOrganizationUsersQueryOptions,
+  getAuditEventsQueryOptions, getAuditReportQueryOptions, getOrganizationUsersQueryOptions,
 } from "@truckmoov/api/auth";
+import { queryClient } from "@truckmoov/api/lib/query-client";
+import {
+  browserTimeZone, endOfDay, formatDateTime, startOfDay,
+} from "@truckmoov/app-core/utils/time-utils";
+import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
 import {
   Activity, Download, FilePen, FilePlus2, FileX2, ListChecks, Shield,
 } from "lucide-react";
@@ -22,12 +29,10 @@ import {
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
 import { getRoleLabel } from "@/features/auth/utils/role-label";
 import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager";
-import { useClientPage } from "@/features/fleet/utils/useClientPage";
+import { useDebouncedValue } from "@/features/fleet/utils/fleetFinancials";
 import { cn } from "@/lib/utils";
 
-/** The design app's three action badges. Anything else shows the raw action. */
-type AuditVerb = "create" | "update" | "delete";
-
+/** The design app's three action badges, classified by the server. Anything else shows the raw action. */
 type AuditLogEntry = {
   id: string;
   user: string;
@@ -38,29 +43,8 @@ type AuditLogEntry = {
   category: string;
   entity: string;
   details: string;
-  timestamp: Date;
+  timestamp: string;
 };
-
-const VERB_PATTERNS: [AuditVerb, RegExp][] = [
-  [
-    "create",
-    /creat|add|invit|register|upload/i,
-  ],
-  [
-    "update",
-    /updat|edit|chang|assign|enabl|disabl|verif|approv|renam/i,
-  ],
-  [
-    "delete",
-    /delet|remov|revok|terminat|archiv/i,
-  ],
-];
-
-function classifyAction(action: string): AuditVerb | null {
-  return VERB_PATTERNS.find(([
-    , pattern,
-  ]) => pattern.test(action))?.[0] ?? null;
-}
 
 function titleCase(value: string): string {
   return value
@@ -95,15 +79,33 @@ const CARD = "rounded-2xl surface-sleek text-card-foreground bg-card/50 border-b
 
 const COLUMN_COUNT = 7;
 
-const formatTimestamp = (d: Date) => d.toLocaleString("en-GB");
+const PAGE_SIZE = 10;
+const EXPORT_BATCH = 100;
+
+function toEntry(log: AuditEvent, names: Map<string, string>): AuditLogEntry {
+  return {
+    id: log.id,
+    user: names.get(log.actorId) ?? log.actorName ?? log.actorEmail ?? (log.actorId || "-"),
+    role: log.actorRole ? getRoleLabel(log.actorRole) : "-",
+    roleKey: log.actorRole,
+    verb: log.verb,
+    action: log.action,
+    category: log.entityType ? titleCase(log.entityType) : "-",
+    entity: log.entityId || "-",
+    details: log.summary || "-",
+    timestamp: log.occurredAt,
+  };
+}
+
+const formatTimestamp = (at: string) => formatDateTime(at);
 
 /**
  * Settings → Audit Log. Routed directly from `shared/lib/route.tsx`.
- * Rows come from the tenant activity log (`GET /auth/activity-log`); actor
- * names are resolved against the organisation's members.
+ * Filtering, paging and the stat cards come from the server
+ * (`GET /auth/activity-log/events`), so the counts cover every matching event,
+ * not the loaded page. Generate Report downloads the same filters as a CSV.
  */
 export function AuditLogPanel() {
-  const activityQuery = useQuery(getActivityLogQueryOptions());
   const usersQuery = useQuery(getOrganizationUsersQueryOptions());
 
   const [
@@ -118,46 +120,95 @@ export function AuditLogPanel() {
     filters,
     setFilters,
   ] = useState<FilterValues>({});
+  const [
+    isGenerating,
+    setIsGenerating,
+  ] = useState(false);
 
-  const entries = useMemo<AuditLogEntry[]>(
+  const debouncedSearch = useDebouncedValue(
+    search.trim(),
+    300,
+  );
+  const serverFilters = useMemo<AuditEventsFilters>(
     () => {
-      const names = new Map(
-        (usersQuery.data?.data.users ?? []).map(u => [
-          u.userId,
-          u.profile?.fullName || u.email,
-        ]),
-      );
-      return (activityQuery.data?.data ?? []).map((log: ActivityLog) => ({
-        id: log.id,
-        user: names.get(log.actorId) ?? (log.actorId || "-"),
-        role: log.actorRole ? getRoleLabel(log.actorRole) : "-",
-        roleKey: log.actorRole,
-        verb: classifyAction(log.action),
-        action: log.action,
-        category: log.entityType ? titleCase(log.entityType) : "-",
-        entity: log.entityId || "-",
-        details: log.summary || "-",
-        timestamp: new Date(log.occurredAt),
-      }));
+      const category = filters.category;
+      const range = filters.timestamp;
+      const from = range?.enabled && range.dateFrom ? startOfDay(`${range.dateFrom}T00:00:00`) : null;
+      const to = range?.enabled && range.dateTo ? endOfDay(`${range.dateTo}T00:00:00`) : null;
+      return {
+        ...(debouncedSearch ? { search: debouncedSearch } : {}),
+        ...(status !== "all" ? { verb: status as AuditVerb } : {}),
+        ...(category?.enabled && category.value ? { entityType: category.value as string } : {}),
+        ...(from ? { from: from.toISOString() } : {}),
+        ...(to ? { to: to.toISOString() } : {}),
+      };
     },
     [
-      activityQuery.data,
-      usersQuery.data,
+      debouncedSearch,
+      status,
+      filters,
     ],
   );
 
-  const categories = useMemo(
-    () => [...new Set(entries.map(e => e.category))].filter(c => c !== "-").sort(),
-    [entries],
+  const {
+    page, setPage,
+  } = useServerPagination(
+    [serverFilters],
+    PAGE_SIZE,
   );
+  const activityQuery = useQuery(getAuditEventsQueryOptions({
+    params: {
+      ...serverFilters, page, limit: PAGE_SIZE,
+    },
+  }));
+  const result = activityQuery.data?.data;
+
+  const names = useMemo(
+    () => new Map(
+      (usersQuery.data?.data.users ?? []).map(u => [
+        u.userId,
+        u.profile?.fullName || u.email,
+      ]),
+    ),
+    [usersQuery.data],
+  );
+  const entries = useMemo<AuditLogEntry[]>(
+    () => (result?.items ?? []).map(log => toEntry(
+      log,
+      names,
+    )),
+    [
+      result,
+      names,
+    ],
+  );
+
+  /** Every matching event, not just this page, for the Export menu. */
+  const loadAllEntries = async () => {
+    const all: AuditEvent[] = [];
+    for (let next = 1; ; next++) {
+      const res = await queryClient.fetchQuery(getAuditEventsQueryOptions({
+        params: {
+          ...serverFilters, page: next, limit: EXPORT_BATCH,
+        },
+      }));
+      all.push(...res.data.items);
+      if (res.data.items.length < EXPORT_BATCH || all.length >= res.data.total)
+        break;
+    }
+    return all.map(log => toEntry(
+      log,
+      names,
+    ));
+  };
 
   const filterFields: FilterField[] = [
     {
       type: "select",
       key: "category",
       label: "Category",
-      options: categories.map(c => ({
-        value: c, label: c,
+      options: (result?.categories ?? []).map(c => ({
+        value: c, label: titleCase(c),
       })),
     },
     {
@@ -165,54 +216,42 @@ export function AuditLogPanel() {
     },
   ];
 
-  const filtered = useMemo(
-    () => {
-      const q = search.trim().toLowerCase();
-      const category = filters.category;
-      const range = filters.timestamp;
-      return entries.filter((e) => {
-        if (q && ![
-          e.user,
-          e.entity,
-          e.details,
-        ].some(v => v.toLowerCase().includes(q))) {
-          return false;
-        }
-        if (status !== "all" && e.verb !== status)
-          return false;
-        if (category?.enabled && category.value && e.category !== category.value)
-          return false;
-        if (range?.enabled) {
-          if (range.dateFrom && e.timestamp < new Date(`${range.dateFrom}T00:00:00`))
-            return false;
-          if (range.dateTo && e.timestamp > new Date(`${range.dateTo}T23:59:59.999`))
-            return false;
-        }
-        return true;
-      });
-    },
-    [
-      entries,
-      search,
-      status,
-      filters,
-    ],
-  );
-
-  const auditPage = useClientPage(filtered);
+  const handleGenerateReport = async () => {
+    setIsGenerating(true);
+    try {
+      const blob = await queryClient.fetchQuery(getAuditReportQueryOptions({
+        params: {
+          ...serverFilters, timezone: browserTimeZone(),
+        },
+      }));
+      const url = URL.createObjectURL(blob as Blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "audit-report.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(`Report generated for ${(result?.total ?? 0).toLocaleString()} events`);
+    }
+    catch {
+      toast.error("Couldn't generate the report. Try again.");
+    }
+    finally {
+      setIsGenerating(false);
+    }
+  };
 
   const stats = [
     {
-      label: "Total Events", value: entries.length, icon: Activity, tint: "bg-primary/20", color: "text-primary",
+      label: "Total Events", value: result?.total ?? 0, icon: Activity, tint: "bg-primary/20", color: "text-primary",
     },
     {
-      label: "Creates", value: entries.filter(e => e.verb === "create").length, icon: FilePlus2, tint: "bg-success/20", color: "text-success",
+      label: "Creates", value: result?.counts.create ?? 0, icon: FilePlus2, tint: "bg-success/20", color: "text-success",
     },
     {
-      label: "Updates", value: entries.filter(e => e.verb === "update").length, icon: FilePen, tint: "bg-primary/20", color: "text-primary",
+      label: "Updates", value: result?.counts.update ?? 0, icon: FilePen, tint: "bg-primary/20", color: "text-primary",
     },
     {
-      label: "Deletes", value: entries.filter(e => e.verb === "delete").length, icon: FileX2, tint: "bg-destructive/20", color: "text-destructive",
+      label: "Deletes", value: result?.counts.delete ?? 0, icon: FileX2, tint: "bg-destructive/20", color: "text-destructive",
     },
   ];
 
@@ -265,7 +304,8 @@ export function AuditLogPanel() {
             </div>
             <div className="flex items-center gap-2">
               <ExportButton
-                rows={filtered}
+                rows={entries}
+                loadRows={loadAllEntries}
                 filename="audit-log"
                 columns={[
                   {
@@ -293,7 +333,8 @@ export function AuditLogPanel() {
               />
               <Button
                 variant="gradient"
-                onClick={() => toast.success(`Report generated for ${filtered.length} entries`)}
+                onClick={handleGenerateReport}
+                loading={isGenerating}
               >
                 <Download className="h-4 w-4 mr-2" />
                 Generate Report
@@ -371,7 +412,7 @@ export function AuditLogPanel() {
                             </TableCell>
                           </TableRow>
                         )
-                      : filtered.length === 0
+                      : entries.length === 0
                         ? (
                             <TableRow>
                               <TableCell
@@ -382,7 +423,7 @@ export function AuditLogPanel() {
                               </TableCell>
                             </TableRow>
                           )
-                        : auditPage.pageRows.map(e => (
+                        : entries.map(e => (
                             <TableRow
                               key={e.id}
                               className="border-border/50"
@@ -409,10 +450,10 @@ export function AuditLogPanel() {
               </Table>
             </div>
             <FleetTablePager
-              page={auditPage.page}
-              pageSize={auditPage.pageSize}
-              total={auditPage.total}
-              onPageChange={auditPage.setPage}
+              page={page}
+              pageSize={PAGE_SIZE}
+              total={result?.total ?? 0}
+              onPageChange={setPage}
             />
           </div>
         </div>

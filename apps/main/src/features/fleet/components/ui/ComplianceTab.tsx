@@ -11,12 +11,13 @@ import {
   useRenewComplianceDoc,
   useSetComplianceDocFileUrl,
   useSetComplianceDocReminder,
+  useUpdateComplianceDoc,
 } from "@truckmoov/api/fleet";
 import {
   daysUntil, formatDate, formatDayMonth, formatWithPattern, toDateParam,
 } from "@truckmoov/app-core/utils/time-utils";
 import {
-  AlertTriangle, Bell, CalendarIcon, CheckCircle, Clock, Download, Eye, File, FileText, Loader2, MoreHorizontal, Search, Shield, SlidersHorizontal, Trash2, Truck, Upload, X,
+  AlertTriangle, Bell, CalendarIcon, CheckCircle, Clock, Download, Edit, Eye, File, FileText, Loader2, MoreHorizontal, Search, Shield, SlidersHorizontal, Trash2, Truck, Upload, X,
 } from "lucide-react";
 import {
   useEffect, useMemo, useRef, useState,
@@ -149,6 +150,44 @@ export function ComplianceTab() {
   const setFileUrlMutation = useSetComplianceDocFileUrl();
   const renewMutation = useRenewComplianceDoc();
   const setReminderMutation = useSetComplianceDocReminder();
+  const updateDocMutation = useUpdateComplianceDoc();
+  const [
+    documentBeingEdited,
+    setDocumentBeingEdited,
+  ] = useState<ComplianceDocument | null>(null);
+  const [
+    editDocumentName,
+    setEditDocumentName,
+  ] = useState("");
+  const [
+    editDocumentNumber,
+    setEditDocumentNumber,
+  ] = useState("");
+
+  const openEditDetails = (doc: ComplianceDocument) => {
+    setDocumentBeingEdited(doc);
+    setEditDocumentName(doc.documentName);
+    setEditDocumentNumber(doc.documentNumber ?? "");
+  };
+
+  const handleEditDetailsSubmit = async () => {
+    if (!documentBeingEdited)
+      return;
+    try {
+      await updateDocMutation.mutateAsync({
+        id: documentBeingEdited.id,
+        data: {
+          documentName: editDocumentName.trim() || documentBeingEdited.documentName,
+          documentNumber: editDocumentNumber.trim() || null,
+        },
+      });
+      toast.success("Licence details updated");
+      setDocumentBeingEdited(null);
+    }
+    catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to update licence details");
+    }
+  };
   const [
     isFilterOpen,
     setIsFilterOpen,
@@ -845,12 +884,14 @@ export function ComplianceTab() {
                                 <div className="flex items-center gap-2">
                                   <Truck className="h-4 w-4 text-muted-foreground" />
                                   <div>
-                                    <p className="font-medium">{doc.documentName || "-"}</p>
+                                    <p className="font-medium">{doc.vehicleRegistrationNumber || "-"}</p>
+                                    {doc.documentName && (
+                                      <p className="text-xs text-muted-foreground">{doc.documentName}</p>
+                                    )}
                                   </div>
                                 </div>
                               </TableCell>
-                              {/* ComplianceDocument has no licence-number field yet. */}
-                              <TableCell className="font-mono text-sm">-</TableCell>
+                              <TableCell className="font-mono text-sm">{doc.documentNumber || "-"}</TableCell>
                               <TableCell>
                                 <div className={cn(
                                   "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 shadow-sm hover:bg-primary/90",
@@ -896,6 +937,10 @@ export function ComplianceTab() {
                                     <DropdownMenuItem onClick={() => handleViewDocument(doc)}>
                                       <Eye className="h-4 w-4 mr-2" />
                                       View Document
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => openEditDetails(doc)}>
+                                      <Edit className="h-4 w-4 mr-2" />
+                                      Edit Details
                                     </DropdownMenuItem>
                                     <DropdownMenuItem onClick={() => handleUploadRenewal(doc)}>
                                       <Upload className="h-4 w-4 mr-2" />
@@ -980,6 +1025,16 @@ export function ComplianceTab() {
                 <div>
                   <Label className="text-muted-foreground text-xs">Document Type</Label>
                   <p className="font-medium">{selectedDocument.documentType}</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label className="text-muted-foreground text-xs">Vehicle</Label>
+                  <p className="font-medium">{selectedDocument.vehicleRegistrationNumber || "-"}</p>
+                </div>
+                <div>
+                  <Label className="text-muted-foreground text-xs">Licence Number</Label>
+                  <p className="font-medium font-mono">{selectedDocument.documentNumber || "-"}</p>
                 </div>
               </div>
               <div>
@@ -1099,6 +1154,63 @@ export function ComplianceTab() {
                 : (
                     "Renew Document"
                   )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!documentBeingEdited}
+        onOpenChange={(open) => {
+          if (!open && !updateDocMutation.isPending)
+            setDocumentBeingEdited(null);
+        }}
+      >
+        <DialogContent className="bg-card border-border max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Edit Licence Details</DialogTitle>
+            <DialogDescription>
+              {documentBeingEdited?.vehicleRegistrationNumber
+                ? `${documentBeingEdited.documentType} for ${documentBeingEdited.vehicleRegistrationNumber}`
+                : documentBeingEdited?.documentType}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="compliance-document-number">Licence Number</Label>
+              <Input
+                id="compliance-document-number"
+                placeholder="e.g. RW-2026-004512"
+                maxLength={100}
+                value={editDocumentNumber}
+                onChange={e => setEditDocumentNumber(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="compliance-document-name">Document Name</Label>
+              <Input
+                id="compliance-document-name"
+                maxLength={200}
+                value={editDocumentName}
+                onChange={e => setEditDocumentName(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={updateDocMutation.isPending}
+              onClick={() => setDocumentBeingEdited(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="gradient"
+              loading={updateDocMutation.isPending}
+              disabled={updateDocMutation.isPending}
+              onClick={() => void handleEditDetailsSubmit()}
+            >
+              Save
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -267,3 +267,5 @@ export function useLegacyUpdateJobStatus() {
 export function useOptimizeRoute() {
   return useMutation({ mutationFn: optimizeRoute })
 }
+
+export { getAllJobs } from './requests'

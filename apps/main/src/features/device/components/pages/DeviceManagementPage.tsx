@@ -1,14 +1,18 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import type { FleetDevice } from "@truckmoov/api/fleet";
+import type {
+  DeviceLastSeenBucket, FleetDevice,
+} from "@truckmoov/api/fleet";
 import type {
   IoTDevice, SIMCard,
 } from "@/types";
-import { useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData, useQuery,
+} from "@tanstack/react-query";
 import { getSimsQueryOptions } from "@truckmoov/api/auth";
 import {
   exportDevices,
+  getDevicesQueryOptions,
   useDevice,
-  useDevices,
   useDevicesFilters,
   useDevicesSummary,
   useReinstateDevice,
@@ -20,6 +24,7 @@ import {
 import {
   formatRelative, formatWithPattern,
 } from "@truckmoov/app-core/utils/time-utils";
+import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
 import {
   CheckCircle2,
   Cpu,
@@ -109,23 +114,31 @@ const STATE_BADGE: Record<DeviceState, string> = {
   suspended: "bg-warning/10 text-warning",
 };
 
-const LAST_SEEN_OPTIONS = [
+const LAST_SEEN_OPTIONS: Array<{
+  v: DeviceLastSeenBucket; l: string;
+}> = [
   {
-    v: "5m", l: "Last 5 minutes", ms: 5 * 60 * 1000,
+    v: "5min", l: "Last 5 minutes",
   },
   {
-    v: "1h", l: "Last hour", ms: 60 * 60 * 1000,
+    v: "1hr", l: "Last hour",
   },
   {
-    v: "24h", l: "Last 24 hours", ms: 24 * 60 * 60 * 1000,
+    v: "24hr", l: "Last 24 hours",
   },
   {
-    v: "7d", l: "Last 7 days", ms: 7 * 24 * 60 * 60 * 1000,
+    v: "7day", l: "Last 7 days",
   },
   {
-    v: "never", l: "Never seen", ms: 0,
+    v: "never", l: "Never seen",
   },
 ];
+
+const STATUS_PARAM: Record<DeviceState, "online" | "offline" | "suspended"> = {
+  active: "online",
+  offline: "offline",
+  suspended: "suspended",
+};
 
 function toIoTDevice(device: FleetDevice): IoTDevice {
   return {
@@ -166,7 +179,7 @@ export default function DeviceManagement() {
   const [
     draftLastSeen,
     setDraftLastSeen,
-  ] = useState<string[]>([]);
+  ] = useState<DeviceLastSeenBucket[]>([]);
   const [
     manufacturerFilters,
     setManufacturerFilters,
@@ -174,7 +187,7 @@ export default function DeviceManagement() {
   const [
     lastSeenFilters,
     setLastSeenFilters,
-  ] = useState<string[]>([]);
+  ] = useState<DeviceLastSeenBucket[]>([]);
   const [
     isFilterOpen,
     setIsFilterOpen,
@@ -220,12 +233,29 @@ export default function DeviceManagement() {
     [searchQuery],
   );
 
-  const apiManufacturer = manufacturerFilters.length === 1 ? manufacturerFilters[0] : undefined;
-  const devicesQuery = useDevices({
-    params: {
-      query: debouncedSearch.trim() || undefined,
-      manufacturer: apiManufacturer,
-    },
+  const deviceFilterParams = {
+    query: debouncedSearch.trim() || undefined,
+    status: statusFilter === "all" ? undefined : STATUS_PARAM[statusFilter],
+    manufacturer: manufacturerFilters.length > 0 ? manufacturerFilters : undefined,
+    lastSeenBucket: lastSeenFilters.length > 0 ? lastSeenFilters : undefined,
+  };
+  const {
+    page, pageSize, pagination,
+  } = useServerPagination([
+    debouncedSearch,
+    statusFilter,
+    manufacturerFilters,
+    lastSeenFilters,
+  ]);
+  const devicesQuery = useQuery({
+    ...getDevicesQueryOptions({
+      params: {
+        ...deviceFilterParams,
+        page,
+        limit: pageSize,
+      },
+    }),
+    placeholderData: keepPreviousData,
   });
   const devicesSummaryQuery = useDevicesSummary();
   const devicesFiltersQuery = useDevicesFilters();
@@ -274,21 +304,7 @@ export default function DeviceManagement() {
   );
 
   const now = Date.now();
-  const filteredDevices = devices.filter((device) => {
-    const matchesStatus = statusFilter === "all" || deviceState(
-      device,
-      now,
-    ) === statusFilter;
-    const matchesManufacturer = manufacturerFilters.length === 0 || manufacturerFilters.includes(device.manufacturer);
-    const seen = device.lastSeen ? new Date(device.lastSeen).getTime() : 0;
-    const matchesLastSeen = lastSeenFilters.length === 0 || lastSeenFilters.some((value) => {
-      if (value === "never")
-        return !seen;
-      const window = LAST_SEEN_OPTIONS.find(o => o.v === value)?.ms ?? 0;
-      return Boolean(seen) && now - seen <= window;
-    });
-    return matchesStatus && matchesManufacturer && matchesLastSeen;
-  });
+  const totalDevices = devicesQuery.data?.meta?.total ?? devices.length;
 
   const manufacturers = [
     ...new Set([
@@ -369,12 +385,7 @@ export default function DeviceManagement() {
   const handleExportDevices = async () => {
     try {
       setIsExporting(true);
-      const blob = await exportDevices({
-        params: {
-          query: debouncedSearch.trim() || undefined,
-          manufacturer: apiManufacturer,
-        },
-      });
+      const blob = await exportDevices({ params: deviceFilterParams });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -391,7 +402,7 @@ export default function DeviceManagement() {
     }
   };
 
-  const toggle = (list: string[], value: string, on: boolean) => on
+  const toggle = <T extends string>(list: T[], value: T, on: boolean) => on
     ? [
         ...list,
         value,
@@ -699,7 +710,7 @@ export default function DeviceManagement() {
                 <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
                   <Cpu className="h-5 w-5 text-primary" />
                   Devices
-                  {devicesQuery.isLoading ? <Skeleton className="h-4 w-8" /> : ` (${filteredDevices.length})`}
+                  {devicesQuery.isLoading ? <Skeleton className="h-4 w-8" /> : ` (${totalDevices.toLocaleString()})`}
                 </h3>
                 <p className="text-sm text-muted-foreground mt-1">All trackers in your fleet, monitor lifecycle status, signal health, and last-seen timestamps.</p>
               </div>
@@ -850,7 +861,8 @@ export default function DeviceManagement() {
             <div className="overflow-x-auto">
               <DataTable
                 columns={deviceColumns}
-                data={filteredDevices}
+                data={devices}
+                pagination={pagination(totalDevices)}
                 isLoading={devicesQuery.isLoading}
                 isError={devicesQuery.isError}
                 errorMessage={devicesQuery.error?.message}

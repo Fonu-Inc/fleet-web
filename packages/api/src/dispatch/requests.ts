@@ -36,6 +36,20 @@ export async function getJobs(payload?: JobsQuery) {
   return data
 }
 
+/** Every job matching the filters, for exports: walks GET /dispatch/jobs at the server's max page size. */
+export async function getAllJobs(payload?: JobsQuery) {
+  const jobs: DispatchJobListResponse['data'] = []
+  for (let page = 1, totalPages = 1; page <= totalPages; page++) {
+    const { data } = await axiosInstance.get<DispatchJobListResponse>(
+      '/dispatch/jobs',
+      { params: { ...payload?.params, page, limit: 100 } },
+    )
+    jobs.push(...data.data)
+    totalPages = data.meta?.totalPages ?? 1
+  }
+  return jobs
+}
+
 export async function getJobsSummary() {
   const { data } = await axiosInstance.get<DispatchJobSummaryResponse>('/dispatch/jobs/summary')
   return data

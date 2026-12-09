@@ -78,11 +78,14 @@ export function VehiclesInOperationCard({
   );
 }
 
-type WorkshopStatus = "in_progress" | "scheduled" | "overdue";
+type WorkshopStatus = "in_maintenance" | "in_progress" | "scheduled" | "overdue";
 
 const workshopPill: Record<WorkshopStatus, {
   label: string; className: string;
 }> = {
+  in_maintenance: {
+    label: "In Maintenance", className: "border-warning/30 text-warning",
+  },
   in_progress: {
     label: "In Progress", className: "border-warning/30 text-warning",
   },
@@ -94,7 +97,9 @@ const workshopPill: Record<WorkshopStatus, {
   },
 };
 
-function workshopStatus(r: MaintenanceRecord): WorkshopStatus {
+function workshopStatus(r: MaintenanceRecord | null): WorkshopStatus {
+  if (!r)
+    return "in_maintenance";
   if (r.status === "in_progress")
     return "in_progress";
   if (r.scheduledDate && differenceInCalendarDays(
@@ -118,15 +123,21 @@ function daysLabel(r: MaintenanceRecord) {
   return `${days} day${days === 1 ? "" : "s"}`;
 }
 
-/** Open maintenance records (scheduled or in progress) — vehicles at a workshop. */
+export type WorkshopVehicle = {
+  vehicleId: string;
+  /** Its open maintenance record, when it has one. */
+  record: MaintenanceRecord | null;
+};
+
+/** Vehicles whose status is In Maintenance, the same count the Vehicles page shows. */
 export function VehiclesInMaintenanceCard({
-  records,
+  vehicles,
   vehicleLabel,
   isLoading,
   isError,
   onRetry,
 }: {
-  records: MaintenanceRecord[];
+  vehicles: WorkshopVehicle[];
   vehicleLabel: (id: string | null) => VehicleLabel;
   isLoading: boolean;
   isError: boolean;
@@ -137,32 +148,34 @@ export function VehiclesInMaintenanceCard({
       icon={Construction}
       tint="bg-warning/10 text-warning"
       title="Vehicles in Maintenance"
-      count={isLoading || isError ? undefined : records.length}
+      count={isLoading || isError ? undefined : vehicles.length}
       description="Vehicles currently at a workshop"
       actionLabel="View All Vehicles"
       actionHref="/fleet/maintenance"
       status={{
-        isLoading, isError, onRetry, isEmpty: records.length === 0, emptyText: "No vehicles in maintenance.",
+        isLoading, isError, onRetry, isEmpty: vehicles.length === 0, emptyText: "No vehicles in maintenance.",
       }}
     >
-      {records.slice(
+      {vehicles.slice(
         0,
         ROW_LIMIT,
-      ).map((r) => {
+      ).map(({
+        vehicleId, record: r,
+      }) => {
         const pill = workshopPill[workshopStatus(r)];
-        const vehicle = vehicleLabel(r.vehicleId);
-        const plate = r.vehicleRegistrationNumber || vehicle.plate;
+        const vehicle = vehicleLabel(vehicleId);
+        const plate = r?.vehicleRegistrationNumber || vehicle.plate;
         return (
           <DashboardListRow
-            key={r.id}
+            key={vehicleId}
             visual={<RowIcon icon={Wrench} />}
             title={vehicle.plate === "-" ? plate : vehicle.name}
             // ponytail: maintenance records have no workshop field; the technician stands in for it.
             subtitle={[
               plate,
-              r.description || r.maintenanceType,
-              r.technician,
-              daysLabel(r),
+              r?.description || r?.maintenanceType,
+              r?.technician,
+              r && daysLabel(r),
             ].filter(Boolean).join(" · ")}
             right={<RowPill className={pill.className}>{pill.label}</RowPill>}
           />

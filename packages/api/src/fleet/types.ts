@@ -190,12 +190,16 @@ export type RegisterGpsDevicePayload = {
 export type DevicesQuery = {
   params?: {
     query?: string
-    manufacturer?: string
-    /** Includes the two non-lifecycle statuses from TRU-FE-4 § 3: `unassigned` = vehicleId is null; `unregistered` = provisionStatus != "registered". */
-    status?: DeviceStatus | 'unassigned' | 'unregistered'
+    /** Several are sent comma-separated and match any of them. */
+    manufacturer?: string | string[]
+    /** `online` / `offline` read the heartbeat; `unassigned` = vehicleId is null; `unregistered` = provisionStatus != "registered". */
+    status?: DeviceStatus | 'online' | 'offline' | 'suspended' | 'unassigned' | 'unregistered'
     lifecycleStatus?: DeviceLifecycleStatus
     assigned?: boolean
-    lastSeenBucket?: DeviceLastSeenBucket
+    /** Several are sent comma-separated and match a device in any of them. */
+    lastSeenBucket?: DeviceLastSeenBucket | DeviceLastSeenBucket[]
+    page?: number
+    limit?: number
   }
 }
 
@@ -799,7 +803,7 @@ export type RecommendVehiclesQuery = {
   }
 }
 
-/** GET /fleet/dispatch/recommend-vehicles row. Vehicles on an active job or in maintenance are ranked low, not left out. */
+/** GET /fleet/dispatch/recommend-vehicles row. Vehicles on an active job, in the workshop or not active come last with available false, not left out. */
 export type RecommendedVehicle = {
   vehicleId: string
   plateNumber: string
@@ -809,11 +813,14 @@ export type RecommendedVehicle = {
   fuelType: string | null
   status: string
   capacityWeightKg: number | null
+  available: boolean
+  unavailableReason: string | null
   score: number
   distanceKm: number | null
   reasons: string[]
 }
 
+/** GET /fleet/dispatch/recommend-drivers row. Suspended drivers are left out; expired licence, active job or offline come last with available false. */
 export type RecommendedDriver = {
   driverId: string
   driverName: string
@@ -826,6 +833,9 @@ export type RecommendedDriver = {
     capacity: number | null
     status: string
   } | null
+  licenseExpiryDate: string | null
+  available: boolean
+  unavailableReason: string | null
   score: number
   distanceKm: number | null
   reasons: string[]
@@ -1084,6 +1094,11 @@ export type CreateMaintenanceProfilePayload = {
 
 export type MaintenanceProfileActionPayload = {
   id: string
+}
+
+export type UpdateMaintenanceProfilePayload = {
+  id: string
+  data: Partial<CreateMaintenanceProfilePayload['data']>
 }
 
 // ─── Documents ────────────────────────────────────────────────────────────────
@@ -1676,6 +1691,8 @@ export type DeviceSetupRequestTimelineItem = {
 export type DeviceSetupRequest = {
   id: string
   tenantId: string
+  /** DVR-NNNNNN, the reference billing history and the platform queue show. */
+  referenceNumber: string
   requestedByUserId: string
   organisationName: string
   requestingEmail: string
@@ -1923,7 +1940,14 @@ export type VehicleSummaryResponse = ServerResponse<VehicleSummary>
 export type FleetDriverResponse = ServerResponse<FleetDriver>
 export type FleetDriverListResponse = ServerResponse<FleetDriver[]>
 export type FleetDeviceResponse = ServerResponse<FleetDevice>
-export type FleetDeviceListResponse = ServerResponse<FleetDevice[]>
+export type FleetDeviceListResponse = ServerResponse<FleetDevice[]> & {
+  meta?: {
+    total: number
+    page: number
+    limit: number
+    totalPages: number
+  }
+}
 export type DevicesSummaryResponse = ServerResponse<DevicesSummary>
 export type DevicesFiltersResponse = ServerResponse<DevicesFilters>
 export type DeviceImportColumnsResponse = ServerResponse<DeviceImportColumns>
@@ -2237,8 +2261,13 @@ export type ComplianceDocument = {
   id: string
   tenantId: string
   vehicleId: string | null
+  /** Registration of the vehicle, resolved by the server; null when the document has no vehicle. */
+  vehicleRegistrationNumber?: string | null
+  vehiclePlateNumber?: string | null
   documentType: string
   documentName: string
+  /** Licence or certificate number printed on the document. */
+  documentNumber?: string | null
   issueDate: string | null
   expiryDate: string | null
   reminderDays: number
@@ -2284,6 +2313,7 @@ export type CreateComplianceDocumentPayload = {
   vehicleId?: string | null
   documentName: string
   documentType: string
+  documentNumber?: string | null
   issueDate?: string | null
   expiryDate?: string | null
   reminderDays?: number

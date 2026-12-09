@@ -146,6 +146,7 @@ import type {
   MaintenanceRecordsQuery,
   MaintenanceRecordsSummaryResponse,
   MaintenanceProfileActionPayload,
+  UpdateMaintenanceProfilePayload,
   MaintenanceProfileListResponse,
   MaintenanceProfileResponse,
   MaintenanceProfilesQuery,
@@ -372,8 +373,15 @@ export async function getNearestVehicles({ params }: NearestVehiclesQuery) {
 
 // ─── Devices ──────────────────────────────────────────────────────────────────
 
+function deviceListParams(params: DevicesQuery['params']) {
+  if (!params)
+    return params
+  const join = (value: string | string[] | undefined) => (Array.isArray(value) ? value.join(',') || undefined : value)
+  return { ...params, manufacturer: join(params.manufacturer), lastSeenBucket: join(params.lastSeenBucket) }
+}
+
 export async function getDevices(payload?: DevicesQuery) {
-  const { data } = await axiosInstance.get<FleetDeviceListResponse>('/fleet/devices', { params: payload?.params })
+  const { data } = await axiosInstance.get<FleetDeviceListResponse>('/fleet/devices', { params: deviceListParams(payload?.params) })
   return data
 }
 
@@ -494,7 +502,7 @@ export async function setViolationStatus({ id, status }: SetViolationStatusPaylo
 
 export async function exportDevices(payload?: DevicesQuery) {
   const { data } = await axiosInstance.get<Blob>('/fleet/devices/export', {
-    params: payload?.params,
+    params: deviceListParams(payload?.params),
     responseType: 'blob',
   })
   return data
@@ -1248,6 +1256,11 @@ export async function getMaintenanceProfiles(payload?: MaintenanceProfilesQuery)
 
 export async function createMaintenanceProfile({ data }: CreateMaintenanceProfilePayload) {
   const { data: res } = await axiosInstance.post<MaintenanceProfileResponse>('/fleet/maintenance/profiles', data)
+  return res
+}
+
+export async function updateMaintenanceProfile({ id, data }: UpdateMaintenanceProfilePayload) {
+  const { data: res } = await axiosInstance.patch<MaintenanceProfileResponse>(`/fleet/maintenance/profiles/${id}`, data)
   return res
 }
 

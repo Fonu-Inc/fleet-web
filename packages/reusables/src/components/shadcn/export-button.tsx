@@ -1,10 +1,13 @@
 import {Download} from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/shadcn/button";
 import { exportToCSV, type ExportColumn } from "@/lib/exportTable";
 import { toast } from "sonner";
 
 interface ExportButtonProps<T> {
   rows: T[];
+  /** Fetches every matching row at click time, for tables that only hold one page. Wins over `rows`. */
+  loadRows?: () => Promise<T[]>;
   columns: ExportColumn<T>[];
   filename: string;
   label?: string;
@@ -18,19 +21,34 @@ interface ExportButtonProps<T> {
  */
 export function ExportButton<T>({
   rows,
+  loadRows,
   columns,
   filename,
   label = "Export Data",
   size = "sm",
   disabled }: ExportButtonProps<T>) {
-  const handleExport = () => {
-    if (!rows || rows.length === 0) {
+  const [loading, setLoading] = useState(false);
+
+  const handleExport = async () => {
+    let exportRows = rows;
+    if (loadRows) {
+      setLoading(true);
+      try {
+        exportRows = await loadRows();
+      } catch {
+        toast.error("Export failed: the rows could not be loaded");
+        return;
+      } finally {
+        setLoading(false);
+      }
+    }
+    if (!exportRows || exportRows.length === 0) {
       toast.info("Nothing to export");
       return;
     }
     try {
-      exportToCSV(rows, columns, filename);
-      toast.success(`Exported ${rows.length} row${rows.length === 1 ? "" : "s"}`);
+      exportToCSV(exportRows, columns, filename);
+      toast.success(`Exported ${exportRows.length} row${exportRows.length === 1 ? "" : "s"}`);
     } catch (e) {
       toast.error("Export failed");
     }
@@ -40,8 +58,9 @@ export function ExportButton<T>({
     <Button
       variant="outline"
       size={size}
-      onClick={handleExport}
+      onClick={() => void handleExport()}
       disabled={disabled}
+      loading={loading}
       className="bg-transparent border-input"
     >
       <Download className="h-4 w-4 mr-2" />

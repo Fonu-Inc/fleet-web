@@ -1,15 +1,15 @@
 import type {
-  FleetDriver, FuelRecord, Vehicle,
+  FleetDriver, FuelRecord, FuelType, Vehicle,
 } from "@truckmoov/api/fleet";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import {
-  exportFuelTransactions, useDrivers, useFuelSummary, useFuelTransactionsList, useFuelWeeklyAnalytics, useRecordFuelTransaction, useVehicles,
+  exportFuelTransactions, useDeleteFuelTransaction, useDrivers, useFuelSummary, useFuelTransactionsList, useFuelWeeklyAnalytics, useRecordFuelTransaction, useUpdateFuelTransaction, useVehicles,
 } from "@truckmoov/api/fleet";
 import {
   formatDayMonth, formatDayMonthTime,
 } from "@truckmoov/app-core/utils/time-utils";
 import {
-  CalendarIcon, DollarSign, Download, Droplets, Fuel, Gauge, Plus, Search, SlidersHorizontal,
+  CalendarIcon, DollarSign, Download, Droplets, Fuel, Gauge, MoreHorizontal, Pencil, Plus, Search, SlidersHorizontal, Trash2,
 } from "lucide-react";
 import {
   useEffect, useMemo, useState,
@@ -26,6 +26,16 @@ import {
   YAxis,
 } from "recharts";
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/shadcn/alert-dialog";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import { Calendar } from "@/components/shadcn/calendar";
@@ -38,6 +48,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/shadcn/dialog";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from "@/components/shadcn/dropdown-menu";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
 import {
@@ -63,6 +76,8 @@ import {
   Tabs, TabsContent, TabsTrigger,
 } from "@/components/shadcn/tabs";
 import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
+import { useAuthStore } from "@/features/auth/stores/authStore";
+import { formatCompactNgn } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
 
@@ -142,6 +157,17 @@ function FuelTabContent() {
     isAddDialogOpen,
     setIsAddDialogOpen,
   ] = useState(false);
+  const [
+    editingTransaction,
+    setEditingTransaction,
+  ] = useState<FuelTransaction | null>(null);
+  const [
+    deletingTransaction,
+    setDeletingTransaction,
+  ] = useState<FuelTransaction | null>(null);
+  const role = useAuthStore(s => s.user?.role);
+  // PATCH and DELETE /fleet/fuel/:id are open to these roles only.
+  const mayChangeRecords = role === "ENTERPRISE_ADMIN" || role === "OWNER_OPERATOR";
 
   // Filter state
   const [
@@ -310,6 +336,8 @@ function FuelTabContent() {
   );
 
   const recordMutation = useRecordFuelTransaction();
+  const updateMutation = useUpdateFuelTransaction();
+  const deleteMutation = useDeleteFuelTransaction();
 
   const [
     newTransaction,
@@ -317,7 +345,7 @@ function FuelTabContent() {
   ] = useState({
     vehicleReg: "",
     driverName: "",
-    fuelType: "diesel" as "diesel" | "petrol",
+    fuelType: "diesel" as FuelType,
     quantity: "",
     pricePerLitre: "",
     odometer: "",
@@ -401,6 +429,43 @@ function FuelTabContent() {
     setVehicleRegError(null);
   };
 
+  const openEditTransaction = (transaction: FuelTransaction) => {
+    const vehicle = findVehicle(transaction);
+    setVehicleRegError(null);
+    setNewTransaction({
+      vehicleReg: (vehicle && (vehicle.registrationNumber || vehicle.plateNumber || vehicle.id)) || transaction.vehiclePlateNumber || "",
+      driverName: transaction.driverName ?? "",
+      fuelType: (transaction.fuelType || "diesel") as FuelType,
+      quantity: String(transaction.liters),
+      pricePerLitre: String(transaction.pricePerLiter),
+      odometer: transaction.odometer == null ? "" : String(transaction.odometer),
+      station: transaction.station ?? "",
+    });
+    setEditingTransaction(transaction);
+    setIsAddDialogOpen(true);
+  };
+
+  const closeTransactionDialog = () => {
+    setIsAddDialogOpen(false);
+    setEditingTransaction(null);
+    resetNewTransaction();
+  };
+
+  const handleDeleteTransaction = () => {
+    if (!deletingTransaction)
+      return;
+    deleteMutation.mutate(
+      { id: deletingTransaction.id },
+      {
+        onSuccess: () => {
+          toast.success("Fuel transaction deleted");
+          setDeletingTransaction(null);
+        },
+        onError: error => toast.error(error.message || "Failed to delete transaction"),
+      },
+    );
+  };
+
   const handleAddTransaction = async () => {
     const liters = Number.parseFloat(newTransaction.quantity);
     const pricePerLiter = Number.parseFloat(newTransaction.pricePerLitre);
@@ -412,6 +477,24 @@ function FuelTabContent() {
     }
 
     try {
+      if (editingTransaction) {
+        await updateMutation.mutateAsync({
+          id: editingTransaction.id,
+          data: {
+            vehicleRegistration: newTransaction.vehicleReg,
+            ...(newTransaction.driverName ? { driverName: newTransaction.driverName } : { driverId: null }),
+            vehicleType: selectedVehicle?.type,
+            fuelType: newTransaction.fuelType,
+            liters,
+            pricePerLiter,
+            station: newTransaction.station || null,
+            odometer: newTransaction.odometer ? parseInt(newTransaction.odometer) : null,
+          },
+        });
+        toast.success("Fuel transaction updated");
+        closeTransactionDialog();
+        return;
+      }
       await recordMutation.mutateAsync({
         data: {
           vehicleRegistration: newTransaction.vehicleReg,
@@ -436,7 +519,7 @@ function FuelTabContent() {
         setVehicleRegError(err.message ?? "Unknown vehicle registration");
       }
       else {
-        toast.error(err?.message ?? "Failed to record transaction");
+        toast.error(err?.message ?? (editingTransaction ? "Failed to update transaction" : "Failed to record transaction"));
       }
     }
   };
@@ -466,7 +549,7 @@ function FuelTabContent() {
     },
     {
       label: "Total Spent",
-      value: `₦${(stats.totalCost / 1000).toFixed(0)}K`,
+      value: formatCompactNgn(stats.totalCost),
       icon: DollarSign,
       chip: "bg-success/20",
       tint: "text-success",
@@ -860,6 +943,7 @@ function FuelTabContent() {
                       <TableHead>Quantity</TableHead>
                       <TableHead>Total</TableHead>
                       <TableHead>Date</TableHead>
+                      {mayChangeRecords && <TableHead className="w-[60px]" />}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -869,7 +953,7 @@ function FuelTabContent() {
                             key={`skeleton-${i}`}
                             className="border-border/50"
                           >
-                            {Array.from({ length: 7 }).map((__, j) => (
+                            {Array.from({ length: mayChangeRecords ? 8 : 7 }).map((__, j) => (
                               <TableCell key={j}>
                                 <Skeleton className="h-4 w-full" />
                               </TableCell>
@@ -880,7 +964,7 @@ function FuelTabContent() {
                         ? (
                             <TableRow className="hover:bg-transparent">
                               <TableCell
-                                colSpan={7}
+                                colSpan={mayChangeRecords ? 8 : 7}
                                 className="text-center py-8 text-muted-foreground"
                               >
                                 {hasActiveFuelFilters ? "No fuel transactions match your filters." : "No fuel transactions recorded."}
@@ -902,6 +986,35 @@ function FuelTabContent() {
                               <TableCell>{`${transaction.liters.toFixed(1)}L`}</TableCell>
                               <TableCell className="font-medium">{`₦${transaction.totalCost.toLocaleString()}`}</TableCell>
                               <TableCell>{formatDayMonthTime(transaction.recordedAt)}</TableCell>
+                              {mayChangeRecords && (
+                                <TableCell className="w-[60px]">
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="h-8 w-8"
+                                        aria-label="Transaction actions"
+                                      >
+                                        <MoreHorizontal className="h-4 w-4" />
+                                      </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                      <DropdownMenuItem onClick={() => openEditTransaction(transaction)}>
+                                        <Pencil className="mr-2 h-4 w-4" />
+                                        Edit
+                                      </DropdownMenuItem>
+                                      <DropdownMenuItem
+                                        className="text-destructive"
+                                        onClick={() => setDeletingTransaction(transaction)}
+                                      >
+                                        <Trash2 className="mr-2 h-4 w-4" />
+                                        Delete
+                                      </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
+                                </TableCell>
+                              )}
                             </TableRow>
                           ))}
                   </TableBody>
@@ -997,12 +1110,17 @@ function FuelTabContent() {
 
         <Dialog
           open={isAddDialogOpen}
-          onOpenChange={setIsAddDialogOpen}
+          onOpenChange={(open) => {
+            if (open)
+              setIsAddDialogOpen(true);
+            else
+              closeTransactionDialog();
+          }}
         >
           <DialogContent className="bg-card border-border max-w-lg">
             <DialogHeader>
-              <DialogTitle>Record Fuel Transaction</DialogTitle>
-              <DialogDescription>Log a new fuel purchase for a vehicle.</DialogDescription>
+              <DialogTitle>{editingTransaction ? "Edit Fuel Transaction" : "Record Fuel Transaction"}</DialogTitle>
+              <DialogDescription>{editingTransaction ? "Correct the details of this fuel purchase." : "Log a new fuel purchase for a vehicle."}</DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
@@ -1078,6 +1196,9 @@ function FuelTabContent() {
                     <SelectContent>
                       <SelectItem value="diesel">Diesel</SelectItem>
                       <SelectItem value="petrol">Petrol</SelectItem>
+                      {newTransaction.fuelType !== "diesel" && newTransaction.fuelType !== "petrol" && (
+                        <SelectItem value={newTransaction.fuelType}>{capitalizeFuelType(newTransaction.fuelType)}</SelectItem>
+                      )}
                     </SelectContent>
                   </Select>
                 </div>
@@ -1131,19 +1252,52 @@ function FuelTabContent() {
             <DialogFooter>
               <Button
                 variant="outline"
-                onClick={() => setIsAddDialogOpen(false)}
+                onClick={closeTransactionDialog}
               >
                 Cancel
               </Button>
               <Button
                 onClick={handleAddTransaction}
-                disabled={recordMutation.isPending || !newTransaction.vehicleReg || !newTransaction.quantity || !newTransaction.pricePerLitre}
+                loading={recordMutation.isPending || updateMutation.isPending}
+                disabled={recordMutation.isPending || updateMutation.isPending || !newTransaction.vehicleReg || !newTransaction.quantity || !newTransaction.pricePerLitre}
               >
-                {recordMutation.isPending ? "Recording..." : "Record"}
+                {editingTransaction ? "Save Changes" : "Record"}
               </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
+
+        <AlertDialog
+          open={Boolean(deletingTransaction)}
+          onOpenChange={(open) => {
+            if (!open && !deleteMutation.isPending)
+              setDeletingTransaction(null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete this fuel transaction?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {deletingTransaction
+                  ? `${deletingTransaction.liters.toFixed(1)}L for ${getVehiclePlate(deletingTransaction)} on ${formatDayMonthTime(deletingTransaction.recordedAt)} will be removed from fuel totals and reports. The change is kept in the audit trail.`
+                  : ""}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                disabled={deleteMutation.isPending}
+                onClick={(event) => {
+                  event.preventDefault();
+                  handleDeleteTransaction();
+                }}
+              >
+                Delete
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </>
   );

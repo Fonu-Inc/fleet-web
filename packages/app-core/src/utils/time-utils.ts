@@ -595,6 +595,19 @@ const IANA_TIMEZONES: Record<Timezone, string> = {
 }
 
 /**
+ * The browser's own IANA zone, e.g. "Africa/Lagos". Send it with a server export
+ * (`timezone` param) so the file's dates read in the viewer's local time.
+ */
+export function browserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || IANA_TIMEZONES[DEFAULT_TIMEZONE]
+  }
+  catch {
+    return IANA_TIMEZONES[DEFAULT_TIMEZONE]
+  }
+}
+
+/**
  * The zone helpers below also take a raw IANA name (e.g. a user's saved preference,
  * "America/New_York") — anything that isn't a `Timezone` key is passed to `Intl` as-is.
  */

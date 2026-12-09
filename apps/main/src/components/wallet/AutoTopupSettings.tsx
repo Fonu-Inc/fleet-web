@@ -1,3 +1,10 @@
+import type { ServerErrorResponse } from "@truckmoov/api/lib/types";
+import { useQuery } from "@tanstack/react-query";
+import {
+  getDataBundleAutoTopupQueryOptions,
+  useDisableDataBundleAutoTopup,
+  useSaveDataBundleAutoTopup,
+} from "@truckmoov/api/auth";
 import {
   AlertCircle, CheckCircle2, RefreshCw, Zap,
 } from "lucide-react";
@@ -27,6 +34,11 @@ import {
 } from "@/components/shadcn/dialog";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
+import {
+  MOBILE_MONEY_PROVIDER,
+  MTN_NUMBER_ERROR,
+  normalizeMtnNumber,
+} from "@/shared/utils/mtnNumber";
 
 type AutoTopupSettingsProps = {
   tenantId: string;
@@ -40,10 +52,24 @@ type AutoTopupConfig = {
   phone: string;
 };
 
+function errorMessage(err: unknown, fallback: string) {
+  return (err as Partial<ServerErrorResponse> | undefined)?.message ?? fallback;
+}
+
 export function AutoTopupSettings({
-  tenantId: _tenantId, onSettingsUpdated: _onSettingsUpdated,
+  tenantId: _tenantId, onSettingsUpdated,
 }: AutoTopupSettingsProps) {
-  const [saving] = useState(false);
+  const autoTopupQuery = useQuery(getDataBundleAutoTopupQueryOptions());
+  const save = useSaveDataBundleAutoTopup();
+  const disable = useDisableDataBundleAutoTopup();
+  const saving = save.isPending || disable.isPending;
+  const server = autoTopupQuery.data?.data;
+  const saved: AutoTopupConfig = {
+    enabled: !!server?.enabled,
+    threshold: server?.thresholdAmount ?? 0,
+    amount: server?.topUpAmount ?? 0,
+    phone: server?.mobileNumber ?? "",
+  };
   const [
     dialogOpen,
     setDialogOpen,
@@ -61,13 +87,70 @@ export function AutoTopupSettings({
     amount: 5000,
     phone: "",
   });
+  const [
+    errors,
+    setErrors,
+  ] = useState<{
+    amount?: string; phone?: string;
+  }>({});
 
-  const handleSaveFromDialog = async () => {
-    toast.info("Coming soon");
+  const openDialog = () => {
+    if (saved.enabled)
+      setConfig(saved);
+    setErrors({});
+    setDialogOpen(true);
   };
 
-  const handleDisable = async () => {
-    toast.info("Coming soon");
+  const handleSaveFromDialog = () => {
+    const mobileNumber = normalizeMtnNumber(config.phone);
+    const next = {
+      amount: config.amount > 0 ? undefined : "Enter an amount above ₦0",
+      phone: mobileNumber ? undefined : MTN_NUMBER_ERROR,
+    };
+    setErrors(next);
+    if (next.amount || !mobileNumber)
+      return;
+    save.mutate(
+      {
+        data: {
+          thresholdAmount: Math.max(
+            0,
+            config.threshold,
+          ),
+          topUpAmount: config.amount,
+          paymentProvider: MOBILE_MONEY_PROVIDER,
+          mobileNumber,
+        },
+      },
+      {
+        onSuccess: () => {
+          toast.success(saved.enabled ? "Auto top-up updated" : "Auto top-up enabled");
+          setDialogOpen(false);
+          onSettingsUpdated?.();
+        },
+        onError: err => toast.error(errorMessage(
+          err,
+          "Auto top-up could not be saved. Try again.",
+        )),
+      },
+    );
+  };
+
+  const handleDisable = () => {
+    disable.mutate(
+      undefined,
+      {
+        onSuccess: () => {
+          toast.success("Auto top-up disabled");
+          setConfirmDisableOpen(false);
+          onSettingsUpdated?.();
+        },
+        onError: err => toast.error(errorMessage(
+          err,
+          "Auto top-up could not be disabled. Try again.",
+        )),
+      },
+    );
   };
 
   const quickAmounts = [
@@ -96,7 +179,7 @@ export function AutoTopupSettings({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3 pb-4 flex-1 flex flex-col">
-          {config.enabled
+          {saved.enabled
             ? (
                 <div className="p-4 rounded-lg bg-primary/5 border border-primary/20 space-y-3">
                   <div className="flex items-center gap-2">
@@ -108,24 +191,24 @@ export function AutoTopupSettings({
                       <span className="text-muted-foreground">Trigger when balance drops below</span>
                       <span className="font-semibold text-foreground">
                         ₦
-                        {config.threshold.toLocaleString()}
+                        {saved.threshold.toLocaleString()}
                       </span>
                     </div>
                     <div className="flex justify-between items-center pb-2 border-b border-border/50">
                       <span className="text-muted-foreground">Top-up amount</span>
                       <span className="font-semibold text-foreground">
                         ₦
-                        {config.amount.toLocaleString()}
+                        {saved.amount.toLocaleString()}
                       </span>
                     </div>
                     <div className="flex justify-between items-center pb-2 border-b border-border/50">
                       <span className="text-muted-foreground">Payment method</span>
                       <span className="font-semibold text-foreground">MTN MoMo</span>
                     </div>
-                    {config.phone && (
+                    {saved.phone && (
                       <div className="flex justify-between items-center gap-2">
                         <span className="text-muted-foreground">MoMo number</span>
-                        <span className="font-semibold text-foreground truncate">{config.phone}</span>
+                        <span className="font-semibold text-foreground truncate">{saved.phone}</span>
                       </div>
                     )}
                   </div>
@@ -141,11 +224,11 @@ export function AutoTopupSettings({
               )}
 
           <div className="mt-auto space-y-2">
-            {config.enabled
+            {saved.enabled
               ? (
                   <>
                     <Button
-                      onClick={() => setDialogOpen(true)}
+                      onClick={openDialog}
                       variant="outline"
                       className="w-full"
                     >
@@ -163,7 +246,7 @@ export function AutoTopupSettings({
                 )
               : (
                   <Button
-                    onClick={() => setDialogOpen(true)}
+                    onClick={openDialog}
                     className="w-full"
                   >
                     Enable Auto Top-Up
@@ -187,7 +270,10 @@ export function AutoTopupSettings({
           <AlertDialogFooter>
             <AlertDialogCancel disabled={saving}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleDisable}
+              onClick={(e) => {
+                e.preventDefault();
+                handleDisable();
+              }}
               disabled={saving}
             >
               {saving && <RefreshCw className="h-4 w-4 mr-2 animate-spin" />}
@@ -205,7 +291,7 @@ export function AutoTopupSettings({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Zap className="h-5 w-5 text-primary" />
-              {config.enabled ? "Edit Auto Top-Up" : "Enable Auto Top-Up"}
+              {saved.enabled ? "Edit Auto Top-Up" : "Enable Auto Top-Up"}
             </DialogTitle>
             <DialogDescription>
               Automatically add funds when your balance drops below a threshold
@@ -286,21 +372,33 @@ export function AutoTopupSettings({
                   placeholder="Custom amount"
                   className="mt-2"
                 />
+                {errors.amount && <p className="text-xs text-destructive">{errors.amount}</p>}
               </div>
 
               <div className="space-y-2">
-                <Label>MTN MoMo Phone Number</Label>
+                <Label
+                  htmlFor="autoTopupPhone"
+                  required
+                >
+                  MTN MoMo Phone Number
+                </Label>
                 <Input
+                  id="autoTopupPhone"
                   type="tel"
                   value={config.phone}
                   onChange={e => setConfig({
                     ...config, phone: e.target.value,
                   })}
                   placeholder="e.g., 0803 123 4567"
+                  aria-invalid={!!errors.phone}
                 />
-                <p className="text-xs text-muted-foreground">
-                  Payment will be automatically collected from this number
-                </p>
+                {errors.phone
+                  ? <p className="text-xs text-destructive">{errors.phone}</p>
+                  : (
+                      <p className="text-xs text-muted-foreground">
+                        Payment will be automatically collected from this number
+                      </p>
+                    )}
               </div>
             </div>
           </div>
@@ -318,7 +416,7 @@ export function AutoTopupSettings({
               disabled={saving}
             >
               {saving && <RefreshCw className="h-4 w-4 mr-2 animate-spin" />}
-              {config.enabled ? "Save Changes" : "Enable Auto Top-Up"}
+              {saved.enabled ? "Save Changes" : "Enable Auto Top-Up"}
             </Button>
           </DialogFooter>
         </DialogContent>

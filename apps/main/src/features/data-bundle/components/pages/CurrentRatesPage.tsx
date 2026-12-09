@@ -174,6 +174,10 @@ export function CurrentRatesPage() {
   };
 
   const exportRatesCsv = () => {
+    if (!ratesQuery.data?.data.total) {
+      toast.info("Nothing to export");
+      return;
+    }
     exportDataBundleRates(ratesQueryPayload)
       .then(blob => downloadBlob(
         blob,

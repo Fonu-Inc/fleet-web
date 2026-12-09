@@ -64,7 +64,7 @@ to reach for it. This is the quick index:
 
 **Timezones** — `TIMEZONES`, `DEFAULT_TIMEZONE`, `getTimezoneLabel`,
 `formatDateInTimezone`, `formatTimeInTimezone`, `formatDateOnlyInTimezone`,
-`formatTime12InTimezone` ("9:30 AM"), `formatScheduleInTimezone`
+`formatTime12InTimezone` ("9:30 AM"), `browserTimeZone` (the viewer's IANA zone, for an export's `timezone` param), `formatScheduleInTimezone`
 ("02 Oct 2026 · 9:30 AM"), `formatDayMonthYearTimeInTimezone` ("02 Oct 2026, 9:30 AM", the
 fleetflow table format), `getCurrentTimeInTimezone`. The `format*InTimezone` helpers take a
 `Timezone` key or a raw IANA name (a user's saved preference, e.g. the

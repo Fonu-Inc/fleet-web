@@ -23,6 +23,16 @@ import {
 } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/shadcn/alert-dialog";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import { DataTable } from "@/components/shadcn/data-table";
@@ -98,17 +108,12 @@ function statusInfo(status: string) {
   };
 }
 
-// ponytail: the API has no request reference number — this is a display id derived from
-// the request id. Use the server reference once it exists.
-function reference(id: string) {
-  return `DVR-${id.replace(
-    /-/g,
-    "",
-  ).slice(
-    0,
-    6,
-  ).toUpperCase()}`;
-}
+const TRACKER_TYPE_LABEL: Record<string, string> = {
+  obd: "OBD-II Plug & Play", hardwired: "Hardwired", asset: "Battery / Portable",
+};
+
+/** Requests the tenant can still withdraw: the platform has not approved them, so no stock is held. */
+const CANCELLABLE_STATUSES = ["under_review"];
 
 function dateOnly(iso: string) {
   return formatWithPattern(
@@ -140,6 +145,10 @@ function RequestDetailsDialog({
     enabled: Boolean(requestId),
   });
   const cancelRequest = useUpdateDeviceSetupRequestStatus();
+  const [
+    confirmCancel,
+    setConfirmCancel,
+  ] = useState(false);
   const request = detailQuery.data?.data;
   const info = request ? statusInfo(request.status) : null;
   const pickupQuery = useQuery({
@@ -158,9 +167,13 @@ function RequestDetailsDialog({
       {
         onSuccess: () => {
           toast.success("Request cancelled");
+          setConfirmCancel(false);
           onOpenChange(false);
         },
-        onError: error => toast.error(error.message),
+        onError: (error) => {
+          setConfirmCancel(false);
+          toast.error(error.message);
+        },
       },
     );
   };
@@ -199,7 +212,7 @@ function RequestDetailsDialog({
                   <DialogDescription>
                     Reference
                     {" "}
-                    {reference(request.id)}
+                    {request.referenceNumber}
                     {" "}
                     · submitted
                     {" "}
@@ -220,9 +233,15 @@ function RequestDetailsDialog({
                     value={request.manufacturer}
                   />
                   <Detail
-                    label="Tracker Type"
-                    value={request.trackerType}
+                    label="Model"
+                    value={request.model}
                   />
+                  {request.trackerType && (
+                    <Detail
+                      label="Tracker Type"
+                      value={TRACKER_TYPE_LABEL[request.trackerType] ?? request.trackerType}
+                    />
+                  )}
                   <Detail
                     label="Location"
                     value={[
@@ -258,14 +277,13 @@ function RequestDetailsDialog({
                   <StockInstallationBooking requestId={request.id} />
                 )}
                 <DialogFooter>
-                  {request.status === "pending_review" && (
+                  {CANCELLABLE_STATUSES.includes(request.status) && (
                     <Button
                       variant="outline"
                       className="text-destructive"
-                      onClick={cancel}
+                      onClick={() => setConfirmCancel(true)}
                       disabled={cancelRequest.isPending}
                     >
-                      {cancelRequest.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       Cancel request
                     </Button>
                   )}
@@ -276,6 +294,41 @@ function RequestDetailsDialog({
                     Close
                   </Button>
                 </DialogFooter>
+                <AlertDialog
+                  open={confirmCancel}
+                  onOpenChange={setConfirmCancel}
+                >
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Cancel this device request?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        {request.referenceNumber}
+                        {" "}
+                        for
+                        {" "}
+                        {request.quantity}
+                        {" "}
+                        {request.quantity === 1 ? "device" : "devices"}
+                        {" "}
+                        will be withdrawn from review. Nothing has been charged. You can submit a new request at any time.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel disabled={cancelRequest.isPending}>Keep request</AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={(e) => {
+                          e.preventDefault();
+                          cancel();
+                        }}
+                        disabled={cancelRequest.isPending}
+                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                      >
+                        {cancelRequest.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Cancel request
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               </>
             )}
       </DialogContent>
@@ -622,7 +675,7 @@ export function DeviceRequestsTracker({ withKpis = false }: { withKpis?: boolean
     ...requests.map(request => ({
       id: request.id,
       kind: "setup" as const,
-      reference: reference(request.id),
+      reference: request.referenceNumber,
       quantity: request.quantity,
       manufacturer: request.manufacturer || "-",
       model: request.model || "-",

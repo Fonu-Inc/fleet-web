@@ -19,7 +19,7 @@ export default function TicketsPage() {
           <div>
             <h2 className="text-2xl font-bold tracking-tight">Tickets</h2>
             <p className="text-sm text-muted-foreground">
-              View, search, and track the status of all support tickets logged on the platform.
+              View, search, and track the status of your organisation's support tickets.
             </p>
           </div>
           {canManage && (

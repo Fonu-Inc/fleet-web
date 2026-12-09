@@ -83,6 +83,7 @@ import {
 } from "@/components/shadcn/table";
 import { Textarea } from "@/components/shadcn/textarea";
 import { MaintenanceProfileFormDialog } from "@/features/fleet/components/ui/MaintenanceProfileFormDialog";
+import { MaintenanceProfilesTab } from "@/features/fleet/components/ui/MaintenanceProfilesTab";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
@@ -1077,6 +1078,8 @@ export function MaintenanceTab() {
             </Table>
           </div>
         </div>
+
+        <MaintenanceProfilesTab />
 
         <MaintenanceProfileFormDialog
           open={isProfileDialogOpen}

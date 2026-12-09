@@ -4,6 +4,7 @@ import type { VehicleLabel } from "../ui/DashboardListCard";
 import type {
   OverviewActivity, OverviewDriver, OverviewJob, OverviewVehicle,
 } from "../ui/OverviewSections";
+import type { WorkshopVehicle } from "../ui/VehicleStatusListCard";
 import {
   useDevicesSummary,
   useDrivers,
@@ -15,6 +16,7 @@ import {
   useViolations,
 } from "@truckmoov/api/fleet";
 import {
+  daysUntil,
   getReportPeriodRange,
   isInReportPeriod,
   REPORT_PERIOD_OPTIONS,
@@ -216,13 +218,43 @@ export default function EnterpriseLogisticsDashboard() {
     [maintenanceProfiles.data],
   );
 
-  const openMaintenanceRecords = useMemo(
-    () => {
-      const now = Date.now();
-      return (maintenanceRecords.data?.data ?? []).filter(r =>
-        r.status === "in_progress" || (r.status === "scheduled" && r.scheduledDate !== null && Date.parse(r.scheduledDate) <= now));
-    },
+  // Same rule as the Overdue tile on /fleet/maintenance: scheduled and past its date.
+  const overdueRecords = useMemo(
+    () => (maintenanceRecords.data?.data ?? [])
+      .filter((r) => {
+        const days = r.status === "scheduled" ? daysUntil(r.scheduledDate) : null;
+        return days !== null && days < 0;
+      })
+      .sort((a, b) => (a.scheduledDate ?? "").localeCompare(b.scheduledDate ?? "")),
     [maintenanceRecords.data],
+  );
+
+  // Same source as In Maintenance on the Vehicles page: the vehicle's own status. One row per vehicle.
+  const workshopVehicles = useMemo<WorkshopVehicle[]>(
+    () => {
+      const openRecord = new Map<string, NonNullable<WorkshopVehicle["record"]>>();
+      for (const r of maintenanceRecords.data?.data ?? []) {
+        if (r.status !== "in_progress" && r.status !== "scheduled")
+          continue;
+        const current = openRecord.get(r.vehicleId);
+        if (!current || (r.status === "in_progress" && current.status !== "in_progress")) {
+          openRecord.set(
+            r.vehicleId,
+            r,
+          );
+        }
+      }
+      return (vehicles.data?.data ?? [])
+        .filter(v => v.status === "maintenance")
+        .map(v => ({
+          vehicleId: v.id,
+          record: openRecord.get(v.id) ?? null,
+        }));
+    },
+    [
+      vehicles.data,
+      maintenanceRecords.data,
+    ],
   );
 
   const overviewJobs = useMemo<OverviewJob[]>(
@@ -416,7 +448,14 @@ export default function EnterpriseLogisticsDashboard() {
             <MaintenanceListCard
               variant="overdue"
               profiles={overdueProfiles}
+              records={overdueRecords}
               {...maintenanceProfilesState}
+              isLoading={maintenanceProfiles.isLoading || maintenanceRecords.isLoading}
+              isError={maintenanceProfiles.isError || maintenanceRecords.isError}
+              onRetry={() => {
+                void maintenanceProfiles.refetch();
+                void maintenanceRecords.refetch();
+              }}
             />
             <VehiclesInOperationCard
               vehicles={overview?.vehiclesInOperation?.items ?? []}
@@ -427,11 +466,11 @@ export default function EnterpriseLogisticsDashboard() {
               individual={isOwnerOperator}
             />
             <VehiclesInMaintenanceCard
-              records={openMaintenanceRecords}
+              vehicles={workshopVehicles}
               vehicleLabel={vehicleLabel}
-              isLoading={maintenanceRecords.isLoading}
-              isError={maintenanceRecords.isError}
-              onRetry={() => maintenanceRecords.refetch()}
+              isLoading={vehicles.isLoading}
+              isError={vehicles.isError}
+              onRetry={() => vehicles.refetch()}
             />
           </div>
         </div>

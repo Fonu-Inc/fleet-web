@@ -1,3 +1,10 @@
+import type { ServerErrorResponse } from "@truckmoov/api/lib/types";
+import { useQuery } from "@tanstack/react-query";
+import {
+  getDataBundleSpendingLimitQueryOptions,
+  useDisableDataBundleSpendingLimit,
+  useSaveDataBundleSpendingLimit,
+} from "@truckmoov/api/auth";
 import {
   AlertCircle, AlertTriangle, CheckCircle2, Gauge, Mail,
 } from "lucide-react";
@@ -38,12 +45,21 @@ type SpendingLimitSettingsProps = {
   onUpdate?: () => void;
 };
 
+const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
+
+function errorMessage(err: unknown, fallback: string) {
+  return (err as Partial<ServerErrorResponse> | undefined)?.message ?? fallback;
+}
+
 export function SpendingLimitSettings({
-  tenantId: _tenantId, onUpdate: _onUpdate,
+  tenantId: _tenantId, onUpdate,
 }: SpendingLimitSettingsProps) {
   const { format } = useCurrency();
-
-  const isLoading = false;
+  const limitQuery = useQuery(getDataBundleSpendingLimitQueryOptions());
+  const save = useSaveDataBundleSpendingLimit();
+  const disable = useDisableDataBundleSpendingLimit();
+  const settings = limitQuery.data?.data;
+  const isLoading = limitQuery.isPending;
 
   const [
     dialogOpen,
@@ -65,25 +81,82 @@ export function SpendingLimitSettings({
     alertEmail,
     setAlertEmail,
   ] = useState("");
-  const [isPersisting] = useState(false);
+  const [
+    errors,
+    setErrors,
+  ] = useState<{
+    monthlyLimit?: string; alertEmail?: string;
+  }>({});
+  const isPersisting = save.isPending || disable.isPending;
+
+  const openDialog = () => {
+    if (settings?.enabled) {
+      setMonthlyLimit(String(settings.monthlyLimit));
+      setResetDay(String(Math.min(
+        settings.resetDayOfMonth,
+        28,
+      )));
+      setAlertEmail(settings.alertEmail ?? "");
+    }
+    setErrors({});
+    setDialogOpen(true);
+  };
 
   const handleSave = () => {
-    if (!monthlyLimit || Number.parseFloat(monthlyLimit) <= 0) {
-      toast.error("Please enter a valid monthly limit");
+    const amount = Number.parseFloat(monthlyLimit);
+    const email = alertEmail.trim();
+    const next = {
+      monthlyLimit: amount > 0 ? undefined : "Enter a monthly limit above ₦0",
+      alertEmail: !email || EMAIL.test(email) ? undefined : "Enter a valid email address",
+    };
+    setErrors(next);
+    if (next.monthlyLimit || next.alertEmail)
       return;
-    }
-    toast.info("Coming soon");
+    save.mutate(
+      {
+        data: {
+          monthlyLimit: amount, resetDayOfMonth: Number(resetDay), alertEmail: email || null,
+        },
+      },
+      {
+        onSuccess: () => {
+          toast.success(settings?.enabled ? "Spending limit updated" : "Spending limit enabled");
+          setDialogOpen(false);
+          onUpdate?.();
+        },
+        onError: err => toast.error(errorMessage(
+          err,
+          "Spending limit could not be saved. Try again.",
+        )),
+      },
+    );
   };
 
   const handleDisable = () => {
-    toast.info("Coming soon");
+    disable.mutate(
+      undefined,
+      {
+        onSuccess: () => {
+          toast.success("Spending limit disabled");
+          setConfirmDisableOpen(false);
+          onUpdate?.();
+        },
+        onError: err => toast.error(errorMessage(
+          err,
+          "Spending limit could not be disabled. Try again.",
+        )),
+      },
+    );
   };
 
-  const enabled = false;
-  const currentSpending = 0;
-  const limit = 0;
-  const spendingPercentage = 0;
-  const isNearLimit = false;
+  const enabled = !!settings?.enabled;
+  const currentSpending = settings?.spentThisMonth ?? 0;
+  const limit = settings?.monthlyLimit ?? 0;
+  const spendingPercentage = limit > 0 ? Math.min(
+    100,
+    (currentSpending / limit) * 100,
+  ) : 0;
+  const isNearLimit = spendingPercentage >= 80;
 
   if (isLoading) {
     return (
@@ -121,8 +194,7 @@ export function SpendingLimitSettings({
                 <span className="text-muted-foreground">Current Month Usage</span>
                 <span className={isNearLimit ? "text-destructive font-medium" : ""}>
                   {format(currentSpending)}
-                  {" "}
-                  /
+                  {" / "}
                   {format(limit)}
                 </span>
               </div>
@@ -152,7 +224,11 @@ export function SpendingLimitSettings({
                 </div>
                 <div>
                   <p className="text-muted-foreground">Reset Day</p>
-                  <p className="font-medium text-foreground">Day 1</p>
+                  <p className="font-medium text-foreground">
+                    Day
+                    {" "}
+                    {settings?.resetDayOfMonth}
+                  </p>
                 </div>
                 <div>
                   <p className="text-muted-foreground">Spending Cap</p>
@@ -165,6 +241,10 @@ export function SpendingLimitSettings({
                 <div>
                   <p className="text-muted-foreground">Trigger</p>
                   <p className="font-medium text-foreground">Block at 100%</p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-muted-foreground">Alert Email</p>
+                  <p className="font-medium text-foreground truncate">{settings?.alertEmail || "Not set"}</p>
                 </div>
               </div>
             </div>
@@ -184,7 +264,7 @@ export function SpendingLimitSettings({
               ? (
                   <>
                     <Button
-                      onClick={() => setDialogOpen(true)}
+                      onClick={openDialog}
                       variant="outline"
                       className="w-full"
                     >
@@ -202,7 +282,7 @@ export function SpendingLimitSettings({
                 )
               : (
                   <Button
-                    onClick={() => setDialogOpen(true)}
+                    onClick={openDialog}
                     className="w-full"
                   >
                     Enable Spending Limit
@@ -226,7 +306,10 @@ export function SpendingLimitSettings({
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isPersisting}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleDisable}
+              onClick={(e) => {
+                e.preventDefault();
+                handleDisable();
+              }}
               disabled={isPersisting}
             >
               {isPersisting ? "Disabling..." : "Disable"}
@@ -275,8 +358,10 @@ export function SpendingLimitSettings({
                 value={monthlyLimit}
                 onChange={e => setMonthlyLimit(e.target.value)}
                 placeholder="50000"
-                min="1000"
+                min="1"
+                aria-invalid={!!errors.monthlyLimit}
               />
+              {errors.monthlyLimit && <p className="text-xs text-destructive">{errors.monthlyLimit}</p>}
             </div>
 
             <div className="space-y-2">
@@ -323,10 +408,15 @@ export function SpendingLimitSettings({
                 value={alertEmail}
                 onChange={e => setAlertEmail(e.target.value)}
                 placeholder="alerts@company.com"
+                aria-invalid={!!errors.alertEmail}
               />
-              <p className="text-xs text-muted-foreground">
-                Receive email notifications at 80% and 100% of your limit
-              </p>
+              {errors.alertEmail
+                ? <p className="text-xs text-destructive">{errors.alertEmail}</p>
+                : (
+                    <p className="text-xs text-muted-foreground">
+                      Optional. Receive email notifications at 80% and 100% of your limit
+                    </p>
+                  )}
             </div>
           </div>
 

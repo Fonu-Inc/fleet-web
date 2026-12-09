@@ -215,9 +215,9 @@ markup. Roles:
 
 | Role | Home | Sidebar flavor |
 |------|------|----------------|
-| `ENTERPRISE_ADMIN` | `/` | Overview, Jobs, My Vehicles, My Drivers, My Devices, Live Tracking, M2M IoT Bundles, Communications, Payouts & Invoicing, Reports, Analytics, Billing, Settings |
+| `ENTERPRISE_ADMIN` | `/` | Overview, Jobs, My Vehicles, My Drivers, My Devices, Live Tracking, M2M IoT Bundles, Wallet, Reports, Analytics, Billing, Settings |
 | `AGGREGATOR_ADMIN` | `/aggregator` | Network Overview, Jobs, Fleet, Drivers |
-| `OWNER_OPERATOR` | `/` | Overview, My Vehicles, no Jobs or My Drivers (`/driver-insights`, their own Driver Insights, is routed but off the sidebar until the API serves daily driving history), My Devices, Live Tracking, M2M IoT Bundles, Reports, Analytics, Billing, Settings |
+| `OWNER_OPERATOR` | `/` | Overview, My Vehicles, no Jobs or My Drivers (`/driver-insights`, their own Driver Insights, is routed but off the sidebar until the API serves daily driving history), My Devices, Live Tracking, M2M IoT Bundles, Wallet, Reports, Analytics, Billing, Settings |
 | `OPERATIONS_MANAGER` | see config | Operations subset |
 | `DISPATCHER` | see config | Dispatch subset |
 | `FINANCE_VIEWER` | `/fleet/analytics` | Read-only financial subset; `/fleet` shows only Maintenance, Fuel, Financials, Analytics (`hiddenFor` in `fleetNav.ts`) |
@@ -520,7 +520,9 @@ For a `page` + `limit` endpoint, use `useServerPagination`
 (`packages/reusables/src/hooks/useServerPagination.ts`). Pass the filters as its
 argument and it returns to page 1 when one changes, in the same render, so the
 stale page is never requested. Keep `page`/`limit` out of any export payload — an
-export takes every matching row. `keepPreviousData` stops the skeleton flashing
+export takes every matching row. Without a server export endpoint, give
+`ExportButton` a `loadRows` that walks every page (`getAllJobs`, `getAllDrivers`)
+instead of passing the visible page as `rows`. `keepPreviousData` stops the skeleton flashing
 between pages:
 
 ```tsx

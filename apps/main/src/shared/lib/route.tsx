@@ -460,7 +460,7 @@ export const router = createBrowserRouter([
               },
               {
                 path: "schedules",
-                // ponytail: the design's 2nd tab is Trips. MaintenanceProfilesTab is unmounted (the reference doesn't mount it either) — re-add a route here to bring it back.
+                // The design's 2nd tab is Trips. Maintenance profiles are a section of /fleet/maintenance.
                 lazy: guardedByNamed(
                   fleetTabRoles("/fleet/schedules"),
                   () => import("@/features/fleet/components/ui/TripsTab"),
@@ -737,13 +737,8 @@ export const router = createBrowserRouter([
           },
           {
             path: "/wallet",
-            // Owners reach the shared wallet from Billing and M2M IoT Bundles, not the sidebar.
-            lazy: guardedBy(
-              [
-                ...getRolesForHref("/wallet") ?? [],
-                "ENTERPRISE_ADMIN",
-                "OWNER_OPERATOR",
-              ],
+            lazy: guarded(
+              "/wallet",
               () => import("@/pages/admin/TenantWallet"),
             ),
           },

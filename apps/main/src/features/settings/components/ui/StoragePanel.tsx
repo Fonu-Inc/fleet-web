@@ -1,8 +1,7 @@
 import { useTenantStorageUsage } from "@truckmoov/api/auth";
-import { useFleetStorageUsage } from "@truckmoov/api/fleet";
 import { formatBytes } from "@truckmoov/app-core/utils/general-utils";
 import {
-  AlertTriangle, Archive, Database, FileText, HardDrive, ImageIcon, Info, Receipt, ShieldCheck, TrendingUp,
+  AlertTriangle, Archive, Database, FileText, Folder, HardDrive, ImageIcon, Info, Receipt, ShieldCheck, TrendingUp,
 } from "lucide-react";
 import { useNavigate } from "react-router";
 import { Button } from "@/components/shadcn/button";
@@ -24,6 +23,9 @@ const STORAGE_CATEGORIES = [
   {
     key: "kyc", label: "KYC documents", icon: FileText,
   },
+  {
+    key: "other", label: "Other files (logos, ticket attachments, email)", icon: Folder,
+  },
 ];
 
 const STORAGE_TIPS = [
@@ -42,31 +44,26 @@ const STORAGE_TIPS = [
 ];
 
 type CategoryUsage = {
-  files: number; bytes: number | null; unsizedFiles: number;
+  files: number | null; bytes: number | null; unsizedFiles: number;
 };
 
 export function StoragePanel() {
   const navigate = useNavigate();
   const usage = useTenantStorageUsage().data?.data;
-  const fleetCategories = useFleetStorageUsage().data?.data.categories;
 
-  const byKey: Record<string, CategoryUsage | undefined> = {
-    ...Object.fromEntries((fleetCategories ?? []).map(category => [
+  // Every category comes from the server with the total, so they always agree.
+  // A category the server could not count (null bytes) shows "-".
+  const byKey: Record<string, CategoryUsage | undefined> = Object.fromEntries((usage?.categories ?? [])
+    .filter(category => category.bytes !== null)
+    .map(category => [
       category.key,
       category,
-    ])),
-    kyc: usage ? {
-      ...usage.kyc, unsizedFiles: 0,
-    } : undefined,
-  };
+    ]));
   const rows = STORAGE_CATEGORIES.map(category => ({
     ...category, usage: byKey[category.key],
   }));
   const knownRows = rows.filter(row => row.usage);
-  const categoryBytes = knownRows.reduce(
-    (sum, row) => sum + (row.usage?.bytes ?? 0),
-    0,
-  );
+  const categoryBytes = usage?.usedBytes ?? 0;
   const totalFiles = knownRows.length ? knownRows.reduce(
     (sum, row) => sum + (row.usage?.files ?? 0),
     0,
@@ -220,7 +217,7 @@ export function StoragePanel() {
                         <span className="font-medium">{category.label}</span>
                       </div>
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">{category.usage ? category.usage.files.toLocaleString() : "-"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{category.usage?.files != null ? category.usage.files.toLocaleString() : "-"}</TableCell>
                     <TableCell className="text-right tabular-nums">
                       {formatBytes(category.usage?.bytes)}
                       {!!category.usage?.unsizedFiles && (

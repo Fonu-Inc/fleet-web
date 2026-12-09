@@ -1,11 +1,14 @@
-import type { MaintenanceProfileIntervalType } from "@truckmoov/api/fleet";
+import type {
+  MaintenanceProfile, MaintenanceProfileIntervalType,
+} from "@truckmoov/api/fleet";
 import {
   useCreateMaintenanceProfile,
   useMaintenanceServiceCategories,
+  useUpdateMaintenanceProfile,
   useVehicles,
 } from "@truckmoov/api/fleet";
 import {
-  addDays, addMonths,
+  addDays, addMonths, toDateParam,
 } from "@truckmoov/app-core/utils/time-utils";
 import {
   useMemo, useState,
@@ -62,24 +65,44 @@ function buildDefaultProfile(): NewProfileState {
   };
 }
 
+function fromProfile(profile: MaintenanceProfile): NewProfileState {
+  return {
+    vehicleId: profile.vehicleId,
+    serviceType: profile.serviceType,
+    customLabel: "",
+    intervalType: profile.intervalType === "months" ? "date" : profile.intervalType,
+    timeUnit: profile.intervalMonths ? "months" : "days",
+    intervalDays: profile.intervalDays == null ? "" : String(profile.intervalDays),
+    intervalMonths: profile.intervalMonths == null ? "" : String(profile.intervalMonths),
+    intervalKm: profile.intervalKm == null ? "" : String(profile.intervalKm),
+    lastServiceDate: profile.lastServiceDate ? toDateParam(profile.lastServiceDate) : "",
+    lastServiceMileage: profile.lastServiceMileage == null ? "" : String(profile.lastServiceMileage),
+  };
+}
+
 /**
- * "Add Maintenance Profile" dialog — creates a recurring maintenance profile
- * via `useCreateMaintenanceProfile`. Opened from the Maintenance tab header.
+ * Add or edit a recurring maintenance profile. With `profile` the form opens
+ * prefilled and saves through PATCH; give it a `key` per profile so the draft
+ * is rebuilt when a different profile is edited.
  */
 export function MaintenanceProfileFormDialog({
   open,
   onOpenChange,
+  profile = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  profile?: MaintenanceProfile | null;
 }) {
   const [
     newProfile,
     setNewProfile,
-  ] = useState<NewProfileState>(() => buildDefaultProfile());
+  ] = useState<NewProfileState>(() => (profile ? fromProfile(profile) : buildDefaultProfile()));
   const vehiclesQuery = useVehicles();
   const categoriesQuery = useMaintenanceServiceCategories();
   const createProfileMutation = useCreateMaintenanceProfile();
+  const updateProfileMutation = useUpdateMaintenanceProfile();
+  const isSaving = createProfileMutation.isPending || updateProfileMutation.isPending;
 
   const vehicles = useMemo(
     () => vehiclesQuery.data?.data ?? [],
@@ -137,21 +160,39 @@ export function MaintenanceProfileFormDialog({
     const serviceType
       = newProfile.serviceType === "custom" ? newProfile.customLabel.trim() : newProfile.serviceType;
 
+    const serviceLabel = newProfile.serviceType === "custom"
+      ? newProfile.customLabel.trim()
+      : profile && serviceType === profile.serviceType
+        ? profile.serviceLabel
+        : serviceType;
+    const fields = {
+      vehicleId: newProfile.vehicleId,
+      serviceType,
+      serviceLabel,
+      intervalType: newProfile.intervalType,
+      intervalDays: newProfile.intervalDays ? Number(newProfile.intervalDays) : null,
+      intervalMonths: newProfile.intervalMonths ? Number(newProfile.intervalMonths) : null,
+      intervalKm: newProfile.intervalKm ? Number(newProfile.intervalKm) : null,
+      lastServiceDate: newProfile.lastServiceDate || null,
+      lastServiceMileage: newProfile.lastServiceMileage ? Number(newProfile.lastServiceMileage) : null,
+      nextDueDate,
+      nextDueMileage,
+    };
+
     try {
+      if (profile) {
+        await updateProfileMutation.mutateAsync({
+          id: profile.id,
+          data: fields,
+        });
+        toast.success("Maintenance profile updated");
+        onOpenChange(false);
+        return;
+      }
       await createProfileMutation.mutateAsync({
         data: {
-          vehicleId: newProfile.vehicleId,
-          serviceType,
-          serviceLabel: newProfile.serviceType === "custom" ? newProfile.customLabel.trim() : serviceType,
-          intervalType: newProfile.intervalType,
-          intervalDays: newProfile.intervalDays ? Number(newProfile.intervalDays) : null,
-          intervalMonths: newProfile.intervalMonths ? Number(newProfile.intervalMonths) : null,
-          intervalKm: newProfile.intervalKm ? Number(newProfile.intervalKm) : null,
-          lastServiceDate: newProfile.lastServiceDate || null,
-          lastServiceMileage: newProfile.lastServiceMileage ? Number(newProfile.lastServiceMileage) : null,
+          ...fields,
           mileageSource: "manual",
-          nextDueDate,
-          nextDueMileage,
         },
       });
       toast.success("Maintenance profile created");
@@ -159,7 +200,7 @@ export function MaintenanceProfileFormDialog({
       setNewProfile(buildDefaultProfile());
     }
     catch (error) {
-      toast.error(error.message || "Failed to create maintenance profile");
+      toast.error(error.message || (profile ? "Failed to update maintenance profile" : "Failed to create maintenance profile"));
     }
   };
 
@@ -170,8 +211,8 @@ export function MaintenanceProfileFormDialog({
     >
       <DialogContent className="bg-card border-border max-w-lg">
         <DialogHeader>
-          <DialogTitle>Add Maintenance Profile</DialogTitle>
-          <DialogDescription>Create a recurring maintenance schedule for a vehicle.</DialogDescription>
+          <DialogTitle>{profile ? "Edit Maintenance Profile" : "Add Maintenance Profile"}</DialogTitle>
+          <DialogDescription>{profile ? "Change this vehicle's recurring maintenance schedule." : "Create a recurring maintenance schedule for a vehicle."}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-2">
@@ -218,6 +259,11 @@ export function MaintenanceProfileFormDialog({
                     {formatMaintenanceServiceLabel(category)}
                   </SelectItem>
                 ))}
+                {newProfile.serviceType
+                  && newProfile.serviceType !== "custom"
+                  && !serviceCategories.includes(newProfile.serviceType) && (
+                  <SelectItem value={newProfile.serviceType}>{profile?.serviceLabel || newProfile.serviceType}</SelectItem>
+                )}
                 <SelectItem value="custom">Custom</SelectItem>
               </SelectContent>
             </Select>
@@ -367,9 +413,9 @@ export function MaintenanceProfileFormDialog({
           </Button>
           <Button
             onClick={handleAddProfile}
-            loading={createProfileMutation.isPending}
+            loading={isSaving}
           >
-            Create Profile
+            {profile ? "Save Changes" : "Create Profile"}
           </Button>
         </DialogFooter>
       </DialogContent>

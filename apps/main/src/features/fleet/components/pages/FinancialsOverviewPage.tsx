@@ -36,6 +36,7 @@ import {
   TIER_COLORS,
   TIER_LABELS,
 } from "@/features/fleet/utils/fleetFinancials";
+import { formatCompactNgn } from "@/lib/currency";
 
 // The design app's period Select trigger (h-10 rounded-xl px-3.5), over the shared base.
 const PERIOD_TRIGGER_CLASS = "h-10 rounded-xl px-3.5 w-[150px]";
@@ -254,7 +255,7 @@ export default function FinancialsOverviewPage() {
                           <CartesianGrid strokeDasharray="3 3" />
                           <XAxis
                             type="number"
-                            tickFormatter={v => `₦${(v / 1000).toFixed(0)}k`}
+                            tickFormatter={v => formatCompactNgn(v)}
                           />
                           <YAxis
                             type="category"

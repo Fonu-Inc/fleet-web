@@ -19,6 +19,7 @@ import {
   deleteDriver,
   deleteFuelTransaction,
   deleteMaintenanceProfile,
+  updateMaintenanceProfile,
   deleteMaintenanceRecord,
   deleteMaintenanceReminderSchedule,
   deleteVehicle,
@@ -374,11 +375,25 @@ export const FLEET_QUERY_KEY = {
   deviceSetupRequestTrackerTypes: ['fleet', 'deviceSetupRequestTrackerTypes'],
 } as const
 
+// Mutations fire invalidation without awaiting it: returning the promise from onSuccess keeps the
+// mutation pending until every matching list has refetched, and fleet lists are slow at scale.
 function invalidateVehicles() {
-  return Promise.all([
-    queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.vehiclesRoot }),
-    queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.vehiclesSummary }),
-  ])
+  void queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.vehiclesRoot })
+  void queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.vehiclesSummary })
+}
+
+// Applies a change to every cached `{ data: Row[] }` list under `root`, so the UI moves before the refetch lands.
+function patchCachedRows<T extends { id: string }>(root: readonly unknown[], patch: (rows: T[]) => T[]) {
+  queryClient.setQueriesData<{ data?: unknown }>({ queryKey: root }, (old) => {
+    if (!old || !Array.isArray(old.data))
+      return old
+    return { ...old, data: patch(old.data as T[]) }
+  })
+}
+
+function replaceCachedRow<T extends { id: string }>(root: readonly unknown[], row: T | undefined) {
+  if (row?.id)
+    patchCachedRows<T>(root, rows => rows.map(r => (r.id === row.id ? { ...r, ...row } : r)))
 }
 
 // ─── queryOptions factories ───────────────────────────────────────────────────
@@ -844,6 +859,7 @@ export function getFleetFinancialSummaryQueryOptions(payload?: FleetFinancialSum
   return queryOptions({
     queryKey: FLEET_QUERY_KEY.financialSummary(payload),
     queryFn: () => getFleetFinancialSummary(payload),
+    staleTime: 5 * 60_000,
   })
 }
 
@@ -859,6 +875,8 @@ export function getFleetProfitabilityQueryOptions(payload: FleetProfitabilityPay
   return queryOptions({
     queryKey: FLEET_QUERY_KEY.profitability(payload),
     queryFn: () => computeFleetProfitability(payload),
+    // The layout and its tabs read the same period: one fetch serves them all instead of a refetch per mount.
+    staleTime: 5 * 60_000,
   })
 }
 
@@ -1165,28 +1183,38 @@ function invalidateDriverRoots(id?: string) {
 export function useSuspendDriver() {
   return useMutation({
     mutationFn: suspendDriver,
-    onSuccess: (_, vars) => invalidateDriverRoots(vars.id),
+    onSuccess: (res, vars) => {
+      replaceCachedRow(FLEET_QUERY_KEY.driversRoot, res?.data)
+      invalidateDriverRoots(vars.id)
+    },
   })
 }
 
 export function useReinstateDriver() {
   return useMutation({
     mutationFn: reinstateDriver,
-    onSuccess: (_, vars) => invalidateDriverRoots(vars.id),
+    onSuccess: (res, vars) => {
+      replaceCachedRow(FLEET_QUERY_KEY.driversRoot, res?.data)
+      invalidateDriverRoots(vars.id)
+    },
   })
 }
 
 export function useRequestDriverConsent() {
   return useMutation({
     mutationFn: requestDriverConsent,
-    onSuccess: (_, vars) => queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driverConsent(vars.id) }),
+    onSuccess: (_, vars) => {
+      void queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driverConsent(vars.id) })
+    },
   })
 }
 
 export function usePatchDriverConsent() {
   return useMutation({
     mutationFn: patchDriverConsent,
-    onSuccess: (_, vars) => queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driverConsent(vars.id) }),
+    onSuccess: (_, vars) => {
+      void queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driverConsent(vars.id) })
+    },
   })
 }
 
@@ -1197,14 +1225,18 @@ export function useSendDriverMessage() {
 export function useMarkGeofenceAlertsRead() {
   return useMutation({
     mutationFn: markGeofenceAlertsRead,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['fleet', 'driversBehavior'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'driversBehavior'] })
+    },
   })
 }
 
 export function useRunDriverFatigue() {
   return useMutation({
     mutationFn: runDriverFatigue,
-    onSuccess: (_, vars) => queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driverFatigueById(vars.id) }),
+    onSuccess: (_, vars) => {
+      void queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driverFatigueById(vars.id) })
+    },
   })
 }
 
@@ -1420,7 +1452,7 @@ export function useCreateVehicle() {
   return useMutation({
     mutationFn: createVehicle,
     onSuccess: () => {
-      return invalidateVehicles()
+      invalidateVehicles()
     },
   })
 }
@@ -1428,32 +1460,37 @@ export function useCreateVehicle() {
 export function useCreateGeofence() {
   return useMutation({
     mutationFn: createGeofence,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['fleet', 'geofences'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'geofences'] })
+    },
   })
 }
 
 export function useUpdateGeofence() {
   return useMutation({
     mutationFn: updateGeofence,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['fleet', 'geofences'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'geofences'] })
+    },
   })
 }
 
 export function useArchiveGeofence() {
   return useMutation({
     mutationFn: archiveGeofence,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['fleet', 'geofences'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'geofences'] })
+    },
   })
 }
 
 export function useUpdateVehicle() {
   return useMutation({
     mutationFn: updateVehicle,
-    onSuccess: (_, { id }) => {
-      return Promise.all([
-        invalidateVehicles(),
-        queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.vehicle(id) }),
-      ])
+    onSuccess: (res, { id }) => {
+      replaceCachedRow(FLEET_QUERY_KEY.vehiclesRoot, res?.data)
+      invalidateVehicles()
+      void queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.vehicle(id) })
     },
   })
 }
@@ -1461,8 +1498,9 @@ export function useUpdateVehicle() {
 export function useDeleteVehicle() {
   return useMutation({
     mutationFn: deleteVehicle,
-    onSuccess: () => {
-      return invalidateVehicles()
+    onSuccess: (_, { id }) => {
+      patchCachedRows<{ id: string }>(FLEET_QUERY_KEY.vehiclesRoot, rows => rows.filter(r => r.id !== id))
+      invalidateVehicles()
     },
   })
 }
@@ -1471,7 +1509,7 @@ export function useImportVehicles() {
   return useMutation({
     mutationFn: importVehicles,
     onSuccess: () => {
-      return invalidateVehicles()
+      invalidateVehicles()
     },
   })
 }
@@ -1479,11 +1517,10 @@ export function useImportVehicles() {
 export function useUpdateVehicleStatus() {
   return useMutation({
     mutationFn: updateVehicleStatus,
-    onSuccess: (_, { id }) => {
-      return Promise.all([
-        invalidateVehicles(),
-        queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.vehicle(id) }),
-      ])
+    onSuccess: (res, { id }) => {
+      replaceCachedRow(FLEET_QUERY_KEY.vehiclesRoot, res?.data)
+      invalidateVehicles()
+      void queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.vehicle(id) })
     },
   })
 }
@@ -1785,6 +1822,15 @@ export function useCreateMaintenanceProfile() {
     mutationFn: createMaintenanceProfile,
     onSuccess: () => {
       invalidateMaintenanceProfiles()
+    },
+  })
+}
+
+export function useUpdateMaintenanceProfile() {
+  return useMutation({
+    mutationFn: updateMaintenanceProfile,
+    onSuccess: (_, { id }) => {
+      void invalidateMaintenanceProfiles(id)
     },
   })
 }
@@ -2209,7 +2255,9 @@ export function useViolations(query: ViolationsQuery) {
 export function useSetViolationStatus() {
   return useMutation({
     mutationFn: setViolationStatus,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.violations }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.violations })
+    },
   })
 }
 

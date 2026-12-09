@@ -18,6 +18,7 @@ import {
   Settings,
   Truck,
   Users,
+  Wallet,
   Wifi,
   Wrench,
 } from "lucide-react";
@@ -189,6 +190,19 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
     ],
   },
   {
+    // The one wallet that funds bundles and communications, next to the bundles it pays for.
+    label: "Wallet & Billing", href: "/wallet", icon: Wallet,
+    labelByRole: {
+      ENTERPRISE_ADMIN: "Wallet",
+      OWNER_OPERATOR: "Wallet",
+    },
+    hasPermission: [
+      "ENTERPRISE_ADMIN",
+      "OWNER_OPERATOR",
+      "FINANCE_VIEWER",
+    ],
+  },
+  {
     // ponytail: second /map entry so OPERATIONS_MANAGER gets the map after
     // bundles (demo order) while enterprise/owner-operator keep it before.
     // Same trick as the DISPATCHER Communications group below.
@@ -233,9 +247,6 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
   {
     label: "Payouts & Invoicing", href: "/waybill-invoices", icon: Receipt,
     hasPermission: ["AGGREGATOR_ADMIN"],
-  },
-  {
-    label: "Wallet & Billing", href: "/wallet", icon: CreditCard, hasPermission: ["FINANCE_VIEWER"],
   },
 
   // ─── Reports & analytics ───────────────────────────────────────

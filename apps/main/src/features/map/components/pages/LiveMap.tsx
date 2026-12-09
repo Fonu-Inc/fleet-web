@@ -561,14 +561,6 @@ export default function LiveMap() {
     );
   };
 
-  if (liveQuery.isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
   if (snapshot && vehicles.length === 0) {
     return (
       <EmptyState
@@ -689,6 +681,13 @@ export default function LiveMap() {
           <span className="text-xs text-muted-foreground ml-1">{formatRelative(lastFrameAt)}</span>
         )}
       </div>
+
+      {liveQuery.isLoading && (
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[1000] flex items-center gap-2 rounded-full border border-border bg-card/95 px-3 py-1.5 shadow-lg backdrop-blur-sm">
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+          <span className="text-xs font-medium">Loading vehicles...</span>
+        </div>
+      )}
 
       {trackedVehicle && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[1000] flex items-center gap-2 rounded-full border border-primary/30 bg-card/95 px-3 py-1.5 shadow-lg backdrop-blur-md">
@@ -982,11 +981,18 @@ export default function LiveMap() {
                       </div>
                     );
                   })}
-                  {listedVehicles.length === 0 && (
-                    <p className="text-xs text-muted-foreground text-center py-6">
-                      {search || fleetIds ? "No vehicles match your search" : "No vehicles yet"}
-                    </p>
-                  )}
+                  {listedVehicles.length === 0 && (liveQuery.isLoading || (search && (searchQuery.isPending || searchQuery.isPlaceholderData))
+                    ? (
+                        <div className="flex items-center justify-center gap-2 py-6 text-xs text-muted-foreground">
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          {liveQuery.isLoading ? "Loading vehicles..." : "Searching..."}
+                        </div>
+                      )
+                    : (
+                        <p className="text-xs text-muted-foreground text-center py-6">
+                          {search || fleetIds ? "No vehicles match your search" : "No vehicles yet"}
+                        </p>
+                      ))}
                 </div>
               </>
             )}

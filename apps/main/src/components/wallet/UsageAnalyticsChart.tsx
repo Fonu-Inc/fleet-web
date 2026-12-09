@@ -316,6 +316,7 @@ export function UsageAnalyticsChart({ transactions }: UsageAnalyticsChartProps) 
               </CardTitle>
               <CardDescription className="text-xs truncate">
                 Communication spending over the
+                {" "}
                 {dailyRangeLabel}
               </CardDescription>
             </div>
@@ -460,6 +461,7 @@ export function UsageAnalyticsChart({ transactions }: UsageAnalyticsChartProps) 
               <CardTitle className="text-sm truncate">Spending Breakdown</CardTitle>
               <CardDescription className="text-xs truncate">
                 Spending by channel for the
+                {" "}
                 {weeklyRangeLabel}
               </CardDescription>
             </div>
@@ -557,6 +559,7 @@ export function UsageAnalyticsChart({ transactions }: UsageAnalyticsChartProps) 
               <CardTitle className="text-sm truncate">Channel Distribution</CardTitle>
               <CardDescription className="text-xs truncate">
                 Spending by channel for the
+                {" "}
                 {channelRangeLabel}
               </CardDescription>
             </div>

@@ -9,7 +9,7 @@ import {
 } from "@truckmoov/api/fleet";
 import { format } from "date-fns";
 import {
-  ArrowDown, Calendar, Clock, Download, FileText, Loader2, MapPin, MessageSquare, Package, Phone, Route as RouteIcon, Truck, User,
+  ArrowDown, Calendar, Clock, Download, FileText, Loader2, MapPin, MessageSquare, Package, Pencil, Phone, Route as RouteIcon, Truck, User,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -36,6 +36,8 @@ type JobDetailsDialogProps = {
   job: DispatchJob | null;
   onReassignDriver?: () => void;
   onReassignVehicle?: () => void;
+  /** Opens the job in the edit form; shown until the job is completed or cancelled. */
+  onEdit?: () => void;
   /** When true, the actions read "Recommend" instead of "Assign". */
   recommendOnly?: boolean;
 };
@@ -151,6 +153,13 @@ function dimensionsText(dimensions: DispatchJob["dimensions"]) {
   return length || width || height ? `${length ?? "-"} × ${width ?? "-"} × ${height ?? "-"} cm` : undefined;
 }
 
+// Under a tonne reads in kg, so a 2 kg parcel never rounds to "0t".
+function weightText(kg?: number) {
+  if (!kg)
+    return "-";
+  return kg < 1000 ? `${Number(kg.toFixed(1))} kg` : `${Number((kg / 1000).toFixed(2))} t`;
+}
+
 const ROUTE_PIN = [
   "text-success",
   "text-destructive",
@@ -164,6 +173,7 @@ export function JobDetailsDialog({
   job: listedJob,
   onReassignDriver,
   onReassignVehicle,
+  onEdit,
   recommendOnly = false,
 }: JobDetailsDialogProps) {
   const { format: formatCurrency } = useCurrency();
@@ -293,15 +303,27 @@ export function JobDetailsDialog({
                 <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Job ID</p>
                 <p className="font-mono text-sm font-semibold text-foreground">{job.reference || job.id}</p>
               </div>
-              <Badge
-                variant="outline"
-                className={cn(
-                  "text-[10px] uppercase",
-                  STATUS_BADGE[jobStatusTone(status)],
+              <div className="flex items-center gap-2">
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "text-[10px] uppercase",
+                    STATUS_BADGE[jobStatusTone(status)],
+                  )}
+                >
+                  {jobStatusLabel(status)}
+                </Badge>
+                {onEdit && canReassign && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={onEdit}
+                  >
+                    <Pencil className="h-3.5 w-3.5 mr-1.5" />
+                    Edit Job
+                  </Button>
                 )}
-              >
-                {jobStatusLabel(status)}
-              </Badge>
+              </div>
             </div>
 
             <div className="rounded-xl border border-border/50 bg-muted/20 p-3">
@@ -512,7 +534,7 @@ export function JobDetailsDialog({
               />
               <Field
                 label="Cargo Weight"
-                value={job.load_weight_kg ? `${Number((job.load_weight_kg / 1000).toFixed(2))}t` : "-"}
+                value={weightText(job.load_weight_kg)}
               />
               <Field
                 label="Job Amount"

@@ -17,15 +17,17 @@ import {
 } from "@truckmoov/app-core/utils/time-utils";
 import {
   AlertTriangle,
-  Archive,
   Calendar,
   CheckCircle,
   Clock,
   Download,
   Loader2,
+  MoreHorizontal,
+  Pencil,
   Plus,
   Search,
   SlidersHorizontal,
+  Trash2,
   Truck,
   Wrench,
 } from "lucide-react";
@@ -34,6 +36,16 @@ import {
 } from "react";
 
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/shadcn/alert-dialog";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import { Calendar as CalendarPicker } from "@/components/shadcn/calendar";
@@ -50,6 +62,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/shadcn/dialog";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/shadcn/dropdown-menu";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
 import {
@@ -62,7 +77,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
-import { Skeleton } from "@/components/shadcn/skeleton";
 import { MaintenanceProfileFormDialog } from "@/features/fleet/components/ui/MaintenanceProfileFormDialog";
 import { formatMaintenanceServiceLabel } from "@/features/fleet/utils/maintenanceProfile";
 import { cn } from "@/lib/utils";
@@ -98,6 +112,11 @@ function downloadBlob(data: unknown, filename: string) {
   URL.revokeObjectURL(url);
 }
 
+/**
+ * The Maintenance Profiles section of `/fleet/maintenance`: every recurring
+ * service schedule, with edit, complete and delete. The page header's
+ * "Add Maintenance Profile" creates them.
+ */
 export function MaintenanceProfilesTab() {
   const [
     searchQuery,
@@ -139,6 +158,14 @@ export function MaintenanceProfilesTab() {
     isAddDialogOpen,
     setIsAddDialogOpen,
   ] = useState(false);
+  const [
+    editingProfile,
+    setEditingProfile,
+  ] = useState<MaintenanceProfile | null>(null);
+  const [
+    deletingProfile,
+    setDeletingProfile,
+  ] = useState<MaintenanceProfile | null>(null);
   const [
     isCompleteDialogOpen,
     setIsCompleteDialogOpen,
@@ -261,10 +288,13 @@ export function MaintenanceProfilesTab() {
     }
   };
 
-  const handleArchive = async (profile: MaintenanceProfile) => {
+  const handleDelete = async () => {
+    if (!deletingProfile)
+      return;
     try {
-      await deleteProfileMutation.mutateAsync({ id: profile.id });
+      await deleteProfileMutation.mutateAsync({ id: deletingProfile.id });
       toast.success("Maintenance profile deleted");
+      setDeletingProfile(null);
     }
     catch (error) {
       toast.error(error.message || "Failed to delete maintenance profile");
@@ -294,8 +324,6 @@ export function MaintenanceProfilesTab() {
       return null;
     return profile.nextDueMileage - profile.currentMileage;
   };
-
-  const isInitialLoading = profilesQuery.isPending;
 
   const profileColumns: ColumnDef<MaintenanceProfile>[] = [
     {
@@ -422,130 +450,69 @@ export function MaintenanceProfilesTab() {
     {
       id: "actions",
       header: "",
-      meta: { className: "w-[180px] text-right" },
+      meta: { className: "w-[60px] text-right" },
       cell: ({ row }) => {
         const profile = row.original;
+        const completable = profile.lifecycleStatus !== "upcoming" && profile.lifecycleStatus !== "completed";
         return (
-          <div className="flex justify-end gap-2">
-            {profile.lifecycleStatus !== "upcoming" && profile.lifecycleStatus !== "completed" && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
               <Button
-                size="sm"
-                loading={completeProfileMutation.isPending && selectedProfile?.id === profile.id}
-                onClick={() => {
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                aria-label="Profile actions"
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {completable && (
+                <DropdownMenuItem onClick={() => {
                   setSelectedProfile(profile);
                   setIsCompleteDialogOpen(true);
                 }}
+                >
+                  <CheckCircle className="mr-2 h-4 w-4" />
+                  Mark Complete
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem onClick={() => setEditingProfile(profile)}>
+                <Pencil className="mr-2 h-4 w-4" />
+                Edit Profile
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="text-destructive"
+                onClick={() => setDeletingProfile(profile)}
               >
-                <CheckCircle className="h-4 w-4 mr-1" />
-                Complete
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              loading={deleteProfileMutation.isPending}
-              onClick={() => handleArchive(profile)}
-            >
-              <Archive className="h-4 w-4" />
-            </Button>
-          </div>
+                <Trash2 className="mr-2 h-4 w-4" />
+                Delete Profile
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         );
       },
     },
   ];
 
-  if (isInitialLoading) {
-    return (
-      <div className="space-y-6">
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {[...Array.from({ length: 4 })].map((_, i) => (
-            <Card
-              key={i}
-              className="bg-card/50 border-border/50"
-            >
-              <CardContent className="p-4">
-                <Skeleton className="h-12 w-full" />
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-        <Skeleton className="h-96 w-full" />
-      </div>
-    );
-  }
+  const summaryBadges = [
+    {
+      label: "Overdue", value: stats.overdue, className: statusColors.overdue,
+    },
+    {
+      label: "Due", value: stats.due, className: statusColors.due,
+    },
+    {
+      label: "Upcoming", value: stats.upcoming, className: statusColors.upcoming,
+    },
+    {
+      label: "Completed", value: stats.completed, className: statusColors.completed,
+    },
+  ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-end">
-        <Button onClick={() => setIsAddDialogOpen(true)}>
-          <Plus className="h-4 w-4 mr-2" />
-          Add Maintenance Profile
-        </Button>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <Card className={cn(
-          "bg-card/50 border-border/50",
-          stats.overdue > 0 && "border-destructive/50",
-        )}
-        >
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-destructive/20 shrink-0">
-                <AlertTriangle className="h-5 w-5 text-destructive" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-2xl font-bold">{stats.overdue}</p>
-                <p className="text-xs text-muted-foreground">Overdue</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className={cn(
-          "bg-card/50 border-border/50",
-          stats.due > 0 && "border-warning/50",
-        )}
-        >
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-warning/20 shrink-0">
-                <Clock className="h-5 w-5 text-warning" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-2xl font-bold">{stats.due}</p>
-                <p className="text-xs text-muted-foreground">Due Now</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-card/50 border-border/50">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-primary/20 shrink-0">
-                <Calendar className="h-5 w-5 text-primary" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-2xl font-bold">{stats.upcoming}</p>
-                <p className="text-xs text-muted-foreground">Upcoming</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-card/50 border-border/50">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-muted shrink-0">
-                <Wrench className="h-5 w-5 text-muted-foreground" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-2xl font-bold">{stats.total}</p>
-                <p className="text-xs text-muted-foreground">Total Profiles</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
+    <>
       <Card className="bg-card/50 border-border/50">
         <CardHeader className="space-y-4">
           <div className="flex items-center justify-between gap-3">
@@ -559,6 +526,19 @@ export function MaintenanceProfilesTab() {
               <CardDescription className="mt-1">
                 Per-vehicle maintenance schedules, service intervals, next-due dates, and SLA targets.
               </CardDescription>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {summaryBadges.map(badge => (
+                  <Badge
+                    key={badge.label}
+                    variant="outline"
+                    className={badge.className}
+                  >
+                    {badge.label}
+                    {": "}
+                    {summaryQuery.isPending ? "-" : badge.value}
+                  </Badge>
+                ))}
+              </div>
             </div>
             <Button
               variant="outline"
@@ -727,6 +707,7 @@ export function MaintenanceProfilesTab() {
           <DataTable
             columns={profileColumns}
             data={profiles}
+            isLoading={profilesQuery.isPending}
             isError={profilesQuery.isError}
             errorMessage={profilesQuery.error?.message || "Try refreshing the page."}
             onRetry={() => profilesQuery.refetch()}
@@ -751,6 +732,47 @@ export function MaintenanceProfilesTab() {
         open={isAddDialogOpen}
         onOpenChange={setIsAddDialogOpen}
       />
+      <MaintenanceProfileFormDialog
+        key={editingProfile?.id ?? "none"}
+        open={Boolean(editingProfile)}
+        onOpenChange={(open) => {
+          if (!open)
+            setEditingProfile(null);
+        }}
+        profile={editingProfile}
+      />
+
+      <AlertDialog
+        open={Boolean(deletingProfile)}
+        onOpenChange={(open) => {
+          if (!open && !deleteProfileMutation.isPending)
+            setDeletingProfile(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this maintenance profile?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deletingProfile
+                ? `The ${deletingProfile.serviceLabel || formatMaintenanceServiceLabel(deletingProfile.serviceType)} schedule for ${getVehicleLabel(deletingProfile.vehicleId)} will stop. Past maintenance records are kept.`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteProfileMutation.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={deleteProfileMutation.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleDelete();
+              }}
+            >
+              Delete Profile
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Dialog
         open={isCompleteDialogOpen}
@@ -788,6 +810,6 @@ export function MaintenanceProfilesTab() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }

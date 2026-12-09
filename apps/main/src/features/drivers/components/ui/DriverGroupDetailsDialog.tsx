@@ -7,13 +7,23 @@ import type { Driver } from "@/types";
 import { useUpdateDriverGroup } from "@truckmoov/api/fleet";
 import { format } from "date-fns";
 import {
-  Ban, CalendarDays, Eye, MoreHorizontal, Search, ShieldAlert, UserCheck, UserPlus, Users, UsersRound, UserX,
+  Ban, CalendarDays, Eye, MoreHorizontal, Pencil, Search, ShieldAlert, Trash2, UserCheck, UserMinus, UserPlus, Users, UsersRound, UserX,
 } from "lucide-react";
 import {
   useMemo, useState,
 } from "react";
 import { toast } from "sonner";
 import { DriverDetailsSheet } from "@/components/drivers/DriverDetailsSheet";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/shadcn/alert-dialog";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import { Checkbox } from "@/components/shadcn/checkbox";
@@ -21,7 +31,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/shadcn/dialog";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/shadcn/dropdown-menu";
 import { ExportButton } from "@/components/shadcn/export-button";
 import { Input } from "@/components/shadcn/input";
@@ -29,6 +39,10 @@ import { Progress } from "@/components/shadcn/progress";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
+import { useAuthStore } from "@/features/auth/stores/authStore";
+import {
+  DeleteDriverDialog, EditDriverDialog,
+} from "@/features/drivers/components/ui/DriverManageDialogs";
 import { getPerformanceBand } from "@/features/drivers/utils/driverPerformance";
 import {
   driverScore, toDriverRow, toLocalDriver,
@@ -61,16 +75,34 @@ function bandLabel(score: number | null) {
   return score === null ? "Unscored" : getPerformanceBand(score).label;
 }
 
-/** View Details on the Driver Groups tab: the group's drivers, with add and a profile view. */
+/** View Details on the Driver Groups tab: the group's drivers, with add, remove, edit and a profile view. */
 export function DriverGroupDetailsDialog({
-  group, groups, drivers, mayManage, onClose,
+  group, groups, drivers, mayManage, onClose, onEditGroup, onDeleteGroup,
 }: {
   group: DriverGroup | null;
   groups: DriverGroup[];
   drivers: FleetDriver[];
   mayManage: boolean;
   onClose: () => void;
+  onEditGroup?: (group: DriverGroup) => void;
+  onDeleteGroup?: (group: DriverGroup) => void;
 }) {
+  const role = useAuthStore(s => s.user?.role);
+  // Same roles the server allows for PATCH and DELETE /fleet/drivers/:id.
+  const mayEditDriver = role === "ENTERPRISE_ADMIN" || role === "OWNER_OPERATOR";
+  const mayDeleteDriver = role === "ENTERPRISE_ADMIN";
+  const [
+    editingDriver,
+    setEditingDriver,
+  ] = useState<DriverRow | null>(null);
+  const [
+    deletingDriver,
+    setDeletingDriver,
+  ] = useState<DriverRow | null>(null);
+  const [
+    removingDriver,
+    setRemovingDriver,
+  ] = useState<DriverRow | null>(null);
   const [
     query,
     setQuery,
@@ -190,6 +222,27 @@ export function DriverGroupDetailsDialog({
     );
   };
 
+  const confirmRemove = () => {
+    if (!group || !removingDriver)
+      return;
+    const driver = removingDriver;
+    updateGroup.mutate(
+      {
+        id: group.id,
+        data: { driverIds: group.driverIds.filter(id => id !== driver.id) },
+      },
+      {
+        onSuccess: () => {
+          toast.success(`${driver.name} removed from ${group.name}`);
+          setRemovingDriver(null);
+        },
+        onError: (error: { message: string }) => {
+          toast.error(error.message);
+        },
+      },
+    );
+  };
+
   return (
     <>
       <Dialog
@@ -242,7 +295,27 @@ export function DriverGroupDetailsDialog({
           </DialogHeader>
 
           {mayManage && (
-            <div className="flex justify-end">
+            <div className="flex justify-end gap-2">
+              {group && onEditGroup && (
+                <Button
+                  variant="outline"
+                  className="rounded-xl gap-2"
+                  onClick={() => onEditGroup(group)}
+                >
+                  <Pencil className="h-4 w-4" />
+                  Edit Group
+                </Button>
+              )}
+              {group && onDeleteGroup && (
+                <Button
+                  variant="outline"
+                  className="rounded-xl gap-2 text-destructive hover:text-destructive"
+                  onClick={() => onDeleteGroup(group)}
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Delete Group
+                </Button>
+              )}
               <Button
                 className="rounded-xl gap-2"
                 onClick={() => {
@@ -472,6 +545,31 @@ export function DriverGroupDetailsDialog({
                                   <Eye className="mr-2 h-4 w-4" />
                                   View Details
                                 </DropdownMenuItem>
+                                {mayEditDriver && (
+                                  <DropdownMenuItem onClick={() => setEditingDriver(d)}>
+                                    <Pencil className="mr-2 h-4 w-4" />
+                                    Edit Driver
+                                  </DropdownMenuItem>
+                                )}
+                                {(mayManage || mayDeleteDriver) && <DropdownMenuSeparator />}
+                                {mayManage && (
+                                  <DropdownMenuItem
+                                    className="text-destructive"
+                                    onClick={() => setRemovingDriver(d)}
+                                  >
+                                    <UserMinus className="mr-2 h-4 w-4" />
+                                    Remove from Group
+                                  </DropdownMenuItem>
+                                )}
+                                {mayDeleteDriver && (
+                                  <DropdownMenuItem
+                                    className="text-destructive"
+                                    onClick={() => setDeletingDriver(d)}
+                                  >
+                                    <Trash2 className="mr-2 h-4 w-4" />
+                                    Delete Driver
+                                  </DropdownMenuItem>
+                                )}
                               </DropdownMenuContent>
                             </DropdownMenu>
                           </td>
@@ -501,6 +599,50 @@ export function DriverGroupDetailsDialog({
         }}
         driver={selected}
       />
+
+      <EditDriverDialog
+        driver={editingDriver}
+        onClose={() => setEditingDriver(null)}
+      />
+      <DeleteDriverDialog
+        driver={deletingDriver}
+        onClose={() => setDeletingDriver(null)}
+      />
+
+      <AlertDialog
+        open={Boolean(removingDriver)}
+        onOpenChange={(open) => {
+          if (!open && !updateGroup.isPending)
+            setRemovingDriver(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove from group?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {removingDriver?.name}
+              {" "}
+              will be taken out of
+              {" "}
+              {group?.name}
+              . The driver is not deleted and can join another group.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={updateGroup.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={updateGroup.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                confirmRemove();
+              }}
+            >
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Dialog
         open={addOpen}

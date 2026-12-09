@@ -283,7 +283,7 @@ export default function FleetsPage() {
     <>
       <PageHeader
         title="Fleets"
-        description="Vehicle records, fleet membership, and operational details."
+        description="Fleet groups, the vehicles assigned to each, and violation settings."
         actions={mayManage && (
           <Button onClick={openCreate}>
             <Plus className="mr-2 h-4 w-4" />

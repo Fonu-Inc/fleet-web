@@ -79,6 +79,9 @@ import {
   reinstateSystemDevice,
   updateSystemDevice,
   deleteOrganizationUser,
+  revokePendingInvite,
+  updatePendingInvite,
+  changePassword,
   deleteSystemAdmin,
   deleteSystemAdminInvite,
   deleteTenant,
@@ -99,6 +102,8 @@ import {
   exportSystemTenants,
   forgotPassword,
   getActivityLog,
+  getAuditEvents,
+  getAuditReport,
   getAuthHealth,
   getDispatchPreferences,
   getMe,
@@ -419,6 +424,8 @@ import type {
   SystemOnboardingApplicationsSummaryQuery,
   AIUsageQuery,
   ActivityLogQuery,
+  AuditEventsQuery,
+  AuditReportQuery,
   CommunicationChannel,
   DataBundleLedgerQuery,
   PlatformWalletLedgerQuery,
@@ -493,6 +500,8 @@ export const AUTH_QUERY_KEY = {
   organizationSettings: ['organizationSettings'],
 
   activityLog: (payload?: ActivityLogQuery) => ['activityLog', payload],
+  auditEvents: (payload?: AuditEventsQuery) => ['auditEvents', payload],
+  auditReport: (payload?: AuditReportQuery) => ['auditReport', payload],
 
   supportTickets: (payload?: SupportTicketsQuery) =>
     payload ? ['supportTickets', payload] : ['supportTickets'],
@@ -1278,6 +1287,32 @@ export function useDeleteOrganizationUser() {
   })
 }
 
+export function useUpdatePendingInvite() {
+  return useMutation({
+    mutationFn: updatePendingInvite,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.organizationUsers() })
+    },
+  })
+}
+
+export function useRevokePendingInvite() {
+  return useMutation({
+    mutationFn: revokePendingInvite,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.organizationUsers() })
+    },
+  })
+}
+
+/** Every earlier session ends on the server, so the new one is stored straight away. */
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: changePassword,
+    onSuccess: res => useAuthStore.getState().setSession(res.data),
+  })
+}
+
 export function useUpdateOrganizationUserStatus() {
   return useMutation({
     mutationFn: updateOrganizationUserStatus,
@@ -1302,6 +1337,23 @@ export function getActivityLogQueryOptions(payload?: ActivityLogQuery) {
   return queryOptions({
     queryKey: AUTH_QUERY_KEY.activityLog(payload),
     queryFn: () => getActivityLog(payload),
+  })
+}
+
+export function getAuditEventsQueryOptions(payload?: AuditEventsQuery) {
+  return queryOptions({
+    queryKey: AUTH_QUERY_KEY.auditEvents(payload),
+    queryFn: () => getAuditEvents(payload),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function getAuditReportQueryOptions(payload?: AuditReportQuery) {
+  return queryOptions({
+    queryKey: AUTH_QUERY_KEY.auditReport(payload),
+    queryFn: () => getAuditReport(payload),
+    gcTime: 0,
+    staleTime: 0,
   })
 }
 
@@ -2520,6 +2572,7 @@ export function useTopUpDataBundleWallet() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.dataBundleWalletBalance })
       queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.dataBundleDashboardSummary })
+      queryClient.invalidateQueries({ queryKey: ['dataBundleLedger'] })
     },
   })
 }

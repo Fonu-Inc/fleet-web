@@ -9,9 +9,11 @@ import {
   useDeleteOrganizationUser,
   useInviteUser,
   useResendOrgInvite,
+  useRevokePendingInvite,
   UserRole,
   useUpdateOrganizationUser,
   useUpdateOrganizationUserStatus,
+  useUpdatePendingInvite,
 } from "@truckmoov/api/auth";
 import {
   debounce, getInitials,
@@ -104,6 +106,8 @@ const INVITE_ROLES_BY_ADMIN_ROLE: Partial<Record<UserRole, RoleOption[]>> = {
 
 type TenantUser = {
   id: string;
+  /** Set on a pending invite: there is no account yet, so the invite routes apply. */
+  inviteId: string | null;
   name: string;
   email: string;
   role: UserRole;
@@ -304,10 +308,13 @@ export default function UsersSettingsPage() {
   const deleteUserMutation = useDeleteOrganizationUser();
   const updateStatusMutation = useUpdateOrganizationUserStatus();
   const resendInviteMutation = useResendOrgInvite();
+  const updateInviteMutation = useUpdatePendingInvite();
+  const revokeInviteMutation = useRevokePendingInvite();
 
   const tenantUsers: TenantUser[] = (organizationUsersQuery.data?.data.users ?? []).map(
     (organizationUser: OrganizationUser) => ({
-      id: organizationUser.userId,
+      id: organizationUser.userId ?? organizationUser.inviteId ?? organizationUser.email,
+      inviteId: organizationUser.inviteId ?? null,
       name: organizationUser.profile?.fullName || organizationUser.email,
       email: organizationUser.email,
       role: organizationUser.role,
@@ -324,8 +331,8 @@ export default function UsersSettingsPage() {
   );
   const isLoadingUsers = organizationUsersQuery.isLoading;
   const isInviting = inviteUserMutation.isPending;
-  const isUpdatingUser = updateUserMutation.isPending || changeRoleMutation.isPending;
-  const isRemovingUser = deleteUserMutation.isPending;
+  const isUpdatingUser = updateUserMutation.isPending || changeRoleMutation.isPending || updateInviteMutation.isPending;
+  const isRemovingUser = deleteUserMutation.isPending || revokeInviteMutation.isPending;
 
   const handleInviteUser = async () => {
     const parsed = inviteEmailSchema.safeParse(inviteEmail);
@@ -366,6 +373,27 @@ export default function UsersSettingsPage() {
     const nextRole = editRole;
     const currentRole = editingUser.role;
 
+    if (editingUser.inviteId) {
+      if (nextRole === currentRole) {
+        toast.success("No changes to save");
+        setIsEditDialogOpen(false);
+        return;
+      }
+      updateInviteMutation.mutate(
+        {
+          id: editingUser.inviteId, data: { role: nextRole },
+        },
+        {
+          onSuccess: () => {
+            toast.success("Invitation updated");
+            setIsEditDialogOpen(false);
+          },
+          onError: error => toast.error(error.message),
+        },
+      );
+      return;
+    }
+
     try {
       const updates: Promise<unknown>[] = [];
       if (editName.trim() !== editingUser.name) {
@@ -404,17 +432,26 @@ export default function UsersSettingsPage() {
   const handleRemoveUser = async () => {
     if (!removingUser)
       return;
-    deleteUserMutation.mutate(
-      { id: removingUser.id },
-      {
-        onSuccess: () => {
-          toast.success("User removed");
-          setIsRemoveDialogOpen(false);
-          setRemovingUser(null);
-        },
-        onError: error => toast.error(error.message),
+    const callbacks = {
+      onSuccess: () => {
+        toast.success(removingUser.inviteId ? "Invitation revoked" : "User removed");
+        setIsRemoveDialogOpen(false);
+        setRemovingUser(null);
       },
-    );
+      onError: (error: { message: string }) => toast.error(error.message),
+    };
+    if (removingUser.inviteId) {
+      revokeInviteMutation.mutate(
+        { id: removingUser.inviteId },
+        callbacks,
+      );
+    }
+    else {
+      deleteUserMutation.mutate(
+        { id: removingUser.id },
+        callbacks,
+      );
+    }
   };
 
   const handleToggleUserStatus = (tenantUser: TenantUser) => {
@@ -470,9 +507,10 @@ export default function UsersSettingsPage() {
               Resend Invite
             </DropdownMenuItem>
           )}
+          {/* A pending invite has no account to disable yet: revoke it with Remove instead. */}
           <DropdownMenuItem
             onClick={() => handleToggleUserStatus(tenantUser)}
-            disabled={updateStatusMutation.isPending}
+            disabled={updateStatusMutation.isPending || !!tenantUser.inviteId}
           >
             {tenantUser.accountStatus === "disabled"
               ? <UserCheck className="h-4 w-4 mr-2" />
@@ -762,9 +800,12 @@ export default function UsersSettingsPage() {
               <Input
                 id="editName"
                 placeholder="Enter full name"
-                value={editName}
+                value={editingUser?.inviteId ? "" : editName}
                 onChange={e => setEditName(e.target.value)}
+                disabled={!!editingUser?.inviteId}
+                className={editingUser?.inviteId ? "bg-muted" : undefined}
               />
+              {editingUser?.inviteId && <p className="text-xs text-muted-foreground">They add their name when they accept the invite</p>}
             </div>
             <div className="space-y-2">
               <Label htmlFor="editEmail">Email</Label>
@@ -824,14 +865,11 @@ export default function UsersSettingsPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Remove User</DialogTitle>
+            <DialogTitle>{removingUser?.inviteId ? "Revoke Invitation" : "Remove User"}</DialogTitle>
             <DialogDescription>
-              Are you sure you want to remove
-              {" "}
-              {removingUser?.name}
-              {" "}
-              from your organization?
-              They will lose access to all resources.
+              {removingUser?.inviteId
+                ? `Revoke the invitation sent to ${removingUser.email}? The invite link will stop working.`
+                : `Are you sure you want to remove ${removingUser?.name} from your organization? They will lose access to all resources.`}
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-3 pt-4">
@@ -850,7 +888,9 @@ export default function UsersSettingsPage() {
               onClick={handleRemoveUser}
               disabled={isRemovingUser}
             >
-              {isRemovingUser ? "Removing..." : "Remove User"}
+              {isRemovingUser
+                ? (removingUser?.inviteId ? "Revoking..." : "Removing...")
+                : (removingUser?.inviteId ? "Revoke Invitation" : "Remove User")}
             </Button>
           </div>
         </DialogContent>

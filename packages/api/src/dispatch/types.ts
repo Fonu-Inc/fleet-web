@@ -22,7 +22,8 @@ export type DispatchJobStatusFilter =
 
 export type JobsQuery = {
   params?: {
-    status?: DispatchJobStatusFilter
+    /** One status, or a comma list matching any of them, e.g. "completed,cancelled". */
+    status?: DispatchJobStatusFilter | `${DispatchJobStatusFilter},${string}`
     query?: string
     driver_id?: string
     vehicle_id?: string
@@ -32,6 +33,10 @@ export type JobsQuery = {
     amount_to?: number
     /** YYYY-MM-DD */
     deadline?: string
+    /** 1-based; default 1. */
+    page?: number
+    /** Default 20, at most 100. */
+    limit?: number
   }
 }
 
@@ -512,7 +517,9 @@ export type EventPublishedResponse = {
 // ─── Response envelopes ───────────────────────────────────────────────────────
 
 export type DispatchJobResponse = ServerResponse<DispatchJob>
-export type DispatchJobListResponse = ServerResponse<DispatchJob[]>
+export type DispatchJobListResponse = ServerResponse<DispatchJob[]> & {
+  meta?: { total: number, page: number, limit: number, totalPages: number }
+}
 export type DispatchJobSummaryResponse = ServerResponse<DispatchJobSummary>
 export type DispatchJobTimelineResponse = ServerResponse<{
   job_id?: string

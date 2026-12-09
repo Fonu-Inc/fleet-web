@@ -251,7 +251,8 @@ export function DataTable<TData>({
   );
 }
 
-function PaginationBar({ pagination }: { pagination: DataTablePagination }) {
+/** DataTable's footer, for the few tables that still hand-roll `<Table>`. */
+export function PaginationBar({ pagination }: { pagination: DataTablePagination }) {
   const {
     page,
     pageSize,

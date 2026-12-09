@@ -1,4 +1,3 @@
-import type { DriverInput } from "@truckmoov/api/fleet";
 import type { DriverFormData } from "@/components/drivers/DriverFormDialog";
 import type { DriverRow } from "@/features/drivers/utils/driverRows";
 import {
@@ -12,8 +11,8 @@ import {
 } from "@truckmoov/app-core/utils/time-utils";
 import {
   AlertTriangle, Ban, Clock, Eye, Mail, MessageSquare,
-  MoreHorizontal, Plus, RotateCcw, Search, Send, SlidersHorizontal,
-  Upload, UserCheck, Users, UserX,
+  MoreHorizontal, Pencil, Plus, RotateCcw, Search, Send, SlidersHorizontal,
+  Trash2, Upload, UserCheck, Users, UserX,
 } from "lucide-react";
 import {
   useMemo, useState,
@@ -56,9 +55,10 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/shadcn/table";
 import { Textarea } from "@/components/shadcn/textarea";
+import { DeleteDriverDialog } from "@/features/drivers/components/ui/DriverManageDialogs";
 import { getPerformanceBand } from "@/features/drivers/utils/driverPerformance";
 import {
-  DRIVER_STATUSES, driverScore, formatScore, toDriverRow, toLocalDriver,
+  DRIVER_STATUSES, driverScore, formatScore, toDriverFormValues, toDriverInput, toDriverRow, toLocalDriver,
 } from "@/features/drivers/utils/driverRows";
 import { BulkUploadDialog } from "@/features/fleet/components/ui/BulkUploadDialog";
 import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager";
@@ -86,19 +86,6 @@ const statusColors: Record<string, string> = {
   offline: "bg-muted text-muted-foreground border-muted",
   suspended: "bg-destructive/20 text-destructive border-destructive/30",
 };
-
-function toDriverInput(data: DriverFormData): DriverInput {
-  return {
-    firstName: data.firstName,
-    lastName: data.lastName,
-    phone: data.phone,
-    email: data.email || undefined,
-    licenseNumber: data.licenseNumber,
-    licenseExpiryDate: data.licenseExpiry,
-    status: data.status,
-    communicationPreference: data.communicationPreference,
-  };
-}
 
 export default function DriversPage() {
   const { user } = useAuthStore();
@@ -128,6 +115,13 @@ export default function DriversPage() {
     driverPendingSuspend,
     setDriverPendingSuspend,
   ] = useState<DriverRow | null>(null);
+  const [
+    driverPendingDelete,
+    setDriverPendingDelete,
+  ] = useState<DriverRow | null>(null);
+  // PATCH /fleet/drivers/:id is open to these roles; DELETE to the enterprise admin only.
+  const mayEdit = user?.role === "ENTERPRISE_ADMIN" || user?.role === "OWNER_OPERATOR";
+  const mayDelete = user?.role === "ENTERPRISE_ADMIN";
   const sendMessage = useSendNotifyMessage();
 
   const [
@@ -401,17 +395,11 @@ export default function DriversPage() {
     },
   ];
 
-  const formDriver = selectedDriver
-    ? {
-        name: selectedDriver.name,
-        phone: selectedDriver.phone,
-        email: selectedDriver.email,
-        licenseNumber: selectedDriver.licenseNumber,
-        licenseExpiry: selectedDriver.licenseExpiryDate,
-        status: selectedDriver.status,
-        communicationPreference: selectedDriver.communicationPreference,
-      }
-    : null;
+  // Memoised: the form resets whenever this object changes identity.
+  const formDriver = useMemo(
+    () => (selectedDriver ? toDriverFormValues(selectedDriver) : null),
+    [selectedDriver],
+  );
 
   const renderRow = (driver: DriverRow) => {
     const remainingDays = daysUntil(driver.licenseExpiryDate);
@@ -561,6 +549,16 @@ export default function DriversPage() {
                   <Eye className="mr-2 h-4 w-4" />
                   View Details
                 </DropdownMenuItem>
+                {mayEdit && (
+                  <DropdownMenuItem onClick={() => {
+                    setSelectedDriver(driver);
+                    setIsFormOpen(true);
+                  }}
+                  >
+                    <Pencil className="mr-2 h-4 w-4" />
+                    Edit Driver
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 {driver.status === "suspended"
                   ? (
@@ -578,6 +576,15 @@ export default function DriversPage() {
                         Suspend Driver
                       </DropdownMenuItem>
                     )}
+                {mayDelete && (
+                  <DropdownMenuItem
+                    className="text-destructive"
+                    onClick={() => setDriverPendingDelete(driver)}
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    Delete Driver
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -1053,6 +1060,11 @@ export default function DriversPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <DeleteDriverDialog
+        driver={driverPendingDelete}
+        onClose={() => setDriverPendingDelete(null)}
+      />
     </>
   );
 }

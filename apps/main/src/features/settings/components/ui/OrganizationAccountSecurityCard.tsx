@@ -4,7 +4,6 @@ import { Shield } from "lucide-react";
 import {
   useCallback, useState,
 } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
 import {
   Select,
@@ -14,6 +13,7 @@ import {
   SelectValue,
 } from "@/components/shadcn/select";
 import { Switch } from "@/components/shadcn/switch";
+import { ChangePasswordDialog } from "@/features/settings/components/ui/ChangePasswordDialog";
 import { TwoFactorDialog } from "@/features/settings/components/ui/TwoFactorDialog";
 
 /**
@@ -34,6 +34,10 @@ export function OrganizationAccountSecurityCard() {
     () => setDialogMode(null),
     [],
   );
+  const [
+    passwordOpen,
+    setPasswordOpen,
+  ] = useState(false);
 
   return (
     <div className="rounded-2xl surface-sleek text-card-foreground bg-card/50 border-border/50">
@@ -93,7 +97,7 @@ export function OrganizationAccountSecurityCard() {
             <Button
               type="button"
               variant="outline"
-              onClick={() => toast.info("Changing your password is not available yet.")}
+              onClick={() => setPasswordOpen(true)}
             >
               Change Password
             </Button>
@@ -103,6 +107,10 @@ export function OrganizationAccountSecurityCard() {
       <TwoFactorDialog
         mode={dialogMode}
         onClose={closeDialog}
+      />
+      <ChangePasswordDialog
+        open={passwordOpen}
+        onClose={() => setPasswordOpen(false)}
       />
     </div>
   );

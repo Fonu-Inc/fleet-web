@@ -62,6 +62,11 @@ import { PostpaidUsageDashboard } from "@/components/wallet/PostpaidUsageDashboa
 import { SpendingLimitSettings } from "@/components/wallet/SpendingLimitSettings";
 import { UsageAnalyticsChart } from "@/components/wallet/UsageAnalyticsChart";
 import { useAuthStore } from "@/features/auth/stores/authStore";
+import {
+  MOBILE_MONEY_PROVIDER,
+  MTN_NUMBER_ERROR,
+  normalizeMtnNumber,
+} from "@/shared/utils/mtnNumber";
 
 type UsageRange = "today" | "yesterday" | "last_7_days" | "last_30_days" | "last_90_days";
 const USAGE_RANGE_OPTIONS: {
@@ -144,6 +149,10 @@ type Transaction = {
   created_at: string;
 };
 
+const TYPE_LABEL: Record<string, string> = {
+  debit: "Debit", credit: "Credit", topup: "Top-up",
+};
+
 function transactionColumns(getTypeIcon: (commType: string | null) => React.ReactNode): ColumnDef<Transaction>[] {
   return [
     {
@@ -179,7 +188,7 @@ function transactionColumns(getTypeIcon: (commType: string | null) => React.Reac
               : (
                   <ArrowUpRight className="h-3 w-3 mr-1" />
                 )}
-            {tx.transaction_type}
+            {TYPE_LABEL[tx.transaction_type] ?? tx.transaction_type}
           </Badge>
         );
       },
@@ -254,18 +263,30 @@ const CHANNEL_BY_CATEGORY: Record<string, string> = {
   sms: "sms", whatsapp: "whatsapp", voice: "call",
 };
 
+const PROVIDER_LABEL: Record<string, string> = {
+  mtn_momo: "MTN MoMo", card: "Card", bank_transfer: "Bank transfer", wallet: "Wallet", demo: "Demo gateway",
+};
+
+function topUpReason(reason: string | null): string | null {
+  return reason?.replace(
+    /\bvia (\w+)$/,
+    (match, code: string) => (PROVIDER_LABEL[code] ? `via ${PROVIDER_LABEL[code]}` : match),
+  ) ?? null;
+}
+
 function toTransaction(entry: DataBundleLedgerEntry): Transaction {
   const debit = entry.direction === "debit";
+  const topUp = !debit && entry.category === "top_up";
   return {
     id: entry.id,
-    transaction_type: debit ? "debit" : entry.category === "top_up" ? "topup" : "credit",
+    transaction_type: debit ? "debit" : topUp ? "topup" : "credit",
     communication_type: CHANNEL_BY_CATEGORY[entry.category] ?? null,
-    quantity: entry.quantity || null,
-    unit_rate_ngn: entry.unitRate || null,
+    quantity: topUp ? null : entry.quantity || null,
+    unit_rate_ngn: topUp ? null : entry.unitRate || null,
     amount_ngn: entry.amount,
     balance_before_ngn: debit ? entry.balanceAfter + entry.amount : entry.balanceAfter - entry.amount,
     balance_after_ngn: entry.balanceAfter,
-    description: entry.reason,
+    description: topUp ? topUpReason(entry.reason) : entry.reason,
     created_at: entry.createdAt,
   };
 }
@@ -345,6 +366,11 @@ export default function TenantWallet() {
     phoneNumber,
     setPhoneNumber,
   ] = useState("");
+  const [
+    phoneTouched,
+    setPhoneTouched,
+  ] = useState(false);
+  const phoneError = phoneTouched && !normalizeMtnNumber(phoneNumber) ? MTN_NUMBER_ERROR : null;
   const topupLoading = topUp.isPending;
   const [
     usageRange,
@@ -517,10 +543,15 @@ export default function TenantWallet() {
       toast.error("Enter an amount to top up");
       return;
     }
+    const mobileNumber = normalizeMtnNumber(phoneNumber);
+    if (!mobileNumber) {
+      setPhoneTouched(true);
+      return;
+    }
     topUp.mutate(
       {
         data: {
-          amount, mobileMoneyProvider: "mtn_momo", mobileNumber: phoneNumber.trim(),
+          amount, mobileMoneyProvider: MOBILE_MONEY_PROVIDER, mobileNumber,
         },
       },
       {
@@ -707,7 +738,7 @@ export default function TenantWallet() {
               ${transactions.map(tx => `
                 <tr>
                   <td>${esc(new Date(tx.created_at).toLocaleString())}</td>
-                  <td>${esc(tx.transaction_type)}</td>
+                  <td>${esc(TYPE_LABEL[tx.transaction_type] ?? tx.transaction_type)}</td>
                   <td>${esc(tx.communication_type || "-")}</td>
                   <td>${tx.quantity ? `${esc(tx.quantity)} ${tx.communication_type === "call" ? "min" : "msg"}` : ""} ${esc(tx.description)}</td>
                   <td class="text-right ${tx.transaction_type === "debit" ? "debit" : "credit"}">
@@ -847,6 +878,7 @@ export default function TenantWallet() {
                     </CardTitle>
                     <CardDescription className="text-xs truncate">
                       Channel usage for the
+                      {" "}
                       {usageRangeLabel}
                     </CardDescription>
                   </div>
@@ -1302,10 +1334,16 @@ export default function TenantWallet() {
                 placeholder="e.g., 08031234567"
                 value={phoneNumber}
                 onChange={e => setPhoneNumber(e.target.value)}
+                onBlur={() => setPhoneTouched(true)}
+                aria-invalid={!!phoneError}
               />
-              <p className="text-xs text-muted-foreground">
-                You'll receive a prompt on this number to approve the payment
-              </p>
+              {phoneError
+                ? <p className="text-xs text-destructive">{phoneError}</p>
+                : (
+                    <p className="text-xs text-muted-foreground">
+                      You'll receive a prompt on this number to approve the payment
+                    </p>
+                  )}
             </div>
 
             {topupAmount && (

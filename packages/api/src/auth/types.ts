@@ -964,6 +964,35 @@ export type ActivityLogQuery = {
 
 // ─── System admin — admins & invites ─────────────────────────────────────────
 
+/** Read off the action's last segment by the server. */
+export type AuditVerb = 'create' | 'update' | 'delete'
+
+/** The Settings → Audit Log filters; `from` / `to` are ISO date-times. */
+export type AuditEventsFilters = {
+  search?: string
+  verb?: AuditVerb
+  entityType?: string
+  from?: string
+  to?: string
+}
+
+export type AuditEventsQuery = { params?: AuditEventsFilters & { page?: number, limit?: number } }
+
+export type AuditReportQuery = { params?: AuditEventsFilters & { timezone?: string } }
+
+export type AuditEvent = ActivityLog & { verb: AuditVerb | null }
+
+export type AuditEventsResponse = ServerResponse<{
+  items: AuditEvent[]
+  /** Every event matching the filters, across all pages. */
+  total: number
+  page: number
+  limit: number
+  counts: Record<AuditVerb, number>
+  /** Every category in the tenant's log, for the filter. */
+  categories: string[]
+}>
+
 export type CreateSystemAdminPayload = {
   data: {
     fullName: string
@@ -1426,6 +1455,8 @@ export type SupportTicketsQuery = {
     /** Omit page and limit to get up to 500 tickets. */
     page?: number
     limit?: number
+    /** Export only: IANA zone for the dates (Africa/Lagos by default). */
+    timezone?: string
   }
 }
 
@@ -1965,7 +1996,10 @@ export type UserProfile = {
 }
 
 export type OrganizationUser = {
+  /** Null on a pending invite: it has no account yet. */
   userId: string
+  /** Set on pending invites only; what revoking or editing the invite addresses. */
+  inviteId?: string | null
   email: string
   tenantId: string
   role: UserRole
@@ -2588,7 +2622,7 @@ export type DataBundleSpendingLimit = {
   monthlyLimit: number
   spentThisMonth: number
   resetDayOfMonth: number
-  alertEmail: string
+  alertEmail: string | null
   notifyAtPercentages: number[]
 }
 
@@ -2596,8 +2630,8 @@ export type SaveDataBundleSpendingLimitPayload = {
   data: {
     monthlyLimit: number
     resetDayOfMonth: number
-    alertEmail: string
-    notifyAtPercentages: number[]
+    alertEmail?: string | null
+    notifyAtPercentages?: number[]
   }
 }
 
@@ -2610,7 +2644,7 @@ export type DataBundleAutoTopup = {
   thresholdAmount: number
   topUpAmount: number
   paymentProvider: string
-  mobileNumber: string
+  mobileNumber: string | null
 }
 
 export type SaveDataBundleAutoTopupPayload = {
@@ -3233,6 +3267,10 @@ export type ProfileResponse = ServerResponse<Record<string, unknown>>
 export type OrganizationUserResponse = ServerResponse<OrganizationUserMutationData>
 export type OrganizationUsersResponse = ServerResponse<OrganizationUsersData>
 export type RemoveOrganizationUserResponse = ServerResponse<RemoveOrganizationUserData>
+export type PendingInviteActionResponse = ServerResponse<{ message: string, inviteId: string, email: string, role: UserRole }>
+export type UpdatePendingInvitePayload = { id: string, data: { role: UserRole } }
+/** Every session ends, this one included; the answer is the new session. */
+export type ChangePasswordPayload = { data: { currentPassword: string, newPassword: string } }
 export type OrgSettingsData = {
   tenantId: string
   branding?: OrganizationBrandingSettings
@@ -3485,6 +3523,13 @@ export interface TenantStorageUsage {
   /** null when the plan sets no storage limit */
   limitBytes: number | null
   kyc: { files: number, bytes: number }
+  /** Every category; their bytes add up to usedBytes. `files` is null for `other`, and both are null for a fleet category fleet couldn't report. */
+  categories: Array<{
+    key: 'pod' | 'waybill' | 'compliance' | 'kyc' | 'other'
+    files: number | null
+    bytes: number | null
+    unsizedFiles: number
+  }>
 }
 export type TenantStorageUsageResponse = ServerResponse<TenantStorageUsage>
 

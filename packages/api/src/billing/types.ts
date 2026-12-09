@@ -601,6 +601,7 @@ export type TenantBillingActivityEvent =
   | 'Quotation Accepted'
   | 'Licence Renewed'
   | 'New Device Requested'
+  | 'Device Request Cancelled'
   | 'Vehicles Added'
   | 'Devices Added'
   | 'SIMs Added'

@@ -24,7 +24,7 @@ function formData(overrides: Partial<JobFormSubmitData> = {}, metadata: Record<s
     cargoDescription: "",
     amount: 5000,
     deadline: "2026-03-02T10:00",
-    priority: "medium",
+    priority: "normal",
     cargoUnit: "kg",
     vehicleType: "Any Available Vehicle",
     stops: [],

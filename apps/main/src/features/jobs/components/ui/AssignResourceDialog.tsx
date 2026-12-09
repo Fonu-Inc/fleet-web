@@ -1,8 +1,11 @@
 import type { DispatchJob } from "@truckmoov/api/dispatch";
 import type {
-  FleetDriver, Vehicle,
+  FleetDriver, RecommendDriversQuery, RecommendedDriver, RecommendedVehicle, Vehicle, VehicleType,
 } from "@truckmoov/api/fleet";
+import { useQuery } from "@tanstack/react-query";
 import {
+  getRecommendDriversQueryOptions,
+  getRecommendVehiclesQueryOptions,
   useDrivers,
   useVehicles,
 } from "@truckmoov/api/fleet";
@@ -40,6 +43,7 @@ type AssignResourceDialogProps = {
 };
 
 const UNSCORED_BAND = "bg-muted text-muted-foreground border-border";
+const UNAVAILABLE_BADGE = "bg-destructive/10 text-destructive border-destructive/30";
 
 function driverPerformance(d: FleetDriver) {
   return d.behaviorScore ?? d.performanceScore ?? null;
@@ -48,6 +52,33 @@ function driverPerformance(d: FleetDriver) {
 function vehicleCapacityTonnes(v: Vehicle) {
   return v.capacityWeightKg ? v.capacityWeightKg / 1000 : v.capacity;
 }
+
+const VEHICLE_TYPES: VehicleType[] = [
+  "truck",
+  "van",
+  "trailer",
+];
+// Fleet ranks every driver or vehicle; this is its ceiling, so the whole fleet comes back.
+const RANK_ALL = 500;
+
+// What fleet needs to judge fit and availability for this job.
+function rankParams(job: DispatchJob | null): NonNullable<RecommendDriversQuery["params"]> {
+  const type = job?.required_vehicle_type as VehicleType | undefined;
+  return {
+    limit: RANK_ALL,
+    requiredWeightKg: job?.load_weight_kg || undefined,
+    vehicleType: type && VEHICLE_TYPES.includes(type) ? type : undefined,
+    pickupLat: job?.pickup?.latitude || undefined,
+    pickupLng: job?.pickup?.longitude || undefined,
+  };
+}
+
+type DriverRow = {
+  rank: RecommendedDriver; driver?: FleetDriver;
+};
+type VehicleRow = {
+  rank: RecommendedVehicle; vehicle?: Vehicle;
+};
 
 export function AssignResourceDialog({
   open,
@@ -81,43 +112,89 @@ export function AssignResourceDialog({
 
   const driversQuery = useDrivers();
   const vehiclesQuery = useVehicles();
+  // Fleet decides availability: licence expiry, active jobs, workshop visits and status.
+  const params = rankParams(job);
+  const driverRanksQuery = useQuery({
+    ...getRecommendDriversQueryOptions({ params }),
+    enabled: open && kind === "driver",
+  });
+  const vehicleRanksQuery = useQuery({
+    ...getRecommendVehiclesQueryOptions({ params }),
+    enabled: open && kind === "vehicle",
+  });
 
-  const availableDrivers = useMemo(
-    () => (driversQuery.data?.data ?? []).filter(d => d.status === "available" || d.status === "active"),
-    [driversQuery.data?.data],
+  const driverRows = useMemo<DriverRow[]>(
+    () => {
+      const byId = new Map((driversQuery.data?.data ?? []).map(d => [
+        d.id,
+        d,
+      ]));
+      return (driverRanksQuery.data?.data ?? []).map(rank => ({
+        rank, driver: byId.get(rank.driverId),
+      }));
+    },
+    [
+      driversQuery.data?.data,
+      driverRanksQuery.data?.data,
+    ],
   );
-  const availableVehicles = useMemo(
-    () => (vehiclesQuery.data?.data ?? []).filter(v => v.status === "active"),
-    [vehiclesQuery.data?.data],
+  const vehicleRows = useMemo<VehicleRow[]>(
+    () => {
+      const byId = new Map((vehiclesQuery.data?.data ?? []).map(v => [
+        v.id,
+        v,
+      ]));
+      return (vehicleRanksQuery.data?.data ?? []).map(rank => ({
+        rank, vehicle: byId.get(rank.vehicleId),
+      }));
+    },
+    [
+      vehiclesQuery.data?.data,
+      vehicleRanksQuery.data?.data,
+    ],
   );
 
-  const isListLoading = kind === "driver" ? driversQuery.isLoading : vehiclesQuery.isLoading;
+  const ranksQuery = kind === "driver" ? driverRanksQuery : vehicleRanksQuery;
+  const isListLoading = ranksQuery.isLoading;
 
   const q = query.toLowerCase();
-  const listDrivers = availableDrivers.filter(
-    d => d.name.toLowerCase().includes(q) || d.phone?.toLowerCase().includes(q),
+  const listDrivers = driverRows.filter(
+    ({
+      rank, driver,
+    }) => rank.driverName.toLowerCase().includes(q) || driver?.phone?.toLowerCase().includes(q),
   );
-  const listVehicles = availableVehicles.filter(
-    v => v.plateNumber.toLowerCase().includes(q) || `${v.make ?? ""} ${v.model}`.toLowerCase().includes(q),
+  const listVehicles = vehicleRows.filter(
+    ({ rank }) => rank.plateNumber.toLowerCase().includes(q) || `${rank.make ?? ""} ${rank.model ?? ""}`.toLowerCase().includes(q),
   );
+  const availableCount = kind === "driver"
+    ? listDrivers.filter(r => r.rank.available).length
+    : listVehicles.filter(r => r.rank.available).length;
 
   const ctaLabel = recommendOnly
     ? kind === "driver" ? "Recommend Driver" : "Recommend Vehicle"
     : kind === "driver" ? "Assign Driver" : "Assign Vehicle";
 
-  const rowClassName = (active: boolean) => cn(
+  const rowClassName = (active: boolean, available: boolean) => cn(
     "w-full text-left rounded-xl border p-3 transition-all",
-    active ? "border-primary bg-primary/5 shadow-sm" : "border-border/60 hover:border-primary/50 hover:bg-accent/30",
+    !available
+      ? "border-border/40 opacity-60 cursor-not-allowed"
+      : active ? "border-primary bg-primary/5 shadow-sm" : "border-border/60 hover:border-primary/50 hover:bg-accent/30",
   );
 
-  const renderDriverRow = (d: FleetDriver) => {
-    const perf = driverPerformance(d);
+  const renderDriverRow = ({
+    rank, driver: d,
+  }: DriverRow) => {
+    const perf = d ? driverPerformance(d) : null;
     return (
       <button
-        key={d.id}
+        key={rank.driverId}
         type="button"
-        onClick={() => setSelectedId(d.id)}
-        className={rowClassName(selectedId === d.id)}
+        disabled={!rank.available}
+        onClick={() => setSelectedId(rank.driverId)}
+        className={rowClassName(
+          selectedId === rank.driverId,
+          rank.available,
+        )}
       >
         <div className="flex items-start gap-3">
           <div className="relative h-9 w-9 shrink-0 rounded-full bg-primary/10 flex items-center justify-center">
@@ -125,13 +202,21 @@ export function AssignResourceDialog({
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <p className="text-sm font-medium truncate">{d.name}</p>
+              <p className="text-sm font-medium truncate">{rank.driverName}</p>
               <Badge
                 variant="outline"
                 className="text-[10px] capitalize"
               >
-                {d.status}
+                {rank.status}
               </Badge>
+              {!rank.available && (
+                <Badge
+                  variant="outline"
+                  className={`text-[10px] ${UNAVAILABLE_BADGE}`}
+                >
+                  {`Unavailable: ${rank.unavailableReason ?? "not free"}`}
+                </Badge>
+              )}
             </div>
             <div className="mt-1 flex items-center gap-3 text-[11px] text-muted-foreground flex-wrap">
               <span className={cn(
@@ -143,11 +228,12 @@ export function AssignResourceDialog({
                 {perf === null ? "Unscored" : `${Math.round(perf)}% performance`}
               </span>
               <span>
-                {d.trips ?? 0}
+                {d?.trips ?? 0}
                 {" "}
                 trips
               </span>
-              {d.phone && <span>{d.phone}</span>}
+              {rank.vehicle && <span>{rank.vehicle.plateNumber}</span>}
+              {d?.phone && <span>{d.phone}</span>}
             </div>
           </div>
         </div>
@@ -155,12 +241,18 @@ export function AssignResourceDialog({
     );
   };
 
-  const renderVehicleRow = (v: Vehicle) => (
+  const renderVehicleRow = ({
+    rank, vehicle: v,
+  }: VehicleRow) => (
     <button
-      key={v.id}
+      key={rank.vehicleId}
       type="button"
-      onClick={() => setSelectedId(v.id)}
-      className={rowClassName(selectedId === v.id)}
+      disabled={!rank.available}
+      onClick={() => setSelectedId(rank.vehicleId)}
+      className={rowClassName(
+        selectedId === rank.vehicleId,
+        rank.available,
+      )}
     >
       <div className="flex items-start gap-3">
         <div className="relative h-9 w-9 shrink-0 rounded-full bg-primary/10 flex items-center justify-center">
@@ -168,38 +260,34 @@ export function AssignResourceDialog({
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <p className="text-sm font-medium truncate">{v.plateNumber}</p>
-            {v.type && (
+            <p className="text-sm font-medium truncate">{rank.plateNumber}</p>
+            {rank.type && (
               <Badge
                 variant="outline"
                 className="text-[10px] capitalize"
               >
-                {v.type}
+                {rank.type}
               </Badge>
             )}
             <Badge
               variant="outline"
               className={cn(
-                "text-[10px] capitalize",
-                v.status === "active"
-                  ? "bg-success/15 text-success border-success/30"
-                  : v.status === "maintenance"
-                    ? "bg-warning/15 text-warning border-warning/30"
-                    : "bg-muted text-muted-foreground",
+                "text-[10px]",
+                rank.available ? "bg-success/15 text-success border-success/30" : UNAVAILABLE_BADGE,
               )}
             >
-              {v.status === "active" ? "Available" : v.status}
+              {rank.available ? "Available" : `Unavailable: ${rank.unavailableReason ?? rank.status}`}
             </Badge>
           </div>
           <div className="mt-1 flex items-center gap-3 text-[11px] text-muted-foreground flex-wrap">
             <span>
               {[
-                v.make,
-                v.model,
+                rank.make,
+                rank.model,
               ].filter(Boolean).join(" ")}
-              {v.year ? ` · ${v.year}` : ""}
+              {v?.year ? ` · ${v.year}` : ""}
             </span>
-            {vehicleCapacityTonnes(v) !== null && (
+            {v && vehicleCapacityTonnes(v) !== null && (
               <span className="flex items-center gap-1">
                 <Package className="h-3 w-3" />
                 Capacity
@@ -208,7 +296,7 @@ export function AssignResourceDialog({
                 t
               </span>
             )}
-            {typeof v.fuelLevelPercent === "number" && (
+            {typeof v?.fuelLevelPercent === "number" && (
               <span className="flex items-center gap-1">
                 <Fuel className="h-3 w-3" />
                 Fuel
@@ -226,6 +314,19 @@ export function AssignResourceDialog({
   const emptyList = kind === "driver" ? listDrivers.length === 0 : listVehicles.length === 0;
 
   const renderListView = () => {
+    if (ranksQuery.isError) {
+      return (
+        <div className="py-10 text-center text-sm">
+          <p className="text-destructive">{ranksQuery.error?.message ?? "Unable to load availability"}</p>
+          <Button
+            variant="link"
+            onClick={() => void ranksQuery.refetch()}
+          >
+            Try again
+          </Button>
+        </div>
+      );
+    }
     if (isListLoading) {
       return (
         <div className="py-10 flex justify-center">
@@ -236,7 +337,7 @@ export function AssignResourceDialog({
     if (emptyList) {
       return (
         <p className="py-10 text-center text-sm text-muted-foreground">
-          No available
+          No
           {" "}
           {kind === "driver" ? "drivers" : "vehicles"}
           {" "}
@@ -261,7 +362,7 @@ export function AssignResourceDialog({
             {kind === "driver" ? "Recommend a Driver" : "Recommend a Vehicle"}
           </DialogTitle>
           <DialogDescription>
-            {`Available ${kind === "driver" ? "drivers" : "vehicles"}${job?.reference ? ` for ${job.reference}` : ""}. Drivers and vehicles are assigned independently.`}
+            {`${kind === "driver" ? "Drivers" : "Vehicles"}${job?.reference ? ` for ${job.reference}` : ""}, best fit first. Unavailable ones are listed last with the reason. Drivers and vehicles are assigned independently.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -285,7 +386,7 @@ export function AssignResourceDialog({
 
         <div className="flex items-center justify-between gap-2 border-t border-border/60 p-4">
           <span className="text-xs text-muted-foreground">
-            {kind === "driver" ? listDrivers.length : listVehicles.length}
+            {availableCount}
             {" "}
             available
           </span>

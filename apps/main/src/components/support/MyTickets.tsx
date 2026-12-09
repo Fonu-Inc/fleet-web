@@ -17,6 +17,7 @@ import {
 import {
   debounce, getInitials,
 } from "@truckmoov/app-core/utils/general-utils";
+import { browserTimeZone } from "@truckmoov/app-core/utils/time-utils";
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -234,7 +235,7 @@ export function MyTickets() {
       } = query.params;
       const blob = await queryClient.fetchQuery(getSupportTicketsExportQueryOptions({
         params: {
-          status, search,
+          status, search, timezone: browserTimeZone(),
         },
       }));
       const url = URL.createObjectURL(blob as Blob);
@@ -380,7 +381,7 @@ export function MyTickets() {
               <div>
                 <CardTitle>All Tickets</CardTitle>
                 <CardDescription>
-                  Browse, filter, and manage every support ticket logged on the platform.
+                  Browse, filter, and manage the tickets your team has raised.
                 </CardDescription>
               </div>
               <Button

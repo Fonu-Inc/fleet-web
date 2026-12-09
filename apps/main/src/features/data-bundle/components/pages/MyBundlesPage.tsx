@@ -140,6 +140,10 @@ export function MyBundlesPage() {
   };
 
   const exportCsv = () => {
+    if (!allocationsQuery.data?.data.total) {
+      toast.info("Nothing to export");
+      return;
+    }
     exportDataBundleAllocations(allocationQueryPayload)
       .then(blob => downloadBlob(
         blob,

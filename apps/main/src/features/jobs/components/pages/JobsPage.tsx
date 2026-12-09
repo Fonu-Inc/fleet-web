@@ -1,13 +1,13 @@
 import type {
-  DispatchJob, DispatchJobPriority, JobsQuery,
+  DispatchJob, JobsQuery,
 } from "@truckmoov/api/dispatch";
 import type { JobFormSubmitData } from "@/components/jobs/JobFormDialog";
 import type { AssignResourceKind } from "@/features/jobs/components/ui/AssignResourceDialog";
 import type {
   JobsFilterBounds, JobsFilterValue,
 } from "@/features/jobs/components/ui/JobsFilterDialog";
-import type { JobStatusTone } from "@/features/jobs/utils/jobStatus";
 import {
+  getAllJobs,
   useAddJobAttachment,
   useAssignJob,
   useCreateJob,
@@ -21,6 +21,7 @@ import {
 import {
   useDrivers, useFleetGroups, useVehicles,
 } from "@truckmoov/api/fleet";
+import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
 import { format } from "date-fns";
 import {
   ArrowRight,
@@ -32,6 +33,7 @@ import {
   MapPin,
   MoreHorizontal,
   Package,
+  Pencil,
   Plus,
   Search,
   SlidersHorizontal,
@@ -59,6 +61,7 @@ import {
 } from "@/components/shadcn/alert-dialog";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
+import { PaginationBar } from "@/components/shadcn/data-table";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -111,16 +114,10 @@ type JobStatusFilter = NonNullable<NonNullable<JobsQuery["params"]>["status"]>;
 /** The design app splits the list: open work under "Jobs", finished work under "Job History". */
 type JobsTab = "jobs" | "history";
 
-const TAB_TONES: Record<JobsTab, JobStatusTone[]> = {
-  jobs: [
-    "created",
-    "assigned",
-    "in_progress",
-  ],
-  history: [
-    "completed",
-    "cancelled",
-  ],
+// Sent as dispatch's status filter, so each tab pages over its own jobs.
+const TAB_STATUSES: Record<JobsTab, NonNullable<JobsQuery["params"]>["status"]> = {
+  jobs: "created,assigned,in_progress",
+  history: "completed,cancelled",
 };
 
 const TAB_CARD: Record<JobsTab, {
@@ -241,11 +238,6 @@ function useDebouncedValue<T>(value: T, delayMs = 400) {
   return debouncedValue;
 }
 
-// The form offers fleetflow's "medium"; the dispatch API calls it "normal".
-function toApiPriority(priority: JobFormSubmitData["priority"]): DispatchJobPriority {
-  return priority === "medium" ? "normal" : priority;
-}
-
 // The API takes kg (`cargoWeight` / `load_weight_kg`); the form lets the user pick a unit.
 // ponytail: cbm/pallets/boxes aren't weights; sent as-is.
 const KG_PER_UNIT: Record<string, number> = {
@@ -260,15 +252,10 @@ function toNumber(value: unknown, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
-// The wizard shows "medium" where the dispatch API says "normal".
-function toFormPriority(priority?: DispatchJobPriority): JobFormSubmitData["priority"] | undefined {
-  return priority === "normal" ? "medium" : priority;
-}
-
 // JobFormDialog still takes the legacy `Job` shape, plus what that shape cannot hold.
 function mapToLegacyJob(job: DispatchJob, driverName?: string) {
   return {
-    priority: toFormPriority(job.priority),
+    priority: job.priority,
     prefill: readJobPrefill(job),
     id: job.id ?? "",
     reference: job.reference || job.id || "Unreferenced",
@@ -364,25 +351,34 @@ export default function JobsPage() {
 
   const activeFilterCount = countActiveFilters(filterValue);
 
-  const jobsQueryPayload = useMemo<JobsQuery | undefined>(
+  const jobsQueryPayload = useMemo<JobsQuery>(
     () => {
       const params: NonNullable<JobsQuery["params"]> = toJobsQueryParams(filterValue);
       const query = debouncedSearchQuery.trim();
-      if (statusFilter !== "all")
-        params.status = statusFilter;
+      params.status = statusFilter !== "all" ? statusFilter : TAB_STATUSES[tab];
       if (query)
         params.query = query;
-      return Object.keys(params).length > 0 ? { params } : undefined;
+      return { params };
     },
     [
       debouncedSearchQuery,
       filterValue,
       statusFilter,
+      tab,
     ],
   );
 
+  const {
+    page, pageSize, pagination,
+  } = useServerPagination([jobsQueryPayload]);
   const jobsQuery = useJobs(
-    jobsQueryPayload,
+    {
+      params: {
+        ...jobsQueryPayload.params,
+        page,
+        limit: pageSize,
+      },
+    },
     { refetchInterval: JOBS_REFRESH_MS },
   );
   const jobsSummaryQuery = useJobsSummary();
@@ -402,16 +398,11 @@ export default function JobsPage() {
     ],
   );
   const selectedJobDetailsQuery = useJob(isFormOpen ? selectedJob?.id ?? "" : "");
-  const allJobs = jobsQuery.data?.data;
-  // The API takes one status at a time, so "All Statuses" fetches everything
-  // and each tab keeps only its own stages.
   const jobs = useMemo(
-    () => (allJobs ?? []).filter(j => TAB_TONES[tab].includes(jobStatusTone(j.status || "created"))),
-    [
-      allJobs,
-      tab,
-    ],
+    () => jobsQuery.data?.data ?? [],
+    [jobsQuery.data?.data],
   );
+  const jobsTotal = jobsQuery.data?.meta?.total ?? jobs.length;
 
   // The job only carries assigned_* ids — names and plates come from the fleet lists.
   const driverById = useMemo(
@@ -513,7 +504,7 @@ export default function JobsPage() {
           amount: data.amount,
           deadline: new Date(data.deadline).toISOString(),
           time_window: timeWindowPayload(data),
-          priority: toApiPriority(data.priority),
+          priority: data.priority,
         },
       },
       {
@@ -572,7 +563,7 @@ export default function JobsPage() {
       await updateJobSchedulingMutation.mutateAsync({
         jobId,
         data: {
-          priority: toApiPriority(data.priority),
+          priority: data.priority,
           time_window: timeWindowPayload(
             data,
             selectedJobDetailsQuery.data?.data?.time_window,
@@ -645,6 +636,12 @@ export default function JobsPage() {
     setIsDetailsOpen(true);
   };
 
+  const openEdit = (job: DispatchJob) => {
+    setSelectedJob(job);
+    setIsDetailsOpen(false);
+    setIsFormOpen(true);
+  };
+
   const openMatching = (job: DispatchJob, kind: AssignResourceKind) => {
     setSelectedJob(job);
     setMatchingKind(kind);
@@ -652,10 +649,11 @@ export default function JobsPage() {
 
   const assignLabel = recommendOnly ? "Recommend" : "Assign";
 
-  // Ref menu: View Details always; Cancel Job only while unassigned/assigned;
-  // Delete Job Record once completed. In-progress and cancelled jobs are view-only.
+  // Ref menu: View Details always; Edit Job until completed or cancelled;
+  // Cancel Job only while unassigned/assigned; Delete Job Record once completed.
   const renderActions = (job: DispatchJob) => {
     const tone = jobStatusTone(job.status || "created");
+    const canEdit = !isAggregatorAdmin && tone !== "completed" && tone !== "cancelled";
     const canCancel = !isAggregatorAdmin && (tone === "created" || tone === "assigned");
     const canDelete = !isAggregatorAdmin && tone === "completed";
     return (
@@ -675,6 +673,12 @@ export default function JobsPage() {
             <Eye className="h-4 w-4 mr-2" />
             View Details
           </DropdownMenuItem>
+          {canEdit && (
+            <DropdownMenuItem onClick={() => openEdit(job)}>
+              <Pencil className="h-4 w-4 mr-2" />
+              Edit Job
+            </DropdownMenuItem>
+          )}
           {(canCancel || canDelete) && (
             <>
               <DropdownMenuSeparator />
@@ -758,6 +762,9 @@ export default function JobsPage() {
     },
   ];
 
+  // The list holds one page; the export takes every job matching the filters and tab.
+  const exportAllJobs = () => getAllJobs(jobsQueryPayload);
+
   const hasActiveFilters = Boolean(debouncedSearchQuery) || statusFilter !== "all" || activeFilterCount > 0;
 
   const selectedDriverName = selectedJob?.assigned_driver_id ? driverById.get(selectedJob.assigned_driver_id)?.name : undefined;
@@ -837,6 +844,7 @@ export default function JobsPage() {
               </div>
               <ExportButton
                 rows={jobs}
+                loadRows={exportAllJobs}
                 columns={exportColumns}
                 filename={tab === "jobs" ? "jobs" : "job-history"}
               />
@@ -1054,6 +1062,9 @@ export default function JobsPage() {
                         })}
               </TableBody>
             </Table>
+            {!jobsQuery.isLoading && !jobsQuery.isError && jobsTotal > 0 && (
+              <PaginationBar pagination={pagination(jobsTotal)} />
+            )}
           </div>
         </div>
       </div>
@@ -1081,6 +1092,12 @@ export default function JobsPage() {
         onOpenChange={setIsDetailsOpen}
         job={selectedJob}
         recommendOnly={recommendOnly}
+        onEdit={isAggregatorAdmin
+          ? undefined
+          : () => {
+              if (selectedJob)
+                openEdit(selectedJob);
+            }}
         onReassignDriver={isAggregatorAdmin
           ? undefined
           : () => {

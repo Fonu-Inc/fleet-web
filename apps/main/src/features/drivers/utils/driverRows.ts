@@ -1,6 +1,7 @@
 import type {
-  DriverCommunicationPreference, DriverStatus, FleetDriver,
+  DriverCommunicationPreference, DriverInput, DriverStatus, FleetDriver,
 } from "@truckmoov/api/fleet";
+import type { DriverFormData } from "@/components/drivers/DriverFormDialog";
 import type { Driver } from "@/types";
 
 export const DRIVER_STATUSES: DriverStatus[] = [
@@ -80,5 +81,30 @@ export function toLocalDriver(row: DriverRow): Driver {
     status: (row.status ?? "available") as Driver["status"],
     totalTrips,
     communicationPreference: (row.preferredChannel ?? row.communicationPreference ?? "whatsapp") as Driver["communicationPreference"],
+  };
+}
+
+export function toDriverInput(data: DriverFormData): DriverInput {
+  return {
+    firstName: data.firstName,
+    lastName: data.lastName,
+    phone: data.phone,
+    email: data.email || undefined,
+    licenseNumber: data.licenseNumber,
+    licenseExpiryDate: data.licenseExpiry,
+    status: data.status,
+    communicationPreference: data.communicationPreference,
+  };
+}
+
+export function toDriverFormValues(driver: DriverRow) {
+  return {
+    name: driver.name,
+    phone: driver.phone,
+    email: driver.email,
+    licenseNumber: driver.licenseNumber,
+    licenseExpiry: driver.licenseExpiryDate,
+    status: driver.status,
+    communicationPreference: driver.communicationPreference,
   };
 }
