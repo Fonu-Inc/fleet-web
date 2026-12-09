@@ -488,12 +488,14 @@ tables — API docs, upload previews, print-styled statements — which use
 `DataTable` with `enableSorting: false`. The only exception is HTML template
 strings written into a `window.open` print window, which aren't React.
 
-`DataTable` body cells are `whitespace-nowrap` — the wrapper already scrolls
-horizontally, so cells never squash. The pagination footer renders *below* that
-scrolling wrapper, not as a `<tfoot>` inside it, so a wide table never carries
-the Prev/Next controls off-screen. A column holding long free text opts out
-with `meta: { className: "min-w-[240px] whitespace-normal" }` (or truncates with
-`max-w-[…] truncate`).
+**Table text never wraps.** `DataTable` puts `whitespace-nowrap` on every header
+and body cell *and everything inside them* (badges, two-line blocks), after the
+column's `meta.className`, so no column can opt back in. The wrapper scrolls
+horizontally instead, so cells never squash. A column holding long free text
+truncates with `meta: { className: "max-w-[…] truncate" }` and a `title` showing
+the full text. The pagination footer renders *below* that scrolling wrapper,
+not as a `<tfoot>` inside it, so a wide table never carries the Prev/Next
+controls off-screen.
 
 **Every `DataTable` pages.** Which kind depends on the endpoint:
 

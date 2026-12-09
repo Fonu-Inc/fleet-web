@@ -41,7 +41,7 @@ export const AVAILABILITY_LABEL: Record<SystemInstaller["availability"], string>
 
 export const STATUS_LABEL: Record<SystemInstaller["status"], string> = {
   active: "Active",
-  invited: "Invitation Sent",
+  invited: "Invited",
   suspended: "Suspended",
 };
 

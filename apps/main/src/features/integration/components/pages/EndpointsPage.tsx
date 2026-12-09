@@ -54,7 +54,7 @@ const paramColumns: ColumnDef<Param>[] = [
     accessorKey: "description",
     header: "Description",
     enableSorting: false,
-    meta: { className: "min-w-[240px] whitespace-normal text-muted-foreground" },
+    meta: { className: "text-muted-foreground" },
   },
 ];
 

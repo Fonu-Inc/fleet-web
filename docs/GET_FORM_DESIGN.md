@@ -35,6 +35,23 @@ and interactive detail:
 | Dialogs and sheets | All of them, opened from the same triggers, with the same content |
 | Themes | Dark (the default here) **and** light |
 
+### Exactly means exactly
+
+- **Nothing extra.** If the design doesn't show a column, button, menu item, tab
+  or field, the page doesn't have it, even when it works today. Remove buttons
+  and row actions the design leaves out (an "Add" button, Edit, Suspend), and
+  delete code that nothing uses any more.
+- **Nothing missing.** If the design shows it, the page shows it, even when the
+  API can't back it yet:
+  - **A column or field with no API data** renders `-` (a plain hyphen), and the
+    code gets a `// ponytail:` comment naming the missing field.
+  - **An action with no endpoint** (a menu item, a button) is shown **disabled**,
+    with a `// ponytail:` comment naming the endpoint it needs.
+- **The design's wording**, including headings, labels, option text, status
+  labels ("Invited", not "Invitation Sent") and empty-state copy. The one
+  exception is an obvious typo in the design ("KYC STAUS"): fix it and list it
+  in the report.
+
 Copy `className` strings verbatim from the design app's DOM. The tokens in
 `packages/reusables/src/index.css` are identical to the design app's, so a copied
 class renders the same here. A parity port never edits CSS or
@@ -78,7 +95,7 @@ Map the design table onto `DataTable` like this:
 |---|---|
 | Each `<TableHead>` + `<TableCell>` pair | One `ColumnDef`: `header` = the heading text, `cell` = the design's cell JSX copied verbatim |
 | A `className` on a column's header or cells | `meta: { className: "…" }` on the column |
-| Long text that wraps | `meta: { className: "min-w-[240px] whitespace-normal" }` |
+| Long text | Never wraps: `DataTable` forces one line. Truncate with `meta: { className: "max-w-[…] truncate" }` plus a `title`, even if the design wraps it |
 | Row actions menu | A last column whose `cell` renders the design's `DropdownMenu` (same items, order, separators, `text-destructive`) |
 | Clickable rows | `onRowClick` |
 | Row tint or highlight | `rowClassName` |
@@ -91,9 +108,9 @@ table in the same `Card` / `CardHeader` / toolbar markup the design uses.
 
 ### Everything else follows the codebase
 
-- Data comes from `packages/api` ([api.md](api.md)). Fields with no endpoint keep
-  the design app's mock values and are marked `// ponytail:` (see
-  [page-parity.md → Data](page-parity.md#data)).
+- Data comes from `packages/api` ([api.md](api.md)). Fields with no endpoint show
+  `-` and are marked `// ponytail:`. Don't copy the design app's mock values into
+  a live page; they would read as real data.
 - Files go where [file-structure.md](file-structure.md) puts them: the page in
   `features/<feature>/components/pages/`, dialogs and sheets in `components/ui/`,
   forms in `components/forms/`.
@@ -147,6 +164,7 @@ say so. Never report a page as matching when the loop didn't run.
 - [ ] Empty state: nothing matches the filters
 - [ ] Loading and error states
 - [ ] Dialogs and sheets: all there, opened from the right triggers
+- [ ] Nothing the design lacks; fields with no API data show `-`, actions with no endpoint are disabled
 - [ ] Dark mode and light mode
 
 ## Report back
@@ -156,7 +174,9 @@ When the loop ends, state:
 - **Verified with Playwright MCP**: which pages and states were compared, or why
   they weren't.
 - **Differences fixed** during the loop.
-- **Deliberate differences**: anything that can't match yet (for example a field
-  with no API behind it) and why.
-- **Mock data left in place**: the file and constant name of each.
+- **Removed**: buttons, actions and columns taken out because the design doesn't
+  have them.
+- **Deliberate differences**: anything that can't match yet and why (a design
+  typo fixed, a filter with nothing to filter on).
+- **Shown as `-` or disabled**: each field and action with no API behind it.
 - **Fields with no API behind them**: what endpoint would make them live.

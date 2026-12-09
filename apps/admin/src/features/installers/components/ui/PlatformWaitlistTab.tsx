@@ -1,3 +1,4 @@
+import type { ColumnDef } from "@tanstack/react-table";
 import type {
   FilterField, FilterValues,
 } from "@/components/shadcn/table-toolbar";
@@ -6,20 +7,14 @@ import {
   formatDateInTimezone, formatDateOnlyInTimezone,
 } from "@truckmoov/app-core/utils/time-utils";
 import {
-  ClipboardList, Clock, Eye, Hourglass, RefreshCw, TriangleAlert,
+  ClipboardList, Clock, Eye, HardHat, Hourglass, TriangleAlert,
 } from "lucide-react";
 import {
   useMemo, useState,
 } from "react";
-import { StatCard } from "@/components/dashboard/StatCard";
 import { Button } from "@/components/shadcn/button";
-import {
-  CardDescription, CardTitle,
-} from "@/components/shadcn/card";
+import { DataTable } from "@/components/shadcn/data-table";
 import { ExportButton } from "@/components/shadcn/export-button";
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from "@/components/shadcn/table";
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
 import { usePreferences } from "@/contexts/PreferencesContext";
 import { usePlatformInstallations } from "@/features/installers/hooks/usePlatformInstallations";
@@ -27,6 +22,7 @@ import {
   INSTALLATION_STATUS_LABEL,
   waitlistRecords,
 } from "@/features/installers/utils/platformInstallations";
+import { KpiTile } from "@/shared/components/ui/KpiTile";
 import { InstallationStatusBadge } from "./InstallationStatusBadge";
 import { PlatformInstallationDetails } from "./PlatformInstallationDetails";
 
@@ -162,32 +158,97 @@ export function PlatformWaitlistTab() {
     timezone,
   );
   const detail = waitlist.find(r => r.key === detailKey) || null;
+  const columns: ColumnDef<InstallationRecord>[] = [
+    {
+      id: "tenant",
+      header: "Tenant",
+      meta: { className: "font-medium" },
+      cell: ({ row: { original: r } }) => (
+        <div className="flex items-center gap-3">
+          <span
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+            aria-hidden="true"
+          >
+            <HardHat className="h-5 w-5" />
+          </span>
+          {r.customer}
+        </div>
+      ),
+    },
+    {
+      id: "tenantType",
+      header: "Tenant Type",
+      cell: ({ row: { original: r } }) => r.tenantType || "-",
+    },
+    {
+      id: "vehicles",
+      header: "Vehicles",
+      cell: ({ row: { original: r } }) => r.vehicleCount ?? "-",
+    },
+    {
+      id: "devices",
+      header: "Devices",
+      cell: ({ row: { original: r } }) => r.deviceCount ?? 0,
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: ({ row: { original: r } }) => <InstallationStatusBadge status={r.status} />,
+    },
+    {
+      id: "scheduled",
+      header: "Scheduled Date",
+      meta: { className: "whitespace-nowrap text-xs" },
+      cell: ({ row: { original: r } }) => scheduled(r),
+    },
+    {
+      id: "created",
+      header: "Date Created",
+      meta: { className: "whitespace-nowrap text-xs" },
+      cell: ({ row: { original: r } }) => created(r),
+    },
+    {
+      id: "actions",
+      header: "Actions",
+      meta: { className: "text-right" },
+      cell: ({ row: { original: r } }) => (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setDetailKey(r.key)}
+        >
+          <Eye className="mr-2 h-4 w-4" />
+          View
+        </Button>
+      ),
+    },
+  ];
 
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="Total on Waitlist"
+        <KpiTile
+          label="Total on Waitlist"
           value={totals.total}
           icon={ClipboardList}
           loading={loading}
         />
-        <StatCard
-          title="Awaiting Assignment"
+        <KpiTile
+          label="Awaiting Assignment"
           value={totals.awaiting}
           icon={Hourglass}
-          variant="warning"
+          tone="warning"
           loading={loading}
         />
-        <StatCard
-          title="Requires Attention"
+        <KpiTile
+          label="Requires Attention"
           value={totals.attention}
           icon={TriangleAlert}
-          variant="danger"
+          tone="warning"
           loading={loading}
         />
-        <StatCard
-          title="Scheduled Within 7 Days"
+        <KpiTile
+          label="Scheduled Within 7 Days"
           value={totals.soon}
           icon={Clock}
           loading={loading}
@@ -197,8 +258,8 @@ export function PlatformWaitlistTab() {
         <div className="flex flex-col space-y-1.5 p-6 pb-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <CardTitle className="font-display">Installation Waitlist</CardTitle>
-              <CardDescription>Installations awaiting assignment, and those that require attention because no installer covers their location.</CardDescription>
+              <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display">Installation Waitlist</h3>
+              <p className="text-sm text-muted-foreground">Installations awaiting assignment, and those that require attention because no installer covers their location.</p>
             </div>
             <ExportButton
               rows={visible}
@@ -208,10 +269,10 @@ export function PlatformWaitlistTab() {
                   header: "Tenant", accessor: r => r.customer,
                 },
                 {
-                  header: "Tenant Type", accessor: r => r.tenantType || "Not recorded",
+                  header: "Tenant Type", accessor: r => r.tenantType || "-",
                 },
                 {
-                  header: "Vehicles", accessor: r => r.vehicleCount ?? "Not recorded",
+                  header: "Vehicles", accessor: r => r.vehicleCount ?? "-",
                 },
                 {
                   header: "Devices", accessor: r => r.deviceCount ?? 0,
@@ -239,84 +300,20 @@ export function PlatformWaitlistTab() {
           />
         </div>
         <div className="p-6 pt-0 space-y-4">
-          {error
-            ? (
-                <div
-                  role="alert"
-                  className="flex flex-wrap items-center gap-3 text-sm text-destructive"
-                >
-                  {error}
-                  <Button
-                    variant="outline"
-                    onClick={refresh}
-                  >
-                    <RefreshCw className="mr-2 h-4 w-4" />
-                    Try again
-                  </Button>
-                </div>
-              )
-            : loading && !records.length
-              ? <p className="py-8 text-center text-sm text-muted-foreground">Loading waitlist…</p>
-              : (
-                  <div className="overflow-x-auto rounded-xl border">
-                    <Table className="min-w-[960px]">
-                      <TableHeader>
-                        <TableRow>
-                          {[
-                            "Tenant",
-                            "Tenant Type",
-                            "Vehicles",
-                            "Devices",
-                            "Status",
-                            "Scheduled Date",
-                            "Date Created",
-                            "Actions",
-                          ].map(h => (
-                            <TableHead
-                              key={h}
-                              className={h === "Actions" ? "text-right" : ""}
-                            >
-                              {h}
-                            </TableHead>
-                          ))}
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {visible.map(r => (
-                          <TableRow key={r.key}>
-                            <TableCell className="max-w-[200px] whitespace-normal font-medium">{r.customer}</TableCell>
-                            <TableCell>{r.tenantType || "Not recorded"}</TableCell>
-                            <TableCell>{r.vehicleCount ?? "-"}</TableCell>
-                            <TableCell>{r.deviceCount ?? 0}</TableCell>
-                            <TableCell><InstallationStatusBadge status={r.status} /></TableCell>
-                            <TableCell className="whitespace-nowrap text-xs">{scheduled(r)}</TableCell>
-                            <TableCell className="whitespace-nowrap text-xs">{created(r)}</TableCell>
-                            <TableCell className="text-right">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setDetailKey(r.key)}
-                              >
-                                <Eye className="mr-2 h-4 w-4" />
-                                View
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                        {!visible.length && (
-                          <TableRow>
-                            <TableCell
-                              colSpan={8}
-                              className="py-12 text-center text-sm text-muted-foreground"
-                            >
-                              {waitlist.length ? "No installations match your search or filters." : "No installations are waiting for an installer."}
-                            </TableCell>
-                          </TableRow>
-                        )}
-                      </TableBody>
-                    </Table>
-                  </div>
-                )}
+          <div className="overflow-x-auto rounded-xl border">
+            <DataTable
+              columns={columns}
+              data={visible}
+              className="min-w-[960px]"
+              isLoading={loading && !records.length}
+              isError={!!error}
+              errorMessage={error || undefined}
+              onRetry={refresh}
+              emptyState="No installations are waiting for an installer."
+              filteredEmptyState="No installations match your search or filters."
+              hasActiveFilters={waitlist.length > 0}
+            />
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
             <span>{`${visible.length} ${visible.length === 1 ? "installation" : "installations"} on the waitlist`}</span>
           </div>

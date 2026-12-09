@@ -405,7 +405,7 @@ export default function TenantsPage() {
         const model = getBillingModel(tenant);
         return model
           ? <p className="text-sm font-medium">{BILLING_MODEL_LABEL[model]}</p>
-          : <span className="text-muted-foreground">—</span>;
+          : <span className="text-muted-foreground">-</span>; // ponytail: no billing cycle (Annual/Monthly) on the tenant API yet
       },
     },
     {

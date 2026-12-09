@@ -78,7 +78,7 @@ const templateColumns: ColumnDef<VehicleImportColumn>[] = [
     accessorKey: "note",
     header: "Note",
     enableSorting: false,
-    meta: { className: "whitespace-normal text-muted-foreground" },
+    meta: { className: "text-muted-foreground" },
   },
 ];
 
@@ -93,7 +93,7 @@ const skippedColumns: ColumnDef<BulkImportSkipped>[] = [
     accessorKey: "message",
     header: "Reason",
     enableSorting: false,
-    meta: { className: "whitespace-normal text-destructive" },
+    meta: { className: "text-destructive" },
   },
 ];
 

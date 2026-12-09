@@ -6,23 +6,20 @@ import {
   JOB_STATUS_LABEL, STATUS_LABEL,
 } from "@/features/installers/installerOptions";
 import { cn } from "@/lib/utils";
+import { statusToneClass } from "@/shared/utils/statusTone";
 
-const installerTone: Record<SystemInstallerStatus, string> = {
-  active: "bg-success/10 text-success",
-  suspended: "bg-destructive/10 text-destructive",
-  invited: "bg-warning/10 text-warning",
-};
-
+/** The design's installer status chip: tone from the label, as its Badge does. */
 export function InstallerStatusBadge({ status }: { status: SystemInstallerStatus }) {
+  const label = STATUS_LABEL[status];
   return (
     <Badge
       variant="outline"
       className={cn(
-        "rounded-full border-transparent",
-        installerTone[status],
+        "whitespace-nowrap rounded-full",
+        statusToneClass(label),
       )}
     >
-      {STATUS_LABEL[status]}
+      {label}
     </Badge>
   );
 }

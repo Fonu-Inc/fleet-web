@@ -29,6 +29,12 @@ import {
 } from "@/components/shadcn/table";
 
 const SKELETON_ROWS = 5;
+/**
+ * Table text never wraps: not the cell, and not anything a cell renders (a
+ * badge, a two-line block). Applied after a column's `meta.className`, so a
+ * column cannot turn wrapping back on. The wrapper scrolls horizontally instead.
+ */
+const NO_WRAP = "whitespace-nowrap [&_*]:whitespace-nowrap";
 const DEFAULT_PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 const DEFAULT_PAGE_SIZE = DEFAULT_PAGE_SIZE_OPTIONS[0];
 
@@ -146,7 +152,7 @@ export function DataTable<TData>({
                 return (
                   <TableHead
                     key={header.id}
-                    className={cn("whitespace-nowrap", headerClass, canSort && "cursor-pointer select-none")}
+                    className={cn(headerClass, NO_WRAP, canSort && "cursor-pointer select-none")}
                     onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
                   >
                     {header.isPlaceholder
@@ -170,7 +176,7 @@ export function DataTable<TData>({
           ))}
           {headerNote && (
             <TableRow className="hover:bg-transparent">
-              <TableCell colSpan={colCount} className="px-4 py-2 text-xs font-normal text-muted-foreground">
+              <TableCell colSpan={colCount} className={cn("px-4 py-2 text-xs font-normal text-muted-foreground", NO_WRAP)}>
                 {headerNote}
               </TableCell>
             </TableRow>
@@ -222,8 +228,8 @@ export function DataTable<TData>({
                   <TableCell
                     key={cell.id}
                     className={cn(
-                      "whitespace-nowrap",
                       (cell.column.columnDef.meta as { className?: string } | undefined)?.className,
+                      NO_WRAP,
                     )}
                   >
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}

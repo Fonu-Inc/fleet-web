@@ -182,7 +182,7 @@ export function InvoiceDetailView({
       accessorKey: "description",
       header: "Description",
       enableSorting: false,
-      meta: { className: "whitespace-normal text-sm" },
+      meta: { className: "text-sm" },
     },
     {
       accessorKey: "total",

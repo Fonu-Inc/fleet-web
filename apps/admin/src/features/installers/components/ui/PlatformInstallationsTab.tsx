@@ -1,3 +1,4 @@
+import type { ColumnDef } from "@tanstack/react-table";
 import type {
   InstallerJobStatus, SystemInstallationJobsQuery,
 } from "@truckmoov/api/auth";
@@ -12,25 +13,18 @@ import {
 } from "@truckmoov/app-core/utils/time-utils";
 import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
 import {
-  Ban, CheckCircle2, ClipboardList, Clock, Eye, RefreshCw,
+  Ban, Calendar, CheckCircle2, ClipboardList, Clock, Eye, HardHat,
 } from "lucide-react";
 import {
   useEffect, useMemo, useState,
 } from "react";
 import { toast } from "sonner";
-import { StatCard } from "@/components/dashboard/StatCard";
-import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
-import {
-  Card, CardContent, CardDescription, CardHeader, CardTitle,
-} from "@/components/shadcn/card";
+import { DataTable } from "@/components/shadcn/data-table";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/shadcn/dialog";
 import { ExportButton } from "@/components/shadcn/export-button";
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from "@/components/shadcn/table";
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
 import {
   Tabs, TabsList, TabsTrigger,
@@ -44,6 +38,7 @@ import {
   INSTALLATION_STATUS_LABEL,
   JOB_STATUSES_BY_INSTALLATION_STATUS,
 } from "@/features/installers/utils/platformInstallations";
+import { KpiTile } from "@/shared/components/ui/KpiTile";
 import { InstallationStatusBadge } from "./InstallationStatusBadge";
 import { InstallerAssignmentList } from "./InstallerAssignmentList";
 import { PlatformInstallationDetails } from "./PlatformInstallationDetails";
@@ -239,6 +234,7 @@ export function PlatformInstallationsTab() {
       ...VIEW_JOB_STATUSES.active,
       ...VIEW_JOB_STATUSES.history,
     ]),
+    scheduled: countOf(["scheduled"]),
     completed: countOf(["completed"]),
     inProgress: countOf(["in_progress"]),
     cancelled: countOf(["cancelled"]),
@@ -248,11 +244,6 @@ export function PlatformInstallationsTab() {
       && (view === "history" ? HISTORY_STATUSES.includes(value as InstallationRecord["status"]) : !HISTORY_STATUSES.includes(value as InstallationRecord["status"]))),
     [view],
   );
-  const pages = Math.max(
-    1,
-    Math.ceil(total / pageSize),
-  );
-  const currentPage = page;
   const visible = enriched;
   const detail = enriched.find(r => r.key === detailKey) || null;
   const assignment = enriched.find(r => r.key === assignmentKey) || null;
@@ -325,34 +316,111 @@ export function PlatformInstallationsTab() {
     const assigned = installers.find(i => i.id === r.installerId);
     return r.installerName || (assigned ? `${assigned.firstName} ${assigned.lastName}`.trim() : "") || "Not assigned";
   };
+  const columns: ColumnDef<InstallationRecord>[] = [
+    {
+      id: "tenant",
+      header: "Tenant ",
+      meta: { className: "font-medium" },
+      cell: ({ row: { original: r } }) => (
+        <div className="flex items-center gap-3">
+          <span
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+            aria-hidden="true"
+          >
+            <HardHat className="h-5 w-5" />
+          </span>
+          {r.customer}
+        </div>
+      ),
+    },
+    {
+      id: "tenantType",
+      header: "Tenant Type",
+      // ponytail: older orders carry no tenant type
+      cell: ({ row: { original: r } }) => r.tenantType || "-",
+    },
+    {
+      id: "vehicles",
+      header: "Vehicles",
+      cell: ({ row: { original: r } }) => r.vehicleCount ?? "-",
+    },
+    {
+      id: "devices",
+      header: "Devices",
+      cell: ({ row: { original: r } }) => (
+        <span title={r.deviceCount == null ? "No device count recorded" : undefined}>{r.deviceCount ?? 0}</span>
+      ),
+    },
+    {
+      id: "installer",
+      header: "Assigned Installer",
+      cell: ({ row: { original: r } }) => assignedName(r),
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: ({ row: { original: r } }) => <InstallationStatusBadge status={r.status} />,
+    },
+    ...dateColumns.map((c): ColumnDef<InstallationRecord> => ({
+      id: c.header,
+      header: c.header,
+      meta: { className: "whitespace-nowrap text-xs" },
+      cell: ({ row: { original: r } }) => c.accessor(r),
+    })),
+    {
+      id: "actions",
+      header: "Actions",
+      meta: { className: "text-right" },
+      cell: ({ row: { original: r } }) => (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            setDetailKey(r.key);
+            setProfileOnly(false);
+          }}
+        >
+          <Eye className="mr-2 h-4 w-4" />
+          View
+        </Button>
+      ),
+    },
+  ];
+
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          title="Total Installations"
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <KpiTile
+          label="Total Installations"
           value={totals.total}
           icon={ClipboardList}
           loading={loading}
         />
-        <StatCard
-          title="Completed Installations"
-          value={totals.completed}
-          icon={CheckCircle2}
-          variant="success"
+        <KpiTile
+          label="Scheduled"
+          value={totals.scheduled}
+          icon={Calendar}
           loading={loading}
         />
-        <StatCard
-          title="In Progress"
+        <KpiTile
+          label="In Progress"
           value={totals.inProgress}
           icon={Clock}
-          variant="warning"
+          tone="warning"
           loading={loading}
         />
-        <StatCard
-          title="Cancelled Installations"
+        <KpiTile
+          label="Completed"
+          value={totals.completed}
+          icon={CheckCircle2}
+          tone="success"
+          loading={loading}
+        />
+        <KpiTile
+          label="Cancelled"
           value={totals.cancelled}
           icon={Ban}
-          variant="danger"
+          tone="warning"
           loading={loading}
         />
       </div>
@@ -365,32 +433,16 @@ export function PlatformInstallationsTab() {
         }}
       >
         <TabsList>
-          <TabsTrigger value="active">
-            Active Installations
-            <Badge
-              variant="secondary"
-              className="ml-2"
-            >
-              {countOf(VIEW_JOB_STATUSES.active)}
-            </Badge>
-          </TabsTrigger>
-          <TabsTrigger value="history">
-            Installation History
-            <Badge
-              variant="secondary"
-              className="ml-2"
-            >
-              {countOf(VIEW_JOB_STATUSES.history)}
-            </Badge>
-          </TabsTrigger>
+          <TabsTrigger value="active">Active Installations</TabsTrigger>
+          <TabsTrigger value="history">Installation History</TabsTrigger>
         </TabsList>
       </Tabs>
-      <Card className="min-w-0">
-        <CardHeader>
+      <div className="rounded-2xl surface-sleek text-card-foreground min-w-0">
+        <div className="flex flex-col space-y-1.5 p-6 pb-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <CardTitle>{view === "history" ? "Installation History" : "Active Installations"}</CardTitle>
-              <CardDescription>{view === "history" ? "Completed and cancelled installations." : "Customer bookings, installation assignments and field progress."}</CardDescription>
+              <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display">{view === "history" ? "Installation History" : "Active Installations"}</h3>
+              <p className="text-sm text-muted-foreground">{view === "history" ? "Completed and cancelled installations." : "Customer bookings, installation assignments and field progress."}</p>
             </div>
             <div className="flex items-center gap-2">
               <ExportButton
@@ -401,10 +453,10 @@ export function PlatformInstallationsTab() {
                     header: "Tenant ", accessor: r => r.customer,
                   },
                   {
-                    header: "Tenant Type", accessor: r => r.tenantType || "Not recorded",
+                    header: "Tenant Type", accessor: r => r.tenantType || "-",
                   },
                   {
-                    header: "Vehicles", accessor: r => r.vehicleCount ?? "Not recorded",
+                    header: "Vehicles", accessor: r => r.vehicleCount ?? "-",
                   },
                   {
                     header: "Devices", accessor: r => r.deviceCount ?? 0,
@@ -426,7 +478,7 @@ export function PlatformInstallationsTab() {
               setSearch(v);
               debouncedSearch(v);
             }}
-            searchPlaceholder="Search job, customer, vehicle registration or location…"
+            searchPlaceholder="Search installation, customer, fleet or installer…"
             status={status}
             onStatusChange={setStatus}
             statusOptions={viewStatusOptions.map(([
@@ -440,134 +492,30 @@ export function PlatformInstallationsTab() {
             filterValues={filters}
             onFiltersApply={setFilters}
           />
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {error
-            ? (
-                <div
-                  role="alert"
-                  className="flex flex-wrap items-center gap-3 text-sm text-destructive"
-                >
-                  {error}
-                  <Button
-                    variant="outline"
-                    onClick={refresh}
-                  >
-                    <RefreshCw className="mr-2 h-4 w-4" />
-                    Try again
-                  </Button>
-                </div>
-              )
-            : loading && !records.length
-              ? <p className="py-8 text-center text-sm text-muted-foreground">Loading installations…</p>
-              : (
-                  <div className="overflow-x-auto rounded-xl border">
-                    <Table className="min-w-[1000px]">
-                      <TableHeader>
-                        <TableRow>
-                          {[
-                            "Tenant ",
-                            "Tenant Type",
-                            "Vehicles",
-                            "Devices",
-                            "Assigned Installer",
-                            "Status",
-                            ...dateColumns.map(c => c.header),
-                            "Actions",
-                          ].map(h => (
-                            <TableHead
-                              key={h}
-                              className={h === "Actions" ? "text-right" : ""}
-                            >
-                              {h}
-                            </TableHead>
-                          ))}
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {visible.map(r => (
-                          <TableRow key={r.key}>
-                            <TableCell className="max-w-[220px] whitespace-normal font-medium">{r.customer}</TableCell>
-                            <TableCell>{r.tenantType || "Not recorded"}</TableCell>
-                            <TableCell>{r.vehicleCount ?? "-"}</TableCell>
-                            <TableCell title={r.deviceCount == null ? "No device count recorded" : undefined}>{r.deviceCount ?? 0}</TableCell>
-                            <TableCell className="max-w-[190px] whitespace-normal">{assignedName(r)}</TableCell>
-                            <TableCell><InstallationStatusBadge status={r.status} /></TableCell>
-                            {dateColumns.map(c => (
-                              <TableCell
-                                key={c.header}
-                                className="whitespace-nowrap text-xs"
-                              >
-                                {c.accessor(r)}
-                              </TableCell>
-                            ))}
-                            <TableCell className="text-right">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  setDetailKey(r.key);
-                                  setProfileOnly(false);
-                                }}
-                              >
-                                <Eye className="mr-2 h-4 w-4" />
-                                View
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                        {!visible.length && (
-                          <TableRow>
-                            <TableCell
-                              colSpan={7 + dateColumns.length}
-                              className="py-12 text-center text-sm text-muted-foreground"
-                            >
-                              {totals.total ? "No installations match your search or filters." : "No recorded installations yet."}
-                            </TableCell>
-                          </TableRow>
-                        )}
-                      </TableBody>
-                    </Table>
-                  </div>
-                )}
-          <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
-            <span>
-              {total ? (currentPage - 1) * pageSize + 1 : 0}
-              –
-              {Math.min(
-                currentPage * pageSize,
+        </div>
+        <div className="p-6 pt-0 space-y-4">
+          <div className="overflow-x-auto rounded-xl border">
+            <DataTable
+              columns={columns}
+              data={visible}
+              className="min-w-[1000px]"
+              isLoading={loading && !records.length}
+              isError={!!error}
+              errorMessage={error || undefined}
+              onRetry={refresh}
+              emptyState="No recorded installations yet."
+              filteredEmptyState="No installations match your search or filters."
+              hasActiveFilters={totals.total > 0}
+              pagination={{
+                page,
+                pageSize,
                 total,
-              )}
-              {" of "}
-              {total}
-              {" installations"}
-            </span>
-            {pages > 1 && (
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={currentPage === 1}
-                  onClick={() => setPage(currentPage - 1)}
-                >
-                  Previous
-                </Button>
-                <span>
-                  {`Page ${currentPage} of ${pages}`}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={currentPage >= pages}
-                  onClick={() => setPage(currentPage + 1)}
-                >
-                  Next
-                </Button>
-              </div>
-            )}
+                onPageChange: setPage,
+              }}
+            />
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
       <PlatformInstallationDetails
         record={detail}
         onClose={() => setDetailKey(null)}

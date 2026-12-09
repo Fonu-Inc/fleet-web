@@ -220,16 +220,20 @@ Three cases:
    data wiring.** You are reskinning: change the markup, keep the queries and
    mutations. Do not replace live data with mock arrays.
 2. **The field has an API equivalent.** Wire it via `packages/api`.
-3. **The field has no backing.** Keep fleetflow's mock array so the page renders
-   complete, and **mark every one** so it is greppable when the endpoint lands:
+3. **The field has no backing.** Show it with `-` in place of the value, and
+   mark it so it is greppable when the endpoint lands. An action with no
+   endpoint is shown disabled. See
+   [GET_FORM_DESIGN.md → Exactly means exactly](GET_FORM_DESIGN.md#exactly-means-exactly).
 
-```ts
-// ponytail: mock data from fleetflow parity port — wire to packages/api
-const driverBehaviorScores = [ … ];
+```tsx
+// ponytail: the installer API sends no company name yet
+cell: () => "-",
 ```
 
 Do not invent data beyond what the reference shows. If fleetflow displays a
-column, port it with its mock values; if it doesn't, don't add one.
+column, port it; if it doesn't, don't add one. Older ports kept fleetflow's mock
+arrays (marked `// ponytail: mock data from fleetflow parity port`); new ports
+don't.
 
 ## 4. Report back
 
@@ -280,7 +284,7 @@ This doc deliberately overrides two standing conventions, **for parity ports onl
 
 | Convention | Normally | During a parity port |
 |---|---|---|
-| [file-structure.md](file-structure.md) — "mock data are not part of this architecture" | No mock data | Mock data allowed, marked with a `ponytail:` comment |
+| [file-structure.md](file-structure.md) — "mock data are not part of this architecture" | No mock data | Older ports kept marked mock data; new ports show `-` instead |
 | [design.md](design.md) — tables render through `DataTable` | `DataTable` + `useBatchedQuery` | Older ports kept a hand-rolled `<table>`. **New ports use `DataTable`** and copy the design's cells into its columns: see [GET_FORM_DESIGN.md](GET_FORM_DESIGN.md#tables-use-datatable) |
 | [design.md](design.md) — tabs are routes, not Radix `Tabs` | Route-based tab bar | Radix `Tabs` is kept if the reference uses it |
 

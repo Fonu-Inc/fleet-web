@@ -107,7 +107,7 @@ const PRICE_HISTORY_COLUMNS: ColumnDef<PriceChangeView>[] = [
     accessorKey: "reason",
     header: "Reason",
     enableSorting: false,
-    meta: { className: "max-w-[220px] whitespace-normal text-muted-foreground" },
+    meta: { className: "text-muted-foreground" },
   },
 ];
 
