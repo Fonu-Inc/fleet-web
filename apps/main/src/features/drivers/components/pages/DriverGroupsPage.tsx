@@ -250,7 +250,7 @@ export default function DriverGroupsPage() {
     <>
       <PageHeader
         title="Driver Groups"
-        description="Driver records, contact details, and driving activity."
+        description="Organise drivers into groups to dispatch, message and report on them together."
         align="start"
         actions={mayManage && (
           <Button

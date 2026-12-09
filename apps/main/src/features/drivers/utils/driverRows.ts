@@ -67,17 +67,8 @@ export function driverScore(row: DriverRow): number | null {
   return row.behaviorScore ?? row.performanceScore ?? null;
 }
 
-// Legacy `Driver` shape for DriverDetailsSheet. Values come from the server only —
-// unscored drivers get rating 0 rather than an invented one.
+// Legacy `Driver` shape for DriverDetailsSheet; scores and trip history come from the detail endpoint.
 export function toLocalDriver(row: DriverRow): Driver {
-  const score = driverScore(row);
-  const rating = score === null ? 0 : Math.max(
-    0,
-    Math.min(
-      5,
-      score / 20,
-    ),
-  ); // 0–100 → 0–5
   const totalTrips = row.trips ?? 0;
   return {
     id: row.id,
@@ -87,7 +78,6 @@ export function toLocalDriver(row: DriverRow): Driver {
     licenseNumber: row.licenseNumber,
     licenseExpiry: row.licenseExpiryDate ? new Date(row.licenseExpiryDate) : new Date(),
     status: (row.status ?? "available") as Driver["status"],
-    rating,
     totalTrips,
     communicationPreference: (row.preferredChannel ?? row.communicationPreference ?? "whatsapp") as Driver["communicationPreference"],
   };

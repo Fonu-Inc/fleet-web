@@ -541,7 +541,7 @@ export type SendDriverMessageResult = {
 // § 8
 export type DriverLicenseState = 'valid' | 'expiring' | 'expired' | 'unknown'
 export type DriverLicense = {
-  number: string | null
+  licenseNumber: string
   expiryDate: string | null
   daysUntilExpiry: number | null
   state: DriverLicenseState
@@ -550,6 +550,7 @@ export type DriverScoreDimension = {
   key: string
   label: string
   weightPercent: number
+  /** Null when the driver has no events in the window. */
   score: number | null
   events: number
 }
@@ -559,26 +560,63 @@ export type DriverScoreBreakdown = {
   windowDays: number
   dimensions: DriverScoreDimension[]
 }
+/** A dispatch job assigned to the driver, newest first. */
 export type DriverDetailTrip = {
-  id: string
-  startedAt: string
-  endedAt: string | null
-  distanceKm: number | null
+  jobId: string
+  reference: string
+  status: string
+  pickupAddress: string | null
+  dropoffAddress: string | null
+  amountNgn: number
+  completedAt: string | null
   onTime: boolean | null
+  createdAt: string
+}
+export type DriverDetailEvent = {
+  id: string
+  type: string
+  severity: DriverBehaviorSeverity
+  speedKph: number | null
+  occurredAt: string
 }
 export type DriverDetail = {
-  driver: FleetDriver
+  driver: {
+    id: string
+    name: string
+    phone: string | null
+    email: string | null
+    status: string
+    preferredChannel: string
+    /** Assigned jobs that were not cancelled. */
+    totalTrips: number
+  }
   header: {
     behaviorScore: number | null
     fatigueScore: number | null
-    alertCount: number
+    openAlerts: number
   }
   scoreBreakdown: DriverScoreBreakdown
+  recentEvents: DriverDetailEvent[]
+  /** On-time delivery across the driver's completed trips; null percent until one is timed. */
+  punctuality: {
+    tripsTimed: number
+    onTime: number
+    onTimePercent: number | null
+  }
   contact: {
-    consent: DriverConsent
+    phone: string | null
+    email: string | null
+    preferredChannel: string
+    consent: Record<'whatsapp' | 'sms', { channel: string, state: string, canSend: boolean, requestedAt: string | null, respondedAt: string | null }>
   }
   license: DriverLicense
-  safety: Record<string, unknown>
+  safety: {
+    behaviorScore: number | null
+    criticalEvents: number
+    fatigueScore: number | null
+    fatigueRisk: string | null
+    fatigueDataQuality: string | null
+  }
   trips: DriverDetailTrip[]
 }
 

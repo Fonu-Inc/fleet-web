@@ -142,7 +142,7 @@ export type Driver = {
   licenseNumber: string;
   licenseExpiry: Date;
   status: "active" | "available" | "offline" | "suspended";
-  rating: number;
+  rating?: number;
   totalTrips: number;
   currentVehicle?: string;
   communicationPreference: "whatsapp" | "sms" | "email" | "voice";

@@ -258,7 +258,7 @@ export default function DriverCompliancePage() {
     toast.success("Exported driver licences");
   };
 
-  const kpiValue = (value: string | number) => (isLoading ? "-" : value);
+  const kpiValue = (value: string | number) => (isLoading ? "…" : value);
 
   return (
     <div>
@@ -343,7 +343,7 @@ export default function DriverCompliancePage() {
               <div>
                 <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
                   <IdCard className="h-5 w-5 text-primary" />
-                  {`Driver Licences (${filteredRows.length})`}
+                  {isLoading ? "Driver Licences" : `Driver Licences (${filteredRows.length})`}
                 </h3>
                 <p className="text-sm text-muted-foreground mt-1">Driver's licence validity and expiry dates.</p>
               </div>

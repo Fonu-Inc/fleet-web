@@ -75,6 +75,8 @@ export function BehaviourScoreCard({
 }) {
   const badge = BAND_BADGE[score.band] ?? BAND_BADGE.poor;
   const { scores } = score;
+  // No events means no evidence; a dimension shows "-" rather than a clean 100.
+  const dimension = (value: number) => (scores.overall === null ? null : value);
 
   return (
     <div className={`${CARD_CLASS} hover:border-primary/50 transition-colors`}>
@@ -113,19 +115,19 @@ export function BehaviourScoreCard({
 
         <div className="grid grid-cols-4 gap-2 mb-4">
           <ScoreGauge
-            score={scores.braking}
+            score={dimension(scores.braking)}
             label="Braking"
           />
           <ScoreGauge
-            score={scores.acceleration}
+            score={dimension(scores.acceleration)}
             label="Accel"
           />
           <ScoreGauge
-            score={scores.cornering}
+            score={dimension(scores.cornering)}
             label="Cornering"
           />
           <ScoreGauge
-            score={scores.speed}
+            score={dimension(scores.speed)}
             label="Speed"
           />
         </div>
