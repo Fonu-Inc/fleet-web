@@ -2,6 +2,7 @@ import type {
   SidebarEntry, SidebarNavItem,
 } from "@/features/dashboard/utils/sidebarNav";
 import { useQuery } from "@tanstack/react-query";
+import { canSeeOrgCard } from "@truckmoov/api/auth";
 import { installerGetStartedQueryOptions } from "@truckmoov/api/auth/installer-kyc";
 import mtnLogoDark from "@truckmoov/reusables/assets/mtn-logo-dark.svg";
 import {
@@ -165,7 +166,7 @@ function SidebarBody({
         </div>
       </div>
 
-      {!collapsed && role && <OrganizationCard />}
+      {!collapsed && canSeeOrgCard(role) && <OrganizationCard />}
 
       <nav className="flex flex-1 flex-col space-y-0.5 overflow-y-auto p-3">
         {navItems.map(entry => (

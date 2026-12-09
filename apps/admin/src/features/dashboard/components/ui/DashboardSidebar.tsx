@@ -3,6 +3,7 @@ import type {
 } from "@/features/dashboard/utils/sidebarNav";
 import type { BackOfficePersona } from "@/shared/utils/backOffice";
 import { useQuery } from "@tanstack/react-query";
+import { canSeeOrgCard } from "@truckmoov/api/auth";
 import mtnLogoDark from "@truckmoov/reusables/assets/mtn-logo-dark.svg";
 import {
   Building2,
@@ -248,7 +249,7 @@ function SidebarBody({
         </div>
       </div>
 
-      {!collapsed && role && (
+      {!collapsed && canSeeOrgCard(role) && (
         <div className="mx-3 mt-3 flex items-center gap-3 rounded-2xl border border-sidebar-border bg-sidebar-accent/40 px-3 py-2.5">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-transparent ring-2 ring-primary">
             <Building2 className="h-5 w-5 text-primary" />

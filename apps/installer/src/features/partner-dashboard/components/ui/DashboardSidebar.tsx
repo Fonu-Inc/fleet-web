@@ -1,4 +1,5 @@
 import type { SidebarNavItem } from "@/features/partner-dashboard/utils/sidebarNav";
+import { canSeeOrgCard } from "@truckmoov/api/auth";
 import mtnLogoDark from "@truckmoov/reusables/assets/mtn-logo-dark.svg";
 import {
   LogOut,
@@ -87,6 +88,7 @@ function SidebarBody({
   navItems: SidebarNavItem[];
   onLogout: () => void;
 }) {
+  const role = useAuthStore(s => s.user?.role);
   const organizationName = usePartnerProfileStore(s => s.profile.organizationName);
   const companyLogo = usePartnerProfileStore(s => s.companyLogo);
   return (
@@ -118,7 +120,7 @@ function SidebarBody({
         </div>
       </div>
 
-      {!collapsed && (
+      {!collapsed && canSeeOrgCard(role) && (
         <div className="mx-3 mt-3 flex items-center gap-3 rounded-2xl border border-sidebar-border bg-sidebar-accent/40 px-3 py-2.5">
           <img
             src={companyLogo ?? defaultLogo}

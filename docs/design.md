@@ -54,6 +54,9 @@ Two consequences worth knowing:
   prepends it for ENTERPRISE_ADMIN / OWNER_OPERATOR while `GET /auth/installation/status`
   says the booking has not reached `fleet_ready`, and sign-in lands there in that state
   (`resolvePostLoginPath`). It is not in `SIDEBAR_ENTRIES`, so it names itself in its body.
+- The org card under the sidebar logo (org name + role) shows only for ENTERPRISE_ADMIN,
+  OPERATIONS_MANAGER, FINANCE_VIEWER and DISPATCHER. Every app's sidebar (main, admin,
+  installer, partner) gates it on `canSeeOrgCard(role)` from `@truckmoov/api/auth`.
 - `fullWidth: true` on an entry drops the `p-6` on `<main>` for full-bleed pages like
   `/map`. It replaced a per-page prop.
 - `manualTitle: true` blanks the top-bar title for pages that render the design app's

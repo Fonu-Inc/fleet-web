@@ -1,3 +1,4 @@
+import type { ColumnDef } from "@tanstack/react-table";
 import type { SystemTenant } from "@truckmoov/api/auth";
 import type {
   FilterDraft,
@@ -13,9 +14,6 @@ import {
 import { formatWithPattern } from "@truckmoov/app-core/utils/time-utils";
 import {
   AlertTriangle,
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
   Ban,
   Building2,
   CheckCircle,
@@ -35,16 +33,9 @@ import {
 } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
-import { StatCard } from "@/components/dashboard/StatCard";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/shadcn/card";
+import { DataTable } from "@/components/shadcn/data-table";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -65,15 +56,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
-import { Skeleton } from "@/components/shadcn/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/shadcn/table";
 import {
   Tabs,
   TabsContent,
@@ -94,8 +76,10 @@ import {
   toTime,
 } from "@/features/tenants/utils/tenants";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
+import { KpiTile } from "@/shared/components/ui/KpiTile";
 import { useBackOfficeTenants } from "@/shared/hooks/useBackOfficeScope";
 import { useSupportPartnerStore } from "@/shared/stores/supportPartnerStore";
+import { statusToneClass } from "@/shared/utils/statusTone";
 
 const tenantFilterFields: FilterField[] = [
   {
@@ -177,38 +161,33 @@ const tenantFilterFields: FilterField[] = [
   },
 ];
 
-type SortKey = "name" | "orgType" | "status" | "vehicleCount" | "lastActiveAt";
-
 // Fleetflow renders these with `new Date(x).toLocaleString()` — the en-US shape, pinned.
 const LOCALE_DATE_TIME = "M/d/yyyy, h:mm:ss a";
 
-function SortIcon({
-  active, dir,
-}: {
-  active: boolean; dir: "asc" | "desc";
-}) {
-  if (!active)
-    return <ArrowUpDown className="h-3 w-3 ml-1 inline opacity-50" />;
-  return dir === "asc"
-    ? <ArrowUp className="h-3 w-3 ml-1 inline" />
-    : <ArrowDown className="h-3 w-3 ml-1 inline" />;
+const STATUS_LABEL: Record<string, string> = {
+  active: "Active",
+  suspended: "Suspended",
+  terminated: "Terminated",
+  inactive: "Inactive",
+};
+
+function StatusBadge({ status: rawStatus }: { status: string }) {
+  const status = normalizeStatus(rawStatus);
+  const label = STATUS_LABEL[status] ?? status;
+  return (
+    <Badge
+      variant="outline"
+      className={statusToneClass(label)}
+    >
+      {label}
+    </Badge>
+  );
 }
 
-function getStatusBadge(rawStatus: string) {
-  const status = normalizeStatus(rawStatus);
-  switch (status) {
-    case "active":
-      return <Badge className="bg-success/10 text-success border-success/30">Active</Badge>;
-    case "suspended":
-      return <Badge variant="destructive">Suspended</Badge>;
-    case "terminated":
-      return <Badge className="bg-destructive/20 text-destructive border-destructive/40">Terminated</Badge>;
-    case "inactive":
-      return <Badge variant="secondary">Inactive</Badge>;
-    default:
-      return <Badge variant="outline">{status}</Badge>;
-  }
-}
+const BILLING_MODEL_LABEL = {
+  prepaid: "Prepaid",
+  postpaid: "Postpaid",
+} as const;
 
 /** Fleetflow's PlatformTenants (Tenants → All Tenants / Onboarding). */
 export default function TenantsPage() {
@@ -288,24 +267,6 @@ export default function TenantsPage() {
     setDeleteConfirmDbTenant,
   ] = useState<SystemTenant | null>(null);
 
-  const [
-    sortKey,
-    setSortKey,
-  ] = useState<SortKey>("name");
-  const [
-    sortDir,
-    setSortDir,
-  ] = useState<"asc" | "desc">("asc");
-  const toggleSort = (key: SortKey) => {
-    if (sortKey === key) {
-      setSortDir(sortDir === "asc" ? "desc" : "asc");
-    }
-    else {
-      setSortKey(key);
-      setSortDir("asc");
-    }
-  };
-
   // Overdue invoices per tenant, counted by the tenants endpoint.
   const overdueByTenant = useMemo<Record<string, number>>(
     () => {
@@ -333,7 +294,7 @@ export default function TenantsPage() {
     [refetchDbTenants],
   );
 
-  const sortedDbTenants = useMemo(
+  const filteredTenants = useMemo(
     () => {
       const q = searchQuery.toLowerCase();
       const filtered = allTenants.filter((tenant) => {
@@ -364,37 +325,13 @@ export default function TenantsPage() {
         return matchesSearch && matchesStatus && matchesOrgType && matchesPlan && matchesBilling && matchesAdvStatus && matchesLast;
       });
 
-      const value = (t: SystemTenant): string | number => {
-        switch (sortKey) {
-          case "name":
-            return t.name?.toLowerCase() || "";
-          case "orgType":
-            return tenantOrgTypes(t).join(",");
-          case "status":
-            return t.status || "";
-          case "vehicleCount":
-            return t.vehicleCount || 0;
-          case "lastActiveAt":
-            return toTime(t.lastActiveAt);
-        }
-      };
-      return [...filtered].sort((a, b) => {
-        const av = value(a);
-        const bv = value(b);
-        if (av < bv)
-          return sortDir === "asc" ? -1 : 1;
-        if (av > bv)
-          return sortDir === "asc" ? 1 : -1;
-        return 0;
-      });
+      return filtered;
     },
     [
       allTenants,
       searchQuery,
       statusFilter,
       advancedFilters,
-      sortKey,
-      sortDir,
     ],
   );
 
@@ -420,18 +357,187 @@ export default function TenantsPage() {
     }
   };
 
-  const headSortable = (key: SortKey, label: string) => (
-    <TableHead
-      className="cursor-pointer select-none"
-      onClick={() => toggleSort(key)}
-    >
-      {label}
-      <SortIcon
-        active={sortKey === key}
-        dir={sortDir}
-      />
-    </TableHead>
-  );
+  const columns: ColumnDef<SystemTenant>[] = [
+    {
+      id: "name",
+      header: "Tenant",
+      accessorFn: t => t.name?.toLowerCase() || "",
+      cell: ({ row: { original: tenant } }) => (
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary font-bold">
+            {tenant.name.charAt(0)}
+          </div>
+          <div>
+            <p className="font-medium">{tenant.name}</p>
+            <p className="text-xs text-muted-foreground">{tenant.email}</p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: "orgType",
+      header: "Tenant Type",
+      accessorFn: t => tenantOrgTypes(t).join(","),
+      cell: ({ row: { original: tenant } }) => {
+        const orgTypes = tenantOrgTypes(tenant);
+        return (
+          <div className="flex flex-wrap gap-1">
+            {orgTypes.length > 0
+              ? orgTypes.map(ot => (
+                  <Badge
+                    key={ot}
+                    variant="outline"
+                    className="text-xs whitespace-nowrap"
+                  >
+                    {ot === "OWNER_OPERATOR" ? "Owner-Operator" : "Enterprise"}
+                  </Badge>
+                ))
+              : <span className="text-xs text-muted-foreground">-</span>}
+          </div>
+        );
+      },
+    },
+    {
+      id: "billingModel",
+      header: "Billing Model",
+      accessorFn: t => getBillingModel(t) ?? "",
+      cell: ({ row: { original: tenant } }) => {
+        const model = getBillingModel(tenant);
+        return model
+          ? <p className="text-sm font-medium">{BILLING_MODEL_LABEL[model]}</p>
+          : <span className="text-muted-foreground">—</span>;
+      },
+    },
+    {
+      id: "status",
+      header: "Status",
+      accessorFn: t => t.status || "",
+      cell: ({ row: { original: tenant } }) => (
+        <div className="flex items-center gap-1.5">
+          <StatusBadge status={tenant.status} />
+        </div>
+      ),
+    },
+    {
+      id: "vehicleCount",
+      header: "Vehicles",
+      accessorFn: t => t.vehicleCount || 0,
+      cell: ({ row: { original: tenant } }) => (
+        <div className="flex items-center gap-1">
+          <Truck className="h-4 w-4 text-muted-foreground" />
+          <span>{tenant.vehicleCount}</span>
+        </div>
+      ),
+    },
+    {
+      id: "deviceCount",
+      header: "Devices",
+      enableSorting: false,
+      cell: ({ row: { original: tenant } }) => (
+        <div className="flex items-center gap-1">
+          <Cpu className="h-4 w-4 text-muted-foreground" />
+          <span>{tenant.deviceCount}</span>
+        </div>
+      ),
+    },
+    {
+      id: "lastActiveAt",
+      header: "Last Active",
+      accessorFn: t => toTime(t.lastActiveAt),
+      meta: { className: "text-sm text-muted-foreground" },
+      cell: ({ row: { original: tenant } }) => formatWithPattern(
+        tenant.lastActiveAt,
+        LOCALE_DATE_TIME,
+        "Never",
+      ),
+    },
+    {
+      id: "createdAt",
+      header: "Date Added",
+      enableSorting: false,
+      meta: { className: "text-sm text-muted-foreground" },
+      cell: ({ row: { original: tenant } }) => formatWithPattern(
+        tenant.createdAt,
+        LOCALE_DATE_TIME,
+      ),
+    },
+    {
+      id: "actions",
+      header: "",
+      enableSorting: false,
+      meta: { className: "w-[50px]" },
+      cell: ({ row: { original: tenant } }) => (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              aria-label={`Actions for ${tenant.name}`}
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => {
+              setSelectedDbTenant(tenant);
+              setIsDbDetailsSheetOpen(true);
+            }}
+            >
+              <Eye className="h-4 w-4 mr-2" />
+              View Details
+            </DropdownMenuItem>
+            {/* Inactive tenants show View Details only; suspended ones
+                have no support-partner item (PDF page 10, design `xrs`). */}
+            {normalizeStatus(tenant.status) !== "inactive" && (
+              <>
+                <DropdownMenuSeparator />
+                {access.canAssignPartners && normalizeStatus(tenant.status) !== "suspended" && tenantTypeOf(tenant) !== "OWNER_OPERATOR" && (
+                  <DropdownMenuItem onClick={() => setPartnerTarget(tenant)}>
+                    <Users className="h-4 w-4 mr-2" />
+                    {assignments[tenant.id] ? "Change support partner" : "Assign support partner"}
+                  </DropdownMenuItem>
+                )}
+                {access.canManageAccounts && (normalizeStatus(tenant.status) === "suspended"
+                  ? (
+                      <DropdownMenuItem
+                        onClick={() => handleReinstate(tenant)}
+                        className="text-success"
+                      >
+                        <CheckCircle className="h-4 w-4 mr-2" />
+                        Reinstate
+                      </DropdownMenuItem>
+                    )
+                  : (
+                      // The API needs a reason to suspend, so this opens
+                      // the reason dialog rather than suspending outright.
+                      <DropdownMenuItem
+                        onClick={() => setSuspendDbTenant(tenant)}
+                        className="text-warning"
+                      >
+                        <XCircle className="h-4 w-4 mr-2" />
+                        Suspend
+                      </DropdownMenuItem>
+                    ))}
+                {access.canTerminate && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => setDeleteConfirmDbTenant(tenant)}
+                      className="text-destructive focus:text-destructive"
+                    >
+                      <Ban className="h-4 w-4 mr-2" />
+                      Terminate
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ),
+    },
+  ];
 
   return (
     <>
@@ -465,61 +571,61 @@ export default function TenantsPage() {
         >
           {/* Stats */}
           <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-5">
-            <StatCard
-              title="Total Tenants"
+            <KpiTile
+              label="Total Tenants"
               value={totalTenants}
               icon={Building2}
               change={tenantGrowthPercent}
               changeLabel="this month"
               loading={summaryQuery.isPending}
             />
-            <StatCard
-              title="Active Tenants"
+            <KpiTile
+              label="Active Tenants"
               value={activeTenants}
               icon={CheckCircle}
-              variant="success"
+              tone="success"
               loading={summaryQuery.isPending}
             />
-            <StatCard
-              title="Suspended Tenants"
+            <KpiTile
+              label="Suspended Tenants"
               value={suspendedTenants}
               icon={Ban}
-              variant="warning"
+              tone="warning"
               loading={summaryQuery.isPending}
             />
-            <StatCard
-              title="Terminated Tenants"
+            <KpiTile
+              label="Terminated Tenants"
               value={terminatedTenants}
               icon={AlertTriangle}
-              variant="danger"
+              tone="warning"
               loading={summaryQuery.isPending}
             />
-            <StatCard
-              title="Inactive Tenants"
+            <KpiTile
+              label="Inactive Tenants"
               value={inactiveTenants}
               icon={Clock}
               loading={summaryQuery.isPending}
             />
           </div>
-          <Card>
-            <CardHeader className="pb-4">
+          <div className="rounded-2xl surface-sleek text-card-foreground">
+            <div className="flex flex-col space-y-1.5 p-6 pb-4">
               <div className="flex items-center justify-between">
                 <div className="space-y-1">
-                  <CardTitle className="flex items-center gap-2">
+                  <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
                     <Building2 className="h-5 w-5 text-primary" />
                     {access.isCsp ? "My Tenants" : "All Tenants"}
-                  </CardTitle>
-                  <CardDescription>
+                  </h3>
+                  <p className="text-sm text-muted-foreground">
                     {access.isCsp
                       ? "Assigned enterprise customers and their current service status."
                       : access.restricted
                         ? "Enterprise customers and their current account and service status."
                         : "Complete directory of tenant organizations with plan, lifecycle status, and quota usage."}
-                  </CardDescription>
+                  </p>
                 </div>
                 <ExportButton
                   filename="tenants"
-                  rows={sortedDbTenants}
+                  rows={filteredTenants}
                   columns={[
                     {
                       header: "Name", accessor: t => t.name,
@@ -554,8 +660,8 @@ export default function TenantsPage() {
                   ]}
                 />
               </div>
-            </CardHeader>
-            <CardContent>
+            </div>
+            <div className="p-6 pt-0">
               <div className="flex flex-col gap-4 md:flex-row md:items-center mb-6">
                 <div className="relative flex-1">
                   <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -590,231 +696,28 @@ export default function TenantsPage() {
                 />
               </div>
 
-              {isLoadingDbTenants
-                ? (
-                    <div className="space-y-4">
-                      {[
-                        1,
-                        2,
-                        3,
-                      ].map(i => (
-                        <div
-                          key={i}
-                          className="flex items-center gap-4"
-                        >
-                          <Skeleton className="h-10 w-10 rounded-lg" />
-                          <div className="space-y-2 flex-1">
-                            <Skeleton className="h-4 w-[200px]" />
-                            <Skeleton className="h-3 w-[150px]" />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )
-                : tenantsQuery.isError
-                  ? (
-                      <div className="text-center py-8 text-muted-foreground">
-                        Unable to load tenants.
-                        <Button
-                          variant="link"
-                          onClick={() => refetchDbTenants()}
-                        >
-                          Retry
-                        </Button>
-                      </div>
-                    )
-                  : sortedDbTenants.length === 0
-                    ? (
-                        <div className="text-center py-8 text-muted-foreground">
-                          No tenants found
-                        </div>
-                      )
-                    : (
-                        <div className="rounded-lg border overflow-x-auto">
-                          <Table className="[&_th]:px-6 [&_td]:px-6 [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap">
-                            <TableHeader>
-                              <TableRow>
-                                {headSortable(
-                                  "name",
-                                  "Tenant",
-                                )}
-                                <TableHead>Primary Contact</TableHead>
-                                {headSortable(
-                                  "orgType",
-                                  "Tenant Type",
-                                )}
-                                {headSortable(
-                                  "status",
-                                  "Status",
-                                )}
-                                {headSortable(
-                                  "vehicleCount",
-                                  "Vehicles",
-                                )}
-                                <TableHead>Drivers</TableHead>
-                                <TableHead>Devices</TableHead>
-                                {headSortable(
-                                  "lastActiveAt",
-                                  "Last Active",
-                                )}
-                                <TableHead>Date Added</TableHead>
-                                <TableHead className="w-[50px]"></TableHead>
-                              </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {sortedDbTenants.map((tenant) => {
-                                const orgTypes = tenantOrgTypes(tenant);
-                                return (
-                                  <TableRow
-                                    key={tenant.id}
-                                    className={overdueByTenant[tenant.id] ? "bg-warning/5 hover:bg-warning/10" : undefined}
-                                  >
-                                    <TableCell>
-                                      <div className="flex items-center gap-3">
-                                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary font-bold">
-                                          {tenant.name.charAt(0)}
-                                        </div>
-                                        <div>
-                                          <p className="font-medium">{tenant.name}</p>
-                                          <p className="text-xs text-muted-foreground">{tenant.email}</p>
-                                        </div>
-                                      </div>
-                                    </TableCell>
-                                    <TableCell className="text-sm">
-                                      {tenant.primaryContactName
-                                        ? <span className="font-medium">{tenant.primaryContactName}</span>
-                                        : <span className="text-muted-foreground">-</span>}
-                                    </TableCell>
-                                    <TableCell>
-                                      <div className="flex flex-wrap gap-1">
-                                        {orgTypes.length > 0
-                                          ? orgTypes.map(ot => (
-                                              <Badge
-                                                key={ot}
-                                                variant="outline"
-                                                className="text-xs whitespace-nowrap"
-                                              >
-                                                {ot === "OWNER_OPERATOR" ? "Owner-Operator" : "Enterprise"}
-                                              </Badge>
-                                            ))
-                                          : <span className="text-xs text-muted-foreground">-</span>}
-                                      </div>
-                                    </TableCell>
-                                    <TableCell>
-                                      <div className="flex items-center gap-1.5">
-                                        {getStatusBadge(tenant.status)}
-                                      </div>
-                                    </TableCell>
-                                    <TableCell>
-                                      <div className="flex items-center gap-1">
-                                        <Truck className="h-4 w-4 text-muted-foreground" />
-                                        <span>{tenant.vehicleCount}</span>
-                                      </div>
-                                    </TableCell>
-                                    <TableCell>
-                                      <div className="flex items-center gap-1">
-                                        <Users className="h-4 w-4 text-muted-foreground" />
-                                        <span>{tenant.driverCount}</span>
-                                      </div>
-                                    </TableCell>
-                                    <TableCell>
-                                      <div className="flex items-center gap-1">
-                                        <Cpu className="h-4 w-4 text-muted-foreground" />
-                                        <span>{tenant.deviceCount}</span>
-                                      </div>
-                                    </TableCell>
-                                    <TableCell className="text-sm text-muted-foreground">
-                                      {formatWithPattern(
-                                        tenant.lastActiveAt,
-                                        LOCALE_DATE_TIME,
-                                        "Never",
-                                      )}
-                                    </TableCell>
-                                    <TableCell className="text-sm text-muted-foreground">
-                                      {formatWithPattern(
-                                        tenant.createdAt,
-                                        LOCALE_DATE_TIME,
-                                      )}
-                                    </TableCell>
-                                    <TableCell>
-                                      <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
-                                          <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-8 w-8"
-                                            aria-label={`Actions for ${tenant.name}`}
-                                          >
-                                            <MoreHorizontal className="h-4 w-4" />
-                                          </Button>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end">
-                                          <DropdownMenuItem onClick={() => {
-                                            setSelectedDbTenant(tenant);
-                                            setIsDbDetailsSheetOpen(true);
-                                          }}
-                                          >
-                                            <Eye className="h-4 w-4 mr-2" />
-                                            View Details
-                                          </DropdownMenuItem>
-                                          {/* Inactive tenants show View Details only; suspended ones
-                                              have no support-partner item (PDF page 10, design `xrs`). */}
-                                          {normalizeStatus(tenant.status) !== "inactive" && (
-                                            <>
-                                              <DropdownMenuSeparator />
-                                              {access.canAssignPartners && normalizeStatus(tenant.status) !== "suspended" && tenantTypeOf(tenant) !== "OWNER_OPERATOR" && (
-                                                <DropdownMenuItem onClick={() => setPartnerTarget(tenant)}>
-                                                  <Users className="h-4 w-4 mr-2" />
-                                                  {assignments[tenant.id] ? "Change support partner" : "Assign support partner"}
-                                                </DropdownMenuItem>
-                                              )}
-                                              {access.canManageAccounts && (normalizeStatus(tenant.status) === "suspended"
-                                                ? (
-                                                    <DropdownMenuItem
-                                                      onClick={() => handleReinstate(tenant)}
-                                                      className="text-success"
-                                                    >
-                                                      <CheckCircle className="h-4 w-4 mr-2" />
-                                                      Reinstate
-                                                    </DropdownMenuItem>
-                                                  )
-                                                : (
-                                                    // The API needs a reason to suspend, so this opens
-                                                    // the reason dialog rather than suspending outright.
-                                                    <DropdownMenuItem
-                                                      onClick={() => setSuspendDbTenant(tenant)}
-                                                      className="text-warning"
-                                                    >
-                                                      <XCircle className="h-4 w-4 mr-2" />
-                                                      Suspend
-                                                    </DropdownMenuItem>
-                                                  ))}
-                                              {access.canTerminate && (
-                                                <>
-                                                  <DropdownMenuSeparator />
-                                                  <DropdownMenuItem
-                                                    onClick={() => setDeleteConfirmDbTenant(tenant)}
-                                                    className="text-destructive focus:text-destructive"
-                                                  >
-                                                    <Ban className="h-4 w-4 mr-2" />
-                                                    Terminate
-                                                  </DropdownMenuItem>
-                                                </>
-                                              )}
-                                            </>
-                                          )}
-                                        </DropdownMenuContent>
-                                      </DropdownMenu>
-                                    </TableCell>
-                                  </TableRow>
-                                );
-                              })}
-                            </TableBody>
-                          </Table>
-                        </div>
-                      )}
-            </CardContent>
-          </Card>
+              <div className="rounded-lg border overflow-x-auto">
+                <DataTable
+                  columns={columns}
+                  data={filteredTenants}
+                  className="[&_th]:px-6 [&_td]:px-6 [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap"
+                  initialSorting={[
+                    {
+                      id: "name", desc: false,
+                    },
+                  ]}
+                  isLoading={isLoadingDbTenants}
+                  isError={tenantsQuery.isError}
+                  errorMessage="Unable to load tenants."
+                  onRetry={() => refetchDbTenants()}
+                  emptyState="No tenants found"
+                  filteredEmptyState="No tenants found"
+                  hasActiveFilters={!!searchQuery || statusFilter !== "all"}
+                  rowClassName={t => (overdueByTenant[t.id] ? "bg-warning/5 hover:bg-warning/10" : "")}
+                />
+              </div>
+            </div>
+          </div>
         </TabsContent>
 
         {access.canReviewApplications && (

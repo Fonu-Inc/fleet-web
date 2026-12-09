@@ -2,6 +2,10 @@
 
 How to make a page in this repo look like its counterpart in the **design app**.
 
+> The standard a port must meet (a match down to the core, forms in
+> react-hook-form + zod, tables through `DataTable`) and the Playwright
+> verify-and-repeat loop are in [GET_FORM_DESIGN.md](GET_FORM_DESIGN.md).
+
 The **design app** at **`https://fleetflow-pro-fork.vercel.app/`** is the source
 of truth for the UI (the "Figma") of `apps/main`, `apps/admin` and
 `apps/installer`. When a page here and the design app disagree, the design app
@@ -9,7 +13,8 @@ wins. Check it before changing UI in any of those three apps.
 
 A local copy of the source sits beside this repo and is handy for reading
 `className`s and component code. If it differs from the deployed design app,
-follow the deployed app:
+follow the deployed app. (The copy is not always checked out; when it is
+missing, read the markup from the deployed app's DOM with Playwright.)
 
 ```
 Telconix-limited/
@@ -276,7 +281,7 @@ This doc deliberately overrides two standing conventions, **for parity ports onl
 | Convention | Normally | During a parity port |
 |---|---|---|
 | [file-structure.md](file-structure.md) — "mock data are not part of this architecture" | No mock data | Mock data allowed, marked with a `ponytail:` comment |
-| [design.md](design.md) — tables render through `DataTable` | `DataTable` + `useBatchedQuery` | A hand-rolled `<table>` is kept if the reference has one |
+| [design.md](design.md) — tables render through `DataTable` | `DataTable` + `useBatchedQuery` | Older ports kept a hand-rolled `<table>`. **New ports use `DataTable`** and copy the design's cells into its columns: see [GET_FORM_DESIGN.md](GET_FORM_DESIGN.md#tables-use-datatable) |
 | [design.md](design.md) — tabs are routes, not Radix `Tabs` | Route-based tab bar | Radix `Tabs` is kept if the reference uses it |
 
 The trade is deliberate: exact visual parity now, convergence later. The ported

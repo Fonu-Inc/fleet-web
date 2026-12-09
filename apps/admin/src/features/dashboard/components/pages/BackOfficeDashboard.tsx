@@ -27,25 +27,17 @@ import {
 import { Link } from "react-router";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/shadcn/card";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { PeriodSelect } from "@/features/dashboard/components/overview/PeriodSelect";
 import { filterByPeriod } from "@/features/dashboard/utils/dashboardPeriod";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
+import { KpiTile } from "@/shared/components/ui/KpiTile";
 import { RaiseTicketDialog } from "@/shared/components/ui/RaiseTicketDialog";
 import { useBackOfficeTickets } from "@/shared/hooks/useBackOfficeScope";
 import { toDecision } from "@/shared/utils/applicationDecision";
 import { DEVICE_PROVISIONING_PATH } from "@/shared/utils/backOffice";
 import { getStatusBucket } from "@/shared/utils/deviceRequestStatus";
 import { statusToneClass } from "@/shared/utils/statusTone";
-
-type Tone = "default" | "success" | "warning";
 
 const RESOLVED = new Set([
   "resolved",
@@ -96,39 +88,6 @@ function needsAttention(tickets: SystemSupportTicket[]) {
       || b.createdAt.localeCompare(a.createdAt));
 }
 
-const TONE_ICON: Record<Tone, string> = {
-  default: "text-primary",
-  success: "text-success",
-  warning: "text-warning",
-};
-
-/** The reference's compact KPI tile (`kpi-modern`): small label over a display figure. */
-function KpiTile({
-  label, value, icon: Icon, tone = "default",
-}: {
-  label: string;
-  value: number | string;
-  icon: typeof Ticket;
-  tone?: Tone;
-}) {
-  return (
-    <div className="kpi-modern relative overflow-hidden rounded-2xl p-5">
-      <div className="flex items-start gap-4">
-        <div className={`kpi-icon flex h-10 w-10 items-center justify-center rounded-xl shrink-0 ${TONE_ICON[tone]}`}>
-          <Icon
-            className="h-[18px] w-[18px]"
-            strokeWidth={1.75}
-          />
-        </div>
-        <div className="space-y-1.5 min-w-0 flex-1">
-          <p className="text-xs font-medium text-muted-foreground">{label}</p>
-          <p className="truncate font-display text-xl font-semibold tabular-nums text-foreground">{value}</p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function Empty({ children }: { children: ReactNode }) {
   return <p className="py-8 text-center text-sm text-muted-foreground">{children}</p>;
 }
@@ -142,11 +101,11 @@ function ListCard({
   children: ReactNode;
 }) {
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-start justify-between gap-3">
+    <div className="rounded-2xl surface-sleek text-card-foreground">
+      <div className="space-y-1.5 p-6 pb-4 flex flex-row items-start justify-between gap-3">
         <div className="min-w-0">
-          <CardTitle>{title}</CardTitle>
-          <CardDescription>{description}</CardDescription>
+          <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display">{title}</h3>
+          <p className="text-sm text-muted-foreground">{description}</p>
         </div>
         <Button
           asChild
@@ -160,9 +119,9 @@ function ListCard({
             <ArrowRight className="ml-1 h-4 w-4" />
           </Link>
         </Button>
-      </CardHeader>
-      <CardContent>{children}</CardContent>
-    </Card>
+      </div>
+      <div className="p-6 pt-0">{children}</div>
+    </div>
   );
 }
 
@@ -499,24 +458,28 @@ function OrderManagementDashboard({
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <KpiTile
               label="Awaiting Review"
+              loading={applicationsQuery.isLoading}
               value={count("pending")}
               icon={ClipboardCheck}
               tone="warning"
             />
             <KpiTile
               label="More Info Needed"
+              loading={applicationsQuery.isLoading}
               value={count("more_info")}
               icon={FileQuestion}
               tone="warning"
             />
             <KpiTile
               label="Approved"
+              loading={applicationsQuery.isLoading}
               value={count("approved")}
               icon={CheckCircle2}
               tone="success"
             />
             <KpiTile
               label="Rejected"
+              loading={applicationsQuery.isLoading}
               value={count("rejected")}
               icon={XCircle}
             />
@@ -533,23 +496,27 @@ function OrderManagementDashboard({
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <KpiTile
               label="Device Requests"
+              loading={requestsQuery.isLoading}
               value={requests.length}
               icon={Cpu}
             />
             <KpiTile
               label="Pending Review"
+              loading={requestsQuery.isLoading}
               value={bucketCount("pending_review")}
               icon={Hourglass}
               tone="warning"
             />
             <KpiTile
               label="Approved Requests"
+              loading={requestsQuery.isLoading}
               value={bucketCount("approved")}
               icon={CheckCircle2}
               tone="success"
             />
             <KpiTile
               label="Rejected Requests"
+              loading={requestsQuery.isLoading}
               value={bucketCount("rejected")}
               icon={XCircle}
             />

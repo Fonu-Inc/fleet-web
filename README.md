@@ -42,6 +42,7 @@ The workspace is declared in `pnpm-workspace.yaml` with `apps/*` and `packages/*
 ## Documentation
 
 - [docs/design.md](docs/design.md) documents the design tokens and theme, the dashboard layout shell, role-based navigation, and the standard page/table patterns. Read it first for any UI work.
+- [docs/GET_FORM_DESIGN.md](docs/GET_FORM_DESIGN.md) documents how to make a page match the design app (https://fleetflow-pro-fork.vercel.app/): the match standard, react-hook-form + zod forms, `DataTable` tables, and the Playwright verify loop.
 - [docs/time-utils.md](docs/time-utils.md) documents `packages/app-core/src/utils/time-utils.ts`, the only place date, time and duration handling belongs. Read it before writing any date logic.
 - [docs/api.md](docs/api.md) documents the API package structure, import paths, service file conventions, React Query patterns, and how to add a new API service.
 - [docs/git-workflow.md](docs/git-workflow.md) documents the Husky pre-commit hook and conventional commit message format.

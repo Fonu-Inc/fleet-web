@@ -1850,6 +1850,18 @@ export const UserRole = {
 
 export type UserRole = (typeof UserRole)[keyof typeof UserRole]
 
+/** Roles that see the organization card (name + role) at the top of the sidebar, in every app. */
+const ORG_CARD_ROLES: readonly string[] = [
+  UserRole.ENTERPRISE_ADMIN,
+  UserRole.OPERATIONS_MANAGER,
+  UserRole.FINANCE_VIEWER,
+  UserRole.DISPATCHER,
+]
+
+export function canSeeOrgCard(role: string | null | undefined): boolean {
+  return role != null && ORG_CARD_ROLES.includes(role)
+}
+
 export type AuthUser = {
   id: string
   email: string

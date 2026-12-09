@@ -58,6 +58,8 @@ export interface DataTableProps<TData> {
   className?: string;
   /** A muted full-width line rendered under the column headings, such as a table description. */
   headerNote?: ReactNode;
+  /** The column sort the table opens with, such as `[{ id: "name", desc: false }]`. */
+  initialSorting?: SortingState;
   /**
    * Server-driven pagination: pass the current page + total from the endpoint.
    * Omit it and the table pages the rows it was given client-side (10 per page).
@@ -81,9 +83,10 @@ export function DataTable<TData>({
   rowClassName,
   className,
   headerNote,
+  initialSorting,
   pagination,
 }: DataTableProps<TData>) {
-  const [sorting, setSorting] = useState<SortingState>([]);
+  const [sorting, setSorting] = useState<SortingState>(initialSorting ?? []);
   const [clientPage, setClientPage] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: DEFAULT_PAGE_SIZE,

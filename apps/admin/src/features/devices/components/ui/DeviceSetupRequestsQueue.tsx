@@ -31,15 +31,7 @@ import {
   useEffect, useMemo, useState,
 } from "react";
 import { toast } from "sonner";
-import { StatCard } from "@/components/dashboard/StatCard";
 import { Button } from "@/components/shadcn/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/shadcn/card";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/shadcn/dialog";
@@ -52,7 +44,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
-import { Skeleton } from "@/components/shadcn/skeleton";
+import { KpiTile } from "@/shared/components/ui/KpiTile";
 import {
   downloadBlob,
   getStatusBucket,
@@ -305,109 +297,49 @@ export function DeviceSetupRequestsQueue({ readOnly = false }: { readOnly?: bool
     }
   }
 
-  let body;
-  if (requestsQuery.isLoading) {
-    body = (
-      <div className="space-y-2">
-        {Array.from(
-          { length: 4 },
-          (_, i) => (
-            <Skeleton
-
-              key={i}
-              className="h-12 w-full"
-            />
-          ),
-        )}
-      </div>
-    );
-  }
-  else if (requestsQuery.isError) {
-    body = (
-      <div className="py-12 text-center text-sm">
-        <p className="text-destructive">Unable to load setup requests.</p>
-        <Button
-          variant="link"
-          className="mt-1"
-          onClick={() => requestsQuery.refetch()}
-        >
-          Try again
-        </Button>
-      </div>
-    );
-  }
-  else if (requests.length === 0) {
-    body = (
-      <div className="text-center py-12 text-muted-foreground text-sm">
-        <Cpu className="h-12 w-12 mx-auto mb-4 opacity-50" />
-        <p>No device provisioning requests found</p>
-        <p className="text-xs">Adjust filters or wait for tenants to request devices</p>
-      </div>
-    );
-  }
-  else {
-    body = (
-      <DeviceSetupRequestsTable
-        requests={requests}
-        isMutating={isMutating}
-        approvingId={approvingId}
-        assigningId={assigningId}
-        readOnly={readOnly}
-        onView={setSelectedRequest}
-        onApprove={request => handleApprove(request)}
-        onReject={openReject}
-        onVerify={handleVerify}
-        onAssign={(request) => {
-          setInstallerId("");
-          setInstallerTarget(request);
-        }}
-      />
-    );
-  }
-
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          title="Total Devices Requested"
+        <KpiTile
+          label="Total Devices Requested"
           icon={Cpu}
           value={summary?.devicesRequested ?? 0}
           loading={summaryQuery.isLoading}
         />
-        <StatCard
-          title="Pending Review"
+        <KpiTile
+          label="Pending Review"
           icon={Clock}
-          variant="warning"
+          tone="warning"
           value={summary?.pendingApproval ?? 0}
           loading={summaryQuery.isLoading}
         />
-        <StatCard
-          title="Approved Requests"
+        <KpiTile
+          label="Approved Requests"
           icon={CheckCircle2}
-          variant="success"
+          tone="success"
           value={summary?.approved ?? 0}
           loading={summaryQuery.isLoading}
         />
-        <StatCard
-          title="Rejected Requests"
+        <KpiTile
+          label="Rejected Requests"
           icon={XCircle}
-          variant="danger"
+          tone="warning"
           value={summary?.rejected ?? 0}
           loading={summaryQuery.isLoading}
         />
       </div>
 
-      <Card>
-        <CardHeader className="space-y-4">
+      <div className="rounded-2xl surface-sleek text-card-foreground">
+        <div className="flex flex-col p-6 pb-4 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <CardTitle className="flex items-center gap-2">
+              <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
                 <Cpu className="h-5 w-5" />
                 Device Requests
-              </CardTitle>
-              <CardDescription>
+              </h3>
+              <p className="text-sm text-muted-foreground">
                 Tenant-submitted device provisioning requests awaiting platform review and fulfilment
-              </CardDescription>
+              </p>
             </div>
             <Button
               variant="outline"
@@ -468,9 +400,35 @@ export function DeviceSetupRequestsQueue({ readOnly = false }: { readOnly?: bool
               onReset={() => setFilters(EMPTY_FILTERS)}
             />
           </div>
-        </CardHeader>
-        <CardContent>{body}</CardContent>
-      </Card>
+        </div>
+        <div className="p-6 pt-0">
+          <DeviceSetupRequestsTable
+            requests={requests}
+            isLoading={requestsQuery.isLoading}
+            isError={requestsQuery.isError}
+            onRetry={() => requestsQuery.refetch()}
+            emptyState={(
+              <>
+                <Cpu className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                <p>No device provisioning requests found</p>
+                <p className="text-xs">Adjust filters or wait for tenants to request devices</p>
+              </>
+            )}
+            isMutating={isMutating}
+            approvingId={approvingId}
+            assigningId={assigningId}
+            readOnly={readOnly}
+            onView={setSelectedRequest}
+            onApprove={request => handleApprove(request)}
+            onReject={openReject}
+            onVerify={handleVerify}
+            onAssign={(request) => {
+              setInstallerId("");
+              setInstallerTarget(request);
+            }}
+          />
+        </div>
+      </div>
 
       <Dialog
         open={!!installerTarget}

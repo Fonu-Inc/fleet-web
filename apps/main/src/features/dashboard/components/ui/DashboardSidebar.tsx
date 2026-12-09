@@ -3,7 +3,7 @@ import type {
 } from "@/features/dashboard/utils/sidebarNav";
 import { useQuery } from "@tanstack/react-query";
 import {
-  getInstallationStatusQueryOptions, getOrganizationSettingsQueryOptions,
+  canSeeOrgCard, getInstallationStatusQueryOptions, getOrganizationSettingsQueryOptions,
 } from "@truckmoov/api/auth";
 import mtnLogoDark from "@truckmoov/reusables/assets/mtn-logo-dark.svg";
 import {
@@ -284,6 +284,7 @@ function DashboardSidebarBase() {
   const orgAvatarUrl = branding?.logoUrl ?? "";
 
   const roleLabel = role ? getRoleShortLabel(role) : null;
+  const showOrgCard = canSeeOrgCard(role);
 
   // No `useMemo`: `getEntriesForRole` caches per role, so this is already a
   // stable array — memoising a cache lookup buys nothing.
@@ -399,54 +400,56 @@ function DashboardSidebarBase() {
         </div>
 
         {/* Org Info Card */}
-        <div className="border-b border-sidebar-border p-3">
-          {collapsed
-            ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <div className="flex justify-center py-1">
-                      <Avatar className="h-9 w-9 rounded-lg">
-                        <AvatarImage
-                          src={orgAvatarUrl}
-                          alt={orgName}
-                          className="object-cover"
-                        />
-                        <AvatarFallback className="rounded-lg bg-sidebar-accent">
-                          <Building2 className="h-4 w-4 text-sidebar-foreground/60" />
-                        </AvatarFallback>
-                      </Avatar>
-                    </div>
-                  </TooltipTrigger>
-                  <TooltipContent side="right">
-                    {`${orgName ?? "Organization"} · ${roleLabel ?? ""}`}
-                  </TooltipContent>
-                </Tooltip>
-              )
-            : (
-                <div className="flex items-center gap-3 rounded-lg border border-sidebar-border bg-sidebar-accent/30 px-3 py-2.5">
-                  <Avatar className="h-9 w-9 shrink-0 rounded-lg">
-                    <AvatarImage
-                      src={orgAvatarUrl}
-                      alt={orgName}
-                      className="object-cover"
-                    />
-                    <AvatarFallback className="rounded-lg bg-sidebar-accent">
-                      <Building2 className="h-4 w-4 text-sidebar-foreground/60" />
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-sidebar-foreground leading-tight">
-                      {orgName ?? "Organization"}
-                    </p>
-                    {roleLabel && (
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-primary mt-0.5">
-                        {roleLabel}
+        {showOrgCard && (
+          <div className="border-b border-sidebar-border p-3">
+            {collapsed
+              ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <div className="flex justify-center py-1">
+                        <Avatar className="h-9 w-9 rounded-lg">
+                          <AvatarImage
+                            src={orgAvatarUrl}
+                            alt={orgName}
+                            className="object-cover"
+                          />
+                          <AvatarFallback className="rounded-lg bg-sidebar-accent">
+                            <Building2 className="h-4 w-4 text-sidebar-foreground/60" />
+                          </AvatarFallback>
+                        </Avatar>
+                      </div>
+                    </TooltipTrigger>
+                    <TooltipContent side="right">
+                      {`${orgName ?? "Organization"} · ${roleLabel ?? ""}`}
+                    </TooltipContent>
+                  </Tooltip>
+                )
+              : (
+                  <div className="flex items-center gap-3 rounded-lg border border-sidebar-border bg-sidebar-accent/30 px-3 py-2.5">
+                    <Avatar className="h-9 w-9 shrink-0 rounded-lg">
+                      <AvatarImage
+                        src={orgAvatarUrl}
+                        alt={orgName}
+                        className="object-cover"
+                      />
+                      <AvatarFallback className="rounded-lg bg-sidebar-accent">
+                        <Building2 className="h-4 w-4 text-sidebar-foreground/60" />
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-sidebar-foreground leading-tight">
+                        {orgName ?? "Organization"}
                       </p>
-                    )}
+                      {roleLabel && (
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-primary mt-0.5">
+                          {roleLabel}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
-        </div>
+                )}
+          </div>
+        )}
 
         {/* Navigation */}
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">

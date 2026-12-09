@@ -475,7 +475,7 @@ import type {
 export type * from './types'
 
 // Value + type export: UserRole is a const object, so it must not be type-only.
-export { DEVICE_CATALOG_PROTOCOLS, INSTALLER_CAPABILITIES, INSTALLER_ISSUE_TYPES, NIGERIAN_STATES, SYSTEM_TENANT_EXPORT_SCOPES, UserRole } from './types'
+export { canSeeOrgCard, DEVICE_CATALOG_PROTOCOLS, INSTALLER_CAPABILITIES, INSTALLER_ISSUE_TYPES, NIGERIAN_STATES, SYSTEM_TENANT_EXPORT_SCOPES, UserRole } from './types'
 export { CITIES_BY_STATE } from './nigeriaCities'
 
 export const AUTH_QUERY_KEY = {
