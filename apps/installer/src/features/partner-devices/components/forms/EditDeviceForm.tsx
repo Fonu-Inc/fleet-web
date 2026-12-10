@@ -1,5 +1,6 @@
-import type { AssignedDevice } from "@/features/partner-devices/utils/assignedDevices";
+import type { PartnerDevice } from "@truckmoov/api/auth/device-partner";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useUpdatePartnerDevice } from "@truckmoov/api/auth/device-partner";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -15,16 +16,18 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
   FormMessage,
 } from "@/components/shadcn/form";
 import { Input } from "@/components/shadcn/input";
+import { Label } from "@/components/shadcn/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
-import { usePartnerStore } from "@/shared/stores/partnerStore";
+import { DEVICE_STATE_LABEL } from "@/features/partner-devices/utils/assignedDevices";
 
 const PROTOCOLS = [
   {
@@ -32,68 +35,16 @@ const PROTOCOLS = [
     label: "TCP",
   },
   {
-    value: "http",
-    label: "HTTP",
-  },
-  {
-    value: "mqtt",
-    label: "MQTT",
-  },
-  {
     value: "udp",
     label: "UDP",
   },
 ] as const;
 
-// An assigned device only offers the three operational states.
-const STATUSES = [
-  {
-    value: "active",
-    label: "Active",
-  },
-  {
-    value: "inactive",
-    label: "Inactive",
-  },
-  {
-    value: "suspended",
-    label: "Suspended",
-  },
-] as const;
-
 const editDeviceSchema = z.object({
-  imei: z.string()
-    .min(
-      15,
-      "IMEI must be 15 digits",
-    )
-    .max(
-      15,
-      "IMEI must be 15 digits",
-    )
-    .regex(
-      /^\d+$/,
-      "IMEI must contain only digits",
-    ),
-  manufacturer: z.string().min(
-    1,
-    "Manufacturer is required",
-  ).max(50),
-  model: z.string().min(
-    1,
-    "Model is required",
-  ).max(50),
-  firmwareVersion: z.string().max(50).optional(),
+  firmwareVersion: z.string().trim().max(50),
   protocol: z.enum([
     "tcp",
-    "http",
-    "mqtt",
     "udp",
-  ]),
-  status: z.enum([
-    "active",
-    "inactive",
-    "suspended",
   ]),
 });
 
@@ -102,25 +53,39 @@ type EditDeviceValues = z.infer<typeof editDeviceSchema>;
 export const EDIT_DEVICE_FORM_ID = "partner-edit-device-form";
 
 const EMPTY: EditDeviceValues = {
-  imei: "",
-  manufacturer: "",
-  model: "",
   firmwareVersion: "",
-  protocol: "http",
-  status: "active",
+  protocol: "tcp",
 };
 
-/** Assigned Devices → Edit Details. The partner API has no route for this yet, so Save Changes is disabled. */
+function ReadOnly({
+  label, value, hint,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+}) {
+  return (
+    <div className="space-y-2">
+      <Label>{label}</Label>
+      <Input
+        value={value}
+        disabled
+        readOnly
+      />
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+/** Assigned Devices → Edit Details: firmware version and protocol. IMEI, model and status are fixed here. */
 export function EditDeviceForm({
-  device, manufacturers, models, onClose,
+  device, onClose,
 }: {
   /** The device being edited; null closes the dialog. */
-  device: AssignedDevice | null;
-  manufacturers: string[];
-  models: string[];
+  device: PartnerDevice | null;
   onClose: () => void;
 }) {
-  const editDevice = usePartnerStore(s => s.editDevice);
+  const update = useUpdatePartnerDevice();
   const form = useForm<EditDeviceValues>({
     resolver: zodResolver(editDeviceSchema),
     defaultValues: EMPTY,
@@ -130,13 +95,8 @@ export function EditDeviceForm({
     () => {
       form.reset(device
         ? {
-            imei: device.imei,
-            manufacturer: device.manufacturer,
-            model: device.model,
-            firmwareVersion: device.firmwareVersion,
-            protocol: (PROTOCOLS.some(p => p.value === device.protocol) ? device.protocol : "http") as EditDeviceValues["protocol"],
-            // A failed device has no edit action; it never reaches this form.
-            status: device.state === "failed" ? "inactive" : device.state,
+            firmwareVersion: device.firmwareVersion ?? "",
+            protocol: device.protocol === "udp" ? "udp" : "tcp",
           }
         : EMPTY);
     },
@@ -146,19 +106,25 @@ export function EditDeviceForm({
     ],
   );
 
-  async function onSubmit(values: EditDeviceValues) {
+  function onSubmit(values: EditDeviceValues) {
     if (!device)
       return;
-    const result = await editDevice(
-      device.key,
-      values,
+    update.mutate(
+      {
+        imei: device.imei,
+        data: {
+          firmwareVersion: values.firmwareVersion || null,
+          protocol: values.protocol,
+        },
+      },
+      {
+        onSuccess: () => {
+          toast.success("Device details saved");
+          onClose();
+        },
+        onError: error => toast.error(error.message),
+      },
     );
-    if (!result.ok) {
-      toast.error(result.error);
-      return;
-    }
-    toast.success("Device details saved");
-    onClose();
   }
 
   return (
@@ -172,9 +138,9 @@ export function EditDeviceForm({
           <DialogDescription>
             Update the device record for
             {" "}
-            {device?.manufacturer}
+            {device?.model.manufacturer}
             {" "}
-            {device?.model}
+            {device?.model.model}
             .
           </DialogDescription>
         </DialogHeader>
@@ -184,84 +150,20 @@ export function EditDeviceForm({
             onSubmit={form.handleSubmit(onSubmit)}
             className="space-y-4"
           >
-            <FormField
-              control={form.control}
-              name="imei"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel required>IMEI Number</FormLabel>
-                  <FormControl>
-                    <Input
-                      placeholder="359779090012345"
-                      maxLength={15}
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
+            <ReadOnly
+              label="IMEI Number"
+              value={device?.imei ?? ""}
             />
-            <FormField
-              control={form.control}
-              name="manufacturer"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel required>Manufacturer</FormLabel>
-                  <Select
-                    onValueChange={field.onChange}
-                    value={field.value}
-                  >
-                    <FormControl>
-                      <SelectTrigger><SelectValue placeholder="Select manufacturer" /></SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {manufacturers.map(m => (
-                        <SelectItem
-                          key={m}
-                          value={m}
-                        >
-                          {m}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="model"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel required>Model</FormLabel>
-                  <Select
-                    onValueChange={field.onChange}
-                    value={field.value}
-                  >
-                    <FormControl>
-                      <SelectTrigger><SelectValue placeholder="Select model" /></SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {[
-                        ...new Set([
-                          ...models,
-                          field.value,
-                        ].filter(Boolean)),
-                      ].map(m => (
-                        <SelectItem
-                          key={m}
-                          value={m}
-                        >
-                          {m}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            <div className="grid grid-cols-2 gap-4">
+              <ReadOnly
+                label="Manufacturer"
+                value={device?.model.manufacturer ?? ""}
+              />
+              <ReadOnly
+                label="Model"
+                value={device?.model.model ?? ""}
+              />
+            </div>
             <FormField
               control={form.control}
               name="firmwareVersion"
@@ -303,37 +205,15 @@ export function EditDeviceForm({
                         ))}
                       </SelectContent>
                     </Select>
+                    <FormDescription>How the device sends data to the platform.</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
               />
-              <FormField
-                control={form.control}
-                name="status"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Status</FormLabel>
-                    <Select
-                      onValueChange={field.onChange}
-                      value={field.value}
-                    >
-                      <FormControl>
-                        <SelectTrigger><SelectValue placeholder="Select status" /></SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {STATUSES.map(s => (
-                          <SelectItem
-                            key={s.value}
-                            value={s.value}
-                          >
-                            {s.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
+              <ReadOnly
+                label="Status"
+                value={device ? DEVICE_STATE_LABEL[device.status] : ""}
+                hint="Suspend or reactivate from the row menu."
               />
             </div>
             <div className="flex justify-end gap-3 pt-4">
@@ -344,11 +224,10 @@ export function EditDeviceForm({
               >
                 Cancel
               </Button>
-              {/* ponytail: needs an endpoint to update an assigned device (PATCH /auth/installer/partner/units/:imei) */}
               <Button
                 type="submit"
                 form={EDIT_DEVICE_FORM_ID}
-                disabled
+                disabled={update.isPending}
               >
                 Save Changes
               </Button>

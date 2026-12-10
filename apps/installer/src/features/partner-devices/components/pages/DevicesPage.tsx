@@ -15,7 +15,6 @@ import { AvailableStock } from "@/features/partner-devices/components/ui/Availab
 import { DeviceModelDialog } from "@/features/partner-devices/components/ui/DeviceModelDialog";
 import { StockWaitlist } from "@/features/partner-devices/components/ui/StockWaitlist";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
-import { useOnboardingStore } from "@/shared/stores/partnerOnboardingStore";
 import { usePartnerStore } from "@/shared/stores/partnerStore";
 
 type View = "management" | "stock" | "waitlist";
@@ -59,7 +58,6 @@ export default function DevicesPage() {
   const heading = TITLES[view];
 
   const saveModel = usePartnerStore(s => s.saveModel);
-  const markStep = useOnboardingStore(s => s.markStep);
   const [
     editing,
     setEditing,
@@ -158,7 +156,6 @@ export default function DevicesPage() {
             toast.error(result.error);
             return;
           }
-          markStep("model");
           // An approved model's edits go to approval as its next version. The API has no drafts, so
           // "Save as Draft" submits too and says so, where the design says "Draft saved.".
           toast.success(current?.status === "Approved" ? "New version submitted for approval. Installers keep using the current version." : "Model submitted for approval.");

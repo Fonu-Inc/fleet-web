@@ -1,5 +1,5 @@
 import type {
-  DeviceModel, ModelCommand, ModelDraft, ModelSequenceStep, ModelStatus, ModelVariable, StockDevice,
+  DeviceModel, ModelCommand, ModelDraft, ModelSequenceStep, ModelStatus, ModelVariable,
 } from "@/shared/utils/partnerDemoSeed";
 
 export const DEVICE_TYPES = [
@@ -167,31 +167,3 @@ export const MODEL_STATUS_FILTERS = [
   "Approved",
   "Rejected",
 ];
-
-export type ModelRow = {
-  model: DeviceModel;
-  device?: StockDevice;
-};
-
-/**
- * One row per device under each model, or a single "No devices yet" row. Sample models show
- * one sample device, as the design does.
- */
-export function modelRows(models: DeviceModel[], devices: StockDevice[]): ModelRow[] {
-  return models.flatMap((model) => {
-    const own = devices.filter(d => d.modelId === model.id);
-    const shown = [
-      ...own.filter(d => d.sample).slice(
-        0,
-        1,
-      ),
-      ...own.filter(d => !d.sample),
-    ];
-    return shown.length
-      ? shown.map(device => ({
-          model,
-          device,
-        }))
-      : [{ model }];
-  });
-}

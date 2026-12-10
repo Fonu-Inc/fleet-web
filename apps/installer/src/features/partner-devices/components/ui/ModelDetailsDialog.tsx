@@ -1,6 +1,8 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { DeviceModel } from "@/shared/utils/partnerDemoSeed";
+import { useQuery } from "@tanstack/react-query";
+import { partnerModelQueryOptions } from "@truckmoov/api/auth/device-partner";
 import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
 import {
   Bluetooth,
@@ -97,6 +99,8 @@ export function ModelDetailsDialog({
   onEdit?: (model: DeviceModel) => void;
 }) {
   const variables = model?.variables ?? [];
+  const detail = useQuery(partnerModelQueryOptions(model?.id ?? ""));
+  const photos = detail.data?.photoUrls ?? [];
 
   return (
     <Dialog
@@ -183,21 +187,22 @@ export function ModelDetailsDialog({
                 : muted("Basic tracking only. No extra features were selected.")}
             </Section>
             <Section title="Device Media">
-              {model.photos.length
-                ? (
-                    <div className="flex flex-wrap gap-3">
-                      {model.photos.map((src, i) => (
-                        <img
-                          // eslint-disable-next-line react/no-array-index-key -- photos are data URLs with no id
-                          key={i}
-                          src={src}
-                          alt={`${model.model} photo ${i + 1}`}
-                          className="h-28 w-28 rounded-xl border object-cover"
-                        />
-                      ))}
-                    </div>
-                  )
-                : muted("No device photos were uploaded.")}
+              {detail.isLoading
+                ? muted("Loading device photos…")
+                : photos.length
+                  ? (
+                      <div className="flex flex-wrap gap-3">
+                        {photos.map((src, i) => (
+                          <img
+                            key={src}
+                            src={src}
+                            alt={`${model.model} photo ${i + 1}`}
+                            className="h-28 w-28 rounded-xl border object-cover"
+                          />
+                        ))}
+                      </div>
+                    )
+                  : muted(detail.isError ? "Device photos could not be loaded." : "No device photos were uploaded.")}
             </Section>
             <Section title="Installation Information">
               <div className="grid gap-4">

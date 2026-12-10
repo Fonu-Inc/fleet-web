@@ -29,7 +29,6 @@ import {
   stockTemplate,
 } from "@/features/partner-devices/utils/stockCsv";
 import { IconCell } from "@/shared/components/ui/IconCell";
-import { useOnboardingStore } from "@/shared/stores/partnerOnboardingStore";
 import { usePartnerStore } from "@/shared/stores/partnerStore";
 import { downloadCsv } from "@/shared/utils/csv";
 
@@ -47,7 +46,6 @@ export function AddStockDialog({
   const models = usePartnerStore(s => s.models);
   const stock = usePartnerStore(s => s.stock);
   const addStock = usePartnerStore(s => s.addStock);
-  const markStep = useOnboardingStore(s => s.markStep);
   const [
     rows,
     setRows,
@@ -142,7 +140,6 @@ export function AddStockDialog({
         "devices",
       )} offered to waiting customers.` : "",
     ].filter(Boolean).join(" ");
-    markStep("stock");
     toast.success(
       `${added} ${plural(
         added,

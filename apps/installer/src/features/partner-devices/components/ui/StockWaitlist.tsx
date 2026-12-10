@@ -1,10 +1,17 @@
+import type { PartnerWaitlistRow } from "@truckmoov/api/auth/device-partner";
 import type { FilterValues } from "@/components/shadcn/table-toolbar";
-import type { WaitlistEntry } from "@/shared/utils/partnerDemoSeed";
-import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
+import { useQuery } from "@tanstack/react-query";
+import {
+  partnerWaitlistQueryOptions, partnerWaitlistRequestQueryOptions,
+} from "@truckmoov/api/auth/device-partner";
+import {
+  formatDayMonthYearTime, formatWithPattern, toDateParam,
+} from "@truckmoov/app-core/utils/time-utils";
 import {
   ClipboardCheck, Package, PackageCheck, PackageX, Users,
 } from "lucide-react";
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { Button } from "@/components/shadcn/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
@@ -16,41 +23,80 @@ import {
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
 import { FailedAssignments } from "@/features/partner-devices/components/ui/FailedAssignments";
 import {
-  failedAssignmentRows, SAMPLE_FAILED_ASSIGNMENTS,
-} from "@/features/partner-devices/utils/failedAssignments";
-import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/shared/components/ui/Card";
 import { IconCell } from "@/shared/components/ui/IconCell";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
 import { ToneBadge } from "@/shared/components/ui/ToneBadge";
-import { usePartnerStore } from "@/shared/stores/partnerStore";
 
-type Row = {
-  entry: WaitlistEntry;
-  model: string;
-  manufacturer: string;
-  modelName: string;
-  stillWaiting: number;
-  status: string;
+const modelOf = (r: PartnerWaitlistRow) => `${r.manufacturer} ${r.model}`;
+const naira = (kobo: number | null) => (kobo === null ? "-" : `₦${(kobo / 100).toLocaleString("en-NG")}`);
+const OFFER_STATE: Record<string, string> = {
+  held: "Offered",
+  paid: "Paid",
+  cancelled: "Cancelled",
 };
 
-function statusOf(w: WaitlistEntry) {
-  if (w.allocated >= w.quantity)
-    return "Allocated";
-  return w.allocated > 0 ? "Partly Allocated" : "Waiting for stock";
+/** Offers made on one request, from the request detail. */
+function OfferHistory({ id }: { id: string }) {
+  const detail = useQuery(partnerWaitlistRequestQueryOptions(id));
+  const offers = detail.data?.offers ?? [];
+  if (detail.isLoading)
+    return <p className="text-sm text-muted-foreground">Loading offers…</p>;
+  if (!offers.length)
+    return <p className="text-sm text-muted-foreground">No stock has been offered on this request yet.</p>;
+  return (
+    <div className="overflow-x-auto rounded-xl border">
+      <Table className="[&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Units</TableHead>
+            <TableHead>State</TableHead>
+            <TableHead>Amount</TableHead>
+            <TableHead>Offered</TableHead>
+            <TableHead>Paid</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {offers.map(o => (
+            <TableRow key={o.id}>
+              <TableCell>{o.quantity}</TableCell>
+              <TableCell>{OFFER_STATE[o.state] ?? o.state}</TableCell>
+              <TableCell>{naira(o.amountKobo)}</TableCell>
+              <TableCell>{formatDayMonthYearTime(o.createdAt)}</TableCell>
+              <TableCell>{formatDayMonthYearTime(o.paidAt)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
 }
 
-/** Devices → Stock Waitlist: failed automatic assignments, then customer requests that stock could not cover yet. */
+/** Devices → Stock Waitlist: failed automatic assignments, then customer requests for the partner's models. */
 export function StockWaitlist() {
-  const models = usePartnerStore(s => s.models);
-  const waitlist = usePartnerStore(s => s.waitlist);
-  const stock = usePartnerStore(s => s.stock);
-  const failed = failedAssignmentRows(
-    SAMPLE_FAILED_ASSIGNMENTS,
-    models,
-    stock,
-  );
+  const waitlist = useQuery(partnerWaitlistQueryOptions());
+  const rows = [...(waitlist.data?.requests ?? [])].sort((a, b) => (a.joinedAt ?? "").localeCompare(b.joinedAt ?? ""));
+  const counts = waitlist.data?.counts;
+  const failed = rows.filter(r => r.manualAssignmentRequired);
+  const [
+    params,
+    setParams,
+  ] = useSearchParams();
+  const assignId = params.get("assign");
+  const setAssignId = (id: string | null) => setParams((p) => {
+    const next = new URLSearchParams(p);
+    if (id) {
+      next.set(
+        "assign",
+        id,
+      );
+    }
+    else {
+      next.delete("assign");
+    }
+    return next;
+  });
   const [
     search,
     setSearch,
@@ -68,90 +114,66 @@ export function StockWaitlist() {
     setOpenId,
   ] = useState<string | null>(null);
 
-  const rows: Row[] = waitlist
-    .filter(w => w.allocated < w.quantity)
-    .flatMap((entry) => {
-      const m = models.find(x => x.id === entry.modelId);
-      return m
-        ? [
-            {
-              entry,
-              model: `${m.manufacturer} ${m.model}`,
-              manufacturer: m.manufacturer,
-              modelName: m.model,
-              stillWaiting: Math.max(
-                0,
-                entry.quantity - entry.allocated,
-              ),
-              status: statusOf(entry),
-            },
-          ]
-        : [];
-    })
-    .sort((a, b) => a.entry.joinedAt.localeCompare(b.entry.joinedAt));
-
   const modelFilter = filters.model?.enabled ? filters.model.value : "";
   const joined = filters.joined?.enabled ? filters.joined : undefined;
+  const day = (r: PartnerWaitlistRow) => toDateParam(r.joinedAt);
   const shown = rows.filter(r => (status === "all" || r.status === status)
-    && (!modelFilter || r.model === modelFilter)
-    && (!joined?.dateFrom || r.entry.joinedAt.slice(
-      0,
-      10,
-    ) >= joined.dateFrom)
-    && (!joined?.dateTo || r.entry.joinedAt.slice(
-      0,
-      10,
-    ) <= joined.dateTo)
-    && `${r.entry.customer} ${r.entry.id} ${r.entry.email} ${r.model}`.toLowerCase().includes(search.toLowerCase()));
-  const waiting = rows.filter(r => r.stillWaiting > 0);
-  const open = openId ? rows.find(r => r.entry.id === openId) : undefined;
+    && (!modelFilter || modelOf(r) === modelFilter)
+    && (!joined?.dateFrom || day(r) >= joined.dateFrom)
+    && (!joined?.dateTo || day(r) <= joined.dateTo)
+    && `${r.organisation} ${r.reference} ${r.organisationEmail ?? ""} ${modelOf(r)}`.toLowerCase().includes(search.toLowerCase()));
+  const open = openId ? rows.find(r => r.id === openId) : undefined;
+  const fullyReserved = rows.filter(r => r.waiting === 0 && r.offered > 0 && !r.optedOut).length;
 
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <KpiTile
           title="Customers Waiting"
-          value={new Set(waiting.map(r => r.entry.customer)).size}
+          value={counts?.customersWaiting ?? 0}
           icon={Users}
         />
         <KpiTile
           title="Units Still Needed"
-          value={waiting.reduce(
-            (sum, r) => sum + r.stillWaiting,
-            0,
-          )}
+          value={counts?.unitsStillNeeded ?? 0}
           icon={Package}
           variant="warning"
         />
-        {/* ponytail: units reserved and requests fully reserved are not in GET /auth/installer/partner/waitlist */}
         <KpiTile
           title="Units Reserved"
-          value="-"
+          value={rows.reduce(
+            (sum, r) => sum + r.offered,
+            0,
+          )}
           icon={PackageCheck}
           variant="success"
         />
         <KpiTile
           title="Requests Fully Reserved"
-          value="-"
+          value={fullyReserved}
           icon={ClipboardCheck}
           variant="success"
         />
         <KpiTile
           title="Failed Assignments"
-          value={new Set(failed.map(r => r.failure.customer)).size}
+          value={failed.length}
           icon={PackageX}
           variant="warning"
         />
       </div>
 
-      <FailedAssignments rows={failed} />
+      <FailedAssignments
+        rows={failed}
+        openId={assignId}
+        onOpenChange={setAssignId}
+      />
 
       <Card className="rounded-2xl">
         <CardHeader className="space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div>
               <CardTitle>Stock Waitlist</CardTitle>
-              <CardDescription>Requests waiting for devices, oldest first. Stock is offered automatically.</CardDescription>
+              <CardDescription>Customer requests for your device models, oldest first. Stock is offered automatically.</CardDescription>
             </div>
             <ExportButton
               rows={shown}
@@ -160,23 +182,31 @@ export function StockWaitlist() {
               columns={[
                 {
                   header: "Company Name",
-                  accessor: r => r.entry.customer,
+                  accessor: r => r.organisation,
                 },
                 {
                   header: "Company Email",
-                  accessor: r => r.entry.email,
+                  accessor: r => r.organisationEmail ?? "",
+                },
+                {
+                  header: "Reference",
+                  accessor: r => r.reference,
                 },
                 {
                   header: "Manufacturer & Model",
-                  accessor: r => r.model,
+                  accessor: modelOf,
                 },
                 {
                   header: "Items Requested",
-                  accessor: r => String(r.entry.quantity),
+                  accessor: r => String(r.requested),
                 },
                 {
                   header: "Still Waiting",
-                  accessor: r => String(r.stillWaiting),
+                  accessor: r => String(r.waiting),
+                },
+                {
+                  header: "Waitlist Position",
+                  accessor: r => (r.position === null ? "" : String(r.position)),
                 },
                 {
                   header: "Status",
@@ -184,7 +214,11 @@ export function StockWaitlist() {
                 },
                 {
                   header: "Date Requested",
-                  accessor: r => formatDayMonthYearTime(r.entry.joinedAt),
+                  accessor: r => formatWithPattern(
+                    r.joinedAt,
+                    "yyyy-MM-dd HH:mm",
+                    "",
+                  ),
                 },
               ]}
             />
@@ -192,7 +226,7 @@ export function StockWaitlist() {
           <TableToolbar
             search={search}
             onSearchChange={setSearch}
-            searchPlaceholder="Search by company, email or model…"
+            searchPlaceholder="Search by company, reference, email or model…"
             status={status}
             onStatusChange={setStatus}
             statusOptions={[...new Set(rows.map(r => r.status))].map(s => ({
@@ -205,7 +239,7 @@ export function StockWaitlist() {
                 key: "model",
                 label: "Model",
                 type: "select",
-                options: [...new Set(rows.map(r => r.model))].sort().map(m => ({
+                options: [...new Set(rows.map(modelOf))].sort().map(m => ({
                   value: m,
                   label: m,
                 })),
@@ -236,29 +270,28 @@ export function StockWaitlist() {
             </TableHeader>
             <TableBody>
               {shown.map(r => (
-                <TableRow key={r.entry.id}>
+                <TableRow key={r.id}>
                   <IconCell
                     icon={Package}
                     className="font-medium"
                   >
-                    {r.entry.customer}
+                    {r.organisation}
                   </IconCell>
-                  <TableCell>{r.entry.email || "-"}</TableCell>
-                  <TableCell>{r.model}</TableCell>
-                  <TableCell>{r.entry.quantity}</TableCell>
-                  <TableCell>{r.stillWaiting}</TableCell>
+                  <TableCell>{r.organisationEmail || "-"}</TableCell>
+                  <TableCell>{modelOf(r)}</TableCell>
+                  <TableCell>{r.requested}</TableCell>
+                  <TableCell>{r.waiting}</TableCell>
                   <TableCell>
-                    {/* The design's colour map is keyed by its own labels ("Waiting for Stock", …), so these fall back to muted. */}
                     <ToneBadge className="rounded-full whitespace-nowrap hover:bg-inherit bg-muted text-muted-foreground">
                       {r.status}
                     </ToneBadge>
                   </TableCell>
-                  <TableCell className="text-muted-foreground">{formatDayMonthYearTime(r.entry.joinedAt)}</TableCell>
+                  <TableCell className="text-muted-foreground">{formatDayMonthYearTime(r.joinedAt)}</TableCell>
                   <TableCell className="text-right">
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => setOpenId(r.entry.id)}
+                      onClick={() => setOpenId(r.id)}
                     >
                       View Details
                     </Button>
@@ -267,7 +300,11 @@ export function StockWaitlist() {
               ))}
             </TableBody>
           </Table>
-          {!shown.length && <p className="py-8 text-center text-sm text-muted-foreground">No waitlist requests match these filters.</p>}
+          {!shown.length && (
+            <p className="py-8 text-center text-sm text-muted-foreground">
+              {rows.length ? "No waitlist requests match these filters." : "No customer is waiting for your device models."}
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -279,18 +316,18 @@ export function StockWaitlist() {
           {open && (
             <>
               <DialogHeader>
-                <DialogTitle>{open.entry.customer}</DialogTitle>
+                <DialogTitle>{open.organisation}</DialogTitle>
                 <DialogDescription>Stock waitlist request details</DialogDescription>
               </DialogHeader>
               <div className="grid gap-3 text-sm sm:grid-cols-2">
                 {[
                   [
                     "Company Name",
-                    open.entry.customer,
+                    open.organisation,
                   ],
                   [
                     "Company Email",
-                    open.entry.email || "-",
+                    open.organisationEmail || "-",
                   ],
                   [
                     "Manufacturer",
@@ -298,15 +335,19 @@ export function StockWaitlist() {
                   ],
                   [
                     "Model",
-                    open.modelName,
+                    open.model,
                   ],
                   [
                     "Reference",
-                    open.entry.id,
+                    open.reference,
                   ],
                   [
                     "Date Requested",
-                    formatDayMonthYearTime(open.entry.joinedAt),
+                    formatDayMonthYearTime(open.joinedAt),
+                  ],
+                  [
+                    "Waitlist Position",
+                    open.position === null ? "-" : `${open.position} for this model`,
                   ],
                 ].map(([
                   k,
@@ -325,15 +366,23 @@ export function StockWaitlist() {
                 {([
                   [
                     "Items Requested",
-                    open.entry.quantity,
+                    open.requested,
                   ],
                   [
-                    "Allocated",
-                    open.entry.quantity - open.stillWaiting,
+                    "Offered",
+                    open.offered,
+                  ],
+                  [
+                    "Paid",
+                    open.paid,
+                  ],
+                  [
+                    "Assigned",
+                    open.assigned,
                   ],
                   [
                     "Still Waiting",
-                    open.stillWaiting,
+                    open.waiting,
                   ],
                 ] as const).map(([
                   k,
@@ -355,7 +404,7 @@ export function StockWaitlist() {
               </p>
               <div className="space-y-2">
                 <p className="text-sm font-semibold">Offer history</p>
-                <p className="text-sm text-muted-foreground">No offer history recorded.</p>
+                <OfferHistory id={open.id} />
               </div>
             </>
           )}
