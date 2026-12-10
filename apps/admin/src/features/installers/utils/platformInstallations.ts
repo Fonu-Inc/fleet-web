@@ -1,5 +1,5 @@
 import type {
-  InstallerJobStatus, SystemInstallationJob, SystemInstaller,
+  InstallationAttentionReason, InstallerJobStatus, SystemInstallationJob, SystemInstaller,
 } from "@truckmoov/api/auth";
 
 /**
@@ -42,7 +42,6 @@ export type InstallationRecord = {
   reference: string;
   customer: string;
   customerEmail?: string;
-  fleet: string;
   vehicleCount: number | null;
   scheduledDate: string;
   createdAt: string;
@@ -55,6 +54,9 @@ export type InstallationRecord = {
   liveDetails?: Record<string, unknown>;
   tenantType?: string;
   deviceCount?: number | null;
+  partnerName?: string;
+  requiresAttention?: boolean;
+  attentionReason?: InstallationAttentionReason | null;
 };
 
 /**
@@ -85,7 +87,6 @@ export function fromSystemInstallationJob(job: SystemInstallationJob): Installat
     reference: job.jobNumber || job.id,
     customer: job.customer || "Customer not recorded",
     customerEmail: job.customerEmail ?? undefined,
-    fleet: "-",
     vehicleCount: job.vehicleCount,
     deviceCount: job.deviceCount,
     tenantType: job.tenantType === "owner_operator"
@@ -98,6 +99,9 @@ export function fromSystemInstallationJob(job: SystemInstallationJob): Installat
     completedAt: job.completedAt ?? undefined,
     installerId: job.installer?.id ?? null,
     installerName: job.installer?.fullName,
+    partnerName: job.partner?.companyName,
+    requiresAttention: job.requiresAttention,
+    attentionReason: job.attentionReason,
     liveDetails: {
       ...job,
       customer: {
@@ -119,7 +123,6 @@ export function filterInstallationRecords(records: InstallationRecord[], search:
   return records.filter(r => (!query || [
     r.reference,
     r.customer,
-    r.fleet,
     r.installerName,
   ].some(v => v?.toLowerCase().includes(query)))
   && (status === "all" || r.status === status) && (!sources.length || sources.includes(r.source)))
@@ -257,19 +260,20 @@ export function eligibleInstallers(record: InstallationRecord, installers: Syste
   return installers.filter(i => i.status === "active" && (!state || normalize(i.state) === normalize(state) || i.serviceAreas.some(area => normalize(area) === normalize(state))));
 }
 
+export const ATTENTION_REASON_LABEL: Record<InstallationAttentionReason, string> = {
+  no_ready_installer: "No ready installer at the routed device partner",
+  no_installer_in_area: "No installer covers this location",
+  no_free_installer: "Every installer in the area is full or declined it",
+};
+
 /**
- * Fleetflow's installation waitlist: unassigned orders wait for automatic
- * assignment, and one whose location no active installer covers is flagged
- * "Requires Attention". Pass `null` until the installer list has loaded so
- * nothing is flagged early.
+ * Unassigned orders wait for automatic assignment; the API flags the ones
+ * nobody can take now (routed partner, area, capacity, rejections).
  */
-export function waitlistRecords(records: InstallationRecord[], installers: SystemInstaller[] | null): InstallationRecord[] {
+export function waitlistRecords(records: InstallationRecord[]): InstallationRecord[] {
   return records
     .filter(r => r.status === "awaiting_assignment" && !r.installerId)
-    .map(r => installers && eligibleInstallers(
-      r,
-      installers,
-    ).length === 0
+    .map(r => r.requiresAttention
       ? {
           ...r, status: "requires_attention" as const,
         }

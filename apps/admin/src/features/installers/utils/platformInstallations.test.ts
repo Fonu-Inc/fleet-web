@@ -44,8 +44,12 @@ const job: SystemInstallationJob = {
   createdAt: "2026-11-01T09:00:00Z",
   startedAt: null,
   completedAt: null,
+  cancelledAt: null,
   installer: null,
   issueTicket: null,
+  partner: null,
+  requiresAttention: false,
+  attentionReason: null,
 };
 function records(jobs: Partial<SystemInstallationJob>[]) {
   return jobs.map((j, n) => fromSystemInstallationJob({
@@ -190,7 +194,7 @@ describe(
   "installation table field filters",
   () => {
     const base: InstallationRecord = {
-      key: "k1", source: "live", id: "1", reference: "INST-1", customer: "A", fleet: "F", vehicleCount: 2, deviceCount: 3, scheduledDate: "2026-11-20", createdAt: "2026-11-01T00:00:00Z", status: "scheduled",
+      key: "k1", source: "live", id: "1", reference: "INST-1", customer: "A", vehicleCount: 2, deviceCount: 3, scheduledDate: "2026-11-20", createdAt: "2026-11-01T00:00:00Z", status: "scheduled",
     };
     const rows: InstallationRecord[] = [
       {
@@ -274,6 +278,7 @@ const account: SystemInstaller = {
   availability: "available",
   status: "active",
   activeJobs: 0,
+  pendingOffers: 0,
   maxActiveJobs: 3,
   jobsCompleted: 0,
   createdAt: "2026-01-01T00:00:00Z",
@@ -408,49 +413,21 @@ describe(
 describe(
   "installation waitlist",
   () => {
-    const waiting = () => records([
-      {
-        status: "unassigned",
-        location: {
-          city: "Ikeja", state: "Lagos",
-        },
-      },
-      {
-        status: "unassigned",
-        location: {
-          city: "Calabar", state: "Cross River",
-        },
-      },
-      {
-        status: "assigned", installer: installer("inst-1"),
-      },
-    ]);
     it(
-      "keeps only unassigned orders and flags locations no active installer covers",
+      "keeps only unassigned orders and flags the ones the API says nobody can take",
       () => {
-        const list = waitlistRecords(
-          waiting(),
-          [
-            {
-              ...account, state: "Lagos", serviceAreas: [],
-            },
-          ],
-        );
+        const list = waitlistRecords(records([
+          { status: "unassigned" },
+          {
+            status: "unassigned", requiresAttention: true, attentionReason: "no_installer_in_area",
+          },
+          {
+            status: "assigned", installer: installer("inst-1"),
+          },
+        ]));
         expect(list.map(r => r.status)).toEqual([
           "awaiting_assignment",
           "requires_attention",
-        ]);
-      },
-    );
-    it(
-      "flags nothing until the installer list has loaded",
-      () => {
-        expect(waitlistRecords(
-          waiting(),
-          null,
-        ).map(r => r.status)).toEqual([
-          "awaiting_assignment",
-          "awaiting_assignment",
         ]);
       },
     );

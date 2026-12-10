@@ -559,7 +559,10 @@ export type SystemInstaller = {
   capabilities: InstallerCapability[]
   availability: SystemInstallerAvailability
   status: SystemInstallerStatus
+  /** Includes offers not yet accepted (they hold capacity). */
   activeJobs: number
+  /** Offers the installer has not accepted yet. */
+  pendingOffers: number
   maxActiveJobs: number
   jobsCompleted: number
   createdAt: string
@@ -617,6 +620,15 @@ export type SystemInstallerReportsResponse = ServerResponse<{
 export type SystemInstallersQuery = {
   search?: string
   status?: SystemInstallerStatus
+  partnerId?: string
+  /** not_started matches installers with no KYC record. */
+  kycStatus?: SystemInstallerKycStatus
+  availability?: SystemInstallerAvailability
+  /** ISO date-times, inclusive. */
+  createdFrom?: string
+  createdTo?: string
+  lastActivityFrom?: string
+  lastActivityTo?: string
   page?: number
   limit?: number
 }
@@ -662,11 +674,29 @@ export type SystemInstallationJob = {
   createdAt: string
   /** When the installer started work; null until then. */
   startedAt: string | null
-  /** When it was completed or cancelled. */
+  /** When it was completed; null for cancelled jobs (see cancelledAt). */
   completedAt: string | null
+  cancelledAt: string | null
   installer: { id: string, code: string, fullName: string } | null
   /** Newest issue report, only while status is issue_reported. */
   issueTicket: { id: string, displayId: string } | null
+  /** The device partner the job is routed to. */
+  partner: { id: string, companyName: string } | null
+  /** Unassigned and nobody can take it now; false for every other status. */
+  requiresAttention: boolean
+  attentionReason: InstallationAttentionReason | null
+}
+
+export type InstallationAttentionReason = 'no_ready_installer' | 'no_installer_in_area' | 'no_free_installer'
+
+/** The Waitlist tab's tiles, over every unassigned job under the filters. */
+export type InstallationWaitlistCounts = {
+  total: number
+  requiresAttention: number
+  /** Booked date already past (Lagos). */
+  overdue: number
+  /** Booked from today to seven days ahead. */
+  dueWithin7Days: number
 }
 
 export type SystemInstallationJobUnit = {
@@ -720,6 +750,8 @@ export type SystemInstallationJobDetail = {
   customer: {
     customerName: string
     customerType: string | null
+    /** The tenant account that booked; differs from customerName on stock installs. */
+    fleetName?: string | null
     phone: string
     email: string | null
     address: string
@@ -731,6 +763,11 @@ export type SystemInstallationJobDetail = {
     id: string
     code: string
     fullName: string
+    phoneNumber: string
+    email: string
+    city: string | null
+    state: string | null
+    capabilities: string[]
   } | null
   units: SystemInstallationJobUnit[]
   checklist: {
@@ -799,6 +836,8 @@ export type SystemInstallationJobsQuery = {
   completedTo?: string
   createdFrom?: string
   createdTo?: string
+  /** Unassigned jobs nobody can take now (true) or that someone can (false). */
+  requiresAttention?: boolean
   sort?: 'newest' | 'scheduled' | 'completion'
   page?: number
   limit?: number
@@ -811,6 +850,8 @@ export type SystemInstallationJobsResponse = ServerResponse<{
   total: number
   /** Jobs per status under the same filters, status aside. */
   countsByStatus: Record<InstallerJobStatus, number>
+  /** Set for the waitlist: status=unassigned alone, or requiresAttention sent. */
+  waitlist: InstallationWaitlistCounts | null
 }>
 
 export type RefreshPayload = {

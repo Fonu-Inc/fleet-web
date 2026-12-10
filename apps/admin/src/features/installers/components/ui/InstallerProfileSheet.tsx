@@ -188,7 +188,11 @@ export function InstallerProfileSheet({
         </Section>
 
         <Section title="Jobs and Account">
-          <Field label="Current Jobs">{installer.activeJobs}</Field>
+          <Field label="Active Jobs">
+            {installer.pendingOffers > 0
+              ? `${installer.activeJobs} (${installer.pendingOffers} awaiting acceptance)`
+              : installer.activeJobs}
+          </Field>
           <Field label="Completed Jobs">{installer.jobsCompleted}</Field>
           <Field label="Average Rating">{ratingLabel(installer)}</Field>
           <Field label="KYC">

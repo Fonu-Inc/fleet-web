@@ -25,8 +25,9 @@ import {
   Tabs, TabsList, TabsTrigger,
 } from "@/components/shadcn/tabs";
 import { usePreferences } from "@/contexts/PreferencesContext";
-import { usePlatformInstallations } from "@/features/installers/hooks/usePlatformInstallations";
-import { installerName } from "@/features/installers/installerOptions";
+import {
+  usePlatformInstallations, usePlatformInstallationTotals,
+} from "@/features/installers/hooks/usePlatformInstallations";
 import {
   INSTALLATION_STATUS_LABEL,
   JOB_STATUSES_BY_INSTALLATION_STATUS,
@@ -180,10 +181,11 @@ export function PlatformInstallationsTab() {
     limit: pageSize,
   };
   const {
-    records, total, countsByStatus, loading, error, liveInstallers: installers, refresh,
+    records, total, loading, error, refresh, loadAll,
   } = usePlatformInstallations({ query });
+  const platform = usePlatformInstallationTotals();
   const countOf = (statuses: InstallerJobStatus[]) => statuses.reduce(
-    (sum, s) => sum + (countsByStatus?.[s] ?? 0),
+    (sum, s) => sum + (platform.countsByStatus?.[s] ?? 0),
     0,
   );
   const [
@@ -194,18 +196,6 @@ export function PlatformInstallationsTab() {
     profileOnly,
     setProfileOnly,
   ] = useState(false);
-  const enriched = useMemo(
-    () => records.map((r) => {
-      const installer = installers.find(i => i.id === r.installerId);
-      return {
-        ...r, installerName: installer ? installerName(installer) : r.installerName,
-      };
-    }),
-    [
-      records,
-      installers,
-    ],
-  );
   const totals = {
     total: countOf([
       ...VIEW_JOB_STATUSES.active,
@@ -221,8 +211,8 @@ export function PlatformInstallationsTab() {
       && (view === "history" ? HISTORY_STATUSES.includes(value as InstallationRecord["status"]) : !HISTORY_STATUSES.includes(value as InstallationRecord["status"]))),
     [view],
   );
-  const visible = enriched;
-  const detail = enriched.find(r => r.key === detailKey) || null;
+  const visible = records;
+  const detail = records.find(r => r.key === detailKey) || null;
   /** Shows the recorded time when the value carries one; date-only values stay date-only. */
   const dateTime = (value: string) => !value ? "-" : value.includes("T") ? formatDateInTimezone(
     value,
@@ -251,10 +241,7 @@ export function PlatformInstallationsTab() {
           header: "Date Created", accessor: (r: InstallationRecord) => dateTime(r.createdAt),
         },
       ];
-  const assignedName = (r: InstallationRecord) => {
-    const assigned = installers.find(i => i.id === r.installerId);
-    return r.installerName || (assigned ? `${assigned.firstName} ${assigned.lastName}`.trim() : "") || "Not assigned";
-  };
+  const assignedName = (r: InstallationRecord) => r.installerName || "Not assigned";
   const columns: ColumnDef<InstallationRecord>[] = [
     {
       id: "tenant",
@@ -286,9 +273,7 @@ export function PlatformInstallationsTab() {
     {
       id: "devices",
       header: "Devices",
-      cell: ({ row: { original: r } }) => (
-        <span title={r.deviceCount == null ? "No device count recorded" : undefined}>{r.deviceCount ?? 0}</span>
-      ),
+      cell: ({ row: { original: r } }) => r.deviceCount ?? "-",
     },
     {
       id: "installer",
@@ -333,34 +318,34 @@ export function PlatformInstallationsTab() {
           label="Total Installations"
           value={totals.total}
           icon={ClipboardList}
-          loading={loading}
+          loading={platform.loading}
         />
         <KpiTile
           label="Scheduled"
           value={totals.scheduled}
           icon={Calendar}
-          loading={loading}
+          loading={platform.loading}
         />
         <KpiTile
           label="In Progress"
           value={totals.inProgress}
           icon={Clock}
           tone="warning"
-          loading={loading}
+          loading={platform.loading}
         />
         <KpiTile
           label="Completed"
           value={totals.completed}
           icon={CheckCircle2}
           tone="success"
-          loading={loading}
+          loading={platform.loading}
         />
         <KpiTile
           label="Cancelled"
           value={totals.cancelled}
           icon={Ban}
           tone="warning"
-          loading={loading}
+          loading={platform.loading}
         />
       </div>
       <Tabs
@@ -386,6 +371,7 @@ export function PlatformInstallationsTab() {
             <div className="flex items-center gap-2">
               <ExportButton
                 rows={visible}
+                loadRows={loadAll}
                 filename="installations"
                 columns={[
                   {
@@ -398,7 +384,7 @@ export function PlatformInstallationsTab() {
                     header: "Vehicles", accessor: r => r.vehicleCount ?? "-",
                   },
                   {
-                    header: "Devices", accessor: r => r.deviceCount ?? 0,
+                    header: "Devices", accessor: r => r.deviceCount ?? "-",
                   },
                   {
                     header: "Assigned Installer", accessor: assignedName,
@@ -417,7 +403,7 @@ export function PlatformInstallationsTab() {
               setSearch(v);
               debouncedSearch(v);
             }}
-            searchPlaceholder="Search installation, customer, fleet or installer…"
+            searchPlaceholder="Search job number, customer, vehicle or location…"
             status={status}
             onStatusChange={setStatus}
             statusOptions={viewStatusOptions.map(([
@@ -459,7 +445,6 @@ export function PlatformInstallationsTab() {
         record={detail}
         onClose={() => setDetailKey(null)}
         profileOnly={profileOnly}
-        installers={installers}
       />
     </>
   );
