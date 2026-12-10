@@ -6,10 +6,10 @@ import {
 
   exportComplianceDocs,
   useComplianceDocs,
+  useComplianceDocumentTypes,
   useComplianceSummary,
   useDeleteComplianceDoc,
   useRenewComplianceDoc,
-  useSetComplianceDocFileUrl,
   useSetComplianceDocReminder,
   useUpdateComplianceDoc,
 } from "@truckmoov/api/fleet";
@@ -20,7 +20,7 @@ import {
   AlertTriangle, Bell, CalendarIcon, CheckCircle, Clock, Download, Edit, Eye, File, FileText, Loader2, MoreHorizontal, Search, Shield, SlidersHorizontal, Trash2, Truck, Upload, X,
 } from "lucide-react";
 import {
-  useEffect, useMemo, useRef, useState,
+  useEffect, useRef, useState,
 } from "react";
 import { toast } from "sonner";
 import {
@@ -147,7 +147,7 @@ export function ComplianceTab() {
   const isSummaryLoading = summaryQuery.isLoading && !summaryQuery.data;
 
   const deleteMutation = useDeleteComplianceDoc();
-  const setFileUrlMutation = useSetComplianceDocFileUrl();
+  const documentTypesQuery = useComplianceDocumentTypes();
   const renewMutation = useRenewComplianceDoc();
   const setReminderMutation = useSetComplianceDocReminder();
   const updateDocMutation = useUpdateComplianceDoc();
@@ -264,6 +264,10 @@ export function ComplianceTab() {
     renewalFile,
     setRenewalFile,
   ] = useState<File | null>(null);
+  const [
+    renewalExpiry,
+    setRenewalExpiry,
+  ] = useState<Date | undefined>(undefined);
   const renewalFileInputRef = useRef<HTMLInputElement>(null);
 
   const filteredDocuments = documents.filter((doc) => {
@@ -313,10 +317,7 @@ export function ComplianceTab() {
     }
   };
 
-  const documentTypes = useMemo(
-    () => Array.from(new Set(documents.map(d => d.documentType))).filter(Boolean),
-    [documents],
-  );
+  const documentTypes = documentTypesQuery.data?.data ?? [];
 
   const handleViewDocument = (doc: ComplianceDocument) => {
     setSelectedDocument(doc);
@@ -370,22 +371,26 @@ export function ComplianceTab() {
   const handleRenewalSubmit = async () => {
     if (!selectedDocument)
       return;
-    if (!renewalFile) {
-      toast.error("Upload the renewed document before renewing");
+    if (!renewalFile || !renewalExpiry) {
+      toast.error("Upload the renewed document and enter its new expiry date");
       return;
     }
 
     setIsUploading(true);
     try {
       const uploadedFile = await uploadComplianceFile(renewalFile);
-      await setFileUrlMutation.mutateAsync({
+      // The file goes on the new record only; the superseded one keeps the document that was in force.
+      await renewMutation.mutateAsync({
         id: selectedDocument.id,
-        fileUrl: uploadedFile.fileUrl,
-        fileSize: uploadedFile.fileSize,
+        data: {
+          expiryDate: toDateParam(renewalExpiry),
+          fileUrl: uploadedFile.fileUrl,
+          fileSize: uploadedFile.fileSize,
+        },
       });
-      await renewMutation.mutateAsync({ id: selectedDocument.id });
       setIsRenewalDialogOpen(false);
       setRenewalFile(null);
+      setRenewalExpiry(undefined);
       setSelectedDocument(null);
       toast.success("Document renewed");
     }
@@ -449,7 +454,7 @@ export function ComplianceTab() {
               <div className="p-4 flex items-center gap-3">
                 <FileText className="h-5 w-5 text-primary" />
                 <div>
-                  <p className="text-xs text-muted-foreground">Total Vehicle Licences</p>
+                  <p className="text-xs text-muted-foreground">Total Documents</p>
                   <p className="text-2xl font-bold">{isSummaryLoading ? "-" : stats.total}</p>
                 </div>
               </div>
@@ -486,7 +491,7 @@ export function ComplianceTab() {
                 <Shield className="h-5 w-5 text-primary" />
                 <div>
                   <p className="text-xs text-muted-foreground">Compliance Rate</p>
-                  <p className="text-2xl font-bold">{isSummaryLoading ? "-" : `${stats.complianceRate}%`}</p>
+                  <p className="text-2xl font-bold">{isSummaryLoading || stats.total === 0 ? "-" : `${stats.complianceRate}%`}</p>
                 </div>
               </div>
             </div>
@@ -499,7 +504,7 @@ export function ComplianceTab() {
                 <div className="flex items-center gap-3">
                   <AlertTriangle className="h-5 w-5 text-destructive" />
                   <div>
-                    <p className="font-medium text-destructive">{`${stats.expired} vehicle licence(s) have expired`}</p>
+                    <p className="font-medium text-destructive">{`${stats.expired} compliance document(s) have expired`}</p>
                     <p className="text-sm text-muted-foreground">Immediate action required to maintain compliance</p>
                   </div>
                 </div>
@@ -514,9 +519,9 @@ export function ComplianceTab() {
                 <div>
                   <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
                     <FileText className="h-5 w-5 text-primary" />
-                    {`Vehicle Licences (${filteredDocuments.length})`}
+                    {`Compliance Documents (${filteredDocuments.length})`}
                   </h3>
-                  <p className="text-sm text-muted-foreground mt-1">Vehicle licence validity and expiry dates.</p>
+                  <p className="text-sm text-muted-foreground mt-1">Vehicle document validity and expiry dates.</p>
                 </div>
                 <Button
                   variant="outline"
@@ -913,7 +918,7 @@ export function ComplianceTab() {
                                   : (
                                       <span className={cn(
                                         "font-medium",
-                                        daysLeft < 0 ? "text-destructive" : daysLeft <= 30 ? "text-warning" : "text-success",
+                                        doc.status === "expired" ? "text-destructive" : doc.status === "expiring" ? "text-warning" : "text-success",
                                       )}
                                       >
                                         {daysLeft < 0 ? `${Math.abs(daysLeft)} days overdue` : `${daysLeft} days`}
@@ -1019,7 +1024,7 @@ export function ComplianceTab() {
             <div className="space-y-4 py-4">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label className="text-muted-foreground text-xs">Entity Name</Label>
+                  <Label className="text-muted-foreground text-xs">Document Name</Label>
                   <p className="font-medium">{selectedDocument.documentName}</p>
                 </div>
                 <div>
@@ -1125,9 +1130,35 @@ export function ComplianceTab() {
                     </>
                   )}
             </div>
-            <p className="text-sm text-muted-foreground">
-              This will extend the expiry date by 1 year from today.
-            </p>
+            <div className="space-y-2">
+              <Label>New Expiry Date</Label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className={cn(
+                      "w-full justify-start text-left font-normal",
+                      !renewalExpiry && "text-muted-foreground",
+                    )}
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {renewalExpiry ? formatDate(renewalExpiry) : "The expiry date on the renewed document"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent
+                  className="w-auto p-0"
+                  align="start"
+                >
+                  <Calendar
+                    mode="single"
+                    selected={renewalExpiry}
+                    onSelect={setRenewalExpiry}
+                    initialFocus
+                    className={cn("p-3 pointer-events-auto")}
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
           </div>
           <DialogFooter>
             <Button
@@ -1135,6 +1166,7 @@ export function ComplianceTab() {
               onClick={() => {
                 setIsRenewalDialogOpen(false);
                 setRenewalFile(null);
+                setRenewalExpiry(undefined);
               }}
             >
               Cancel
@@ -1142,7 +1174,7 @@ export function ComplianceTab() {
             <Button
               variant="gradient"
               onClick={handleRenewalSubmit}
-              disabled={isUploading || !renewalFile}
+              disabled={isUploading || !renewalFile || !renewalExpiry}
             >
               {isUploading
                 ? (
