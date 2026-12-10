@@ -8,9 +8,12 @@ import {
 import {
   AUTH_QUERY_KEY,
   getSupportTicketAttachmentLink,
+  getSupportTicketOptionsQueryOptions,
   getSupportTicketQueryOptions,
 } from "@truckmoov/api/auth";
-import { getInitials } from "@truckmoov/app-core/utils/general-utils";
+import {
+  formatBytes, getInitials,
+} from "@truckmoov/app-core/utils/general-utils";
 import {
   formatRelative, formatWithPattern,
 } from "@truckmoov/app-core/utils/time-utils";
@@ -34,6 +37,7 @@ import { Label } from "@/components/shadcn/label";
 import { Separator } from "@/components/shadcn/separator";
 import {
   channelName,
+  formatTicketCategory,
   TICKET_BADGE, TICKET_PRIORITY, TICKET_STATUS,
 } from "@/features/help/utils/ticketBadges";
 import { cn } from "@/lib/utils";
@@ -46,12 +50,6 @@ type ViewTicketDialogProps = {
 function isImageAttachment(attachment: SupportTicketAttachment) {
   return attachment.contentType.startsWith("image/")
     || /\.(?:png|jpe?g|gif|webp|svg|bmp)$/i.test(attachment.filename);
-}
-
-function formatBytes(bytes: number) {
-  if (bytes < 1024)
-    return `${bytes} B`;
-  return `${(bytes / 1024).toFixed(0)} KB`;
 }
 
 // Links are signed for five minutes; refetch a little before that.
@@ -175,6 +173,7 @@ function TicketDetails({ detail }: { detail: SupportTicketDetail }) {
     attachments, ticket,
   } = detail;
   const priority = TICKET_PRIORITY[ticket.priority];
+  const categories = useQuery(getSupportTicketOptionsQueryOptions()).data?.data.categories;
   const reporterDisplay = ticket.reporterName ?? "Former user";
   const ticketAttachments = attachments.filter(a => !a.messageId);
 
@@ -194,10 +193,10 @@ function TicketDetails({ detail }: { detail: SupportTicketDetail }) {
       <div className="grid grid-cols-2 gap-x-6 gap-y-4">
         <div className="space-y-1">
           <Label className="text-[11px] uppercase tracking-wide text-muted-foreground">Category</Label>
-          <p className="text-sm font-medium capitalize">
-            {ticket.category.replace(
-              /_/g,
-              " ",
+          <p className="text-sm font-medium">
+            {formatTicketCategory(
+              ticket.category,
+              categories,
             )}
           </p>
         </div>
@@ -217,7 +216,7 @@ function TicketDetails({ detail }: { detail: SupportTicketDetail }) {
         </div>
         <div className="space-y-1">
           <Label className="text-[11px] uppercase tracking-wide text-muted-foreground">Channel</Label>
-          <p className="text-sm font-medium capitalize">{channelName(ticket)}</p>
+          <p className="text-sm font-medium">{channelName(ticket)}</p>
         </div>
         <div className="space-y-1">
           <Label className="text-[11px] uppercase tracking-wide text-muted-foreground">Reporter</Label>

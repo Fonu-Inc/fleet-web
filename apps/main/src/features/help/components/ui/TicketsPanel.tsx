@@ -6,7 +6,7 @@ import type {
   FilterField, FilterValues,
 } from "@/components/shadcn/table-toolbar";
 import {
-  useQuery, useQueryClient,
+  keepPreviousData, useQuery, useQueryClient,
 } from "@tanstack/react-query";
 import {
   getSupportTicketOptionsQueryOptions,
@@ -18,10 +18,12 @@ import {
   debounce, getInitials,
 } from "@truckmoov/app-core/utils/general-utils";
 import { browserTimeZone } from "@truckmoov/app-core/utils/time-utils";
+import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
 import {
   ArrowUpRight,
   CheckCircle2,
   CircleDot,
+  Clock,
   Download,
   Eye,
   Loader2,
@@ -61,7 +63,6 @@ function reporterName(ticket: SupportTicket) {
   return ticket.reporterName ?? "Former user";
 }
 
-/** The design's channel words: Device, SIM, Vehicle, Billing, WhatsApp, Web. */
 export function TicketsPanel({ showReporter }: {
   /** The design shows the Reporter column to enterprise roles, not to an owner-operator. */
   showReporter: boolean;
@@ -118,17 +119,31 @@ export function TicketsPanel({ showReporter }: {
     ],
   );
 
+  const {
+    page, pageSize, pagination,
+  } = useServerPagination([query]);
   const queryClient = useQueryClient();
   const {
     data, error, isLoading, refetch,
-  } = useQuery(getSupportTicketsQueryOptions(query));
+  } = useQuery({
+    ...getSupportTicketsQueryOptions({
+      params: {
+        ...query.params,
+        page,
+        limit: Math.min(
+          pageSize,
+          100,
+        ),
+      },
+    }),
+    placeholderData: keepPreviousData,
+  });
   const tickets = data?.data.tickets ?? [];
   const summaryQuery = useQuery(getSupportTicketsSummaryQueryOptions());
   const summary = summaryQuery.data?.data;
   const optionsQuery = useQuery(getSupportTicketOptionsQueryOptions());
   const options = optionsQuery.data?.data;
 
-  // Awaiting Response has no tile in the design; its tickets still count in Total.
   const kpis = [
     {
       label: "Total Tickets", value: summary?.total, icon: TicketIcon, accent: "text-foreground",
@@ -143,7 +158,10 @@ export function TicketsPanel({ showReporter }: {
       label: "Escalated", value: summary?.escalated, icon: ArrowUpRight, accent: "text-destructive",
     },
     {
-      label: "Closed", value: summary?.closed, icon: CheckCircle2, accent: "text-muted-foreground",
+      label: "Awaiting Response", value: summary?.awaitingResponse, icon: Clock, accent: "text-warning",
+    },
+    {
+      label: "Resolved / Closed", value: summary?.closed, icon: CheckCircle2, accent: "text-muted-foreground",
     },
   ];
 
@@ -177,13 +195,9 @@ export function TicketsPanel({ showReporter }: {
   const handleExport = async () => {
     setIsExporting(true);
     try {
-      // Export takes only status + search (TRU-FE-10 §E).
-      const {
-        status, search,
-      } = query.params;
       const blob = await queryClient.fetchQuery(getSupportTicketsExportQueryOptions({
         params: {
-          status, search, timezone: browserTimeZone(),
+          ...query.params, timezone: browserTimeZone(),
         },
       }));
       const url = URL.createObjectURL(blob as Blob);
@@ -252,7 +266,10 @@ export function TicketsPanel({ showReporter }: {
       accessorKey: "category",
       header: "Category",
       enableSorting: false,
-      cell: ({ row }) => formatTicketCategory(row.original.category),
+      cell: ({ row }) => formatTicketCategory(
+        row.original.category,
+        options?.categories,
+      ),
     },
     {
       accessorKey: "status",
@@ -327,7 +344,7 @@ export function TicketsPanel({ showReporter }: {
   return (
     <>
       <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {kpis.map((kpi) => {
             const Icon = kpi.icon;
             return (
@@ -357,7 +374,7 @@ export function TicketsPanel({ showReporter }: {
               <div>
                 <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display">All Tickets</h3>
                 <p className="text-sm text-muted-foreground">
-                  Browse, filter, and manage every support ticket logged on the platform.
+                  Browse, filter, and manage every support ticket your organisation has logged.
                 </p>
               </div>
               <Button
@@ -394,6 +411,7 @@ export function TicketsPanel({ showReporter }: {
               <DataTable
                 columns={ticketColumns}
                 data={tickets}
+                pagination={pagination(data?.data.total ?? 0)}
                 isLoading={isLoading}
                 isError={!!error}
                 errorMessage="Unable to load support tickets."

@@ -65,8 +65,13 @@ export const TICKET_PRIORITY: Record<SupportTicketPriority, {
   },
 };
 
-/** "device_tracking" -> "Device Tracking". */
-export function formatTicketCategory(category: string) {
+/** The label from GET /auth/support-tickets/options, else "device_tracking" -> "Device Tracking". */
+export function formatTicketCategory(category: string, options?: {
+  value: string; label: string;
+}[]) {
+  const label = options?.find(option => option.value === category)?.label;
+  if (label)
+    return label;
   return category.replace(
     /_/g,
     " ",
@@ -88,7 +93,7 @@ const CHANNEL_LABELS: Record<string, string> = {
 export function channelName(ticket: Pick<SupportTicket, "channel" | "otherChannel" | "contextType">) {
   const channel = ticket.channel ?? ticket.contextType;
   if (!channel || channel === "none")
-    return "Web";
+    return "-";
   if (channel === "other")
     return ticket.otherChannel || "Other";
   return CHANNEL_LABELS[channel] ?? formatTicketCategory(channel);

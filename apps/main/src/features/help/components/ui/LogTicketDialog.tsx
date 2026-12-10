@@ -4,6 +4,7 @@ import type {
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import {
+  getProfileQueryOptions,
   getSupportTicketOptionsQueryOptions,
   useAttachSupportTicketFiles,
   useCreateSupportTicket,
@@ -135,8 +136,12 @@ export function LogTicketDialog({
     setIsDragging,
   ] = useState(false);
 
-  // ponytail: AuthUser has no display name, so the reporter shows the email.
-  const reporterName = user?.email || "-";
+  const profileQuery = useQuery({
+    ...getProfileQueryOptions(),
+    enabled: showReporter,
+  });
+  const profile = profileQuery.data?.data?.profile as { fullName?: string } | undefined;
+  const reporterName = profile?.fullName?.trim() || user?.email || "-";
   const isSubmitting = createTicket.isPending || attachFiles.isPending;
   const channel = form.watch("channel");
 
