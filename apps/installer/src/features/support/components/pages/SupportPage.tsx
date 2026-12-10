@@ -5,6 +5,8 @@ import type {
   InstallerSupportTicket,
   InstallerSupportTicketStatus,
   SupportTicketPriority,
+  TicketFile,
+  TicketHistoryEvent,
 } from "@truckmoov/api/auth";
 import type {
   ElementType, ReactNode,
@@ -18,19 +20,21 @@ import {
   useInstallerProfile,
   useInstallerSupportTicket,
   useInstallerSupportTickets,
+  useReplyInstallerSupportTicket,
+  useUploadInstallerSupportTicketFiles,
 } from "@truckmoov/api/auth";
 import { debounce } from "@truckmoov/app-core/utils/general-utils";
-import {
-  formatDateInTimezone,
-  toDateParam,
-} from "@truckmoov/app-core/utils/time-utils";
+import { formatDateInTimezone } from "@truckmoov/app-core/utils/time-utils";
 import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
 import {
+  AlertTriangle,
+  Archive,
   ArrowLeft,
   CircleCheck,
   CircleDot,
   CircleHelp,
   ClipboardList,
+  Clock,
   Cpu,
   Download,
   Eye,
@@ -204,9 +208,15 @@ const URGENCY_LABELS: Record<SupportTicketPriority, string> = {
 const TITLE_PLACEHOLDER = "Briefly describe what you need help with";
 const DETAILS_PLACEHOLDER = "Device IMEI, vehicle registration, what you tried on site, readings you took...";
 const ATTACHMENT_TYPES = "image/*,.pdf,.doc,.docx,.txt";
-const CLOSED_JOB_STATUSES = new Set([
-  "completed",
-  "cancelled",
+const MAX_FILES = 5;
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+// Accepted jobs, open or finished; offers and unassigned jobs are left out.
+const TICKET_JOB_STATUSES = "scheduled,in_progress,overdue,issue_reported,completed";
+const TITLE_MAX = 120;
+const OTHER_CATEGORY_MAX = 64;
+const ANSWERED_STATUSES = new Set<InstallerSupportTicketStatus>([
+  "resolved",
+  "closed",
 ]);
 
 /**
@@ -242,14 +252,16 @@ type TicketDraft = {
   relatedJobId?: string;
   priority: SupportTicketPriority;
   details: string;
-  /** Extra lines for the description, such as a typed-in "Other" category. */
-  extra?: string;
+  /** With category "other": what it is about. */
+  otherCategory?: string;
+  files: File[];
 };
 
-/** POST /auth/installer/support/tickets, with the callback number from the profile. */
+/** POST /auth/installer/support/tickets, then its files, with the callback number from the profile. */
 function useSubmitTicket() {
   const phone = useInstallerProfile().data?.data.personal.phoneNumber ?? "";
   const createTicket = useCreateInstallerSupportTicket();
+  const uploadFiles = useUploadInstallerSupportTicketFiles();
 
   const submit = (draft: TicketDraft, onDone: () => void) => {
     if (draft.coded && !draft.issue) {
@@ -270,23 +282,36 @@ function useSubmitTicket() {
         data: {
           category: draft.category,
           issueCode: draft.coded ? draft.issue : undefined,
+          title: draft.title.trim() || undefined,
+          otherCategory: draft.otherCategory?.trim() || undefined,
           relatedJobId: draft.relatedJobId || undefined,
           priority: draft.priority,
-          // ponytail: the ticket API takes no title yet (it titles tickets itself), so the
-          // title, an uncoded chip label and any extra lines lead the description.
+          // An uncoded chip has no API field, so its label leads the description.
           description: [
-            draft.title.trim(),
             !draft.coded && draft.issue,
-            draft.extra,
             draft.details.trim(),
           ].filter(Boolean).join("\n\n"),
           callbackPhone: phone,
         },
       },
       {
-        onSuccess: () => {
-          toast.success("Support ticket submitted.");
-          onDone();
+        onSuccess: (res) => {
+          if (!draft.files.length) {
+            toast.success("Support ticket submitted.");
+            onDone();
+            return;
+          }
+          uploadFiles.mutate(
+            {
+              id: res.data.id,
+              files: draft.files,
+            },
+            {
+              onSuccess: () => toast.success("Support ticket submitted with its attachments."),
+              onError: error => toast.error(`Ticket submitted, but the attachments did not upload: ${error.message}`),
+              onSettled: onDone,
+            },
+          );
         },
         onError: error => toast.error(error.message),
       },
@@ -295,35 +320,52 @@ function useSubmitTicket() {
 
   return {
     submit,
-    pending: createTicket.isPending,
+    pending: createTicket.isPending || uploadFiles.isPending,
     phone,
   };
 }
 
-/**
- * The design's Attachments field: a native multi-file input and, under it, each picked file.
- *
- * ponytail: the ticket API takes no files yet, so picked files stay in the browser and are not
- * sent. Upload them with the ticket once POST /auth/installer/support/tickets accepts multipart.
- */
+/** Up to five files of at most 10 MB; anything else is refused with a toast. */
+function pickFiles(list: FileList | null) {
+  const files = Array.from(list ?? []);
+  if (files.length > MAX_FILES) {
+    toast.error(`Attach at most ${MAX_FILES} files.`);
+    return [];
+  }
+  const big = files.find(f => f.size > MAX_FILE_BYTES);
+  if (big) {
+    toast.error(`${big.name} is larger than 10 MB.`);
+    return [];
+  }
+  return files;
+}
+
+/** The Attachments field: up to five files, uploaded once the ticket is created. */
 function AttachmentsField({
-  files, onChange, showList = true,
+  files, onChange, showList = true, label = "Attachments",
 }: {
   files: File[];
   onChange: (files: File[]) => void;
   showList?: boolean;
+  label?: string;
 }) {
   const id = useId();
   return (
     <div className="space-y-2">
-      <Label htmlFor={id}>Attachments</Label>
+      <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
         type="file"
         multiple
         accept={ATTACHMENT_TYPES}
-        onChange={e => onChange(Array.from(e.target.files ?? []))}
+        onChange={(e) => {
+          const picked = pickFiles(e.target.files);
+          if (!picked.length)
+            e.target.value = "";
+          onChange(picked);
+        }}
       />
+      <p className="text-xs text-muted-foreground">Up to 5 files, 10 MB each.</p>
       {showList && files.length > 0 && (
         <div className="space-y-1">
           {files.map(f => (
@@ -527,8 +569,7 @@ function ReportIssue({ onSubmitted }: { onSubmitted: () => void }) {
             {" "}
             Field tips before you raise a ticket
           </CardTitle>
-          {/* The design's CardTitle adds this description to every card without one. */}
-          <CardDescription className="mt-1.5">Reported issues, support requests, and resolution progress.</CardDescription>
+          <CardDescription className="mt-1.5">Checks that often fix the problem on site.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-2 text-sm text-muted-foreground">
           {options?.fieldTips.length
@@ -554,9 +595,48 @@ function CategoryForm({
   const {
     server, chips, coded,
   } = useCategoryChips(category.key);
-  // ponytail: the first 100 jobs; add a search box when installers carry more.
-  const jobsQuery = useInstallerJobs({ limit: 100 });
-  const jobs = (jobsQuery.data?.data.items ?? []).filter(j => !CLOSED_JOB_STATUSES.has(j.status));
+  const [
+    jobSearchInput,
+    setJobSearchInput,
+  ] = useState("");
+  const [
+    jobSearch,
+    setJobSearch,
+  ] = useState("");
+  const applyJobSearch = useMemo(
+    () => debounce(
+      (v: string) => setJobSearch(v.trim()),
+      400,
+    ),
+    [],
+  );
+  useEffect(
+    () => () => applyJobSearch.cancel(),
+    [applyJobSearch],
+  );
+  const jobsQuery = useInstallerJobs({
+    scope: "all",
+    status: TICKET_JOB_STATUSES,
+    ...(jobSearch && { search: jobSearch }),
+    limit: 50,
+  });
+  const [
+    pickedJob,
+    setPickedJob,
+  ] = useState<{
+    id: string;
+    label: string;
+  }>();
+  const jobs = (jobsQuery.data?.data.items ?? []).map(j => ({
+    id: j.id,
+    label: [
+      j.jobNumber,
+      j.firstVehicle?.registrationNumber,
+      j.companyName,
+    ].filter(Boolean).join(" · "),
+  }));
+  if (pickedJob && !jobs.some(j => j.id === pickedJob.id))
+    jobs.unshift(pickedJob);
   const {
     submit, pending, phone,
   } = useSubmitTicket();
@@ -569,10 +649,7 @@ function CategoryForm({
     title,
     setTitle,
   ] = useState("");
-  const [
-    jobId,
-    setJobId,
-  ] = useState("none");
+  const jobId = pickedJob?.id ?? "none";
   const [
     priority,
     setPriority,
@@ -620,15 +697,24 @@ function CategoryForm({
             <Label>Title / Subject</Label>
             <Input
               value={title}
+              maxLength={TITLE_MAX}
               onChange={e => setTitle(e.target.value)}
               placeholder={TITLE_PLACEHOLDER}
             />
           </div>
           <div className="space-y-2">
             <Label>Related installation job (optional)</Label>
+            <Input
+              value={jobSearchInput}
+              onChange={(e) => {
+                setJobSearchInput(e.target.value);
+                applyJobSearch(e.target.value);
+              }}
+              placeholder="Search by job number, vehicle or company"
+            />
             <Select
               value={jobId}
-              onValueChange={setJobId}
+              onValueChange={v => setPickedJob(jobs.find(j => j.id === v))}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Select a job" />
@@ -656,13 +742,17 @@ function CategoryForm({
                     key={j.id}
                     value={j.id}
                   >
-                    {[
-                      j.jobNumber,
-                      j.firstVehicle?.registrationNumber,
-                      j.companyName,
-                    ].filter(Boolean).join(" · ")}
+                    {j.label}
                   </SelectItem>
                 ))}
+                {!jobsQuery.isLoading && !jobsQuery.isError && !jobs.length && (
+                  <SelectItem
+                    value="empty"
+                    disabled
+                  >
+                    No matching jobs
+                  </SelectItem>
+                )}
               </SelectContent>
             </Select>
           </div>
@@ -728,9 +818,10 @@ function CategoryForm({
                 issue,
                 coded,
                 title,
-                relatedJobId: jobId === "none" ? undefined : jobId,
+                relatedJobId: pickedJob?.id,
                 priority,
                 details,
+                files,
               },
               onSubmitted,
             )}
@@ -750,7 +841,7 @@ function LogTicketForm({ onClose }: { onClose: () => void }) {
   const [
     categoryKey,
     setCategoryKey,
-  ] = useState<"" | "other" | InstallerIssueType>("");
+  ] = useState<"" | InstallerIssueType>("");
   const [
     otherCategory,
     setOtherCategory,
@@ -775,9 +866,7 @@ function LogTicketForm({ onClose }: { onClose: () => void }) {
     files,
     setFiles,
   ] = useState<File[]>([]);
-  // ponytail: the API has no "other" category; an Other ticket goes out as My Account & Tools
-  // with the typed category in its description. Send "other" once the API takes it.
-  const apiCategory: InstallerIssueType | undefined = categoryKey === "other" ? "account_tools" : categoryKey || undefined;
+  const apiCategory = categoryKey || undefined;
   const {
     chips, coded,
   } = useCategoryChips(apiCategory);
@@ -793,6 +882,7 @@ function LogTicketForm({ onClose }: { onClose: () => void }) {
           <Label>Title</Label>
           <Input
             value={title}
+            maxLength={TITLE_MAX}
             onChange={e => setTitle(e.target.value)}
             placeholder={TITLE_PLACEHOLDER}
           />
@@ -828,6 +918,7 @@ function LogTicketForm({ onClose }: { onClose: () => void }) {
             <Label>Specify category</Label>
             <Input
               value={otherCategory}
+              maxLength={OTHER_CATEGORY_MAX}
               onChange={e => setOtherCategory(e.target.value)}
               placeholder="Enter the category"
             />
@@ -896,7 +987,8 @@ function LogTicketForm({ onClose }: { onClose: () => void }) {
               title,
               priority,
               details: message,
-              extra: isOther ? `Category: ${otherCategory.trim()}` : undefined,
+              otherCategory: isOther ? otherCategory : undefined,
+              files,
             },
             onClose,
           )}
@@ -939,12 +1031,7 @@ const DATE_TIME: Intl.DateTimeFormatOptions = {
   timeStyle: "short",
 };
 
-/**
- * GET /auth/installer/support/tickets. Search, status and a single priority or category go to the
- * server. ponytail: the API filters on one priority and one category and has no date filter, so
- * several ticked boxes and the Date Submitted range narrow the loaded page in the browser. Send
- * them as query params once the endpoint takes lists and dates.
- */
+/** GET /auth/installer/support/tickets, with every filter applied on the server. */
 function MyTickets() {
   const options = useInstallerOptions().data?.data;
   const zone = useInstallerDisplayPreferences().data?.data.timezone;
@@ -987,21 +1074,17 @@ function MyTickets() {
     params: {
       ...(status !== "all" && { status }),
       ...(search && { search }),
-      ...(applied.pri.length === 1 && { priority: applied.pri[0] }),
-      ...(applied.cat.length === 1 && { category: applied.cat[0] }),
+      ...(applied.pri.length && { priority: applied.pri.join(",") }),
+      ...(applied.cat.length && { category: applied.cat.join(",") }),
+      ...(applied.from && { createdFrom: applied.from }),
+      ...(applied.to && { createdTo: applied.to }),
       page: currentPage,
       limit: pageSize,
     },
   });
   const page = ticketsQuery.data?.data;
-  const tickets = (page?.items ?? []).filter((t) => {
-    if (applied.pri.length > 1 && !applied.pri.includes(t.priority))
-      return false;
-    if (applied.cat.length > 1 && !applied.cat.includes(t.category))
-      return false;
-    const day = toDateParam(t.createdAt);
-    return !(applied.from && day < applied.from) && !(applied.to && day > applied.to);
-  });
+  const tickets = page?.items ?? [];
+  const counts = page?.counts;
   const [
     openId,
     setOpenId,
@@ -1082,31 +1165,54 @@ function MyTickets() {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 2xl:grid-cols-7">
         <StatCard
           title="Total Tickets"
-          value={page?.counts.total ?? 0}
+          value={counts?.total ?? 0}
           icon={ClipboardList}
           loading={ticketsQuery.isLoading}
         />
         <StatCard
           title="Open"
-          value={page?.counts.open ?? 0}
+          value={counts?.open ?? 0}
           icon={CircleDot}
           loading={ticketsQuery.isLoading}
         />
         <StatCard
           title="In Progress"
-          value={page?.counts.inProgress ?? 0}
+          value={counts?.inProgress ?? 0}
           icon={Loader}
           variant="warning"
           loading={ticketsQuery.isLoading}
         />
         <StatCard
+          title="Awaiting Response"
+          value={counts?.waitingOnTenant ?? 0}
+          icon={Clock}
+          variant="warning"
+          loading={ticketsQuery.isLoading}
+        />
+        <StatCard
+          title="Escalated"
+          value={counts?.escalated ?? 0}
+          icon={AlertTriangle}
+          variant="danger"
+          loading={ticketsQuery.isLoading}
+        />
+        <StatCard
           title="Resolved"
-          value={page?.counts.closed ?? 0}
+          value={counts?.resolved ?? 0}
           icon={CircleCheck}
           variant="success"
+          loading={ticketsQuery.isLoading}
+        />
+        <StatCard
+          title="Closed"
+          value={Math.max(
+            0,
+            (counts?.closed ?? 0) - (counts?.resolved ?? 0),
+          )}
+          icon={Archive}
           loading={ticketsQuery.isLoading}
         />
       </div>
@@ -1353,11 +1459,23 @@ function Item({
   );
 }
 
-/**
- * GET /auth/installer/support/tickets/:id: the design's Ticket Details and Conversation tabs.
- * ponytail: the installer ticket API has no conversation and no `updatedAt` yet, so the reply box
- * is disabled (as on the design's sample tickets) and Ticket History shows only when it was raised.
- */
+const HISTORY_LABEL: Record<TicketHistoryEvent["type"], string> = {
+  raised: "Ticket raised",
+  reporter_replied: "You replied",
+  support_replied: "Support replied",
+  escalated: "Escalated",
+  resolved: "Resolved",
+  closed: "Closed",
+};
+
+function fileMeta(file: TicketFile) {
+  return `${(file.fileName.split(".").pop() || "file").toUpperCase()} · ${Math.max(
+    1,
+    Math.ceil(file.size / 1024),
+  )} KB`;
+}
+
+/** GET /auth/installer/support/tickets/:id: Ticket Details, and the Conversation with its reply box. */
 function TicketDialog({
   id, zone, onClose,
 }: {
@@ -1367,10 +1485,67 @@ function TicketDialog({
 }) {
   const ticketQuery = useInstallerSupportTicket(id);
   const ticket = ticketQuery.data?.data;
+  const reply = useReplyInstallerSupportTicket();
+  const uploadFiles = useUploadInstallerSupportTicketFiles();
   const [
     downloading,
     setDownloading,
   ] = useState<string>();
+  const [
+    draft,
+    setDraft,
+  ] = useState("");
+  const [
+    replyFiles,
+    setReplyFiles,
+  ] = useState<File[]>([]);
+  const [
+    fileInputKey,
+    setFileInputKey,
+  ] = useState(0);
+  const answered = !!ticket && ANSWERED_STATUSES.has(ticket.status);
+
+  function close() {
+    setDraft("");
+    setReplyFiles([]);
+    onClose();
+  }
+
+  function send() {
+    if (!id || !draft.trim())
+      return;
+    reply.mutate(
+      {
+        id,
+        message: draft.trim(),
+      },
+      {
+        onSuccess: (res) => {
+          const files = replyFiles;
+          setDraft("");
+          setReplyFiles([]);
+          setFileInputKey(k => k + 1);
+          const mine = res.data.messages.filter(m => m.author === "reporter").at(-1);
+          if (!files.length || !mine) {
+            toast.success("Reply sent.");
+            return;
+          }
+          uploadFiles.mutate(
+            {
+              id,
+              files,
+              messageId: mine.id,
+            },
+            {
+              onSuccess: () => toast.success("Reply sent with its attachments."),
+              onError: error => toast.error(`Reply sent, but the attachments did not upload: ${error.message}`),
+            },
+          );
+        },
+        onError: error => toast.error(error.message),
+      },
+    );
+  }
 
   async function download(attachmentId: string) {
     if (!id)
@@ -1399,7 +1574,7 @@ function TicketDialog({
   return (
     <Dialog
       open={!!id}
-      onOpenChange={o => !o && onClose()}
+      onOpenChange={o => !o && close()}
     >
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
@@ -1493,12 +1668,7 @@ function TicketDialog({
                             >
                               <div className="min-w-0">
                                 <p className="truncate text-sm font-medium">{a.fileName}</p>
-                                <p className="text-xs text-muted-foreground">
-                                  {`${(a.fileName.split(".").pop() || "file").toUpperCase()} · ${Math.max(
-                                    1,
-                                    Math.ceil(a.size / 1024),
-                                  )} KB`}
-                                </p>
+                                <p className="text-xs text-muted-foreground">{fileMeta(a)}</p>
                               </div>
                               <Button
                                 size="sm"
@@ -1516,9 +1686,26 @@ function TicketDialog({
                 </div>
                 <div className="rounded-xl border p-3">
                   <p className="text-xs font-medium uppercase text-muted-foreground">Ticket History</p>
-                  <p className="mt-2 text-sm">
-                    {`Created ${formatDateInTimezone(
-                      ticket.createdAt,
+                  <div className="mt-2 space-y-1.5">
+                    {ticket.history.map(h => (
+                      <p
+                        key={`${h.type}-${h.at}`}
+                        className="flex justify-between gap-3 text-sm"
+                      >
+                        <span>{HISTORY_LABEL[h.type]}</span>
+                        <span className="text-muted-foreground">
+                          {formatDateInTimezone(
+                            h.at,
+                            zone,
+                            DATE_TIME,
+                          )}
+                        </span>
+                      </p>
+                    ))}
+                  </div>
+                  <p className="mt-3 border-t pt-2 text-xs text-muted-foreground">
+                    {`Last updated ${formatDateInTimezone(
+                      ticket.updatedAt,
                       zone,
                       DATE_TIME,
                     )}`}
@@ -1528,26 +1715,78 @@ function TicketDialog({
               <TabsContent value="conversation">
                 <div className="space-y-3">
                   <div className="max-h-72 space-y-3 overflow-y-auto rounded-xl bg-muted/30 p-3">
-                    <div className="rounded-xl bg-background p-3 text-sm">
-                      <p>{ticket.description}</p>
+                    <div className="ml-8 rounded-xl bg-primary/10 p-3 text-sm">
+                      <p className="whitespace-pre-wrap">{ticket.description}</p>
                       <p className="mt-2 text-xs text-muted-foreground">
-                        {`Submitted ${formatDateInTimezone(
+                        {`You · ${formatDateInTimezone(
                           ticket.createdAt,
                           zone,
                           DATE_TIME,
                         )}`}
                       </p>
                     </div>
+                    {ticket.messages.map(m => (
+                      <div
+                        key={m.id}
+                        className={m.author === "reporter"
+                          ? "ml-8 rounded-xl bg-primary/10 p-3 text-sm"
+                          : "mr-8 rounded-xl bg-background p-3 text-sm"}
+                      >
+                        <p className="whitespace-pre-wrap">{m.body}</p>
+                        {m.attachments.map(a => (
+                          <Button
+                            key={a.id}
+                            size="sm"
+                            variant="link"
+                            className="h-auto gap-1.5 px-0"
+                            loading={downloading === a.id}
+                            onClick={() => download(a.id)}
+                          >
+                            <Paperclip className="h-3.5 w-3.5" />
+                            {`${a.fileName} (${fileMeta(a)})`}
+                          </Button>
+                        ))}
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          {`${m.author === "reporter" ? "You" : m.senderName} · ${formatDateInTimezone(
+                            m.createdAt,
+                            zone,
+                            DATE_TIME,
+                          )}`}
+                        </p>
+                      </div>
+                    ))}
                   </div>
-                  <Textarea
-                    placeholder="Reply to Fleet Pro support"
-                    rows={3}
-                    disabled
-                  />
-                  <Button disabled>
-                    <Send className="mr-2 h-4 w-4" />
-                    Send Reply
-                  </Button>
+                  {answered
+                    ? (
+                        <p className="rounded-xl border p-3 text-sm text-muted-foreground">
+                          {`This ticket is ${ticket.statusLabel.toLowerCase()}. Log a new ticket if you still need help.`}
+                        </p>
+                      )
+                    : (
+                        <>
+                          <Textarea
+                            placeholder="Reply to Fleet Pro support"
+                            rows={3}
+                            maxLength={5000}
+                            value={draft}
+                            onChange={e => setDraft(e.target.value)}
+                          />
+                          <AttachmentsField
+                            key={fileInputKey}
+                            label="Attach files (optional)"
+                            files={replyFiles}
+                            onChange={setReplyFiles}
+                          />
+                          <Button
+                            onClick={send}
+                            loading={reply.isPending || uploadFiles.isPending}
+                            disabled={!draft.trim()}
+                          >
+                            <Send className="mr-2 h-4 w-4" />
+                            Send Reply
+                          </Button>
+                        </>
+                      )}
                 </div>
               </TabsContent>
             </Tabs>

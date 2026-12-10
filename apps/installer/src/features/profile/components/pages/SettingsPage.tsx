@@ -1,14 +1,19 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import type { InstallerProfile } from "@truckmoov/api/auth";
+import type {
+  InstallerProfile, SessionTimeoutMinutes,
+} from "@truckmoov/api/auth";
 import type {
   ElementType, ReactNode,
 } from "react";
 import {
+  SESSION_TIMEOUT_MINUTES,
   useInstallerDisplayPreferences,
   useInstallerNotificationPreferences,
   useInstallerProfile,
   useInstallerWorkPreferences,
+  useRemoveInstallerProfilePhoto,
   useTwoFactor,
+  useUpdateInstallerDisplayPreferences,
   useUploadInstallerProfilePhoto,
 } from "@truckmoov/api/auth";
 import { TwoFactorSetupCard } from "@truckmoov/reusables/components/auth/TwoFactorSetupCard";
@@ -72,6 +77,10 @@ import { ProfileDetailsForm } from "../forms/ProfileDetailsForm";
 import { WorkPreferencesForm } from "../forms/WorkPreferencesForm";
 
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+
+function timeoutLabel(minutes: number) {
+  return minutes < 60 ? `${minutes} minutes` : `${minutes / 60} hour${minutes === 60 ? "" : "s"}`;
+}
 
 type SettingsTab = "profile" | "notifications" | "work";
 
@@ -288,11 +297,17 @@ function AccountSecurity() {
     dialog,
     setDialog,
   ] = useState<"2fa" | "password" | null>(null);
-  // ponytail: no session-timeout endpoint yet — kept in component state so the row matches appdemo.
-  const [
-    sessionTimeout,
-    setSessionTimeout,
-  ] = useState("60");
+  const display = useInstallerDisplayPreferences();
+  const updateDisplay = useUpdateInstallerDisplayPreferences();
+  const sessionTimeout = display.data?.data.sessionTimeoutMinutes;
+
+  const saveTimeout = (value: string) => updateDisplay.mutate(
+    { data: { sessionTimeoutMinutes: Number(value) as SessionTimeoutMinutes } },
+    {
+      onSuccess: () => toast.success(`You will be signed out after ${timeoutLabel(Number(value))} without activity.`),
+      onError: error => toast.error(error.message),
+    },
+  );
 
   return (
     <Section
@@ -316,19 +331,22 @@ function AccountSecurity() {
         description="Automatically sign out after a period of inactivity."
       >
         <Select
-          value={sessionTimeout}
-          onValueChange={setSessionTimeout}
+          value={sessionTimeout ? String(sessionTimeout) : undefined}
+          onValueChange={saveTimeout}
+          disabled={!sessionTimeout || updateDisplay.isPending}
         >
           <SelectTrigger className="w-[150px]">
-            <SelectValue />
+            <SelectValue placeholder={display.isError ? "Unavailable" : "Loading…"} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="15">15 minutes</SelectItem>
-            <SelectItem value="30">30 minutes</SelectItem>
-            <SelectItem value="60">1 hour</SelectItem>
-            <SelectItem value="120">2 hours</SelectItem>
-            <SelectItem value="240">4 hours</SelectItem>
-            <SelectItem value="480">8 hours</SelectItem>
+            {SESSION_TIMEOUT_MINUTES.map(m => (
+              <SelectItem
+                key={m}
+                value={String(m)}
+              >
+                {timeoutLabel(m)}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </Row>
@@ -375,6 +393,7 @@ function AccountSecurity() {
 
 function PhotoCard({ personal }: { personal: InstallerProfile["personal"] }) {
   const upload = useUploadInstallerProfilePhoto();
+  const remove = useRemoveInstallerProfilePhoto();
   const fileRef = useRef<HTMLInputElement>(null);
   const initials = `${personal.firstName[0] ?? ""}${personal.lastName[0] ?? ""}`.toUpperCase() || "IN";
 
@@ -440,14 +459,19 @@ function PhotoCard({ personal }: { personal: InstallerProfile["personal"] }) {
           {" "}
           Upload photo
         </Button>
-        {/* ponytail: the installer API has no way to delete a photo yet, so Remove is shown but disabled. */}
         {personal.photoUrl
           ? (
               <Button
                 variant="ghost"
                 className="ml-2"
-                disabled
-                title="Removing a profile picture is not available yet."
+                loading={remove.isPending}
+                onClick={() => remove.mutate(
+                  undefined,
+                  {
+                    onSuccess: () => toast.success("Profile picture removed."),
+                    onError: error => toast.error(error.message),
+                  },
+                )}
               >
                 Remove
               </Button>

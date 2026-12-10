@@ -51,12 +51,12 @@ const TYPES = [
   ],
 ] as const;
 
-// There is no SMS channel — alerts go by email and to the in-platform inbox only.
+// Email alerts also gate the SMS sent with each new job offer.
 const CHANNELS = [
   [
     "emailAlerts",
     "Email alerts",
-    "Receive alerts by email.",
+    "Receive alerts by email. New job offers also come by SMS while this is on.",
   ],
   [
     "inPlatformAlerts",

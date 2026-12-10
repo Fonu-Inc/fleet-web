@@ -18,6 +18,7 @@ import { MessageRow } from "@/features/jobs/components/ui/JobsTableCard";
 import {
   filterJobs, jobAddress,
 } from "@/features/jobs/utils/jobRows";
+import { installerJobStatusLabel } from "@/features/jobs/utils/jobStatus";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/shared/components/ui/Card";
@@ -59,6 +60,10 @@ export function OffersTableCard({
   );
   const scheduled = (j: InstallerJobListItem) => formatDayMonthYearTimeInTimezone(
     j.scheduledAt,
+    zone,
+  );
+  const created = (j: InstallerJobListItem) => formatDayMonthYearTimeInTimezone(
+    j.createdAt,
     zone,
   );
 
@@ -123,7 +128,7 @@ export function OffersTableCard({
               },
               {
                 header: "Status",
-                accessor: () => "Offered",
+                accessor: j => installerJobStatusLabel(j.status),
               },
               {
                 header: "Date Scheduled",
@@ -131,8 +136,7 @@ export function OffersTableCard({
               },
               {
                 header: "Date Created",
-                // ponytail: the jobs list has no creation date yet; fill once the API sends `createdAt`.
-                accessor: () => "",
+                accessor: created,
               },
             ]}
           />
@@ -184,10 +188,9 @@ export function OffersTableCard({
                   <TableCell>{jobAddress(j)}</TableCell>
                   <TableCell>{j.vehicleCount}</TableCell>
                   <TableCell>{j.deviceCount}</TableCell>
-                  <TableCell><InstallerJobStatusBadge status="assigned" /></TableCell>
+                  <TableCell><InstallerJobStatusBadge status={j.status} /></TableCell>
                   <TableCell>{scheduled(j)}</TableCell>
-                  {/* ponytail: the jobs list has no creation date yet; fill once the API sends `createdAt`. */}
-                  <TableCell>-</TableCell>
+                  <TableCell>{created(j)}</TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-2">
                       <Button

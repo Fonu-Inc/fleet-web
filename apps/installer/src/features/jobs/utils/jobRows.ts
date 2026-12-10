@@ -18,13 +18,7 @@ function searchText(job: InstallerJobListItem) {
   ].filter(Boolean).join(" ").toLowerCase();
 }
 
-/**
- * The design's job list filter: search, the "All Status" select and the scheduled-date range.
- *
- * ponytail: runs on the loaded rows (up to 100 per list) because a view spans several API
- * statuses and the API takes one. Move to the server once `GET /auth/installer/jobs` takes a
- * status list and a scheduled-date range.
- */
+/** The offers table's client filter: search, status and the scheduled-date range. */
 export function filterJobs(jobs: InstallerJobListItem[], {
   search, status, filters,
 }: {

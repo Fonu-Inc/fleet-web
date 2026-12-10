@@ -5,6 +5,7 @@ import type { ReportPeriod } from "@truckmoov/app-core/utils/time-utils";
 import type { LucideIcon } from "lucide-react";
 import {
   useAcceptInstallerJob,
+  useInstallerActivity,
   useInstallerDashboard,
   useInstallerDisplayPreferences,
   useInstallerProfile,
@@ -14,8 +15,9 @@ import {
   formatRelative,
   formatScheduleInTimezone,
   formatWithPattern,
-  isInReportPeriod,
+  reportPeriodDays,
 } from "@truckmoov/app-core/utils/time-utils";
+import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
 import {
   CalendarClock,
   CircleCheck,
@@ -39,6 +41,7 @@ import { toast } from "sonner";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { QueryState } from "@/components/QueryState";
 import { Button } from "@/components/shadcn/button";
+import { PaginationBar } from "@/components/shadcn/data-table";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { RejectOfferForm } from "@/features/jobs/components/forms/RejectOfferForm";
 import { InstallerJobStatusBadge } from "@/features/jobs/components/ui/InstallerJobStatusBadge";
@@ -77,16 +80,22 @@ function dashboardSubtitle(personal: InstallerProfile["personal"]) {
   ].filter(Boolean).join(" · ");
 }
 
-/**
- * The design app's installer dashboard (`/installer`). Everything comes from
- * GET /auth/installer/dashboard.
- *
- * ponytail: the report period filters Recent Activity only. The API's counters are all-time
- * and it takes no period, so the four KPIs ignore it; pass the period once the endpoint
- * accepts one.
- */
+/** The installer dashboard. The report period drives the KPIs, the chart and Recent Activity. */
 export default function DashboardPage() {
-  const dashboard = useInstallerDashboard();
+  const [
+    period,
+    setPeriod,
+  ] = useState<ReportPeriod>("overall");
+  const range = reportPeriodDays(period);
+  const dashboard = useInstallerDashboard(range);
+  const {
+    page: activityPage, pageSize: activityPageSize, pagination: activityPagination,
+  } = useServerPagination([period]);
+  const activityQuery = useInstallerActivity({
+    ...range,
+    page: activityPage,
+    limit: activityPageSize,
+  });
   const zone = useInstallerDisplayPreferences().data?.data.timezone ?? DEFAULT_ZONE;
   const personal = useInstallerProfile().data?.data.personal;
   const navigate = useNavigate();
@@ -94,10 +103,6 @@ export default function DashboardPage() {
   const {
     confirm, confirmDialog,
   } = useConfirmAction();
-  const [
-    period,
-    setPeriod,
-  ] = useState<ReportPeriod>("overall");
   const [
     rejecting,
     setRejecting,
@@ -136,15 +141,7 @@ export default function DashboardPage() {
 
   const data = dashboard.data?.data;
   const loading = dashboard.isLoading;
-  const activity = (data?.recentActivity ?? [])
-    .filter(a => isInReportPeriod(
-      a.occurredAt,
-      period,
-    ))
-    .slice(
-      0,
-      8,
-    );
+  const activity = activityQuery.data?.data;
 
   const acceptOffer = (job: DashboardJob) => confirm({
     title: "Accept installation offer?",
@@ -198,7 +195,7 @@ export default function DashboardPage() {
             value={`${data?.counters.successRate ?? 0}%`}
             icon={TrendingUp}
             variant="success"
-            changeLabel="completed workload"
+            changeLabel="of finished jobs completed"
             loading={loading}
           />
         </div>
@@ -307,7 +304,7 @@ export default function DashboardPage() {
         <Card>
           <CardHeader>
             <CardTitle>Installation Activity Over Time</CardTitle>
-            <CardDescription>Completed, in-progress, and scheduled installation activity.</CardDescription>
+            <CardDescription>Jobs completed, started and booked each month.</CardDescription>
           </CardHeader>
           <CardContent className="h-[300px]">
             {loading
@@ -368,18 +365,21 @@ export default function DashboardPage() {
                       <Area
                         type="monotone"
                         dataKey="completed"
+                        name="Completed"
                         stroke="hsl(var(--success))"
                         fill="url(#installerCompleted)"
                       />
                       <Area
                         type="monotone"
                         dataKey="inProgress"
+                        name="Started"
                         stroke="hsl(var(--warning))"
                         fill="transparent"
                       />
                       <Area
                         type="monotone"
                         dataKey="scheduled"
+                        name="Booked"
                         stroke="hsl(var(--primary))"
                         fill="transparent"
                       />
@@ -395,24 +395,29 @@ export default function DashboardPage() {
             <CardDescription className="mt-1.5">Recorded activity and changes, listed with their dates and details.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-0">
-            {loading
+            {activityQuery.isLoading
               ? <RowsSkeleton />
-              : activity.map(a => (
-                  <div
-                    key={`${a.jobId}-${a.type}-${a.occurredAt}`}
-                    className="flex gap-3 border-b py-3 last:border-0"
-                  >
-                    <span className="mt-1.5 h-2 w-2 rounded-full bg-primary" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium">{ACTIVITY_LABEL[a.type]}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {a.jobNumber}
-                        {" · "}
-                        {formatRelative(a.occurredAt)}
-                      </p>
-                    </div>
-                  </div>
-                ))}
+              : activityQuery.isError
+                ? <EmptyText text="Unable to load your activity." />
+                : !activity?.items.length
+                    ? <EmptyText text="No activity in this period." />
+                    : activity.items.map(a => (
+                        <div
+                          key={`${a.jobId}-${a.type}-${a.occurredAt}`}
+                          className="flex gap-3 border-b py-3 last:border-0"
+                        >
+                          <span className="mt-1.5 h-2 w-2 rounded-full bg-primary" />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-medium">{ACTIVITY_LABEL[a.type]}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {a.jobNumber}
+                              {" · "}
+                              {formatRelative(a.occurredAt)}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+            {!!activity?.total && <PaginationBar pagination={activityPagination(activity.total)} />}
           </CardContent>
         </Card>
       </div>
