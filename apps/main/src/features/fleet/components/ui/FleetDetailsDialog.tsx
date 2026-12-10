@@ -2,10 +2,11 @@ import type {
   FleetGroup, Vehicle,
 } from "@truckmoov/api/fleet";
 import type { CheckboxFilterValue } from "@/features/fleet/utils/checkboxFilter";
-import type { Vehicle as FormVehicle } from "@/types";
+import type { VehicleFormValues } from "@/features/fleet/utils/vehicleForm";
 import {
   useDeleteVehicle, useUpdateFleetGroup, useUpdateVehicle,
 } from "@truckmoov/api/fleet";
+import { formatDayMonthYear24h } from "@truckmoov/app-core/utils/time-utils";
 import {
   CalendarDays, CheckCircle2, Edit, Eye, Layers, MoreHorizontal, Plus, PowerOff, Search, ShieldAlert, Trash2, Truck, Wrench,
 } from "lucide-react";
@@ -192,7 +193,11 @@ export function FleetDetailsDialog({
   const count = (s: string) => assignedVehicles.filter(v => v.status === s).length;
   const kpis = [
     {
-      label: "Total Vehicles", value: assignedVehicles.length, icon: Layers, tone: "bg-primary/10 text-primary",
+      label: "Total Vehicles",
+      value: assignedVehicles.length,
+      note: count("decommissioned") > 0 ? `incl. ${count("decommissioned")} decommissioned` : null,
+      icon: Layers,
+      tone: "bg-primary/10 text-primary",
     },
     {
       label: "Active", value: count("active"), icon: CheckCircle2, tone: "bg-success/10 text-success",
@@ -212,12 +217,15 @@ export function FleetDetailsDialog({
     setSelectedVehicle(null);
   };
 
-  const handleEdit = (updated: Partial<FormVehicle>) => {
+  const handleEdit = (updated: VehicleFormValues) => {
     if (!editVehicle)
       return;
     updateVehicle.mutate(
       {
-        id: editVehicle.id, data: toVehicleUpdate(updated),
+        id: editVehicle.id, data: toVehicleUpdate(
+          updated,
+          editVehicle,
+        ),
       },
       {
         onSuccess: () => {
@@ -289,7 +297,7 @@ export function FleetDetailsDialog({
                   {" "}
                   Created
                   {" "}
-                  {fleet ? new Date(fleet.createdAt).toLocaleDateString() : "-"}
+                  {fleet ? formatDayMonthYear24h(fleet.createdAt) : "-"}
                 </Badge>
               </div>
             </DialogDescription>
@@ -327,6 +335,7 @@ export function FleetDetailsDialog({
                   <div className="min-w-0">
                     <p className="text-xs text-muted-foreground truncate">{k.label}</p>
                     <p className="text-xl font-semibold truncate">{k.value}</p>
+                    {"note" in k && k.note && <p className="text-xs text-muted-foreground truncate">{k.note}</p>}
                   </div>
                 </div>
               </div>
@@ -389,6 +398,7 @@ export function FleetDetailsDialog({
                     <SelectItem value="active">Active</SelectItem>
                     <SelectItem value="inactive">Inactive</SelectItem>
                     <SelectItem value="maintenance">In Maintenance</SelectItem>
+                    <SelectItem value="decommissioned">Decommissioned</SelectItem>
                   </SelectContent>
                 </Select>
                 <CheckboxGroupsFilter

@@ -125,18 +125,25 @@ export type CapacityUnitsResponse = ServerResponse<{
   default: CapacityUnit
 }>
 
+export type VehiclePurchaseType = 'new' | 'used'
+
 export type VehicleInput = {
   model: string
   plateNumber?: string
   registrationNumber?: string
   vin?: string
   make?: string
-  year?: number
+  /** null clears a stored value. */
+  year?: number | null
   type?: VehicleType
   fuelType?: FuelType
-  capacity?: number
+  capacity?: number | null
   capacityUnit?: CapacityUnit
   status?: VehicleStatus
+  engineNumber?: string | null
+  color?: string | null
+  engineCapacityCc?: number | null
+  purchaseType?: VehiclePurchaseType | null
 }
 
 export type CreateVehiclePayload = {
@@ -1059,6 +1066,8 @@ export type MaintenanceRecordsQuery = {
     priority?: MaintenanceRecordPriority
     maintenanceType?: string
     search?: string
+    costMin?: number
+    costMax?: number
   }
 }
 
@@ -1066,6 +1075,8 @@ export type CreateMaintenanceRecordPayload = {
   data: {
     vehicleId: string
     maintenanceType: string
+    serviceCategory?: string | null
+    workshop?: string | null
     description?: string | null
     status?: MaintenanceRecordStatus
     priority: MaintenanceRecordPriority
@@ -1074,7 +1085,7 @@ export type CreateMaintenanceRecordPayload = {
     technician?: string | null
     notes?: string | null
     cost?: number | null
-    currency?: string
+    currency?: 'NGN'
   }
 }
 
@@ -1102,6 +1113,7 @@ export type MaintenanceProfilesQuery = {
     nextDueDateTo?: string
     currentMileageMin?: number
     currentMileageMax?: number
+    search?: string
   }
 }
 
@@ -1331,7 +1343,14 @@ export type Vehicle = {
   status: VehicleStatus
   assignedDriverId: string | null
   assignedDriverName?: string | null
+  /** Latest fuel level the tracker reported, 0-100. */
   fuelLevelPercent?: number | null
+  /** Latest odometer reading the tracker reported, in km. */
+  odometerKm?: number | null
+  engineNumber?: string | null
+  color?: string | null
+  engineCapacityCc?: number | null
+  purchaseType?: VehiclePurchaseType | null
   /** When the vehicle was added (ISO 8601). */
   createdAt?: string
   gpsDevice: VehicleGpsDevice | null
@@ -1425,6 +1444,8 @@ export type FleetDevice = {
   signalStrength: number | null
   batteryLevel: number | null
   lastSeen: string | null
+  /** lastSeen against the tracking status timeout; set on listed devices. */
+  heartbeat?: 'online' | 'offline' | 'never_reported'
   assignedAt: string | null
   traccarDeviceId: string | null
   provisionStatus: DeviceProvisionStatus
@@ -1612,7 +1633,9 @@ export type MaintenanceRecord = {
   tenantId: string
   vehicleId: string
   vehicleRegistrationNumber?: string | null
+  vehiclePlateNumber?: string | null
   maintenanceType: string
+  serviceCategory?: string | null
   description: string | null
   status: MaintenanceRecordStatus
   priority: MaintenanceRecordPriority
@@ -2389,6 +2412,7 @@ export type RenewComplianceDocumentPayload = {
 
 export type ComplianceDocumentResponse = ServerResponse<ComplianceDocument>
 export type ComplianceDocumentListResponse = ServerResponse<ComplianceDocument[]>
+export type ComplianceDocumentTypesResponse = ServerResponse<string[]>
 export type ComplianceDocumentSummaryResponse = ServerResponse<ComplianceDocumentSummary>
 
 export type FleetStorageCategory = 'pod' | 'waybill' | 'compliance'

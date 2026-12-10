@@ -1,6 +1,6 @@
 import type { Vehicle as FleetApiVehicle } from "@truckmoov/api/fleet";
 import type { VehiclesFilterValue } from "@/features/fleet/components/ui/VehiclesFilterDialog";
-import type { Vehicle } from "@/types";
+import type { VehicleFormValues } from "@/features/fleet/utils/vehicleForm";
 import {
   keepPreviousData, useQuery,
 } from "@tanstack/react-query";
@@ -76,7 +76,7 @@ import {
 import { VehiclesFilterDialog } from "@/features/fleet/components/ui/VehiclesFilterDialog";
 import { FLEET_PAGE_SIZE } from "@/features/fleet/utils/useClientPage";
 import {
-  toVehicleFormValue, toVehicleUpdate,
+  toVehicleCreate, toVehicleFormValue, toVehicleUpdate,
 } from "@/features/fleet/utils/vehicleForm";
 import { useRequireSubscription } from "@/hooks/useRequireSubscription";
 import { cn } from "@/lib/utils";
@@ -245,27 +245,14 @@ export default function VehiclesPage() {
 
   const vehicles = vehiclesResp?.data ?? [];
 
-  const selectedVehicleFormValue = useMemo<Vehicle | null>(
+  const selectedVehicleFormValue = useMemo<VehicleFormValues | null>(
     () => (selectedVehicle ? toVehicleFormValue(selectedVehicle) : null),
     [selectedVehicle],
   );
 
-  const handleAddVehicle = async (newVehicle: Partial<Vehicle>) => {
+  const handleAddVehicle = async (newVehicle: VehicleFormValues) => {
     try {
-      await createVehicleMutation.mutateAsync({
-        data: {
-          plateNumber: newVehicle.plateNumber!,
-          registrationNumber: newVehicle.registrationNumber!,
-          vin: newVehicle.vin!,
-          make: newVehicle.make!,
-          model: newVehicle.model!,
-          year: newVehicle.year!,
-          type: newVehicle.type!,
-          capacity: newVehicle.capacity,
-          capacityUnit: newVehicle.capacityUnit,
-          status: "active",
-        },
-      });
+      await createVehicleMutation.mutateAsync({ data: toVehicleCreate(newVehicle) });
       toast.success("Vehicle added");
       setIsAddDialogOpen(false);
     }
@@ -286,13 +273,16 @@ export default function VehiclesPage() {
     }
   };
 
-  const handleEditVehicle = async (updatedVehicle: Partial<Vehicle>) => {
+  const handleEditVehicle = async (updatedVehicle: VehicleFormValues) => {
     if (!selectedVehicle)
       return;
     try {
       await updateVehicleMutation.mutateAsync({
         id: selectedVehicle.id,
-        data: toVehicleUpdate(updatedVehicle),
+        data: toVehicleUpdate(
+          updatedVehicle,
+          selectedVehicle,
+        ),
       });
       toast.success("Vehicle updated");
       setIsEditDialogOpen(false);
@@ -353,7 +343,7 @@ export default function VehiclesPage() {
   const hasActiveFilters = !!debouncedSearch || activeFilterCount > 0;
 
   const tileClass = "rounded-2xl surface-sleek text-card-foreground";
-  const statusLabel = (status: string) => (status === "maintenance" ? "In maintenance" : status);
+  const statusLabel = (status: string) => (status === "maintenance" ? "In maintenance" : status.charAt(0).toUpperCase() + status.slice(1));
 
   return (
     <>
@@ -390,6 +380,9 @@ export default function VehiclesPage() {
                   {kpiPending
                     ? <Skeleton className="mt-1 h-7 w-12" />
                     : <p className="text-xl font-bold mt-1 truncate">{statusCounts.all}</p>}
+                  {!kpiPending && statusCounts.decommissioned > 0 && (
+                    <p className="text-xs text-muted-foreground">{`incl. ${statusCounts.decommissioned} decommissioned`}</p>
+                  )}
                 </div>
               </div>
             </div>
@@ -717,7 +710,7 @@ export default function VehiclesPage() {
               Vehicle limit reached
             </DialogTitle>
             <DialogDescription>
-              {`Adding this vehicle takes your fleet beyond the Owner-Operator limit of ${allowance?.limit ?? 10} vehicles, so you would no longer be considered an Owner-Operator customer. To manage more than ${allowance?.limit ?? 10} vehicles, you will need to onboard as an Enterprise customer.`}
+              {`Your Owner-Operator plan allows ${allowance?.limit} active vehicles and all ${allowance?.limit} are active. To run more than ${allowance?.limit} active vehicles, you will need to onboard as an Enterprise customer.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="pt-2">

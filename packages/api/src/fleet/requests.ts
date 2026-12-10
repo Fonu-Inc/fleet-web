@@ -221,6 +221,7 @@ import type {
   ComplianceDocumentsQuery,
   ComplianceDocumentHistoryQuery,
   ComplianceDocumentListResponse,
+  ComplianceDocumentTypesResponse,
   ComplianceDocumentSummaryResponse,
   FleetStorageUsageResponse,
   ComplianceDocumentResponse,
@@ -1345,6 +1346,11 @@ export async function getComplianceDocumentHistory({ params }: ComplianceDocumen
 
 export async function getFleetStorageUsage() {
   const { data } = await axiosInstance.get<FleetStorageUsageResponse>('/fleet/storage/usage')
+  return data
+}
+
+export async function getComplianceDocumentTypes() {
+  const { data } = await axiosInstance.get<ComplianceDocumentTypesResponse>('/fleet/compliance/document-types')
   return data
 }
 

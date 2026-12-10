@@ -167,6 +167,7 @@ import {
   uploadDocument,
   getVehicleImportColumns,
   getComplianceDocs,
+  getComplianceDocumentTypes,
   getComplianceSummary,
   getFleetStorageUsage,
   createComplianceDoc,
@@ -1972,6 +1973,14 @@ export function useFleetStorageUsage() {
   return useQuery({
     queryKey: FLEET_QUERY_KEY.storageUsage,
     queryFn: () => getFleetStorageUsage(),
+  })
+}
+
+// Under complianceDocs so every document change refreshes it.
+export function useComplianceDocumentTypes() {
+  return useQuery({
+    queryKey: ['fleet', 'complianceDocs', 'types'],
+    queryFn: () => getComplianceDocumentTypes(),
   })
 }
 

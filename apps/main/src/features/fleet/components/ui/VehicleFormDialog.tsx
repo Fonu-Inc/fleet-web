@@ -1,4 +1,4 @@
-import type { Vehicle } from "@/types";
+import type { VehicleFormValues } from "@/features/fleet/utils/vehicleForm";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useCapacityUnits } from "@truckmoov/api/fleet";
 import { useEffect } from "react";
@@ -38,7 +38,15 @@ const CAPACITY_MAX = {
   pallets: 100,
 } as const;
 
+function optionalWholeNumber(min: number, max: number, message: string) {
+  return z.string().refine(
+    v => v.trim() === "" || (Number.isInteger(Number(v)) && Number(v) >= min && Number(v) <= max),
+    message,
+  );
+}
+
 const vehicleSchema = z.object({
+  requireYear: z.boolean(),
   plateNumber: z.string().min(
     1,
     "Plate number is required",
@@ -74,20 +82,18 @@ const vehicleSchema = z.object({
     50,
     "Model too long",
   ),
-  year: z.coerce.number().min(
+  year: optionalWholeNumber(
     1990,
-    "Year must be 1990 or later",
-  ).max(
     new Date().getFullYear() + 1,
-    "Invalid year",
+    `Year must be between 1990 and ${new Date().getFullYear() + 1}`,
   ),
   type: z.enum([
     "truck",
     "van",
     "trailer",
   ]),
-  capacity: z.coerce.number().min(
-    0,
+  capacity: z.string().refine(
+    v => v.trim() === "" || Number(v) >= 0,
     "Capacity must be positive",
   ),
   capacityUnit: z.enum([
@@ -96,10 +102,33 @@ const vehicleSchema = z.object({
     "tons",
     "m3",
     "pallets",
-  ]).default("tons"),
+  ]),
+  engineNumber: z.string().max(
+    50,
+    "Engine number too long",
+  ),
+  color: z.string().max(
+    40,
+    "Colour too long",
+  ),
+  engineCapacityCc: optionalWholeNumber(
+    1,
+    50000,
+    "Enter a whole number of cc, up to 50,000",
+  ),
+  purchaseType: z.enum([
+    "new",
+    "used",
+    "",
+  ]),
 }).superRefine((v, ctx) => {
+  if (v.requireYear && v.year.trim() === "") {
+    ctx.addIssue({
+      code: "custom", path: ["year"], message: "Year is required",
+    });
+  }
   const max = CAPACITY_MAX[v.capacityUnit];
-  if (v.capacity > max) {
+  if (v.capacity.trim() !== "" && Number(v.capacity) > max) {
     ctx.addIssue({
       code: "custom",
       path: ["capacity"],
@@ -129,13 +158,30 @@ const FALLBACK_UNITS: {
   },
 ];
 
-type VehicleFormData = z.infer<typeof vehicleSchema>;
+function emptyForm(unit: VehicleFormValues["capacityUnit"]): VehicleFormValues {
+  return {
+    requireYear: true,
+    plateNumber: "",
+    vin: "",
+    registrationNumber: "",
+    make: "",
+    model: "",
+    year: "",
+    type: "truck",
+    capacity: "",
+    capacityUnit: unit,
+    engineNumber: "",
+    color: "",
+    engineCapacityCc: "",
+    purchaseType: "",
+  };
+}
 
 type VehicleFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSubmit: (data: Partial<Vehicle>) => void;
-  vehicle?: Vehicle | null;
+  onSubmit: (data: VehicleFormValues) => void;
+  vehicle?: VehicleFormValues | null;
   title: string;
   isSubmitting?: boolean;
 };
@@ -150,49 +196,14 @@ export function VehicleFormDialog({
 }: VehicleFormDialogProps) {
   const { data: capacityUnitsResp } = useCapacityUnits();
   const defaultUnit = capacityUnitsResp?.data?.default ?? "tons";
-  const form = useForm<VehicleFormData>({
+  const form = useForm<VehicleFormValues>({
     resolver: zodResolver(vehicleSchema),
-    defaultValues: {
-      plateNumber: "",
-      vin: "",
-      registrationNumber: "",
-      make: "",
-      model: "",
-      year: new Date().getFullYear(),
-      type: "truck",
-      capacity: 0,
-      capacityUnit: "tons",
-    },
+    defaultValues: emptyForm("tons"),
   });
 
   useEffect(
     () => {
-      if (vehicle) {
-        form.reset({
-          plateNumber: vehicle.plateNumber ?? "",
-          vin: vehicle.vin,
-          registrationNumber: vehicle.registrationNumber,
-          make: vehicle.make,
-          model: vehicle.model,
-          year: vehicle.year,
-          type: vehicle.type,
-          capacity: vehicle.capacity,
-          capacityUnit: vehicle.capacityUnit ?? defaultUnit,
-        });
-      }
-      else {
-        form.reset({
-          plateNumber: "",
-          vin: "",
-          registrationNumber: "",
-          make: "",
-          model: "",
-          year: new Date().getFullYear(),
-          type: "truck",
-          capacity: 0,
-          capacityUnit: defaultUnit,
-        });
-      }
+      form.reset(vehicle ?? emptyForm(defaultUnit));
     },
     [
       vehicle,
@@ -202,7 +213,7 @@ export function VehicleFormDialog({
     ],
   );
 
-  const handleSubmit = (data: VehicleFormData) => {
+  const handleSubmit = (data: VehicleFormValues) => {
     onSubmit(data);
   };
 
@@ -211,7 +222,7 @@ export function VehicleFormDialog({
       open={open}
       onOpenChange={onOpenChange}
     >
-      <DialogContent className="sm:max-w-[500px]">
+      <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
@@ -320,7 +331,7 @@ export function VehicleFormDialog({
                 name="year"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel required>Year</FormLabel>
+                    <FormLabel required={!vehicle}>Year</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -409,6 +420,87 @@ export function VehicleFormDialog({
                     </FormItem>
                   );
                 }}
+              />
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <FormField
+                control={form.control}
+                name="engineNumber"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Engine No</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="OM501LA-123456"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="color"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Color</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="White"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <FormField
+                control={form.control}
+                name="engineCapacityCc"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Engine Capacity (cc)</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="number"
+                        placeholder="11946"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="purchaseType"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Type of Purchase</FormLabel>
+                    <Select
+                      onValueChange={field.onChange}
+                      value={field.value || undefined}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="new">New</SelectItem>
+                        <SelectItem value="used">Used</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
               />
             </div>
 
