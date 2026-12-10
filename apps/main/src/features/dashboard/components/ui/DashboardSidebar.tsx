@@ -72,6 +72,8 @@ const ROW_IDLE = "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-
 const ROW_GROUP = "w-full text-left";
 const ICON = "h-[18px] w-[18px] shrink-0";
 const FOOTER_ROW = "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors";
+// Icon-only rows sit on the rail's centre line, under the logo.
+const ROW_COLLAPSED = "justify-center px-0";
 
 /** Stable empty array for the pre-auth render, so `navItems` never changes identity. */
 const NO_ENTRIES: SidebarEntry[] = [];
@@ -112,11 +114,13 @@ function NavRowBase({
         ? cn(
             ROW,
             nested && ROW_NESTED,
+            collapsed && ROW_COLLAPSED,
             ROW_IDLE,
           )
         : ({ isActive }) => cn(
             ROW,
             nested && ROW_NESTED,
+            collapsed && ROW_COLLAPSED,
             isActive ? ROW_ACTIVE : ROW_IDLE,
           )}
     >
@@ -200,6 +204,7 @@ function NavGroupBase({
             to={group.items[0]?.href ?? "#"}
             className={cn(
               ROW,
+              ROW_COLLAPSED,
               childActive ? ROW_ACTIVE : ROW_IDLE,
             )}
           >
@@ -372,7 +377,11 @@ function DashboardSidebarBase() {
     return (
       <>
         {/* Logo Header */}
-        <div className="flex min-h-16 items-center border-b border-sidebar-border px-4 py-3">
+        <div className={cn(
+          "flex min-h-16 items-center border-b border-sidebar-border py-3",
+          collapsed ? "justify-center" : "px-4",
+        )}
+        >
           <div className="flex items-center gap-3 min-w-0">
             <Avatar className="h-10 w-10 rounded-lg">
               <AvatarFallback className="bg-primary shadow-mtn rounded-lg">
@@ -482,6 +491,7 @@ function DashboardSidebarBase() {
                   to="/help"
                   className={({ isActive }) => cn(
                     FOOTER_ROW,
+                    collapsed && ROW_COLLAPSED,
                     isActive ? ROW_ACTIVE : ROW_IDLE,
                   )}
                 >
@@ -498,6 +508,7 @@ function DashboardSidebarBase() {
                 onClick={logout}
                 className={cn(
                   FOOTER_ROW,
+                  collapsed && ROW_COLLAPSED,
                   "text-destructive/80 hover:bg-destructive/10 hover:text-destructive",
                 )}
               >
@@ -530,7 +541,8 @@ function FooterRow({
 
   return (
     <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      {/* The span keeps a NavLink's className function out of the Slot's merge, as in NavRow. */}
+      <TooltipTrigger asChild><span className="block">{children}</span></TooltipTrigger>
       <TooltipContent side="right">{label}</TooltipContent>
     </Tooltip>
   );
