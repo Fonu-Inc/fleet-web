@@ -179,24 +179,29 @@ export function RoutePreviewMap({
     [],
   );
 
+  // Callers pass a fresh array each render; only a real move should pan the map, or it jumps
+  // away from the drawn route whenever anything else on the form changes.
+  const centerKey = center ? L.latLng(center).toString() : "";
+  const centerRef = useRef(center);
+  centerRef.current = center;
   useEffect(
     () => {
-      if (center) {
+      if (centerRef.current) {
         mapRef.current?.setView(
-          center,
+          centerRef.current,
           zoom,
         );
       }
     },
     [
-      center,
+      centerKey,
       zoom,
     ],
   );
 
   useEffect(
     () => {
-      if (center)
+      if (centerKey)
         return;
 
       let isActive = true;
@@ -217,7 +222,7 @@ export function RoutePreviewMap({
       };
     },
     [
-      center,
+      centerKey,
       zoom,
     ],
   );
