@@ -108,40 +108,53 @@ type WizardStopMetadata = {
   deliveryDetails?: unknown;
 };
 
+/** The flat stops in metadata.stopOrder (the optimised visiting order) when it covers each exactly once. */
+function inVisitingOrder<T>(stops: T[], order: unknown): T[] {
+  if (!Array.isArray(order) || order.length !== stops.length)
+    return stops;
+  const seen = new Set(order);
+  if (seen.size !== stops.length || !order.every(i => Number.isInteger(i) && i >= 0 && i < stops.length))
+    return stops;
+  return order.map(i => stops[i as number]);
+}
+
 function intermediateStops(metadata: Record<string, unknown>): CreateJobStopPayload[] {
   const rows = Array.isArray(metadata.stops) ? metadata.stops as WizardStopMetadata[] : [];
-  return rows.flatMap((row) => {
-    if (row.kind === "pickup-delivery") {
-      return [
-        row.pickupAddress?.trim()
-          ? stopPayload(
+  return inVisitingOrder(
+    rows.flatMap((row) => {
+      if (row.kind === "pickup-delivery") {
+        return [
+          row.pickupAddress?.trim()
+            ? stopPayload(
+                {
+                  address: row.pickupAddress, latitude: row.pickupLat, longitude: row.pickupLng,
+                },
+                readDetails(row.pickupDetails),
+              )
+            : undefined,
+          row.deliveryAddress?.trim()
+            ? stopPayload(
+                {
+                  address: row.deliveryAddress, latitude: row.deliveryLat, longitude: row.deliveryLng,
+                },
+                readDetails(row.deliveryDetails),
+              )
+            : undefined,
+        ].filter((stop): stop is CreateJobStopPayload => stop !== undefined);
+      }
+      return row.address?.trim()
+        ? [
+            stopPayload(
               {
-                address: row.pickupAddress, latitude: row.pickupLat, longitude: row.pickupLng,
+                address: row.address, latitude: row.lat, longitude: row.lng,
               },
-              readDetails(row.pickupDetails),
-            )
-          : undefined,
-        row.deliveryAddress?.trim()
-          ? stopPayload(
-              {
-                address: row.deliveryAddress, latitude: row.deliveryLat, longitude: row.deliveryLng,
-              },
-              readDetails(row.deliveryDetails),
-            )
-          : undefined,
-      ].filter((stop): stop is CreateJobStopPayload => stop !== undefined);
-    }
-    return row.address?.trim()
-      ? [
-          stopPayload(
-            {
-              address: row.address, latitude: row.lat, longitude: row.lng,
-            },
-            readDetails(row.details),
-          ),
-        ]
-      : [];
-  });
+              readDetails(row.details),
+            ),
+          ]
+        : [];
+    }),
+    metadata.stopOrder,
+  );
 }
 
 /** Pickup, drop-off and in-between stops, each with the contact details typed for it. */

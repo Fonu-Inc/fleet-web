@@ -118,6 +118,9 @@ export function RoutePreviewMap({
   const mapRef = useRef<LeafletMap | null>(null);
   const markerRefs = useRef<L.Marker[]>([]);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
+  // The last framing applied, replayed when the container resizes: a map framed while its
+  // dialog step was still laying out keeps the wrong zoom otherwise.
+  const refitRef = useRef<(() => void) | null>(null);
   const onMapReadyRef = useRef(onMapReady);
 
   onMapReadyRef.current = onMapReady;
@@ -164,7 +167,10 @@ export function RoutePreviewMap({
       onMapReadyRef.current?.(map);
       // Dialogs and wizard steps change the container's size after mount; Leaflet leaves
       // untiled grey bands unless told.
-      const resizeObserver = new ResizeObserver(() => map.invalidateSize());
+      const resizeObserver = new ResizeObserver(() => {
+        map.invalidateSize();
+        refitRef.current?.();
+      });
       resizeObserver.observe(containerRef.current);
 
       return () => {
@@ -264,6 +270,7 @@ export function RoutePreviewMap({
       });
 
       if (fitMarkers && !selectedRoute) {
+        refitRef.current = null;
         if (markers.length === 1) {
           map.setView(
             markers[0].position,
@@ -274,8 +281,9 @@ export function RoutePreviewMap({
           );
         }
         else if (markers.length > 1) {
-          map.fitBounds(
-            L.latLngBounds(markers.map(marker => L.latLng(marker.position))),
+          const bounds = L.latLngBounds(markers.map(marker => L.latLng(marker.position)));
+          refitRef.current = () => map.fitBounds(
+            bounds,
             {
               padding: [
                 60,
@@ -283,6 +291,7 @@ export function RoutePreviewMap({
               ], maxZoom: 15,
             },
           );
+          refitRef.current();
         }
       }
     },
@@ -347,8 +356,9 @@ export function RoutePreviewMap({
         ),
       ]).addTo(map);
 
-      map.fitBounds(
-        L.latLngBounds(routes.length > 0 ? routes.flatMap(route => route.coordinates) : displayedRouteCoordinates),
+      const routeBounds = L.latLngBounds(routes.length > 0 ? routes.flatMap(route => route.coordinates) : displayedRouteCoordinates);
+      refitRef.current = () => map.fitBounds(
+        routeBounds,
         {
           padding: [
             70,
@@ -357,6 +367,7 @@ export function RoutePreviewMap({
           maxZoom: 16,
         },
       );
+      refitRef.current();
     },
     [
       displayedRouteCoordinates,

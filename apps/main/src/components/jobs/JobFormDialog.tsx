@@ -915,12 +915,16 @@ export function JobFormDialog({
       return out;
     });
     // Sent in visiting order: an optimised route can interleave pickups and deliveries.
-    const flatStops = inRouteOrder(
+    const visiting = inRouteOrder(
       keyedStops,
       routeOrder,
-    ).map(({
+    );
+    const flatStops = visiting.map(({
       key: _key, ...stop
     }) => stop);
+    // Positions in the entered flat list, in visiting order, so buildStopsPayload (which reads
+    // the stop groups above for their contact details) sends them in the same order.
+    metadata.stopOrder = visiting.map(stop => keyedStops.indexOf(stop));
     onSubmit({
       ...data, stops: flatStops, metadata, attachmentFiles: attachments,
     });

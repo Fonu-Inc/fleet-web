@@ -137,6 +137,38 @@ describe(
         ]);
       },
     );
+
+    it(
+      "sends the stops in the optimised visiting order",
+      () => {
+        const { stops } = buildStopsPayload(formData(
+          {},
+          {
+            stops: [
+              {
+                kind: "pickup-delivery", pickupAddress: "Ibadan", deliveryAddress: "Lokoja",
+              },
+              {
+                kind: "pickup-delivery", pickupAddress: "Ogbomosho", deliveryAddress: "Ilorin",
+              },
+            ],
+            stopOrder: [
+              0,
+              2,
+              3,
+              1,
+            ],
+          },
+        ));
+
+        expect(stops.map(stop => stop.address)).toEqual([
+          "Ibadan",
+          "Ogbomosho",
+          "Ilorin",
+          "Lokoja",
+        ]);
+      },
+    );
   },
 );
 
