@@ -36,20 +36,26 @@ export function bestStopOrder(dist: number[][], precedence: Array<[number, numbe
     1,
     -1,
   );
+  const keepsPrecedence = precedence.every(([
+    before,
+    after,
+  ]) => before < after);
   const visited = new Set<number>();
   const path = [0];
-  let best = identity;
-  let bestCost = routeCost(
-    dist,
-    identity,
-  );
+  let best: number[] | null = keepsPrecedence ? identity : null;
+  let bestCost = keepsPrecedence
+    ? routeCost(
+        dist,
+        identity,
+      )
+    : Number.POSITIVE_INFINITY;
 
   const visit = (cost: number) => {
-    if (cost >= bestCost)
+    if (best && cost >= bestCost)
       return;
     if (path.length === n - 1) {
       const total = cost + dist[path[path.length - 1]][n - 1];
-      if (total < bestCost) {
+      if (!best || total < bestCost) {
         bestCost = total;
         best = [
           ...path,
@@ -71,5 +77,5 @@ export function bestStopOrder(dist: number[][], precedence: Array<[number, numbe
   };
 
   visit(0);
-  return best;
+  return best ?? identity;
 }
