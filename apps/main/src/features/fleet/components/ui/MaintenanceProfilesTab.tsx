@@ -507,7 +507,7 @@ export function MaintenanceProfilesTab() {
       label: "Upcoming", value: stats.upcoming, className: statusColors.upcoming,
     },
     {
-      label: "Completed", value: stats.completed, className: statusColors.completed,
+      label: "Completed", value: stats.completed, className: statusColors.completed, title: "Serviced in the last 30 days",
     },
   ];
 
@@ -524,7 +524,7 @@ export function MaintenanceProfilesTab() {
                 )
               </CardTitle>
               <CardDescription className="mt-1">
-                Per-vehicle maintenance schedules, service intervals, next-due dates, and SLA targets.
+                Per-vehicle maintenance schedules, service intervals and next-due dates.
               </CardDescription>
               <div className="mt-2 flex flex-wrap gap-2">
                 {summaryBadges.map(badge => (
@@ -532,6 +532,7 @@ export function MaintenanceProfilesTab() {
                     key={badge.label}
                     variant="outline"
                     className={badge.className}
+                    title={"title" in badge ? badge.title : undefined}
                   >
                     {badge.label}
                     {": "}
@@ -576,7 +577,7 @@ export function MaintenanceProfilesTab() {
                 <SelectItem value="overdue">Overdue</SelectItem>
                 <SelectItem value="due">Due</SelectItem>
                 <SelectItem value="upcoming">Upcoming</SelectItem>
-                <SelectItem value="completed">Completed</SelectItem>
+                <SelectItem value="completed">Completed (last 30 days)</SelectItem>
               </SelectContent>
             </Select>
             <Popover

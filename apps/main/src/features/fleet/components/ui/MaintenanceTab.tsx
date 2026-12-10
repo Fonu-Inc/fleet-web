@@ -96,6 +96,7 @@ type MaintenanceFormState = {
   scheduledDate: string;
   priority: MaintenanceRecordPriority;
   technician: string;
+  workshop: string;
 };
 
 type MaintenanceRecordWithDisplay = MaintenanceRecord & { displayStatus: MaintenanceRecordDisplayStatus };
@@ -135,6 +136,7 @@ function buildDefaultRecord(): MaintenanceFormState {
     scheduledDate: "",
     priority: "medium",
     technician: "",
+    workshop: "",
   };
 }
 
@@ -145,10 +147,10 @@ function normalizeMaintenanceType(value: string | null | undefined): Maintenance
     : "preventive";
 }
 
-function formatCurrency(cost: number | null, currency: string | null | undefined) {
+function formatCurrency(cost: number | null) {
   if (cost === null || cost === undefined)
     return "-";
-  return `${currency || "NGN"} ${Number(cost).toLocaleString()}`;
+  return `NGN ${Number(cost).toLocaleString()}`;
 }
 
 /** The design app's table date, e.g. "Nov 08, 2026". */
@@ -301,9 +303,13 @@ export function MaintenanceTab() {
         status: statusFilter !== "all" ? (statusFilter as MaintenanceRecordDisplayStatus) : undefined,
         priority: priorityFilter !== "all" ? (priorityFilter as MaintenanceRecordPriority) : undefined,
         maintenanceType: typeFilter !== "all" ? typeFilter : undefined,
+        costMin: costMin === "" ? undefined : Number(costMin),
+        costMax: costMax === "" ? undefined : Number(costMax),
       },
     }),
     [
+      costMax,
+      costMin,
       debouncedSearch,
       priorityFilter,
       statusFilter,
@@ -390,20 +396,11 @@ export function MaintenanceTab() {
 
   const filteredRecords = useMemo<MaintenanceRecordWithDisplay[]>(
     () => {
-      return records
-        .map(record => ({
-          ...record, displayStatus: getRecordStatus(record),
-        }))
-        .filter((record) => {
-          const cost = Number(record.cost) || 0;
-          const minNum = costMin === "" ? null : Number(costMin);
-          const maxNum = costMax === "" ? null : Number(costMax);
-          return (minNum === null || cost >= minNum) && (maxNum === null || cost <= maxNum);
-        });
+      return records.map(record => ({
+        ...record, displayStatus: getRecordStatus(record),
+      }));
     },
     [
-      costMax,
-      costMin,
       getRecordStatus,
       records,
     ],
@@ -480,17 +477,15 @@ export function MaintenanceTab() {
     },
   ]);
 
+  // Only what the edit form shows, so saving never resets status, cost or completion.
   const buildRecordPayload = () => ({
     vehicleId: newRecord.vehicleId,
     maintenanceType: newRecord.type,
-    description: newRecord.category || null,
-    status: "scheduled" as const,
+    serviceCategory: newRecord.category || null,
     priority: newRecord.priority,
     scheduledDate: newRecord.scheduledDate || null,
-    completedDate: null,
-    cost: null,
-    currency: "NGN",
     technician: newRecord.technician || null,
+    workshop: newRecord.workshop || null,
     notes: newRecord.notes || null,
   });
 
@@ -514,11 +509,12 @@ export function MaintenanceTab() {
     setNewRecord({
       vehicleId: findVehicle(record.vehicleId)?.id ?? record.vehicleId,
       type: normalizeMaintenanceType(record.maintenanceType),
-      category: record.description || "",
+      category: record.serviceCategory || "",
       notes: record.notes || "",
       scheduledDate: toDateParam(record.scheduledDate),
       priority: record.priority || "medium",
       technician: record.technician || "",
+      workshop: record.workshop || "",
     });
     setIsEditDialogOpen(true);
   };
@@ -990,7 +986,7 @@ export function MaintenanceTab() {
                             <p className="font-medium whitespace-nowrap">{getVehicleName(record.vehicleId)}</p>
                             <p className="text-xs text-muted-foreground whitespace-nowrap">{getVehicleRegistration(record)}</p>
                           </TableCell>
-                          <TableCell className="whitespace-nowrap">{record.description || "-"}</TableCell>
+                          <TableCell className="whitespace-nowrap">{record.serviceCategory || "-"}</TableCell>
                           <TableCell className="capitalize">{record.maintenanceType || "-"}</TableCell>
                           <TableCell>
                             <div className={cn(
@@ -1139,12 +1135,17 @@ export function MaintenanceTab() {
                 <div className="space-y-1">
                   <p className="text-sm text-muted-foreground">Cost</p>
                   <p className="text-base font-semibold leading-tight">
-                    {formatCurrency(
-                      selectedRecord.cost,
-                      selectedRecord.currency,
-                    )}
+                    {formatCurrency(selectedRecord.cost)}
                   </p>
                 </div>
+                {selectedRecord.serviceCategory
+                  ? (
+                      <div className="space-y-1 sm:col-span-2">
+                        <p className="text-sm text-muted-foreground">Service Category</p>
+                        <p className="text-base font-semibold leading-tight">{selectedRecord.serviceCategory}</p>
+                      </div>
+                    )
+                  : null}
                 {selectedRecord.technician
                   ? (
                       <div className="space-y-1 sm:col-span-2">
@@ -1153,13 +1154,27 @@ export function MaintenanceTab() {
                       </div>
                     )
                   : null}
-                {selectedRecord.notes || selectedRecord.description
+                {selectedRecord.workshop
+                  ? (
+                      <div className="space-y-1 sm:col-span-2">
+                        <p className="text-sm text-muted-foreground">Workshop</p>
+                        <p className="text-base font-semibold leading-tight">{selectedRecord.workshop}</p>
+                      </div>
+                    )
+                  : null}
+                {selectedRecord.description
+                  ? (
+                      <div className="space-y-1 sm:col-span-2">
+                        <p className="text-sm text-muted-foreground">Description</p>
+                        <p className="text-base font-semibold leading-tight">{selectedRecord.description}</p>
+                      </div>
+                    )
+                  : null}
+                {selectedRecord.notes
                   ? (
                       <div className="space-y-1 sm:col-span-2">
                         <p className="text-sm text-muted-foreground">Notes</p>
-                        <p className="text-base font-semibold leading-tight">
-                          {selectedRecord.notes || selectedRecord.description}
-                        </p>
+                        <p className="text-base font-semibold leading-tight">{selectedRecord.notes}</p>
                       </div>
                     )
                   : null}
@@ -1311,6 +1326,16 @@ export function MaintenanceTab() {
                     ...newRecord, technician: event.target.value,
                   })}
                   placeholder="Enter technician's name"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Workshop</Label>
+                <Input
+                  value={newRecord.workshop}
+                  onChange={event => setNewRecord({
+                    ...newRecord, workshop: event.target.value,
+                  })}
+                  placeholder="Enter the workshop or garage"
                 />
               </div>
               <div className="space-y-2">
