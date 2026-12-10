@@ -416,7 +416,10 @@ export const CLAIM_TYPE_LABELS: Record<string, string> = {
   tax_identification_number: "Tax Identification Number",
   identification_number: "ID number",
   document_hash: "one of your uploaded files",
+  organization_name: "company name",
 };
+
+export const DUPLICATE_COMPANY_NAME_MESSAGE = "A company with this name already has an account or application. Contact support if this is your business.";
 
 export function describeClaims(claimTypes?: string[]) {
   const labels = (claimTypes ?? []).map(type => CLAIM_TYPE_LABELS[type] ?? type);

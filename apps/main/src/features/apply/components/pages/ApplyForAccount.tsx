@@ -78,6 +78,7 @@ import {
   applicationToDetails,
   businessDetailsSchemaFor,
   describeClaims,
+  DUPLICATE_COMPANY_NAME_MESSAGE,
   detailsToPayload,
   EMPTY_BUSINESS_DETAILS,
   normalizePhone,
@@ -485,6 +486,10 @@ export default function ApplyForAccount() {
 
   function applyDetailsError(error: unknown) {
     const err = error as ServerErrorResponse;
+    if (err.claimTypes?.length === 1 && err.claimTypes[0] === "organization_name") {
+      form.setError("organizationName", { message: DUPLICATE_COMPANY_NAME_MESSAGE });
+      return;
+    }
     const claims = describeClaims(err.claimTypes);
     if (claims) {
       setSaveError(claims);
