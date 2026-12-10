@@ -15,6 +15,14 @@ brew install k6                   # macOS
 
 Chrome or Chromium must be installed. Set `K6_BROWSER_HEADLESS=false` to watch a run.
 
+Without Chrome, point k6 at Microsoft Edge (also Chromium) with `K6_BROWSER_EXECUTABLE_PATH`.
+In PowerShell (launching Edge this way from Git Bash failed):
+
+```powershell
+$env:K6_BROWSER_EXECUTABLE_PATH = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+pnpm test:k6:landing
+```
+
 ## Run
 
 Start the app(s) first (`pnpm dev:main`, `pnpm dev:admin`, `pnpm dev:installer`,
