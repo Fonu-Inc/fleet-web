@@ -226,6 +226,7 @@ import type {
   CreateComplianceDocumentPayload,
   CreateMaintenanceProfilePayload,
   FleetOverviewResponse,
+  FleetOverviewQuery,
   UpdateComplianceDocumentPayload,
   PublicTrack,
   ShareVehicleLocationPayload,
@@ -490,8 +491,10 @@ export async function deleteViolationRule({ id }: { id: string }) {
   return data
 }
 
-export async function getViolations({ entity, periodDays }: ViolationsQuery) {
-  const { data } = await axiosInstance.get<ViolationSummaryResponse>('/fleet/violations', { params: { entity, period_days: periodDays } })
+export async function getViolations({ entity, periodDays, from, to, vehicleId, driverId, severity, search, page, limit }: ViolationsQuery) {
+  const { data } = await axiosInstance.get<ViolationSummaryResponse>('/fleet/violations', {
+    params: { entity, period_days: periodDays, from, to, vehicle_id: vehicleId, driver_id: driverId, severity, search: search || undefined, page, limit },
+  })
   return data
 }
 
@@ -1417,8 +1420,8 @@ export async function verifyAuditChain() {
 
 // ─── Overview ─────────────────────────────────────────────────────────────────
 
-export async function getFleetOverview() {
-  const { data } = await axiosInstance.get<FleetOverviewResponse>('/fleet/overview')
+export async function getFleetOverview(query?: FleetOverviewQuery) {
+  const { data } = await axiosInstance.get<FleetOverviewResponse>('/fleet/overview', { params: query })
   return data
 }
 

@@ -211,6 +211,7 @@ import type {
   AlertsQuery,
   ViolationRuleEntity,
   ViolationsQuery,
+  FleetOverviewQuery,
   AuditLogQuery,
   ComplianceDocumentHistoryQuery,
   DeviceSetupRequestsQuery,
@@ -398,10 +399,11 @@ function replaceCachedRow<T extends { id: string }>(root: readonly unknown[], ro
 
 // ─── queryOptions factories ───────────────────────────────────────────────────
 
-export function getFleetOverviewQueryOptions() {
+export function getFleetOverviewQueryOptions(query?: FleetOverviewQuery) {
   return queryOptions({
-    queryKey: FLEET_QUERY_KEY.overview,
-    queryFn: getFleetOverview,
+    queryKey: [...FLEET_QUERY_KEY.overview, query?.from ?? '', query?.to ?? ''],
+    queryFn: () => getFleetOverview(query),
+    placeholderData: keepPreviousData,
   })
 }
 
@@ -1049,8 +1051,8 @@ export function getAuditChainVerificationQueryOptions() {
 
 // ─── useQuery hooks ────────────────────────────────────────────────────────────
 
-export function useFleetOverview() {
-  return useQuery(getFleetOverviewQueryOptions())
+export function useFleetOverview(query?: FleetOverviewQuery) {
+  return useQuery(getFleetOverviewQueryOptions(query))
 }
 
 export function useVehicles(payload?: VehiclesQuery) {
@@ -2245,11 +2247,15 @@ export function useDeleteViolationRule() {
 }
 
 export function getViolationsQueryOptions(query: ViolationsQuery) {
-  return queryOptions({ queryKey: [...FLEET_QUERY_KEY.violations, query.entity, query.periodDays ?? 30], queryFn: () => getViolations(query) })
+  return queryOptions({
+    queryKey: [...FLEET_QUERY_KEY.violations, query],
+    queryFn: () => getViolations(query),
+    placeholderData: keepPreviousData,
+  })
 }
 
-export function useViolations(query: ViolationsQuery) {
-  return useQuery(getViolationsQueryOptions(query))
+export function useViolations(query: ViolationsQuery, enabled = true) {
+  return useQuery({ ...getViolationsQueryOptions(query), enabled })
 }
 
 export function useSetViolationStatus() {

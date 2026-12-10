@@ -60,7 +60,8 @@ to reach for it. This is the quick index:
 `endOfYear`, `atHour`
 
 **Reporting** — `getDateRange`; `REPORT_PERIOD_OPTIONS`, `ReportPeriod`, `getReportPeriodRange`,
-`isInReportPeriod` (the partner/installer portals' "Overall / Today / This Week…" select)
+`isInReportPeriod` (the partner/installer portals' "Overall / Today / This Week…" select),
+`reportPeriodBounds` (the same period as `{ from, to }` ISO query params; `to` is exclusive)
 
 **Timezones** — `TIMEZONES`, `DEFAULT_TIMEZONE`, `getTimezoneLabel`,
 `formatDateInTimezone`, `formatTimeInTimezone`, `formatDateOnlyInTimezone`,

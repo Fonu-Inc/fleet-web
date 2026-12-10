@@ -14,6 +14,8 @@ import type {
   VehicleLocationHistoryQuery,
   VehicleLocationHistoryResponse,
   VehicleLocationsResponse,
+  VehicleTrailsQuery,
+  VehicleTrailsResponse,
 } from './types'
 
 // ─── Device detail — queries ──────────────────────────────────────────────────
@@ -51,6 +53,14 @@ export async function getVehicleLocationHistory({ vehicleId, limit }: VehicleLoc
   const { data } = await axiosInstance.get<ServerResponse<VehicleLocationHistoryResponse>>(
     `/tracking/vehicles/${vehicleId}/history`,
     { params: { limit } },
+  )
+  return data.data
+}
+
+export async function getVehicleTrails({ vehicleIds, since }: VehicleTrailsQuery) {
+  const { data } = await axiosInstance.post<ServerResponse<VehicleTrailsResponse>>(
+    '/tracking/vehicles/history/batch',
+    { vehicle_ids: vehicleIds, since },
   )
   return data.data
 }

@@ -1422,6 +1422,8 @@ export type DevicesSummary = {
   unassigned: number
   configured: number
   suspended: number
+  /** online, offline, suspended and decommissioned partition total. */
+  decommissioned?: number
   allowance?: VehicleAllowance | null
 }
 
@@ -1586,6 +1588,7 @@ export type MaintenanceRecord = {
   cost: number | null
   currency: string
   technician: string | null
+  workshop?: string | null
   notes: string | null
   createdAt: string
   updatedAt: string
@@ -2362,7 +2365,12 @@ export type FleetStorageUsageResponse = ServerResponse<{ categories: StorageCate
 
 export type FleetOverviewCards = {
   totalVehicles: number
+  /** Every vehicle but the decommissioned ones. */
+  totalVehiclesInService: number
+  /** Jobs created in the requested period (all time without one). */
   totalJobs: number
+  /** False when dispatch could not be read: totalJobs and the jobs list are not real figures then. */
+  jobsAvailable: boolean
   totalDrivers: number
   revenueThisMonthNgn: number
 }
@@ -2404,6 +2412,8 @@ export type FleetOverviewJobItem = {
   dropoffAddress: string
   amountNgn: number
   createdAt: string
+  /** Start of the planned pickup window. */
+  pickupStart: string | null
 }
 
 export type FleetOverviewVehicleItem = {
@@ -2416,6 +2426,10 @@ export type FleetOverviewVehicleItem = {
 }
 
 export type FleetOverviewOperationalVehicle = {
+  /** job: on an active dispatch job; tracking: driving with no job. */
+  source: 'job' | 'tracking'
+  /** The active job's dispatch status, null when source is tracking. */
+  jobStatus: string | null
   vehicleId: string
   plateNumber: string
   driverId: string | null
@@ -2496,6 +2510,8 @@ export type FleetOverview = {
 }
 
 export type FleetOverviewResponse = ServerResponse<FleetOverview>
+/** ISO bounds of the report period; jobs and activity are narrowed to [from, to). */
+export type FleetOverviewQuery = { from?: string, to?: string }
 
 // ─── Live tracking (TRU-FE-6) ─────────────────────────────────────────────────
 // ponytail: typed from the ticket spec — every /fleet/tracking/* route 404s on dev-api
@@ -2555,12 +2571,15 @@ export type TrackingSnapshotResponse = ServerResponse<TrackingSnapshot>
 
 export type TrackingVehiclesQuery = { params?: { query?: string } }
 
-export type TrackingAlertsQuery = { params?: { limit?: number } }
+/** status: comma list of open, acknowledged, resolved, escalated. */
+export type TrackingAlertsQuery = { params?: { limit?: number, status?: string } }
 
 export type TrackingAlert = {
   id: string
   type: string
   severity: string
+  /** open, acknowledged, resolved or escalated; absent on socket frames (always open then). */
+  status?: string
   vehicleId?: string | null
   geofenceId?: string | null
   message?: string | null
@@ -2575,7 +2594,14 @@ export type TrackingAlert = {
   createdAt?: string
 }
 
+/** total counts every matching alert, not just this page. */
 export type TrackingAlertsResponse = ServerResponse<{ total: number, items: TrackingAlert[] }>
+
+/** Socket "tracking.vehicle_jobs": a vehicle started, changed or finished its active job. */
+export type TrackingVehicleJobEvent = {
+  vehicle_id: string
+  job: TrackingVehicle['job']
+}
 
 export type ShareVehicleLocationPayload = { id: string }
 
@@ -2763,26 +2789,46 @@ export type FleetViolation = {
   status: ViolationStatus
 }
 
+/** A violation as the summary lists it, with names as they are now. */
+export type ViolationListItem = FleetViolation & {
+  driverName: string | null
+  vehiclePlate: string | null
+  /** Make and model. */
+  vehicleName: string | null
+  /** Nearest city hub, null when none is within 150 km. */
+  placeName: string | null
+}
+
+export type ViolationSeverityCounts = Record<ViolationSeverity, number>
+
 export type ViolationSubject = {
   /** Driver id on the drivers page, vehicle id on the vehicles page. */
   subjectId: string
+  /** Driver name, or vehicle make and model. */
+  name: string | null
+  /** Vehicle plate; null for drivers. */
+  plate: string | null
   total: number
   critical: number
+  bySeverity: ViolationSeverityCounts
   mostFrequent: ViolationType
   lastAt: string
   /** Use of the quota of the rule they last broke. */
-  quota: { ruleId: string, used: number, quota: number, period: ViolationQuotaPeriod, exceeded: boolean } | null
+  quota: { ruleId: string, ruleName: string, used: number, quota: number, period: ViolationQuotaPeriod, exceeded: boolean } | null
   repeatOffender: boolean
 }
 
 export type ViolationSummary = {
+  /** Every violation in the window, not just this page of items. */
   total: number
   criticalCount: number
   subjectsWithViolations: number
   repeatOffenders: number
   subjects: ViolationSubject[]
-  /** Newest first, at most 500. */
-  items: FleetViolation[]
+  /** One page, newest first. */
+  items: ViolationListItem[]
+  /** Items matching severity and search. */
+  itemsMeta: { total: number, page: number, limit: number, totalPages: number }
 }
 
 export type ViolationRuleListResponse = ServerResponse<ViolationRule[]>
@@ -2791,7 +2837,25 @@ export type ViolationSummaryResponse = ServerResponse<ViolationSummary>
 export type ViolationResponse = ServerResponse<FleetViolation>
 export type CreateViolationRulePayload = { data: ViolationRuleBody }
 export type UpdateViolationRulePayload = { id: string, data: Partial<ViolationRuleBody> }
-export type ViolationsQuery = { entity: ViolationRuleEntity, periodDays?: number }
+export type ViolationsQuery = {
+  /** Required unless vehicleId or driverId is given; without it both kinds count. */
+  entity?: ViolationRuleEntity
+  /** Ignored when from or to is given. Default 30. */
+  periodDays?: number
+  /** ISO, inclusive. Omitted while `to` is set: since the first violation. */
+  from?: string
+  /** ISO, exclusive. */
+  to?: string
+  vehicleId?: string
+  driverId?: string
+  /** Narrows items only. */
+  severity?: ViolationSeverity
+  /** Narrows items only: event id, rule, driver name or plate. */
+  search?: string
+  page?: number
+  /** At most 500. */
+  limit?: number
+}
 export type SetViolationStatusPayload = { id: string, status: ViolationStatus }
 
 // ─── Installer device verification ───────────────────────────────────────────

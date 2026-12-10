@@ -576,6 +576,20 @@ export function getReportPeriodRange(period: ReportPeriod, now: Date = new Date(
   }
 }
 
+/**
+ * A report period as API bounds: `from` inclusive, `to` exclusive, both ISO.
+ * "Overall" / "All Time" have no `from` and end with today, so the bounds (and any
+ * query key built from them) only change at midnight.
+ */
+export function reportPeriodBounds(period: ReportPeriod, now: Date = new Date()): { from?: string, to: string } {
+  const range = getReportPeriodRange(period, now)
+  const end = range?.end ?? dfEndOfDay(now)
+  return {
+    ...(range ? { from: range.start.toISOString() } : {}),
+    to: new Date(end.getTime() + 1).toISOString(),
+  }
+}
+
 /** Whether `value` falls inside the report period. Always true for "Overall"; false for a bad date. */
 export function isInReportPeriod(value: DateInput, period: ReportPeriod): boolean {
   const range = getReportPeriodRange(period)

@@ -8,9 +8,10 @@ import {
   getTripStats,
   getVehicleLocationHistory,
   getVehicleLocations,
+  getVehicleTrails,
   publishTrackingAlert,
 } from './requests'
-import type { TripWindow } from './types'
+import type { TripWindow, VehicleTrailsQuery } from './types'
 
 export type * from './types'
 
@@ -24,6 +25,7 @@ export const TRACKING_QUERY_KEY = {
   vehicleLocations: ['tracking', 'vehicles'],
   vehicleLocationHistory: (vehicleId: string, limit?: number) => ['tracking', 'vehicle', vehicleId, 'history', limit],
   tripStats: (trips: TripWindow[]) => ['tracking', 'trips', 'stats', trips],
+  vehicleTrails: (query: VehicleTrailsQuery) => ['tracking', 'vehicles', 'trails', query],
 } as const
 
 // ─── queryOptions factories ───────────────────────────────────────────────────
@@ -72,6 +74,14 @@ export function getVehicleLocationHistoryQueryOptions(vehicleId: string, limit?:
     queryKey: TRACKING_QUERY_KEY.vehicleLocationHistory(vehicleId, limit),
     queryFn: () => getVehicleLocationHistory({ vehicleId, limit }),
     enabled: Boolean(vehicleId),
+  })
+}
+
+export function getVehicleTrailsQueryOptions(query: VehicleTrailsQuery) {
+  return queryOptions({
+    queryKey: TRACKING_QUERY_KEY.vehicleTrails(query),
+    queryFn: () => getVehicleTrails(query),
+    enabled: query.vehicleIds.length > 0,
   })
 }
 

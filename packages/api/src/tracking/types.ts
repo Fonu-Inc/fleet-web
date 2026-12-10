@@ -140,6 +140,11 @@ export type VehicleLocationHistoryResponse = {
   history?: VehicleLocation[]
 }
 
+/** POST /tracking/vehicles/history/batch: at most 500 vehicles; tracking keeps the latest 200 points per vehicle. */
+export type VehicleTrailsQuery = { vehicleIds: string[], since: string }
+
+export type VehicleTrailsResponse = { items: Array<{ vehicle_id: string, history: VehicleLocation[] }> }
+
 // ─── Alerts ───────────────────────────────────────────────────────────────────
 
 export type PublishTrackingAlertPayload = {
