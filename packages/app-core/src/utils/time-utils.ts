@@ -753,6 +753,42 @@ export function formatDayMonthYearTimeInTimezone(
   return formatScheduleInTimezone(date, timezone).replace(' · ', ', ')
 }
 
+/**
+ * A date-fns pattern rendered at the wall-clock time of a timezone, e.g.
+ * `formatPatternInTimezone(ts, 'dd/MM/yyyy HH:mm', 'Africa/Lagos')`. For screens that
+ * follow an admin-configured date/time format rather than a fixed design pattern.
+ */
+export function formatPatternInTimezone(
+  value: DateInput,
+  pattern: string,
+  timezone: Timezone | string = DEFAULT_TIMEZONE,
+  fallback = EMPTY_DATE_LABEL,
+): string {
+  const date = toDate(value)
+  if (!date) return fallback
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: toIanaTimezone(timezone),
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).formatToParts(date).map(part => [part.type, part.value]),
+  )
+  const wallClock = new Date(
+    Number(parts.year),
+    Number(parts.month) - 1,
+    Number(parts.day),
+    Number(parts.hour),
+    Number(parts.minute),
+    Number(parts.second),
+  )
+  return format(wallClock, pattern)
+}
+
 /** "Now" rendered in a timezone — for clocks and "as of" captions. */
 export function getCurrentTimeInTimezone(timezone: Timezone = DEFAULT_TIMEZONE): string {
   return formatDateInTimezone(new Date(), timezone)

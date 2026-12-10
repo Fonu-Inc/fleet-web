@@ -17,7 +17,7 @@ import {
 } from "@truckmoov/api/auth";
 import { downloadBlob } from "@truckmoov/app-core/utils/general-utils";
 import {
-  endOfDay, formatDateInTimezone, nowIso, startOfDay, toDateParam,
+  endOfDay, nowIso, startOfDay, toDateParam,
 } from "@truckmoov/app-core/utils/time-utils";
 import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
 import {
@@ -88,7 +88,7 @@ export default function AuditCompliancePage() {
     params,
     setParams,
   ] = useSearchParams();
-  const { timezone } = usePreferences();
+  const { formatDateTime: fmt } = usePreferences();
 
   const viewParam = params.get("view") as AuditView | null;
   const view: AuditView = viewParam && VIEWS.includes(viewParam) ? viewParam : "all";
@@ -280,14 +280,6 @@ export default function AuditCompliancePage() {
     if (eventParam)
       setParam({ event: null });
   };
-
-  const fmt = (ts: string) => formatDateInTimezone(
-    ts,
-    timezone,
-    {
-      day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
-    },
-  );
 
   // Fleetflow hides its scroll hint at `xl`, so wide screens that still overflow
   // got no cue. Here the hint and the right-edge fade follow the real overflow.
