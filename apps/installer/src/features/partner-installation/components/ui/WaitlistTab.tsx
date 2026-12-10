@@ -1,29 +1,41 @@
+import type { SystemInstallationJob } from "@truckmoov/api/auth";
+import type { PartnerInstallationsQuery } from "@truckmoov/api/auth/device-partner";
 import type { FilterValues } from "@/components/shadcn/table-toolbar";
 import type { DateColumn } from "@/shared/components/ui/InstallationsTable";
 import type { WaitlistJobStatus } from "@/shared/utils/installations";
 import type { Installation } from "@/shared/utils/partnerDemoSeed";
 import {
-  daysUntil, formatDayMonthYearTime,
-} from "@truckmoov/app-core/utils/time-utils";
+  keepPreviousData, useQuery,
+} from "@tanstack/react-query";
+import {
+  DEVICE_PARTNER_QUERY_KEY, partnerInstallationsQueryOptions,
+} from "@truckmoov/api/auth/device-partner";
+import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
 import {
   ClipboardList, Clock, Hourglass, TriangleAlert,
 } from "lucide-react";
 import { useState } from "react";
+import { Button } from "@/components/shadcn/button";
 import { ExportButton } from "@/components/shadcn/export-button";
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
 import { InstallationDetailsDialog } from "@/features/partner-installation/components/ui/InstallationDetailsDialog";
+import {
+  allInstallations, modelIdsOf, rangeOf, selectOf,
+} from "@/features/partner-installation/utils/installationQuery";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/shared/components/ui/Card";
 import { InstallationsTable } from "@/shared/components/ui/InstallationsTable";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
-import { usePartnerStore } from "@/shared/stores/partnerStore";
 import {
-  inDateFilter, matchesFilter,
-} from "@/shared/utils/filters";
+  toInstallation, usePartnerStore,
+} from "@/shared/stores/partnerStore";
+import { matchesFilter } from "@/shared/utils/filters";
 import {
-  isWaitlistedJob, jobDeviceCount, jobScheduleLabel, waitlistJobStatus,
+  jobScheduleLabel, scheduledWithinWeek, waitlistJobStatus,
 } from "@/shared/utils/installations";
+
+const PAGE_SIZE = 8;
 
 const DATE_COLUMNS: DateColumn[] = [
   {
@@ -41,10 +53,13 @@ const WAIT_STATUSES: WaitlistJobStatus[] = [
   "Requires Attention",
 ];
 
-/** Installation → Waitlist: jobs with no installer yet, and jobs that need the partner's attention. */
+/**
+ * Installation → Waitlist: jobs no installer holds yet. Every unassigned job is loaded, since
+ * whether one needs attention depends on the partner's installers' service areas.
+ */
 export function WaitlistTab() {
-  const installers = usePartnerStore(s => s.installers).filter(i => i.status !== "Removed");
-  const jobs = usePartnerStore(s => s.installations);
+  const installers = usePartnerStore(s => s.installers);
+  const modelIds = modelIdsOf(usePartnerStore(s => s.models));
   const [
     search,
     setSearch,
@@ -54,42 +69,72 @@ export function WaitlistTab() {
     setFilters,
   ] = useState<FilterValues>({});
   const [
+    page,
+    setPage,
+  ] = useState(1);
+  const [
     viewing,
     setViewing,
   ] = useState<Installation | null>(null);
+
+  const created = rangeOf(filters.createdDate);
+  const query: PartnerInstallationsQuery = {
+    status: "unassigned",
+    search: search.trim() || undefined,
+    tenantType: selectOf(filters.tenantType) as PartnerInstallationsQuery["tenantType"],
+    createdFrom: created.from,
+    createdTo: created.to,
+    sort: "newest",
+  };
+  const load = (q: PartnerInstallationsQuery) => ({
+    queryKey: [
+      ...DEVICE_PARTNER_QUERY_KEY.installations(q),
+      "all",
+    ],
+    queryFn: () => allInstallations(q),
+    placeholderData: keepPreviousData,
+  });
+  const toRows = (jobs: SystemInstallationJob[] | undefined) => (jobs ?? []).map(j => toInstallation(
+    j,
+    modelIds,
+  ));
+  const waiting = toRows(useQuery(load({
+    status: "unassigned", sort: "newest",
+  })).data);
+  const listed = useQuery(load(query));
+  const counts = useQuery(partnerInstallationsQueryOptions({ limit: 1 })).data?.countsByStatus;
 
   const statusOf = (j: Installation) => waitlistJobStatus(
     j,
     installers,
   );
-  const waiting = jobs.filter(isWaitlistedJob);
-  const q = search.trim().toLowerCase();
-  const rows = waiting
-    .filter(j => (!q || `${j.id} ${j.customer} ${j.address} ${j.city} ${j.state}`.toLowerCase().includes(q))
-      && matchesFilter(
-        filters.tenantType,
-        j.tenantType ?? "",
-      )
-      && matchesFilter(
-        filters.wstatus,
-        statusOf(j),
-      )
-      && inDateFilter(
-        filters.createdDate,
-        j.createdAt,
-      ))
-    .sort((a, b) => (b.createdAt ?? b.date).localeCompare(a.createdAt ?? a.date));
-  const soon = waiting.filter((j) => {
-    const days = daysUntil(j.date);
-    return days !== null && days <= 7;
-  }).length;
+  const rows = toRows(listed.data).filter(j => matchesFilter(
+    filters.wstatus,
+    statusOf(j),
+  ));
+  const pages = Math.max(
+    1,
+    Math.ceil(rows.length / PAGE_SIZE),
+  );
+  const current = Math.min(
+    page,
+    pages,
+  );
+  const shown = rows.slice(
+    (current - 1) * PAGE_SIZE,
+    current * PAGE_SIZE,
+  );
+  const resetPage = <T,>(fn: (v: T) => void) => (v: T) => {
+    fn(v);
+    setPage(1);
+  };
 
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiTile
           title="Total on Waitlist"
-          value={waiting.length}
+          value={counts?.unassigned ?? 0}
           icon={ClipboardList}
         />
         <KpiTile
@@ -106,7 +151,7 @@ export function WaitlistTab() {
         />
         <KpiTile
           title="Scheduled Within 7 Days"
-          value={soon}
+          value={waiting.filter(scheduledWithinWeek).length}
           icon={Clock}
         />
       </div>
@@ -115,27 +160,31 @@ export function WaitlistTab() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <CardTitle>Installation Waitlist</CardTitle>
-              <CardDescription>Installations awaiting assignment or requiring attention, including coverage and installation issues.</CardDescription>
+              <CardDescription>Installations no installer holds yet, flagged when none of your active installers covers the state.</CardDescription>
             </div>
             <ExportButton
               rows={rows}
               filename="installation-waitlist"
               columns={[
                 {
+                  header: "Job Number",
+                  accessor: j => j.jobNumber,
+                },
+                {
                   header: "Tenant",
                   accessor: j => j.customer,
                 },
                 {
                   header: "Tenant Type",
-                  accessor: j => j.tenantType || "Not recorded",
+                  accessor: j => j.tenantType,
                 },
                 {
                   header: "Vehicles",
-                  accessor: j => String(j.vehicles.length),
+                  accessor: j => String(j.vehicleCount),
                 },
                 {
                   header: "Devices",
-                  accessor: j => String(jobDeviceCount(j)),
+                  accessor: j => String(j.deviceCount),
                 },
                 {
                   header: "Status",
@@ -150,8 +199,8 @@ export function WaitlistTab() {
           </div>
           <TableToolbar
             search={search}
-            onSearchChange={setSearch}
-            searchPlaceholder="Search tenant or installation…"
+            onSearchChange={resetPage(setSearch)}
+            searchPlaceholder="Search job number, customer or location…"
             filterEntity="installations"
             filterFields={[
               {
@@ -160,11 +209,11 @@ export function WaitlistTab() {
                 type: "select",
                 options: [
                   {
-                    value: "Enterprise",
+                    value: "enterprise",
                     label: "Enterprise",
                   },
                   {
-                    value: "Owner-Operator",
+                    value: "owner_operator",
                     label: "Owner-Operator",
                   },
                 ],
@@ -185,23 +234,45 @@ export function WaitlistTab() {
               },
             ]}
             filterValues={filters}
-            onFiltersApply={setFilters}
+            onFiltersApply={resetPage(setFilters)}
           />
         </CardHeader>
         <CardContent className="space-y-4">
           <InstallationsTable
-            jobs={rows}
-            installers={installers}
+            jobs={shown}
             dateColumns={DATE_COLUMNS}
             showInstaller={false}
             statusLabel={statusOf}
             minWidth="min-w-[960px]"
             tenantWidth="max-w-[200px]"
             onView={setViewing}
-            emptyText={waiting.length ? "No waitlisted installations match your search or filters." : "No installations are waiting for assignment."}
+            emptyText={listed.isLoading
+              ? "Loading the waitlist…"
+              : waiting.length ? "No waitlisted installations match your search or filters." : "No installations are waiting for assignment."}
           />
-          <div className="text-sm text-muted-foreground">
-            {`${rows.length} installation${rows.length === 1 ? "" : "s"} on the waitlist`}
+          <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
+            <span>{`${rows.length} installation${rows.length === 1 ? "" : "s"} on the waitlist`}</span>
+            {pages > 1 && (
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={current === 1}
+                  onClick={() => setPage(current - 1)}
+                >
+                  Previous
+                </Button>
+                <span>{`Page ${current} of ${pages}`}</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={current >= pages}
+                  onClick={() => setPage(current + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>
