@@ -28,6 +28,7 @@ import { Skeleton } from "@/components/shadcn/skeleton";
 import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/shadcn/tabs";
+import { getScoreBand } from "@/features/drivers/utils/driverPerformance";
 
 type DriverDetailsSheetProps = {
   open: boolean;
@@ -52,13 +53,7 @@ const commIcons: Record<string, React.ReactNode> = {
 const GAUGE_PATH = "M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831";
 
 function scoreColor(score: number | null) {
-  if (score === null)
-    return "text-muted-foreground";
-  if (score >= 80)
-    return "text-success";
-  if (score >= 60)
-    return "text-warning";
-  return "text-destructive";
+  return getScoreBand(score).textClass;
 }
 
 function ScoreGauge({
@@ -145,7 +140,9 @@ export function DriverDetailsSheet({
   const breakdown = detail?.scoreBreakdown ?? null;
   const recentEvents = detail?.recentEvents ?? [];
   const trips = detail?.trips ?? [];
-  const totalTrips = detail?.driver.totalTrips ?? driver.totalTrips;
+  const totalTrips = detail?.driver.totalTrips ?? null;
+  const completedTrips = detail?.driver.completedTrips ?? driver.totalTrips;
+  const consentState = consent?.whatsapp?.state ?? "unknown";
   const onTimePercent = detail?.punctuality.onTimePercent ?? null;
   const license = detail?.license ?? null;
   const daysUntilExpiry = license?.daysUntilExpiry ?? null;
@@ -168,9 +165,13 @@ export function DriverDetailsSheet({
               <div className="min-w-0">
                 <DialogTitle className="text-xl">{driver.name}</DialogTitle>
                 <div className="flex items-center gap-2 mt-1">
-                  <Badge className={statusColors[driver.status]}>
-                    {humanize(driver.status)}
-                  </Badge>
+                  {driver.status
+                    ? (
+                        <Badge className={statusColors[driver.status]}>
+                          {humanize(driver.status)}
+                        </Badge>
+                      )
+                    : <span className="text-sm text-muted-foreground">-</span>}
                   {onTimePercent !== null && (
                     <span className="flex items-center gap-1 text-sm text-muted-foreground">
                       <Timer className="h-4 w-4" />
@@ -200,8 +201,8 @@ export function DriverDetailsSheet({
             <Card className="bg-muted/30 border-border/50">
               <CardContent className="p-3 text-center">
                 <Truck className="h-5 w-5 mx-auto mb-1 text-primary" />
-                <p className="text-xl font-bold">{value(totalTrips)}</p>
-                <p className="text-xs text-muted-foreground">Trips</p>
+                <p className="text-xl font-bold">{value(completedTrips)}</p>
+                <p className="text-xs text-muted-foreground">Completed Trips</p>
               </CardContent>
             </Card>
           </div>
@@ -247,7 +248,7 @@ export function DriverDetailsSheet({
                 </div>
                 <div className="flex items-center gap-2">
                   <Truck className="h-4 w-4 text-muted-foreground" />
-                  <span>{`${totalTrips} total trips`}</span>
+                  <span>{`${completedTrips} completed trips`}</span>
                 </div>
                 {/* TRU-FE-3 § 6 — WhatsApp opt-in status. Drives from `canSend`; pending is *not* consent. */}
                 <div className="col-span-2 flex items-center justify-between rounded-md border border-border/50 bg-background/40 p-2">
@@ -255,7 +256,7 @@ export function DriverDetailsSheet({
                     <MessageSquare className="h-4 w-4 text-muted-foreground" />
                     <span className="text-xs">WhatsApp opt-in</span>
                     {(() => {
-                      const state = consent?.whatsapp?.state ?? "unknown";
+                      const state = consentState;
                       const label = state === "opted_in"
                         ? "Opted In"
                         : state === "pending"
@@ -295,7 +296,7 @@ export function DriverDetailsSheet({
                       }
                     }}
                   >
-                    {requestConsent.isPending ? "Sending…" : "Resend opt-in"}
+                    {requestConsent.isPending ? "Sending…" : consentState === "unknown" ? "Send opt-in" : "Resend opt-in"}
                   </Button>
                 </div>
               </CardContent>
