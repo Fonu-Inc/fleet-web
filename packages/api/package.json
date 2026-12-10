@@ -18,6 +18,7 @@
     "./auth/device-partner": "./src/auth/device-partner.ts",
     "./auth/installer-kyc": "./src/auth/installer-kyc.ts",
     "./fleet": "./src/fleet/index.ts",
+    "./fleet/fuel-monitoring": "./src/fleet/fuel-monitoring.ts",
     "./dispatch": "./src/dispatch/index.ts",
     "./tracking": "./src/tracking/index.ts",
     "./notification": "./src/notification/index.ts",
