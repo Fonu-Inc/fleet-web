@@ -22,6 +22,7 @@ import {
   Signal,
   SignalLow,
   SignalZero,
+  UserPlus,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -58,6 +59,7 @@ import {
   DEVICE_STATE_CLASS,
   DEVICE_STATE_LABEL,
   lastSeenLabel,
+  showsSignal,
 } from "@/features/partner-devices/utils/assignedDevices";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
@@ -83,6 +85,10 @@ const STATUS_FILTERS = [
   {
     value: "suspended",
     label: "Suspended",
+  },
+  {
+    value: "failed",
+    label: "Failed",
   },
 ];
 
@@ -203,7 +209,7 @@ function DeviceDetailsDialog({
                     <p className="text-sm text-muted-foreground">Last Seen</p>
                     <p className="text-sm font-medium mt-1">
                       {device.minutesSinceSeen === null
-                        ? "—"
+                        ? "-"
                         : formatRelative(subMinutes(
                             nowIso(),
                             device.minutesSinceSeen,
@@ -212,7 +218,7 @@ function DeviceDetailsDialog({
                   </div>
                   <div>
                     <p className="text-sm text-muted-foreground">Tenant assigned to</p>
-                    <p className="text-sm font-medium mt-1">{device.tenant}</p>
+                    <p className="text-sm font-medium mt-1">{device.tenant || "-"}</p>
                   </div>
                   <div>
                     <p className="text-sm text-muted-foreground">Protocol</p>
@@ -221,9 +227,59 @@ function DeviceDetailsDialog({
                 </div>
               </CardContent>
             </Card>
+            {/* ponytail: SIM card (ICCID, phone number, carrier, IMSI, data usage, signal, network type, last active) not in GET /auth/installer/partner/units */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-medium">SIM Card</CardTitle>
+                <CardDescription className="mt-1.5">Tracking equipment, connectivity details, and current status.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Row
+                  k="ICCID"
+                  v="-"
+                  mono
+                />
+                <Row
+                  k="Phone Number"
+                  v="-"
+                  mono
+                />
+                <Row
+                  k="Carrier"
+                  v="-"
+                />
+                <Row
+                  k="IMSI"
+                  v="-"
+                  mono
+                />
+                <div className="space-y-2 rounded-xl border p-3">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-muted-foreground">Data Usage</span>
+                    <span className="font-medium">-</span>
+                  </div>
+                </div>
+                <div className="space-y-3 rounded-xl border p-3">
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Connection</p>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Signal Strength</span>
+                    <span className="font-medium">-</span>
+                  </div>
+                  <Row
+                    k="Network Type"
+                    v="-"
+                  />
+                  <Row
+                    k="Last Active"
+                    v="-"
+                  />
+                </div>
+              </CardContent>
+            </Card>
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-medium">Device Health</CardTitle>
+                <CardDescription className="mt-1.5">Tracking equipment, connectivity details, and current status.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-2">
@@ -233,7 +289,8 @@ function DeviceDetailsDialog({
                       <span>Signal Strength</span>
                     </div>
                     <span className="font-medium">
-                      {device.signal === null ? "—" : `${device.signal}%`}
+                      {/* ponytail: signal strength not in the partner units API */}
+                      {device.signal === null ? "-" : `${device.signal}%`}
                     </span>
                   </div>
                   <Progress
@@ -247,7 +304,8 @@ function DeviceDetailsDialog({
                       <Battery className="h-4 w-4 text-muted-foreground" />
                       <span>Battery Level</span>
                     </div>
-                    <span className="font-medium">—</span>
+                    {/* ponytail: battery level not in the partner units API */}
+                    <span className="font-medium">-</span>
                   </div>
                   <Progress
                     value={0}
@@ -259,6 +317,7 @@ function DeviceDetailsDialog({
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-medium">Configuration</CardTitle>
+                <CardDescription className="mt-1.5">Details and current information for configuration.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 <Row
@@ -305,7 +364,7 @@ export function AssignedDevices() {
     status,
     setStatus,
   ] = useState("all");
-  const tenants = [...new Set(devices.map(d => d.tenant))];
+  const tenants = [...new Set(devices.map(d => d.tenant).filter(Boolean))];
   const manufacturers = [...new Set(devices.map(d => d.manufacturer))];
   const fields = FILTER_FIELDS(
     tenants,
@@ -339,7 +398,7 @@ export function AssignedDevices() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <KpiTile
           title="All Devices"
           value={devices.length}
@@ -361,7 +420,13 @@ export function AssignedDevices() {
           title="Suspended"
           value={count("suspended")}
           icon={Ban}
-          variant="danger"
+          variant="warning"
+        />
+        <KpiTile
+          title="Failed"
+          value={count("failed")}
+          icon={CircleX}
+          variant="warning"
         />
       </div>
 
@@ -398,12 +463,17 @@ export function AssignedDevices() {
                     accessor: d => d.tenant,
                   },
                   {
+                    // ponytail: SIM card (phone number, carrier) not in the partner units API
+                    header: "SIM Card",
+                    accessor: () => "",
+                  },
+                  {
                     header: "Status",
                     accessor: d => DEVICE_STATE_LABEL[d.state],
                   },
                   {
                     header: "Date Assigned",
-                    accessor: d => d.assignedAt,
+                    accessor: d => (d.state === "failed" ? "" : d.assignedAt),
                   },
                 ]}
               />
@@ -446,12 +516,13 @@ export function AssignedDevices() {
             />
           </div>
           <div className="rounded-lg border overflow-x-auto">
-            <Table className="min-w-[960px]">
+            <Table className="min-w-[1150px]">
               <TableHeader>
                 <TableRow>
                   <TableHead className="whitespace-nowrap min-w-[150px]">IMEI</TableHead>
                   <TableHead className="whitespace-nowrap min-w-[150px]">Manufacturer / Model</TableHead>
                   <TableHead className="whitespace-nowrap min-w-[170px]">Tenant</TableHead>
+                  <TableHead className="whitespace-nowrap min-w-[190px]">SIM Card</TableHead>
                   <TableHead className="whitespace-nowrap min-w-[110px]">Status</TableHead>
                   <TableHead className="whitespace-nowrap min-w-[90px]">Signal</TableHead>
                   <TableHead className="whitespace-nowrap min-w-[110px]">Last Seen</TableHead>
@@ -464,7 +535,7 @@ export function AssignedDevices() {
                   ? (
                       <TableRow>
                         <TableCell
-                          colSpan={8}
+                          colSpan={9}
                           className="text-center py-8 text-muted-foreground"
                         >
                           {devices.length === 0 ? "No devices assigned to tenants." : "No devices match your filters."}
@@ -488,8 +559,8 @@ export function AssignedDevices() {
                         <TableCell>
                           <div className="flex items-center gap-2">
                             <Building2 className="h-4 w-4 text-muted-foreground" />
-                            {d.tenant === "—"
-                              ? <span className="text-xs text-muted-foreground">—</span>
+                            {!d.tenant
+                              ? <span className="text-xs text-muted-foreground">-</span>
                               : (
                                   <span
                                     className="text-sm truncate max-w-[150px]"
@@ -501,30 +572,48 @@ export function AssignedDevices() {
                           </div>
                         </TableCell>
                         <TableCell>
+                          {/* ponytail: SIM card (phone number · carrier) not in GET /auth/installer/partner/units */}
+                          <span className="text-xs text-muted-foreground">-</span>
+                        </TableCell>
+                        <TableCell>
                           <ToneBadge
                             variant="outline"
+                            title={d.state === "failed" ? "The system failed to assign this device to the customer. Assign it manually." : undefined}
                             className={`border-transparent ${DEVICE_STATE_CLASS[d.state]}`}
                           >
                             {DEVICE_STATE_LABEL[d.state]}
                           </ToneBadge>
                         </TableCell>
                         <TableCell>
-                          <div className="flex items-center gap-2">
-                            {signalIcon(d)}
-                            {d.signal !== null && (
-                              <span className="text-sm">
-                                {d.signal}
-                                %
-                              </span>
-                            )}
-                          </div>
+                          {/* ponytail: signal strength not in the partner units API, so it reads "-" until telemetry lands */}
+                          {showsSignal(d.state) && d.signal !== null
+                            ? (
+                                <div className="flex items-center gap-2">
+                                  {signalIcon(d)}
+                                  <span className="text-sm">
+                                    {d.signal}
+                                    %
+                                  </span>
+                                </div>
+                              )
+                            : (
+                                <span
+                                  className="text-muted-foreground"
+                                  title={d.state === "failed" ? "Not assigned yet" : showsSignal(d.state) ? undefined : "Not activated yet"}
+                                >
+                                  -
+                                </span>
+                              )}
                         </TableCell>
                         <TableCell className="text-sm text-muted-foreground whitespace-nowrap">{lastSeenLabel(d.minutesSinceSeen)}</TableCell>
                         <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
-                          {formatWithPattern(
-                            d.assignedAt,
-                            "M/d/yyyy, h:mm:ss a",
-                          )}
+                          {d.state === "failed" || !d.tenant
+                            ? "-"
+                            : formatWithPattern(
+                                d.assignedAt,
+                                "M/d/yyyy, h:mm:ss a",
+                                "-",
+                              )}
                         </TableCell>
                         <TableCell>
                           <DropdownMenu>
@@ -543,39 +632,57 @@ export function AssignedDevices() {
                                 <Eye className="h-4 w-4 mr-2" />
                                 View Details
                               </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => setEditing(d)}>
-                                <Pencil className="h-4 w-4 mr-2" />
-                                Edit Details
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              {d.state === "suspended"
+                              {d.state === "failed"
                                 ? (
-                                    <DropdownMenuItem
-                                      className="text-success"
-                                      onClick={() => {
-                                        void editDevice(
-                                          d.key,
-                                          { status: "active" },
-                                        ).then(r => (r.ok ? toast.success("Device reactivated") : toast.error(r.error)));
-                                      }}
-                                    >
-                                      <CircleCheckBig className="h-4 w-4 mr-2" />
-                                      Reactivate
-                                    </DropdownMenuItem>
+                                    <>
+                                      <DropdownMenuSeparator />
+                                      {/* ponytail: needs a manual-assignment endpoint for a failed automatic assignment */}
+                                      <DropdownMenuItem disabled>
+                                        <UserPlus className="h-4 w-4 mr-2" />
+                                        Assign Manually
+                                      </DropdownMenuItem>
+                                    </>
                                   )
                                 : (
-                                    <DropdownMenuItem
-                                      className="text-warning"
-                                      onClick={() => {
-                                        void editDevice(
-                                          d.key,
-                                          { status: "suspended" },
-                                        ).then(r => (r.ok ? toast.success("Device suspended") : toast.error(r.error)));
-                                      }}
-                                    >
-                                      <CircleX className="h-4 w-4 mr-2" />
-                                      Suspend Device
-                                    </DropdownMenuItem>
+                                    <>
+                                      <DropdownMenuItem onClick={() => setEditing(d)}>
+                                        <Pencil className="h-4 w-4 mr-2" />
+                                        Edit Details
+                                      </DropdownMenuItem>
+                                      <DropdownMenuSeparator />
+                                      {/* ponytail: suspend / reactivate need a partner device-status endpoint */}
+                                      {d.state === "suspended"
+                                        ? (
+                                            <DropdownMenuItem
+                                              disabled
+                                              className="text-success"
+                                              onClick={() => {
+                                                void editDevice(
+                                                  d.key,
+                                                  { status: "active" },
+                                                ).then(r => (r.ok ? toast.success("Device reactivated") : toast.error(r.error)));
+                                              }}
+                                            >
+                                              <CircleCheckBig className="h-4 w-4 mr-2" />
+                                              Reactivate
+                                            </DropdownMenuItem>
+                                          )
+                                        : (
+                                            <DropdownMenuItem
+                                              disabled
+                                              className="text-warning"
+                                              onClick={() => {
+                                                void editDevice(
+                                                  d.key,
+                                                  { status: "suspended" },
+                                                ).then(r => (r.ok ? toast.success("Device suspended") : toast.error(r.error)));
+                                              }}
+                                            >
+                                              <CircleX className="h-4 w-4 mr-2" />
+                                              Suspend Device
+                                            </DropdownMenuItem>
+                                          )}
+                                    </>
                                   )}
                             </DropdownMenuContent>
                           </DropdownMenu>

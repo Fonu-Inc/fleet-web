@@ -327,6 +327,7 @@ function toWaitlistEntry(w: StockWaitlistRow, modelIds: Map<string, string>): Wa
   return {
     id: w.id,
     customer: w.organisation,
+    // ponytail: company email not in the stock waitlist API
     email: "",
     modelId: modelIds.get(modelKey(
       w.manufacturer,
@@ -402,7 +403,7 @@ export function usePartnerStore<T>(selector: (state: PartnerState) => T): T {
       id: `alert-${i}`,
       at: "",
       text: a.message,
-      href: a.type === "waitlist" ? "/devices?tab=waitlist" : "/devices",
+      href: a.type === "waitlist" ? "/inventory?view=waitlist" : "/inventory",
     })),
     deviceEdits: {},
     isLoading: models.isLoading || units.isLoading || installers.isLoading,

@@ -3,7 +3,9 @@ import { SlidersHorizontal } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/shadcn/dropdown-menu";
-import { FILTER_BUTTON_CLASS } from "@/features/fleet/components/ui/violations/violationsUi";
+import {
+  FILTER_BUTTON_CLASS, FILTER_BUTTON_LARGE_CLASS,
+} from "@/features/fleet/components/ui/violations/violationsUi";
 
 export type SeverityFilter = DriverBehaviorSeverity | "all";
 
@@ -11,16 +13,19 @@ export type SeverityFilter = DriverBehaviorSeverity | "all";
 export function ViolationsSeverityFilter({
   value,
   onChange,
+  large = false,
 }: {
   value: SeverityFilter;
   onChange: (v: SeverityFilter) => void;
+  /** The details dialogs' h-9 Filter button. */
+  large?: boolean;
 }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className={FILTER_BUTTON_CLASS}
+          className={large ? FILTER_BUTTON_LARGE_CLASS : FILTER_BUTTON_CLASS}
         >
           <SlidersHorizontal className="h-4 w-4" />
           Filter

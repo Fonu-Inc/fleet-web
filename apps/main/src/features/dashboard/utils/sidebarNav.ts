@@ -181,7 +181,7 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
     ],
   },
   {
-    label: "M2M IoT Bundles", href: "/data-bundles", icon: Database,
+    label: "M2M IoT Bundles", href: "/data-bundles", icon: Database, manualTitle: true,
     hasPermission: [
       "ENTERPRISE_ADMIN",
       "AGGREGATOR_ADMIN",

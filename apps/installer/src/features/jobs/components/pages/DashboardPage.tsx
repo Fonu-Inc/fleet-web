@@ -392,6 +392,7 @@ export default function DashboardPage() {
         <Card>
           <CardHeader>
             <CardTitle>Recent Activity</CardTitle>
+            <CardDescription className="mt-1.5">Recorded activity and changes, listed with their dates and details.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-0">
             {loading

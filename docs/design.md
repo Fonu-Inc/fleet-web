@@ -242,6 +242,10 @@ each subject has a `history`.
 `/devices` has two tabs (`devicesNav.ts`): **Devices** (`/devices`, the tracker list) and
 **Device Requests** (`/devices/requests`, KPIs + the "My Device Requests" table, and the
 Request Device button in its heading). A request link is `/devices/requests?request=<id>`.
+Requests show the design's five stages (Under Review, Schedule Installation, Installation
+In Progress, Rejected, Cancelled); `STATUS_STAGE` in `DeviceRequestsTracker.tsx` maps every
+backend status onto one, and completed requests leave the list (their devices are in the
+Devices tab). There is no payment step: the subscription covers every device.
 Aggregator admins have no device list: the Devices tab is `hiddenFor` them and `/devices`
 redirects them to `/devices/requests`.
 

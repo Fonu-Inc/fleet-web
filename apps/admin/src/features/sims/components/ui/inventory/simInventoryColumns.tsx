@@ -5,9 +5,9 @@ import {
   Building2,
   Cpu,
   Globe,
+  Smartphone,
 } from "lucide-react";
 import { Badge } from "@/components/shadcn/badge";
-import { Checkbox } from "@/components/shadcn/checkbox";
 import { Progress } from "@/components/shadcn/progress";
 import {
   EmptyCell,
@@ -20,52 +20,23 @@ import {
 } from "./simInventoryShared";
 import { SimRowMenu } from "./SimRowMenu";
 
-type SimColumnOptions = SimRowActions & {
-  selectedIds: Set<string>;
-  allSelected: boolean;
-  onToggleAll: () => void;
-  onToggleOne: (id: string) => void;
-};
-
-export function getSimColumns(options: SimColumnOptions): ColumnDef<SimRow>[] {
+export function getSimColumns(options: SimRowActions): ColumnDef<SimRow>[] {
   return [
-    {
-      id: "select",
-      meta: { className: "w-12" },
-      header: () => (
-        <Checkbox
-          checked={options.allSelected}
-          onCheckedChange={options.onToggleAll}
-        />
-      ),
-      cell: ({ row }) => (
-        <Checkbox
-          checked={options.selectedIds.has(row.original.id)}
-          onCheckedChange={() => options.onToggleOne(row.original.id)}
-        />
-      ),
-    },
-    {
-      id: "simId",
-      meta: { className: "min-w-[110px]" },
-      header: "SIM ID",
-      cell: ({ row }) => (
-        <span
-          className="rounded bg-secondary px-2 py-1 font-mono text-xs"
-          title={row.original.id}
-        >
-          {row.original.id.slice(
-            0,
-            8,
-          )}
-        </span>
-      ),
-    },
     {
       id: "iccid",
       meta: { className: "min-w-[190px]" },
       header: "ICCID",
-      cell: ({ row }) => <p className="font-mono text-sm">{row.original.iccid}</p>,
+      cell: ({ row }) => (
+        <div className="flex items-center gap-3">
+          <span
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+            aria-hidden="true"
+          >
+            <Smartphone className="h-5 w-5" />
+          </span>
+          <p className="font-mono text-sm">{row.original.iccid}</p>
+        </div>
+      ),
     },
     {
       id: "msisdn",

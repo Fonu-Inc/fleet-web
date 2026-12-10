@@ -4,7 +4,6 @@ import type {
 import {
   useDeleteViolationRule, useUpdateViolationRule, useViolationRules,
 } from "@truckmoov/api/fleet";
-import { format } from "date-fns";
 import {
   Ellipsis, Pencil, Plus, Power, Search, Trash2,
 } from "lucide-react";
@@ -24,7 +23,7 @@ import { useAuthStore } from "@/features/auth/stores/authStore";
 import { ViolationRuleDialog } from "@/features/fleet/components/ui/violations/ViolationRuleDialog";
 import { ViolationsTableState } from "@/features/fleet/components/ui/violations/ViolationsTableState";
 import {
-  capitalize, CARD_CLASS, INPUT_CLASS, PILL_BASE_CLASS, QUOTA_PERIOD_UNIT, SEARCH_ICON_CLASS, SEVERITY_CLASS, TABLE_CLASS, TBODY_CLASS, TD_CLASS, TH_CLASS, TH_RIGHT_CLASS, THEAD_CLASS, TR_CLASS, violationTypeLabel,
+  capitalize, CARD_CLASS, formatViolationDateCompact, INPUT_CLASS, PILL_BASE_CLASS, QUOTA_PERIOD_UNIT, SEARCH_ICON_CLASS, SEVERITY_CLASS, TABLE_CLASS, TBODY_CLASS, TD_CLASS, TH_CLASS, TH_RIGHT_CLASS, THEAD_CLASS, TR_CLASS, violationTypeLabel,
 } from "@/features/fleet/components/ui/violations/violationsUi";
 
 const COLUMNS = [
@@ -37,7 +36,7 @@ const COLUMNS = [
   "Quota",
   "Rule Violations",
   "Status",
-  "Created",
+  "Date Created",
 ];
 
 const MANAGER_ROLES = new Set([
@@ -48,17 +47,14 @@ const MANAGER_ROLES = new Set([
 
 function appliesTo(r: ViolationRule) {
   return r.scope === "all_drivers"
-    ? "All drivers"
+    ? "All Drivers"
     : r.scope === "all_vehicles"
-      ? "All vehicles"
+      ? "All Vehicles"
       : `${r.scopeIds.length} selected`;
 }
 const quotaLabel = (r: ViolationRule) => `${r.quota} / ${QUOTA_PERIOD_UNIT[r.quotaPeriod]}`;
 function createdLabel(r: ViolationRule) {
-  return format(
-    new Date(r.createdAt),
-    "d MMM yyyy, h:mm a",
-  );
+  return formatViolationDateCompact(r.createdAt);
 }
 
 /** Violation Rules sub-tab — the rules for one entity, with the design app's wizard and row actions. */
@@ -167,7 +163,7 @@ export function ViolationRulesTab({ entity }: { entity: ViolationRuleEntity }) {
                 header: "Status", accessor: statusLabel,
               },
               {
-                header: "Created", accessor: createdLabel,
+                header: "Date Created", accessor: createdLabel,
               },
             ]}
           />

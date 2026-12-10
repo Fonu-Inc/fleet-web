@@ -24,6 +24,7 @@ import {
   Shield,
   SlidersHorizontal,
   Trash2,
+  TriangleAlert,
   Truck,
   Upload,
   Wrench,
@@ -45,6 +46,9 @@ import {
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/shadcn/dialog";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -63,7 +67,7 @@ import { useAuthStore } from "@/features/auth/stores/authStore";
 import { BulkUploadDialog } from "@/features/fleet/components/ui/BulkUploadDialog";
 import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager";
 import { GeofenceManagementDialog } from "@/features/fleet/components/ui/GeofenceManagementDialog";
-import { VehicleDetailsSheet } from "@/features/fleet/components/ui/VehicleDetailsSheet";
+import { VehicleDetailsDialog } from "@/features/fleet/components/ui/vehicle-details/VehicleDetailsDialog";
 import { VehicleFormDialog } from "@/features/fleet/components/ui/VehicleFormDialog";
 import {
   buildDefaultVehiclesFilterValue,
@@ -446,7 +450,11 @@ export default function VehiclesPage() {
                   Vehicles
                   {isLoading ? <Skeleton className="h-4 w-8" /> : ` (${matchingTotal})`}
                 </h3>
-                <p className="text-sm text-muted-foreground mt-1">All vehicles in your fleet: registration, assigned driver, and operational status at a glance.</p>
+                <p className="text-sm text-muted-foreground mt-1">
+                  {role === "OWNER_OPERATOR"
+                    ? "All your vehicles, with registration and status at a glance."
+                    : "All vehicles in your fleet: registration, assigned driver, and operational status at a glance."}
+                </p>
               </div>
               <Button
                 variant="outline"
@@ -686,11 +694,10 @@ export default function VehiclesPage() {
         isSubmitting={updateVehicleMutation.isPending}
       />
 
-      <VehicleDetailsSheet
+      <VehicleDetailsDialog
         open={isDetailsOpen}
         onOpenChange={setIsDetailsOpen}
         vehicle={selectedVehicle}
-        driverName={selectedVehicle?.assignedDriverName ?? null}
       />
 
       <BulkUploadDialog
@@ -698,17 +705,36 @@ export default function VehiclesPage() {
         onOpenChange={setIsBulkUploadOpen}
       />
 
+      {/* Owner-Operators can't upgrade in place: past the cap they onboard as Enterprise (the design's own dialog). */}
+      <Dialog
+        open={limitReachedOpen && role === "OWNER_OPERATOR"}
+        onOpenChange={setLimitReachedOpen}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <TriangleAlert className="h-4 w-4 text-warning" />
+              Vehicle limit reached
+            </DialogTitle>
+            <DialogDescription>
+              {`Adding this vehicle takes your fleet beyond the Owner-Operator limit of ${allowance?.limit ?? 10} vehicles, so you would no longer be considered an Owner-Operator customer. To manage more than ${allowance?.limit ?? 10} vehicles, you will need to onboard as an Enterprise customer.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="pt-2">
+            <Button onClick={() => setLimitReachedOpen(false)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <AlertDialog
-        open={limitReachedOpen}
+        open={limitReachedOpen && role !== "OWNER_OPERATOR"}
         onOpenChange={setLimitReachedOpen}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Vehicle limit reached</AlertDialogTitle>
             <AlertDialogDescription>
-              {role === "OWNER_OPERATOR"
-                ? `Owner Operator / Individual accounts can have a maximum of ${allowance?.limit ?? 10} vehicles. Upgrade to an Enterprise Customer account to add more than ${allowance?.limit ?? 10} vehicles.`
-                : `Your plan allows ${allowance?.limit ?? 0} active vehicles and all of them are in use. Upgrade your plan to add more.`}
+              {`Your plan allows ${allowance?.limit ?? 0} active vehicles and all of them are in use. Upgrade your plan to add more.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

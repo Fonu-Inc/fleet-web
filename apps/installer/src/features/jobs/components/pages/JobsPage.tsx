@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Cpu,
+  FileText,
   Inbox,
   Loader,
   MapPin,
@@ -335,6 +336,7 @@ function IssuesList({ zone }: { zone: string }) {
         },
       ]}
       searchPlaceholder="Search installations with issues"
+      rowIcon={FileText}
       empty="No installations with reported issues."
       zone={zone}
     />

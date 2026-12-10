@@ -1,6 +1,6 @@
 import type { DeviceModel } from "@/shared/utils/partnerDemoSeed";
 import {
-  Boxes, ClipboardList, Cpu, Hourglass, PackageCheck, Plus,
+  Boxes, Cpu, Hourglass, PackageCheck, Plus,
 } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
@@ -13,26 +13,20 @@ import { AddStockDialog } from "@/features/partner-devices/components/ui/AddStoc
 import { AssignedDevices } from "@/features/partner-devices/components/ui/AssignedDevices";
 import { AvailableStock } from "@/features/partner-devices/components/ui/AvailableStock";
 import { DeviceModelDialog } from "@/features/partner-devices/components/ui/DeviceModelDialog";
-import { DeviceRequests } from "@/features/partner-devices/components/ui/DeviceRequests";
 import { StockWaitlist } from "@/features/partner-devices/components/ui/StockWaitlist";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import { useOnboardingStore } from "@/shared/stores/partnerOnboardingStore";
 import { usePartnerStore } from "@/shared/stores/partnerStore";
 
-type View = "management" | "stock" | "approval";
-type StockView = "available" | "waitlist";
+type View = "management" | "stock" | "waitlist";
 
-const TITLES: Record<View | "waitlist", {
+const TITLES: Record<View, {
   title: string;
   description: string;
 }> = {
   management: {
     title: "Devices Assigned",
     description: "View devices assigned to your customers and their installation jobs.",
-  },
-  approval: {
-    title: "Device Requests",
-    description: "View customer device requests and their stock allocation progress.",
   },
   stock: {
     title: "Available Stock",
@@ -47,21 +41,22 @@ const TITLES: Record<View | "waitlist", {
 const LIST_CLASS = "h-auto max-w-full flex-wrap gap-1 rounded-xl";
 const TRIGGER_CLASS = "flex items-center gap-2 rounded-lg px-3.5";
 
-/**
- * Devices (`/inventory`): Assigned Devices, Stock (Available Stock / Stock Waitlist) and
- * Device Request, switched by `?view=` and `&screen=waitlist` like the design.
- */
+/** `?view=` → tab. Older links (`view=catalog`, `screen=waitlist`) still land on the right tab. */
+function viewOf(params: URLSearchParams): View {
+  const view = params.get("view");
+  if (view === "waitlist" || params.get("screen") === "waitlist")
+    return "waitlist";
+  return view === "stock" || view === "catalog" ? "stock" : "management";
+}
+
+/** Devices (`/inventory`): Assigned Devices, Stock and Stock Waitlist, switched by `?view=` like the design. */
 export default function DevicesPage() {
   const [
     params,
     setParams,
   ] = useSearchParams();
-  const viewParam = params.get("view");
-  const view: View = viewParam === "waitlist" || viewParam === "catalog"
-    ? "stock"
-    : viewParam === "approval" || viewParam === "stock" ? viewParam : "management";
-  const stockView: StockView = viewParam === "waitlist" || params.get("screen") === "waitlist" ? "waitlist" : "available";
-  const heading = TITLES[view === "stock" && stockView === "waitlist" ? "waitlist" : view];
+  const view = viewOf(params);
+  const heading = TITLES[view];
 
   const saveModel = usePartnerStore(s => s.saveModel);
   const markStep = useOnboardingStore(s => s.markStep);
@@ -97,47 +92,18 @@ export default function DevicesPage() {
               Stock
             </TabsTrigger>
             <TabsTrigger
-              value="approval"
+              value="waitlist"
               className={TRIGGER_CLASS}
             >
-              <ClipboardList className="h-4 w-4" />
-              Device Request
+              <Hourglass className="h-4 w-4" />
+              Stock Waitlist
             </TabsTrigger>
           </TabsList>
         </div>
-        {view === "stock" && (
-          <Tabs
-            value={stockView}
-            onValueChange={v => setParams(v === "waitlist"
-              ? {
-                  view: "stock",
-                  screen: "waitlist",
-                }
-              : { view: "stock" })}
-            className="mb-6"
-          >
-            <TabsList className="h-auto justify-start gap-1 rounded-xl">
-              <TabsTrigger
-                value="available"
-                className={TRIGGER_CLASS}
-              >
-                <PackageCheck className="h-4 w-4" />
-                Available Stock
-              </TabsTrigger>
-              <TabsTrigger
-                value="waitlist"
-                className={TRIGGER_CLASS}
-              >
-                <Hourglass className="h-4 w-4" />
-                Stock Waitlist
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        )}
         <PageTitle
           title={heading.title}
           description={heading.description}
-          actions={view === "stock" && stockView === "available"
+          actions={view === "stock"
             ? (
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <Button
@@ -162,16 +128,16 @@ export default function DevicesPage() {
           <AssignedDevices />
         </TabsContent>
         <TabsContent
-          value="approval"
-          className="mt-4"
-        >
-          <DeviceRequests />
-        </TabsContent>
-        <TabsContent
           value="stock"
           className="mt-4"
         >
-          {stockView === "waitlist" ? <StockWaitlist /> : <AvailableStock onEditModel={setEditing} />}
+          <AvailableStock onEditModel={setEditing} />
+        </TabsContent>
+        <TabsContent
+          value="waitlist"
+          className="mt-4"
+        >
+          <StockWaitlist />
         </TabsContent>
       </Tabs>
 

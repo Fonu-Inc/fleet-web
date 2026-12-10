@@ -282,9 +282,7 @@ export function JobDetailsDialog({
       <DialogContent className="max-w-2xl max-h-[88vh] overflow-y-auto bg-card border-border">
         <DialogHeader>
           <DialogTitle className="sr-only">
-            Job Details -
-            {" "}
-            {job.reference}
+            {`Job Details, ${job.reference}`}
           </DialogTitle>
         </DialogHeader>
 

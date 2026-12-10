@@ -40,7 +40,7 @@ to reach for it. This is the quick index:
 
 **Display** — `formatDate`, `formatDateTime`, `formatTime`, `formatDayMonth`,
 `formatDayMonthTime`, `formatDayMonthTime12` ("Dec 7, 9:45 AM"), `formatMonthYear`, `formatLongDate`, `formatDayMonthYear`
-("04 Dec 2026"), `formatDayMonthYearTime` ("04 Dec 2026, 9:00 AM"), `formatWithPattern`
+("04 Dec 2026"), `formatDayMonthYearTime` ("04 Dec 2026, 9:00 AM"), `formatDayMonthYear24h` ("4 Dec 2026, 14:05", the design app's "Date Created" stamp), `formatDateTime12` ("Aug 15, 2026, 1:00 AM", licence expiry), `formatWithPattern`
 
 **Machine / form values** — `toDateParam`, `toDateTimeInputValue`
 

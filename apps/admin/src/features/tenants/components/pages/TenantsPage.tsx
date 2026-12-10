@@ -68,7 +68,6 @@ import { TenantDetailsSheet } from "@/features/tenants/components/ui/TenantDetai
 import { TenantOnboardingPanel } from "@/features/tenants/components/ui/TenantOnboardingPanel";
 import { TerminateTenantDialog } from "@/features/tenants/components/ui/TerminateTenantDialog";
 import {
-  getBillingModel,
   inDateWindow,
   normalizeStatus,
   tenantOrgTypes,
@@ -84,7 +83,7 @@ import { statusToneClass } from "@/shared/utils/statusTone";
 const tenantFilterFields: FilterField[] = [
   {
     key: "orgType",
-    label: "Organization Type",
+    label: "Tenant Type",
     type: "select",
     options: [
       {
@@ -98,65 +97,24 @@ const tenantFilterFields: FilterField[] = [
     ],
   },
   {
-    key: "billingModel",
+    // The design keys this on the subscription cycle, not prepaid / postpaid.
+    key: "billingCycle",
     label: "Billing Model",
     type: "select",
     options: [
       {
-        value: "prepaid",
-        label: "Prepaid",
+        value: "monthly",
+        label: "Monthly",
       },
       {
-        value: "postpaid",
-        label: "Postpaid",
+        value: "annual",
+        label: "Annual",
       },
     ],
   },
   {
-    key: "plan",
-    label: "Plan",
-    type: "select",
-    options: [
-      {
-        value: "starter",
-        label: "Starter",
-      },
-      {
-        value: "professional",
-        label: "Professional",
-      },
-      {
-        value: "enterprise",
-        label: "Enterprise",
-      },
-    ],
-  },
-  {
-    key: "status",
-    label: "Status",
-    type: "select",
-    options: [
-      {
-        value: "active",
-        label: "Active",
-      },
-      {
-        value: "suspended",
-        label: "Suspended",
-      },
-      {
-        value: "terminated",
-        label: "Terminated",
-      },
-      {
-        value: "inactive",
-        label: "Inactive",
-      },
-    ],
-  },
-  {
-    key: "lastActive",
-    label: "Last Active",
+    key: "dateAdded",
+    label: "Date Added",
     type: "date",
   },
 ];
@@ -183,11 +141,6 @@ function StatusBadge({ status: rawStatus }: { status: string }) {
     </Badge>
   );
 }
-
-const BILLING_MODEL_LABEL = {
-  prepaid: "Prepaid",
-  postpaid: "Postpaid",
-} as const;
 
 const BILLING_CYCLE_LABEL = {
   monthly: "Monthly",
@@ -311,23 +264,17 @@ export default function TenantsPage() {
         const orgTypeF = advancedFilters.orgType;
         const matchesOrgType = !orgTypeF?.enabled || !orgTypeF.value || tenantOrgTypes(tenant).includes(orgTypeF.value);
 
-        const planF = advancedFilters.plan;
-        const matchesPlan = !planF?.enabled || !planF.value || tenant.plan === planF.value;
+        const cycleF = advancedFilters.billingCycle;
+        const matchesCycle = !cycleF?.enabled || !cycleF.value || tenant.billingCycle === cycleF.value;
 
-        const billingF = advancedFilters.billingModel;
-        const matchesBilling = !billingF?.enabled || !billingF.value || getBillingModel(tenant) === billingF.value;
-
-        const statusF = advancedFilters.status;
-        const matchesAdvStatus = !statusF?.enabled || !statusF.value || normalizeStatus(tenant.status) === statusF.value;
-
-        const lastF = advancedFilters.lastActive;
-        const matchesLast = !lastF?.enabled || inDateWindow(
-          tenant.lastActiveAt,
-          lastF.from,
-          lastF.to,
+        const addedF = advancedFilters.dateAdded;
+        const matchesAdded = !addedF?.enabled || inDateWindow(
+          tenant.createdAt,
+          addedF.from,
+          addedF.to,
         );
 
-        return matchesSearch && matchesStatus && matchesOrgType && matchesPlan && matchesBilling && matchesAdvStatus && matchesLast;
+        return matchesSearch && matchesStatus && matchesOrgType && matchesCycle && matchesAdded;
       });
 
       return filtered;
@@ -405,18 +352,12 @@ export default function TenantsPage() {
     {
       id: "billingModel",
       header: "Billing Model",
-      accessorFn: t => getBillingModel(t) ?? "",
+      // The design's Billing Model column is the subscription cycle (Monthly / Annual).
+      accessorFn: t => t.billingCycle ?? "",
       cell: ({ row: { original: tenant } }) => {
-        const model = getBillingModel(tenant);
-        const cycle = tenant.billingCycle ? BILLING_CYCLE_LABEL[tenant.billingCycle] : null;
-        if (!model && !cycle)
+        if (!tenant.billingCycle)
           return <span className="text-muted-foreground">-</span>;
-        return (
-          <>
-            <p className="text-sm font-medium">{model ? BILLING_MODEL_LABEL[model] : cycle}</p>
-            {model && cycle && <p className="text-xs text-muted-foreground">{cycle}</p>}
-          </>
-        );
+        return <p className="text-sm font-medium">{BILLING_CYCLE_LABEL[tenant.billingCycle]}</p>;
       },
     },
     {

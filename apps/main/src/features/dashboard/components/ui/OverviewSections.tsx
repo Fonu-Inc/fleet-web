@@ -364,6 +364,7 @@ export function JobsOverviewCard({
                           {jobStatusLabel(job.status)}
                         </Badge>
                       </div>
+                      <p className="pl-6 text-xs text-muted-foreground">{`Job ID: ${job.reference || "-"}`}</p>
                     </div>
                     <div className="text-right shrink-0 ml-4">
                       <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Start Date</p>

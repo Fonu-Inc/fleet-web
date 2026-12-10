@@ -3,11 +3,15 @@ import type {
 } from "@truckmoov/api/fleet";
 import type { SeverityFilter } from "@/features/fleet/components/ui/violations/ViolationsSeverityFilter";
 import {
-  Download, Eye, Search,
+  Download, Eye, Repeat, Search, ShieldAlert, SlidersHorizontal, TriangleAlert,
 } from "lucide-react";
 import {
   useMemo, useState,
 } from "react";
+import {
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
+} from "@/components/shadcn/dialog";
+import { ViolationEventsTab } from "@/features/fleet/components/ui/violations/ViolationEventsTab";
 import { ViolationQuotaCell } from "@/features/fleet/components/ui/violations/ViolationQuotaCell";
 import { ViolationsSeverityFilter } from "@/features/fleet/components/ui/violations/ViolationsSeverityFilter";
 import { ViolationsTableState } from "@/features/fleet/components/ui/violations/ViolationsTableState";
@@ -15,11 +19,29 @@ import {
   CARD_CLASS, downloadViolationsCsv, EXPORT_BUTTON_CLASS, formatViolationDate, GHOST_ROW_BUTTON_CLASS, INPUT_CLASS, PILL_SHADOW_CLASS, quotaText, SEARCH_ICON_CLASS, SEVERITY_CLASS, TABLE_CLASS, TBODY_CLASS, TD_CLASS, TH_CLASS, TH_RIGHT_CLASS, THEAD_CLASS, TR_CLASS, violationTypeLabel,
 } from "@/features/fleet/components/ui/violations/violationsUi";
 
+/** Literal class names so Tailwind keeps them. */
+const KPI_TONE: Record<string, {
+  bg: string; text: string;
+}> = {
+  primary: {
+    bg: "bg-primary/10", text: "text-primary",
+  },
+  destructive: {
+    bg: "bg-destructive/10", text: "text-destructive",
+  },
+  warning: {
+    bg: "bg-warning/10", text: "text-warning",
+  },
+  success: {
+    bg: "bg-success/10", text: "text-success",
+  },
+};
+
 export type ViolationVehicle = {
   name: string; plate: string;
 };
 
-/** Vehicle Violations sub-tab — one row per vehicle from the violations summary. */
+/** Vehicle Violations sub-tab — one row per vehicle from the violations summary; View Details opens that vehicle's events dialog. */
 export function VehicleViolationsTab({
   subjects,
   items,
@@ -27,7 +49,8 @@ export function VehicleViolationsTab({
   isLoading,
   isError,
   onRetry,
-  onViewDetails,
+  driverName,
+  vehiclePlate,
 }: {
   subjects: ViolationSubject[];
   items: FleetViolation[];
@@ -35,8 +58,17 @@ export function VehicleViolationsTab({
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
-  onViewDetails: (plate: string) => void;
+  driverName: (id: string | null) => string;
+  vehiclePlate: (id: string | null) => string;
 }) {
+  const [
+    selectedId,
+    setSelectedId,
+  ] = useState<string | null>(null);
+  const [
+    eventsSearch,
+    setEventsSearch,
+  ] = useState("");
   const [
     search,
     setSearch,
@@ -64,6 +96,15 @@ export function VehicleViolationsTab({
       items,
       severity,
       vehicle,
+    ],
+  );
+
+  const selected = selectedId ? rows.find(r => r.subjectId === selectedId) ?? null : null;
+  const selectedItems = useMemo(
+    () => (selectedId ? items.filter(i => i.vehicleId === selectedId) : []),
+    [
+      items,
+      selectedId,
     ],
   );
 
@@ -176,7 +217,10 @@ export function VehicleViolationsTab({
                     <button
                       type="button"
                       className={GHOST_ROW_BUTTON_CLASS}
-                      onClick={() => onViewDetails(r.plate)}
+                      onClick={() => {
+                        setEventsSearch("");
+                        setSelectedId(r.subjectId);
+                      }}
                     >
                       <Eye className="h-4 w-4 mr-1" />
                       View Details
@@ -188,6 +232,68 @@ export function VehicleViolationsTab({
           </table>
         </div>
       </div>
+      <Dialog
+        open={!!selected}
+        onOpenChange={open => !open && setSelectedId(null)}
+      >
+        <DialogContent className="sm:max-w-[960px] max-h-[85vh] overflow-y-auto">
+          {selected && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{selected.name}</DialogTitle>
+                <DialogDescription>{`${selected.plate} · All violations recorded for this vehicle.`}</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-5 text-sm min-w-0">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  {[
+                    {
+                      label: "Total Violations", value: selected.total, Icon: TriangleAlert, tone: "primary",
+                    },
+                    {
+                      label: "Critical", value: selected.critical, Icon: ShieldAlert, tone: "destructive",
+                    },
+                    {
+                      label: "Most Frequent", value: selected.mostFrequent, Icon: Repeat, tone: "warning",
+                    },
+                    {
+                      label: "Quota Used", value: quotaText(selected.quota), Icon: SlidersHorizontal, tone: "success",
+                    },
+                  ].map(({
+                    label, value, Icon, tone,
+                  }) => (
+                    <div
+                      key={label}
+                      className="rounded-2xl border border-border p-3 flex items-center gap-3 min-w-0"
+                    >
+                      <div className={`h-10 w-10 shrink-0 rounded-xl flex items-center justify-center ${KPI_TONE[tone].bg}`}>
+                        <Icon className={`h-5 w-5 ${KPI_TONE[tone].text}`} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs text-muted-foreground truncate">{label}</p>
+                        <p className="text-lg font-semibold truncate">{value}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="min-w-0">
+                  <ViolationEventsTab
+                    scoped
+                    items={selectedItems}
+                    driverName={driverName}
+                    vehiclePlate={vehiclePlate}
+                    vehicle={vehicle}
+                    search={eventsSearch}
+                    onSearchChange={setEventsSearch}
+                    isLoading={isLoading}
+                    isError={isError}
+                    onRetry={onRetry}
+                  />
+                </div>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

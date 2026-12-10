@@ -699,9 +699,10 @@ export default function JobsPage() {
   };
 
   // An unassigned side shows the assign/recommend button, as in the design app
-  // (aggregators only watch jobs, so they get a dash).
+  // (aggregators only watch jobs, and finished jobs in Job History can't be
+  // assigned, so both get a dash).
   const renderAssignButton = (job: DispatchJob, kind: AssignResourceKind) => {
-    if (isAggregatorAdmin)
+    if (isAggregatorAdmin || tab === "history")
       return <span className="text-xs text-muted-foreground">-</span>;
     const Icon = kind === "driver" ? Users : Truck;
     return (
@@ -730,6 +731,9 @@ export default function JobsPage() {
   };
 
   const exportColumns = [
+    {
+      header: "Job ID", accessor: (j: DispatchJob) => j.reference || "-",
+    },
     {
       header: "Pickup Address", accessor: (j: DispatchJob) => j.pickup?.address || "-",
     },
@@ -911,17 +915,18 @@ export default function JobsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="min-w-[200px]">Pickup Address</TableHead>
-                  <TableHead className="min-w-[200px]">Delivery Address</TableHead>
-                  <TableHead>Stops</TableHead>
-                  <TableHead className="min-w-[180px]">Assigned Driver</TableHead>
-                  <TableHead className="min-w-[180px]">Assigned Vehicle</TableHead>
-                  <TableHead>Priority</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Start Date</TableHead>
-                  <TableHead>Deadline</TableHead>
-                  <TableHead className="whitespace-nowrap">Date Created</TableHead>
-                  <TableHead className="w-[60px] text-right">Actions</TableHead>
+                  <TableHead className="min-w-[180px]">Job ID</TableHead>
+                  <TableHead className="min-w-[320px]">Pickup Address</TableHead>
+                  <TableHead className="min-w-[320px]">Delivery Address</TableHead>
+                  <TableHead className="min-w-[100px]">Stops</TableHead>
+                  <TableHead className="min-w-[240px]">Assigned Driver</TableHead>
+                  <TableHead className="min-w-[280px]">Assigned Vehicle</TableHead>
+                  <TableHead className="min-w-[110px]">Priority</TableHead>
+                  <TableHead className="min-w-[150px]">Status</TableHead>
+                  <TableHead className="min-w-[210px]">Start Date</TableHead>
+                  <TableHead className="min-w-[210px]">Deadline</TableHead>
+                  <TableHead className="min-w-[200px] whitespace-nowrap">Date Created</TableHead>
+                  <TableHead className="min-w-[80px] text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -930,7 +935,7 @@ export default function JobsPage() {
                       { length: 5 },
                       (_, i) => (
                         <TableRow key={i}>
-                          <TableCell colSpan={11}>
+                          <TableCell colSpan={12}>
                             <Skeleton className="h-6 w-full" />
                           </TableCell>
                         </TableRow>
@@ -940,7 +945,7 @@ export default function JobsPage() {
                     ? (
                         <TableRow className="hover:bg-transparent">
                           <TableCell
-                            colSpan={11}
+                            colSpan={12}
                             className="py-10 text-center text-sm"
                           >
                             <p className="text-destructive">{jobsQuery.error?.message ?? "Unable to load jobs"}</p>
@@ -957,7 +962,7 @@ export default function JobsPage() {
                       ? (
                           <TableRow className="hover:bg-transparent">
                             <TableCell
-                              colSpan={11}
+                              colSpan={12}
                               className="py-10 text-center text-sm text-muted-foreground"
                             >
                               {hasActiveFilters
@@ -979,6 +984,17 @@ export default function JobsPage() {
                               key={job.id}
                               className="align-top"
                             >
+                              <TableCell>
+                                <div className="flex items-center gap-3">
+                                  <div
+                                    data-row-visual="true"
+                                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+                                  >
+                                    <Package className="h-5 w-5" />
+                                  </div>
+                                  <span className="whitespace-nowrap text-sm font-medium">{job.reference || "-"}</span>
+                                </div>
+                              </TableCell>
                               <TableCell>
                                 <p className="flex items-start gap-1.5 text-xs max-w-[240px]">
                                   <MapPin className="h-3.5 w-3.5 shrink-0 text-primary mt-0.5" />

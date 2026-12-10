@@ -2,7 +2,7 @@ import type { FilterValues } from "@/components/shadcn/table-toolbar";
 import type { WaitlistEntry } from "@/shared/utils/partnerDemoSeed";
 import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
 import {
-  ClipboardCheck, Package, PackageCheck, Users,
+  ClipboardCheck, Package, PackageCheck, PackageX, Users,
 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/shadcn/button";
@@ -14,6 +14,10 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/shadcn/table";
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
+import { FailedAssignments } from "@/features/partner-devices/components/ui/FailedAssignments";
+import {
+  failedAssignmentRows, SAMPLE_FAILED_ASSIGNMENTS,
+} from "@/features/partner-devices/utils/failedAssignments";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/shared/components/ui/Card";
@@ -37,10 +41,16 @@ function statusOf(w: WaitlistEntry) {
   return w.allocated > 0 ? "Partly Allocated" : "Waiting for stock";
 }
 
-/** Devices → Stock → Stock Waitlist: customer requests that stock could not cover yet. */
+/** Devices → Stock Waitlist: failed automatic assignments, then customer requests that stock could not cover yet. */
 export function StockWaitlist() {
   const models = usePartnerStore(s => s.models);
   const waitlist = usePartnerStore(s => s.waitlist);
+  const stock = usePartnerStore(s => s.stock);
+  const failed = failedAssignmentRows(
+    SAMPLE_FAILED_ASSIGNMENTS,
+    models,
+    stock,
+  );
   const [
     search,
     setSearch,
@@ -98,7 +108,7 @@ export function StockWaitlist() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <KpiTile
           title="Customers Waiting"
           value={new Set(waiting.map(r => r.entry.customer)).size}
@@ -113,20 +123,28 @@ export function StockWaitlist() {
           icon={Package}
           variant="warning"
         />
-        {/* The design shows a dash here until reservations are tracked per request. */}
+        {/* ponytail: units reserved and requests fully reserved are not in GET /auth/installer/partner/waitlist */}
         <KpiTile
           title="Units Reserved"
-          value="—"
+          value="-"
           icon={PackageCheck}
           variant="success"
         />
         <KpiTile
           title="Requests Fully Reserved"
-          value="—"
+          value="-"
           icon={ClipboardCheck}
           variant="success"
         />
+        <KpiTile
+          title="Failed Assignments"
+          value={new Set(failed.map(r => r.failure.customer)).size}
+          icon={PackageX}
+          variant="warning"
+        />
       </div>
+
+      <FailedAssignments rows={failed} />
 
       <Card className="rounded-2xl">
         <CardHeader className="space-y-3">
@@ -225,7 +243,7 @@ export function StockWaitlist() {
                   >
                     {r.entry.customer}
                   </IconCell>
-                  <TableCell>{r.entry.email || "—"}</TableCell>
+                  <TableCell>{r.entry.email || "-"}</TableCell>
                   <TableCell>{r.model}</TableCell>
                   <TableCell>{r.entry.quantity}</TableCell>
                   <TableCell>{r.stillWaiting}</TableCell>
@@ -272,7 +290,7 @@ export function StockWaitlist() {
                   ],
                   [
                     "Company Email",
-                    open.entry.email || "—",
+                    open.entry.email || "-",
                   ],
                   [
                     "Manufacturer",

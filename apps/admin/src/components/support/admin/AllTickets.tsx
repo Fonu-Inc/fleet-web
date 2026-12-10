@@ -13,6 +13,7 @@ import {
   getSystemSupportTicketsQueryOptions,
   getSystemSupportTicketSummaryQueryOptions,
 } from "@truckmoov/api/auth";
+import { formatWithPattern } from "@truckmoov/app-core/utils/time-utils";
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -70,6 +71,20 @@ import {
 } from "./ticketTable";
 import { toSheetTicket } from "./toSheetTicket";
 import { useSupportTenantDirectory } from "./useSupportTenantDirectory";
+
+/** The design renders `new Date(createdAt).toLocaleString()`; this is its en-US shape, pinned. */
+const DATE_RAISED_PATTERN = "M/d/yyyy, h:mm:ss a";
+
+/**
+ * Who the ticket is with (the design's "With" column): the general queue until a
+ * support partner picks it up.
+ */
+function withLabel(ticket: SupportTicket) {
+  if (!ticket.assignedTo)
+    return "General queue";
+  const name = ticket.contextSnapshot?.assignedPartnerName;
+  return typeof name === "string" && name ? name : "Assigned support partner";
+}
 
 // Not in fleetflow (its Filter button opens nothing) — the popover's category
 // field drives the live `category` query param.
@@ -310,7 +325,7 @@ export function AllTickets() {
               <div>
                 <CardTitle>All Tickets</CardTitle>
                 <CardDescription>
-                  Tickets logged by tenants across the platform. Click any row to review, edit, or escalate.
+                  Tickets logged by tenants across the platform.
                 </CardDescription>
               </div>
               {/* Fleetflow's ExportButton, wired to the server CSV export so it covers every matching row. */}
@@ -494,10 +509,12 @@ export function AllTickets() {
                             <TableHead>Tenant</TableHead>
                             <TableHead>Tenant Type</TableHead>
                             <TableHead>Reporter</TableHead>
+                            <TableHead>With</TableHead>
                             <TableHead>Channel</TableHead>
                             <TableHead>Category</TableHead>
                             <TableHead>Status</TableHead>
                             <TableHead>Priority</TableHead>
+                            <TableHead>Date Raised</TableHead>
                             <TableHead className="text-right">Action</TableHead>
                           </TableRow>
                         </TableHeader>
@@ -533,6 +550,12 @@ export function AllTickets() {
                                     <span className="text-sm truncate">{reporter}</span>
                                   </div>
                                 </TableCell>
+                                <TableCell
+                                  className="text-sm max-w-[180px] truncate"
+                                  title={withLabel(ticket)}
+                                >
+                                  {withLabel(ticket)}
+                                </TableCell>
                                 {/* The API records the intake channel; fall back to fleetflow's context mapping. */}
                                 <TableCell className="text-sm">{ticket.channel ? formatCategory(ticket.channel) : channelFromContext(ticket.contextType)}</TableCell>
                                 <TableCell className="text-sm">{formatCategory(ticket.category)}</TableCell>
@@ -546,6 +569,13 @@ export function AllTickets() {
                                   >
                                     {priority.label}
                                   </Badge>
+                                </TableCell>
+                                <TableCell className="text-sm whitespace-nowrap">
+                                  {formatWithPattern(
+                                    ticket.createdAt,
+                                    DATE_RAISED_PATTERN,
+                                    "-",
+                                  )}
                                 </TableCell>
                                 <TableCell className="text-right">
                                   <Button

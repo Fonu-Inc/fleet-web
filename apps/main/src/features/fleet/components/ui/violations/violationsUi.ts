@@ -1,12 +1,15 @@
 import type {
   DriverBehaviorSeverity, ViolationQuotaPeriod, ViolationSubject, ViolationType,
 } from "@truckmoov/api/fleet";
-import { format } from "date-fns";
+import {
+  formatWithPattern, toDateParam,
+} from "@truckmoov/app-core/utils/time-utils";
 
 // Class strings copied verbatim from the design app's Violations tab.
 export const CARD_CLASS = "rounded-2xl surface-sleek text-card-foreground";
 export const EXPORT_BUTTON_CLASS = "inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold tracking-[-0.01em] ring-offset-background transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 border hover:bg-secondary hover:text-foreground h-8 rounded-lg px-3 text-xs bg-transparent border-input";
 export const FILTER_BUTTON_CLASS = "inline-flex items-center justify-center whitespace-nowrap font-semibold tracking-[-0.01em] ring-offset-background transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 border border-border bg-transparent hover:bg-secondary hover:text-foreground h-8 rounded-lg px-3 text-xs gap-2";
+export const FILTER_BUTTON_LARGE_CLASS = "inline-flex items-center justify-center whitespace-nowrap rounded-xl text-sm font-semibold tracking-[-0.01em] ring-offset-background transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 border border-border bg-transparent hover:bg-secondary hover:text-foreground h-9 px-4 py-2 gap-2";
 export const GHOST_ROW_BUTTON_CLASS = "inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold tracking-[-0.01em] ring-offset-background transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 hover:bg-secondary hover:text-foreground h-8 rounded-lg px-3 text-xs";
 export const INPUT_CLASS = "flex h-10 w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:border-primary disabled:cursor-not-allowed disabled:opacity-50 transition-all duration-200 text-foreground pl-9";
 export const SEARCH_ICON_CLASS = "absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground";
@@ -74,12 +77,21 @@ export function violationTypeLabel(type: string) {
 
 export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** "21 Nov 2026, 10:05 PM" */
+/** "21 Nov 2026, 01:05 PM": the violations tables' timestamp. */
 export function formatViolationDate(iso: string) {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "-" : format(
-    d,
+  return formatWithPattern(
+    iso,
     "dd MMM yyyy, hh:mm a",
+    "-",
+  );
+}
+
+/** "9 Dec 2026, 1:05 PM": the per-vehicle / per-driver details dialogs' timestamp. */
+export function formatViolationDateCompact(iso: string) {
+  return formatWithPattern(
+    iso,
+    "d MMM yyyy, h:mm a",
+    "-",
   );
 }
 
@@ -97,10 +109,7 @@ export function downloadViolationsCsv(filename: string, header: string[], rows: 
   ));
   const a = document.createElement("a");
   a.href = url;
-  a.download = `${filename}_${format(
-    new Date(),
-    "yyyy-MM-dd",
-  )}.csv`;
+  a.download = `${filename}_${toDateParam(new Date())}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }

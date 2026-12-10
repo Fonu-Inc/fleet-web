@@ -6,15 +6,17 @@ import {
   useUpdateFleetGroup,
   useVehicles,
 } from "@truckmoov/api/fleet";
+import { formatDayMonthYear24h } from "@truckmoov/app-core/utils/time-utils";
 import {
   Boxes,
-  Edit,
   Eye,
   Layers,
+  MoreHorizontal,
   Plus,
   Search,
   ShieldAlert,
   SlidersHorizontal,
+  SquarePen,
   Trash2,
   Truck,
 } from "lucide-react";
@@ -43,6 +45,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/shadcn/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/shadcn/dropdown-menu";
 import { ExportButton } from "@/components/shadcn/export-button";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
@@ -348,7 +356,7 @@ export default function FleetsPage() {
                       header: "Vehicles", accessor: (f: FleetGroup) => f.vehicleIds.map(plateOf).join("; "),
                     },
                     {
-                      header: "Created", accessor: (f: FleetGroup) => new Date(f.createdAt).toLocaleDateString(),
+                      header: "Date Created", accessor: (f: FleetGroup) => formatDayMonthYear24h(f.createdAt),
                     },
                   ]}
                 />
@@ -417,7 +425,7 @@ export default function FleetsPage() {
                       <th className="pb-3 pr-6 font-medium">Description</th>
                       <th className="pb-3 pr-6 font-medium">Vehicles</th>
                       <th className="pb-3 pr-6 font-medium">Violations</th>
-                      <th className="pb-3 pr-6 font-medium">Created</th>
+                      <th className="pb-3 pr-6 font-medium">Date Created</th>
                       <th className="pb-3 font-medium text-right">Actions</th>
                     </tr>
                   </thead>
@@ -462,40 +470,41 @@ export default function FleetsPage() {
                             {fleet.violationsEnabled ? "Enabled" : "Disabled"}
                           </Badge>
                         </td>
-                        <td className="py-4 pr-6 text-muted-foreground">{new Date(fleet.createdAt).toLocaleDateString()}</td>
+                        <td className="py-4 pr-6 text-muted-foreground">{formatDayMonthYear24h(fleet.createdAt)}</td>
                         <td className="py-4 text-right">
-                          <div className="flex justify-end gap-1.5">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => setDetailsFleetId(fleet.id)}
-                            >
-                              <Eye className="h-4 w-4 mr-2" />
-                              View Details
-                            </Button>
-                            {mayManage && (
-                              <>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8"
-                                  aria-label={`Edit ${fleet.name}`}
-                                  onClick={() => openEdit(fleet)}
-                                >
-                                  <Edit className="h-4 w-4" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8 text-destructive hover:text-destructive"
-                                  aria-label={`Delete ${fleet.name}`}
-                                  onClick={() => setDeleteConfirmId(fleet.id)}
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </Button>
-                              </>
-                            )}
-                          </div>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 rounded-lg"
+                                aria-label={`Actions for ${fleet.name}`}
+                              >
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => setDetailsFleetId(fleet.id)}>
+                                <Eye className="h-4 w-4 mr-2" />
+                                View Details
+                              </DropdownMenuItem>
+                              {mayManage && (
+                                <>
+                                  <DropdownMenuItem onClick={() => openEdit(fleet)}>
+                                    <SquarePen className="h-4 w-4 mr-2" />
+                                    Edit Details
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    className="text-destructive focus:text-destructive"
+                                    onClick={() => setDeleteConfirmId(fleet.id)}
+                                  >
+                                    <Trash2 className="h-4 w-4 mr-2" />
+                                    Delete Fleet
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </td>
                       </tr>
                     ))}

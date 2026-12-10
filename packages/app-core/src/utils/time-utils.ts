@@ -140,6 +140,16 @@ export function formatDayMonthYearTime(value: DateInput, fallback = EMPTY_DATE_L
   return formatWithPattern(value, 'dd MMM yyyy, h:mm a', fallback)
 }
 
+/** Unpadded day, month, year and 24-hour time, e.g. "4 Dec 2026, 14:05". The design app's "Date Created" / "Created" stamp. */
+export function formatDayMonthYear24h(value: DateInput, fallback = EMPTY_DATE_LABEL): string {
+  return formatWithPattern(value, 'd MMM yyyy, HH:mm', fallback)
+}
+
+/** `formatDate` plus a 12-hour time, e.g. "Aug 15, 2026, 1:00 AM". The design app's licence expiry stamp. */
+export function formatDateTime12(value: DateInput, fallback = EMPTY_DATE_LABEL): string {
+  return formatWithPattern(value, 'MMM d, yyyy, h:mm a', fallback)
+}
+
 /** Month and year, e.g. "Mar 2026". For billing periods and monthly groupings. */
 export function formatMonthYear(value: DateInput, fallback = EMPTY_DATE_LABEL): string {
   return formatWithPattern(value, 'MMM yyyy', fallback)

@@ -24,6 +24,7 @@ import {
 } from "@/components/shadcn/dialog";
 import { Progress } from "@/components/shadcn/progress";
 import { Skeleton } from "@/components/shadcn/skeleton";
+import { useAuthStore } from "@/features/auth/stores/authStore";
 import { TopUpBundleDialog } from "@/features/data-bundle/components/ui/TopUpBundleDialog";
 import {
   formatBundleSize,
@@ -37,6 +38,7 @@ import { DATA_BUNDLE_TABS } from "@/features/data-bundle/utils/dataBundleNav";
 import { InstallationGate } from "@/features/get-started/components/ui/InstallationGate";
 import { useInstallationPending } from "@/features/get-started/hooks/useInstallationPending";
 import { cn } from "@/lib/utils";
+import { PageHeader } from "@/shared/components/layout/PageHeader";
 
 export type DataBundlesLayoutContext = {
   openTopUp: (mobileNumber?: string) => void;
@@ -49,6 +51,7 @@ export type DataBundlesLayoutContext = {
 export function DataBundlesLayout() {
   const { catalog } = useDataBundleCatalog();
   const installationPending = useInstallationPending();
+  const isOwnerOperator = useAuthStore(s => s.user?.role) === "OWNER_OPERATOR";
   const carriersQuery = useQuery(getDataBundleCarriersQueryOptions());
   const carrierName = useCarrierName(carriersQuery.data?.data.carriers);
   const summaryQuery = useQuery(getDataBundleDashboardSummaryQueryOptions());
@@ -138,36 +141,36 @@ export function DataBundlesLayout() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Data Bundles</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage bundle allocations, top-ups, auto-renewal and spending limits
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to="/wallet"
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-border/60 bg-card/50 px-3.5 text-sm hover:bg-muted/40"
-            title="Wallet balance shared by bundles and communications. Fund it on the Wallet page"
-          >
-            <Wallet className="h-4 w-4 text-muted-foreground" />
-            <span className="text-muted-foreground">Wallet</span>
-            <span className="font-semibold">{formatNgn(summary?.walletBalance ?? 0)}</span>
-          </Link>
-          <InstallationGate pending={installationPending}>
-            <Button
-              variant="gradient"
-              disabled={installationPending}
-              onClick={() => openTopUp()}
+      <PageHeader
+        title={isOwnerOperator ? "M2M IoT Bundles" : "M2M Data Bundles"}
+        description={isOwnerOperator
+          ? "Manage data bundles, top-ups and usage for your personal tracking devices."
+          : "Manage bundle allocations, top-ups, auto-renewal and spending limits."}
+        actions={(
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/wallet"
+              className="inline-flex h-10 items-center gap-2 rounded-xl border border-border/60 bg-card/50 px-3.5 text-sm hover:bg-muted/40"
+              title="Wallet balance shared by bundles and communications. Fund it on the Wallet page"
             >
-              <Plus className="h-4 w-4 mr-2" />
-              {" "}
-              Top Up Bundle
-            </Button>
-          </InstallationGate>
-        </div>
-      </div>
+              <Wallet className="h-4 w-4 text-muted-foreground" />
+              <span className="text-muted-foreground">Wallet</span>
+              <span className="font-semibold">{formatNgn(summary?.walletBalance ?? 0)}</span>
+            </Link>
+            <InstallationGate pending={installationPending}>
+              <Button
+                variant="gradient"
+                disabled={installationPending}
+                onClick={() => openTopUp()}
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                {" "}
+                Top Up Bundle
+              </Button>
+            </InstallationGate>
+          </div>
+        )}
+      />
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
         <StatCard

@@ -2,6 +2,7 @@ import type { InstallerJobListItem } from "@truckmoov/api/auth";
 import type { FilterValues } from "@/components/shadcn/table-toolbar";
 import { useAcceptInstallerJob } from "@truckmoov/api/auth";
 import { formatDayMonthYearTimeInTimezone } from "@truckmoov/app-core/utils/time-utils";
+import { HardHat } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -20,6 +21,7 @@ import {
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/shared/components/ui/Card";
+import { IconCell } from "@/shared/components/ui/IconCell";
 import { useConfirmAction } from "@/shared/hooks/useConfirmAction";
 
 /** Installations → Installation Offers: the offers waiting for Accept or Reject. */
@@ -171,7 +173,12 @@ export function OffersTableCard({
             <TableBody>
               {rows.map(j => (
                 <TableRow key={j.id}>
-                  <TableCell className="font-medium">{j.companyName || "-"}</TableCell>
+                  <IconCell
+                    icon={HardHat}
+                    className="font-medium"
+                  >
+                    {j.companyName || "-"}
+                  </IconCell>
                   <TableCell>{j.siteContactName || "-"}</TableCell>
                   <TableCell>{j.siteContactPhone || "-"}</TableCell>
                   <TableCell>{jobAddress(j)}</TableCell>

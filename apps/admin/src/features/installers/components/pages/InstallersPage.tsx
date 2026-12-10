@@ -7,6 +7,8 @@ import type {
 } from "@/components/shadcn/platform-filter-popover";
 import { useQuery } from "@tanstack/react-query";
 import { getSystemInstallersQueryOptions } from "@truckmoov/api/auth";
+import { adminDevicePartnersQueryOptions } from "@truckmoov/api/auth/device-partner";
+import { formatDayMonthYear24h } from "@truckmoov/app-core/utils/time-utils";
 import {
   CheckCircle2,
   Clock,
@@ -69,38 +71,49 @@ import { installerHasActiveAssignment } from "@/features/installers/utils/platfo
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
 
-const INSTALLER_FILTER_FIELDS: FilterField[] = [
-  {
-    key: "kycStatus",
-    label: "KYC status",
-    type: "select",
-    options: Object.entries(KYC_STATUS_LABEL).map(([
-      value,
-      label,
-    ]) => ({
-      value, label,
-    })),
-  },
-  {
-    key: "availability",
-    label: "Availability",
-    type: "select",
-    options: [
-      {
-        value: "available", label: "Available",
-      },
-      {
-        value: "assigned", label: "Assigned to a job",
-      },
-    ],
-  },
-  {
-    key: "dateAdded", label: "Date added", type: "date",
-  },
-  {
-    key: "lastActivity", label: "Last activity", type: "date",
-  },
-];
+/** The design's installer filter. Device partner options come from the partners list. */
+function installerFilterFields(partners: {
+  value: string; label: string;
+}[]): FilterField[] {
+  return [
+    {
+      key: "partner",
+      label: "Device partner",
+      type: "select",
+      options: partners,
+    },
+    {
+      key: "availability",
+      label: "Availability",
+      type: "select",
+      options: [
+        {
+          value: "available", label: "Available",
+        },
+        {
+          value: "assigned", label: "Assigned to a job",
+        },
+      ],
+    },
+    {
+      key: "kycStatus",
+      label: "KYC status",
+      type: "select",
+      options: Object.entries(KYC_STATUS_LABEL).map(([
+        value,
+        label,
+      ]) => ({
+        value, label,
+      })),
+    },
+    {
+      key: "dateAdded", label: "Date added", type: "date",
+    },
+    {
+      key: "lastActivity", label: "Last activity", type: "date",
+    },
+  ];
+}
 function inDateRange(iso: string | null | undefined, from?: string, to?: string) {
   if (!iso)
     return false;
@@ -115,19 +128,6 @@ function inDateRange(iso: string | null | undefined, from?: string, to?: string)
   return true;
 }
 
-function fmt(iso?: string | null) {
-  return iso
-    ? new Date(iso).toLocaleDateString(
-        "en-GB",
-        {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-        },
-      )
-    : "-";
-}
-
 const PAGE_SIZE = 8;
 const SEARCH_PAUSE_MS = 350;
 
@@ -137,8 +137,8 @@ export default function InstallersPage() {
     setSearchParams,
   ] = useSearchParams();
   const tabParam = searchParams.get("tab");
-  // The design opens on Installations; Installers and Waitlist carry ?tab=.
-  const activeTab = tabParam === "installers" || tabParam === "waitlist" ? tabParam : "installations";
+  // The design opens on Installers; Installations and Waitlist carry ?tab=.
+  const activeTab = tabParam === "installations" || tabParam === "waitlist" ? tabParam : "installers";
   const pageTitle = activeTab === "installers" ? "Installers" : activeTab === "waitlist" ? "Installation Waitlist" : "Installations";
   const pageDescription = activeTab === "installers"
     ? "Monitor installer profiles, service areas, capabilities and availability."
@@ -163,7 +163,7 @@ export default function InstallersPage() {
   const [
     filters,
     setFilters,
-  ] = useState<FilterDraft>(() => buildEmptyDraft(INSTALLER_FILTER_FIELDS));
+  ] = useState<FilterDraft>(() => buildEmptyDraft(installerFilterFields([])));
   const [
     page,
     setPage,
@@ -203,6 +203,13 @@ export default function InstallersPage() {
     limit: filtering ? INSTALLATIONS_FETCH_LIMIT : PAGE_SIZE,
   }));
 
+  // Same query (and cache entry) as the Partners page.
+  const partnersQuery = useQuery(adminDevicePartnersQueryOptions({ limit: 100 }));
+  const filterFields = installerFilterFields((partnersQuery.data?.items ?? []).map(p => ({
+    value: p.id,
+    label: p.companyName,
+  })));
+
   const isAssigned = (i: SystemInstaller) => i.activeJobs > 0 || installerHasActiveAssignment(
     i.id,
     allRecords,
@@ -210,6 +217,8 @@ export default function InstallersPage() {
   const loaded = data?.data.items ?? [];
   const installers = filtering
     ? loaded.filter((i) => {
+        const fP = filters.partner;
+        const matchPartner = !fP?.enabled || !fP.value || i.partner?.id === fP.value;
         const fK = filters.kycStatus;
         const matchKyc = !fK?.enabled || !fK.value || i.kycStatus === fK.value;
         const fA = filters.availability;
@@ -229,7 +238,7 @@ export default function InstallersPage() {
           fL.from,
           fL.to,
         );
-        return matchKyc && matchAvailability && matchAdded && matchActivity;
+        return matchPartner && matchKyc && matchAvailability && matchAdded && matchActivity;
       })
     : loaded;
   const summary = data?.data.summary;
@@ -251,7 +260,7 @@ export default function InstallersPage() {
     },
     {
       id: "company",
-      header: "Company Name",
+      header: "Device Partner",
       meta: { className: "min-w-[180px]" },
       cell: ({ row: { original: i } }) => i.partner?.companyName ?? "-",
     },
@@ -318,7 +327,10 @@ export default function InstallersPage() {
     {
       id: "createdAt",
       header: "Date Added",
-      cell: ({ row: { original: i } }) => fmt(i.createdAt),
+      cell: ({ row: { original: i } }) => formatDayMonthYear24h(
+        i.createdAt,
+        "-",
+      ),
     },
     {
       id: "actions",
@@ -359,7 +371,7 @@ export default function InstallersPage() {
       <div className="space-y-6">
         <Tabs
           value={activeTab}
-          onValueChange={tab => setSearchParams(tab === "installations" ? {} : { tab })}
+          onValueChange={tab => setSearchParams(tab === "installers" ? {} : { tab })}
           className="space-y-4 min-w-0"
         >
           <div className="flex justify-center">
@@ -425,7 +437,7 @@ export default function InstallersPage() {
                         header: "Email", accessor: i => i.email,
                       },
                       {
-                        header: "Company Name", accessor: i => i.partner?.companyName ?? "-",
+                        header: "Device Partner", accessor: i => i.partner?.companyName ?? "-",
                       },
                       {
                         header: "Phone Number", accessor: i => i.phoneNumber,
@@ -452,7 +464,10 @@ export default function InstallersPage() {
                         header: "Average Rating", accessor: i => ratingLabel(i),
                       },
                       {
-                        header: "Date Added", accessor: i => fmt(i.createdAt),
+                        header: "Date Added", accessor: i => formatDayMonthYear24h(
+                          i.createdAt,
+                          "-",
+                        ),
                       },
                     ]}
                   />
@@ -486,14 +501,14 @@ export default function InstallersPage() {
                   </Select>
                   <PlatformFilterPopover
                     entity="installers"
-                    fields={INSTALLER_FILTER_FIELDS}
+                    fields={filterFields}
                     value={filters}
                     onApply={(next) => {
                       setFilters(next);
                       setPage(1);
                     }}
                     onReset={() => {
-                      setFilters(buildEmptyDraft(INSTALLER_FILTER_FIELDS));
+                      setFilters(buildEmptyDraft(filterFields));
                       setPage(1);
                     }}
                   />

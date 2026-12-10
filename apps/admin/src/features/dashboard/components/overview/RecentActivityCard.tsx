@@ -53,7 +53,7 @@ export function RecentActivityCard({ period }: { period: DashboardPeriod }) {
     isError,
     refetch,
   } = useQuery(
-    getSystemActivityLogQueryOptions({ params: { limit: period === "overall" ? ACTIVITY_LOG_LIMIT : PERIOD_WINDOW_LIMIT } }),
+    getSystemActivityLogQueryOptions({ params: { limit: (period === "overall" || period === "allTime") ? ACTIVITY_LOG_LIMIT : PERIOD_WINDOW_LIMIT } }),
   );
   const tenants = useQuery(getSystemTenantsQueryOptions());
   const tenantNames = new Map((tenants.data?.data.tenants ?? []).map(t => [
@@ -77,7 +77,7 @@ export function RecentActivityCard({ period }: { period: DashboardPeriod }) {
           <Clock className="h-5 w-5 text-primary" />
           Recent Platform Activity
         </CardTitle>
-        <CardDescription>Latest events across tenants: onboarding, devices, SIMs, alerts and payments</CardDescription>
+        <CardDescription>Latest events across tenants, onboarding, devices, SIMs, alerts and payments</CardDescription>
       </CardHeader>
       <CardContent>
         <WidgetBody
@@ -85,7 +85,7 @@ export function RecentActivityCard({ period }: { period: DashboardPeriod }) {
           isError={isError}
           onRetry={refetch}
           isEmpty={activities.length === 0}
-          emptyMessage={period === "overall" ? "No recent activity found." : "No activity in this period."}
+          emptyMessage={(period === "overall" || period === "allTime") ? "No recent activity found." : "No activity in this period."}
         >
           <div className="space-y-3">
             {activities.map((activity) => {

@@ -39,20 +39,6 @@ export default function PlatformDashboard() {
               value={period}
               onChange={setPeriod}
               inline
-              options={[
-                {
-                  value: "thisWeek",
-                  label: "This Week",
-                },
-                {
-                  value: "lastWeek",
-                  label: "Last Week",
-                },
-                {
-                  value: "overall",
-                  label: "Overall",
-                },
-              ]}
             />
           )}
         />

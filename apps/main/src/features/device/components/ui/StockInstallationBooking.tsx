@@ -5,28 +5,39 @@ import {
   useMutation, useQuery, useQueryClient,
 } from "@tanstack/react-query";
 import {
-  bookStockInstallation, getStockInstallations, getStockInstallationSlots, getTenantStockPaymentOffers,
+  bookStockInstallation, getStockInstallations, getStockInstallationSlots,
 } from "@truckmoov/api/auth/device-stock";
 import { formatWithPattern } from "@truckmoov/app-core/utils/time-utils";
-import { useState } from "react";
-import { Link } from "react-router";
+import { CalendarCheck } from "lucide-react";
+import {
+  useId, useState,
+} from "react";
+import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import { Input } from "@/components/shadcn/input";
+import { Label } from "@/components/shadcn/label";
+import { Progress } from "@/components/shadcn/progress";
+import { Textarea } from "@/components/shadcn/textarea";
 
 const slotLabels: Record<StockInstallationSlot, string> = {
   morning: "Morning (8 am to noon)",
   afternoon: "Afternoon (noon to 5 pm)",
 };
 
+type InstallationVehicles = Awaited<ReturnType<typeof getStockInstallations>>["vehicles"];
+
+/** The design app's "Schedule Your Installation" form for one batch of devices. */
 function BookBatch({
-  requestId, batch, vehicles, preferredVehicleId, preferredDate,
+  requestId, batch, vehicles, location, preferredVehicleId, preferredDate,
 }: {
   requestId: string;
   batch: StockInstallationBatch;
-  vehicles: Awaited<ReturnType<typeof getStockInstallations>>["vehicles"];
+  vehicles: InstallationVehicles;
+  location: string | null;
   preferredVehicleId: string | null;
   preferredDate: string | null;
 }) {
+  const id = useId();
   const queryClient = useQueryClient();
   const [
     date,
@@ -90,82 +101,137 @@ function BookBatch({
     ]),
     onError: () => slots.refetch(),
   });
-
-  if (vehicles.length < batch.quantity) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Add one eligible fleet vehicle per paid device before booking. Available vehicles:
-        {vehicles.length}
-        {" "}
-        of
-        {batch.quantity}
-        {" "}
-        needed.
-      </p>
-    );
-  }
+  const assigned = vehicleIds.length;
 
   return (
     <form
-      className="space-y-3"
+      className="space-y-5"
       onSubmit={(event) => {
         event.preventDefault();
         if (slot && slots.data?.includes(slot) && vehicleIds.length === batch.quantity)
           booking.mutate();
       }}
     >
-      <label className="block space-y-1 text-sm">
-        <span>Installation date (Lagos time)</span>
-        <Input
-          type="date"
-          value={date}
-          required
-          onChange={(event) => {
-            setDate(event.target.value);
-            setSlot(undefined);
-          }}
-        />
-      </label>
-      {preferredDate && (
-        <p className="text-sm text-muted-foreground">
-          Originally requested:
-          {formatWithPattern(
-            preferredDate,
-            "MMM d, yyyy",
+      <div className="space-y-3 rounded-xl border border-border/60 p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-base font-semibold">Devices you requested</p>
+            <p className="text-sm text-muted-foreground">Each device goes on its own vehicle, a vehicle can only be picked once.</p>
+          </div>
+        </div>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span className="text-muted-foreground">
+              {assigned}
+              {" of "}
+              {batch.quantity}
+              {" devices assigned"}
+            </span>
+            <Badge
+              variant="secondary"
+              className="rounded-full"
+            >
+              {Math.max(
+                0,
+                vehicles.length - assigned,
+              )}
+              {" vehicles left"}
+            </Badge>
+          </div>
+          <Progress
+            value={batch.quantity ? assigned / batch.quantity * 100 : 0}
+            className="h-2"
+          />
+        </div>
+        {batch.quantity > vehicles.length && (
+          <p className="rounded-xl border border-border/60 bg-muted/30 p-3 text-xs text-muted-foreground">
+            {`You requested ${batch.quantity} devices but only ${vehicles.length} vehicles are in your fleet. Add more vehicles to fit every device.`}
+          </p>
+        )}
+        {/* ponytail: the design assigns a vehicle per device (with its IMEI and SIM carrier) and offers
+            Auto-assign, Clear all, search and "Unassigned only". The installations API returns only the
+            batch quantity, no per-device IMEIs, so the tenant ticks one vehicle per device instead. */}
+        <fieldset className="max-h-[360px] space-y-2 overflow-y-auto pr-1 text-sm">
+          <legend className="sr-only">Vehicles</legend>
+          {vehicles.map(vehicle => (
+            <label
+              key={vehicle.id}
+              className="flex items-center gap-3 rounded-xl border border-border/60 bg-muted/20 p-3"
+            >
+              <input
+                type="checkbox"
+                checked={vehicleIds.includes(vehicle.id)}
+                disabled={!vehicleIds.includes(vehicle.id) && vehicleIds.length >= batch.quantity}
+                onChange={event => setVehicleIds(ids => event.target.checked ? [
+                  ...ids,
+                  vehicle.id,
+                ] : ids.filter(v => v !== vehicle.id))}
+              />
+              {`${vehicle.registrationNumber}, ${vehicle.make} ${vehicle.model}`}
+            </label>
+          ))}
+        </fieldset>
+      </div>
+      <div className="space-y-1.5">
+        <Label>Installation Address</Label>
+        {/* ponytail: the booking API takes no installation address (street, area, state, city); the
+            installation happens at the request's pickup point, shown here. */}
+        <p className="text-sm text-muted-foreground">{location ?? "-"}</p>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor={`${id}-date`}>Preferred Date</Label>
+          <Input
+            id={`${id}-date`}
+            type="date"
+            value={date}
+            required
+            onChange={(event) => {
+              setDate(event.target.value);
+              setSlot(undefined);
+            }}
+          />
+          {preferredDate && (
+            <p className="text-xs text-muted-foreground">
+              {`Originally requested: ${formatWithPattern(
+                preferredDate,
+                "MMM d, yyyy",
+              )}`}
+            </p>
           )}
-        </p>
-      )}
-      {date && slots.isFetching && (
-        <p
-          role="status"
-          className="text-sm"
-        >
-          Checking available times…
-        </p>
-      )}
-      {slots.isError && (
-        <p
-          role="alert"
-          className="text-sm text-destructive"
-        >
-          {slots.error.message}
-        </p>
-      )}
-      {slots.data?.length === 0 && (
-        <p
-          role="status"
-          className="text-sm"
-        >
-          No installer is available that day. Try another date.
-        </p>
-      )}
-      {!!slots.data?.length && (
-        <fieldset className="space-y-1 text-sm">
-          <legend>Available times</legend>
-          {slots.data.map(time => (
+        </div>
+        {/* The design takes a free time; the API books one of the installers' open slots for the day. */}
+        <fieldset className="space-y-1.5 text-sm">
+          <legend className="text-sm font-medium leading-none">Preferred Time</legend>
+          {!date && <p className="pt-2 text-muted-foreground">Pick a date to see the available times.</p>}
+          {date && slots.isFetching && (
+            <p
+              role="status"
+              className="pt-2"
+            >
+              Checking available times…
+            </p>
+          )}
+          {slots.isError && (
+            <p
+              role="alert"
+              className="pt-2 text-destructive"
+            >
+              {slots.error.message}
+            </p>
+          )}
+          {slots.data?.length === 0 && (
+            <p
+              role="status"
+              className="pt-2"
+            >
+              No installer is available that day. Try another date.
+            </p>
+          )}
+          {slots.data?.map(time => (
             <label
               key={time}
-              className="flex items-center gap-2"
+              className="flex items-center gap-2 pt-1"
             >
               <input
                 type="radio"
@@ -178,59 +244,50 @@ function BookBatch({
             </label>
           ))}
         </fieldset>
-      )}
-      <fieldset className="space-y-1 text-sm">
-        <legend>
-          Vehicles (
-          {vehicleIds.length}
-          /
-          {batch.quantity}
-          )
-        </legend>
-        <div className="max-h-32 space-y-1 overflow-y-auto">
-          {vehicles.map(vehicle => (
-            <label
-              key={vehicle.id}
-              className="flex items-center gap-2"
-            >
-              <input
-                type="checkbox"
-                checked={vehicleIds.includes(vehicle.id)}
-                disabled={!vehicleIds.includes(vehicle.id) && vehicleIds.length >= batch.quantity}
-                onChange={event => setVehicleIds(ids => event.target.checked ? [
-                  ...ids,
-                  vehicle.id,
-                ] : ids.filter(id => id !== vehicle.id))}
-              />
-              {vehicle.registrationNumber}
-              {" "}
-              ·
-              {vehicle.make}
-              {" "}
-              {vehicle.model}
-            </label>
-          ))}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="space-y-1.5">
+          <Label htmlFor={`${id}-name`}>Site Contact Name</Label>
+          <Input
+            id={`${id}-name`}
+            value={contactName}
+            onChange={event => setContactName(event.target.value)}
+            maxLength={80}
+            required
+          />
         </div>
-      </fieldset>
-      <label className="block space-y-1 text-sm">
-        <span>Site contact name</span>
-        <Input
-          value={contactName}
-          onChange={event => setContactName(event.target.value)}
-          maxLength={80}
-          required
+        <div className="space-y-1.5">
+          <Label htmlFor={`${id}-phone`}>Phone Number</Label>
+          <Input
+            id={`${id}-phone`}
+            type="tel"
+            value={contactPhone}
+            onChange={event => setContactPhone(event.target.value)}
+            placeholder="+234 ..."
+            pattern="[+]?[0-9]{7,18}"
+            required
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor={`${id}-email`}>Email Address (optional)</Label>
+          {/* ponytail: bookStockInstallation has no contactEmail field. */}
+          <Input
+            id={`${id}-email`}
+            type="email"
+            disabled
+          />
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor={`${id}-notes`}>Installation Notes (Optional)</Label>
+        {/* ponytail: bookStockInstallation has no notes field. */}
+        <Textarea
+          id={`${id}-notes`}
+          rows={3}
+          placeholder="Add any important information the installer should know."
+          disabled
         />
-      </label>
-      <label className="block space-y-1 text-sm">
-        <span>Site contact phone</span>
-        <Input
-          type="tel"
-          value={contactPhone}
-          onChange={event => setContactPhone(event.target.value)}
-          pattern="[+]?[0-9]{7,18}"
-          required
-        />
-      </label>
+      </div>
       {booking.isError && (
         <p
           role="alert"
@@ -241,27 +298,22 @@ function BookBatch({
       )}
       <Button
         type="submit"
+        size="lg"
         disabled={booking.isPending || !slot || !slots.data?.includes(slot) || vehicleIds.length !== batch.quantity}
       >
-        {booking.isPending ? "Booking…" : "Confirm installation slot"}
+        <CalendarCheck className="mr-2 h-4 w-4" />
+        {booking.isPending ? "Booking…" : "Confirm Installation Appointment"}
       </Button>
     </form>
   );
 }
 
+/**
+ * The installation step of a device request. Devices are covered by the subscription
+ * (design app, 10 Dec 2026), so there is no payment step here: the tenant books each
+ * ready batch, then follows the booking.
+ */
 export function StockInstallationBooking({ requestId }: { requestId: string }) {
-  const [
-    selected,
-    setSelected,
-  ] = useState<string>();
-  const offers = useQuery({
-    queryKey: [
-      "tenant-stock-payment-offers",
-      requestId,
-    ],
-    queryFn: () => getTenantStockPaymentOffers(requestId),
-    refetchInterval: 15_000,
-  });
   const installations = useQuery({
     queryKey: [
       "stock-installation",
@@ -274,97 +326,75 @@ export function StockInstallationBooking({ requestId }: { requestId: string }) {
 
   return (
     <>
-      {offers.data?.map(offer => (
-        <Button
-          key={offer.id}
-          asChild
-          variant="outline"
-        >
-          <Link to={offer.path}>
-            Review and pay:
-            {offer.quantity}
-            {" "}
-            ×
-            {offer.manufacturer}
-            {" "}
-            {offer.model}
-          </Link>
-        </Button>
-      ))}
-      {(offers.isError || installations.isError) && (
+      {installations.isError && (
         <p
           role="alert"
           className="text-sm text-destructive"
         >
-          Could not load payment or installation details. Reopen the request to try again.
+          Could not load the installation details. Reopen the request to try again.
         </p>
       )}
-      {data?.batches.map(batch => (
-        <section
-          key={batch.offerId}
-          className="space-y-2 rounded-xl border border-border/60 p-4"
-        >
-          <h3 className="text-sm font-semibold">
-            Installation:
-            {batch.quantity}
-            {" "}
-            ×
-            {batch.manufacturer}
-            {" "}
-            {batch.model}
-          </h3>
-          {data.location && <p className="text-sm text-muted-foreground">{data.location}</p>}
-          {batch.booking ? (
-            <>
-              <p className="text-sm">
-                {formatWithPattern(
-                  batch.booking.date,
-                  "MMM d, yyyy",
-                )}
-                {" "}
-                ·
-                {batch.booking.timeSlot && slotLabels[batch.booking.timeSlot]}
-              </p>
-              <p
-                role="status"
-                className="text-sm"
-              >
-                {batch.booking.status === "unassigned" ? "Slot requested. Waiting for an installer."
-                  : batch.booking.status === "assigned" ? "Installer assigned. Awaiting their acceptance."
-                    : batch.booking.status.replace(
-                        /_/g,
-                        " ",
-                      )}
-              </p>
-            </>
-          ) : batch.canBook ? (
-            selected === batch.offerId ? (
+      {data?.batches.map(batch => !batch.booking && batch.canBook
+        ? (
+            <section
+              key={batch.offerId}
+              className="space-y-5 rounded-xl border border-border/60 p-4"
+            >
+              <div>
+                <p className="text-base font-semibold">Schedule Your Installation</p>
+                <p className="mt-1 text-sm text-muted-foreground">Assign each device you requested to a vehicle, then choose a convenient location, date and time.</p>
+              </div>
               <BookBatch
-                key={batch.offerId}
                 requestId={requestId}
                 batch={batch}
                 vehicles={data.vehicles}
+                location={data.location}
                 preferredVehicleId={data.preferredVehicleId}
                 preferredDate={data.preferredDate}
               />
-            )
-              : (
-                  <Button
-                    variant="outline"
-                    onClick={() => setSelected(batch.offerId)}
-                  >
-                    Schedule installation
-                  </Button>
-                )
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              {data.location
-                ? "Payment confirmed. Your devices are being prepared for booking."
-                : "This request has no active pickup point. Contact support to update it."}
-            </p>
-          )}
-        </section>
-      ))}
+            </section>
+          )
+        : (
+            <section
+              key={batch.offerId}
+              className="space-y-2 rounded-xl border border-border/60 p-4"
+            >
+              <h3 className="text-sm font-semibold">
+                {`Installation: ${batch.quantity} × ${batch.manufacturer} ${batch.model}`}
+              </h3>
+              {data.location && <p className="text-sm text-muted-foreground">{data.location}</p>}
+              {batch.booking
+                ? (
+                    <>
+                      <p className="text-sm">
+                        {formatWithPattern(
+                          batch.booking.date,
+                          "MMM d, yyyy",
+                        )}
+                        {batch.booking.timeSlot && ` · ${slotLabels[batch.booking.timeSlot]}`}
+                      </p>
+                      <p
+                        role="status"
+                        className="text-sm"
+                      >
+                        {batch.booking.status === "unassigned" ? "Slot requested. Waiting for an installer."
+                          : batch.booking.status === "assigned" ? "Installer assigned. Awaiting their acceptance."
+                            : batch.booking.status.replace(
+                                /_/g,
+                                " ",
+                              )}
+                      </p>
+                    </>
+                  )
+                : (
+                    <p className="text-sm text-muted-foreground">
+                      {data.location
+                        ? "Your devices are being prepared. You can schedule the installation once they are ready."
+                        : "This request has no active pickup point. Contact support to update it."}
+                    </p>
+                  )}
+            </section>
+          ))}
     </>
   );
 }

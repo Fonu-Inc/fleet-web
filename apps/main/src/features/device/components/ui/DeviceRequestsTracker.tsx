@@ -5,18 +5,17 @@ import type { FilterValues } from "@/components/shadcn/table-toolbar";
 import {
   useQuery, useQueryClient,
 } from "@tanstack/react-query";
-import {
-  getOnboardingStatusQueryOptions, getPickupLocationsQueryOptions,
-} from "@truckmoov/api/auth";
+import { getOnboardingStatusQueryOptions } from "@truckmoov/api/auth";
 import {
   FLEET_QUERY_KEY,
   getDeviceSetupRequestQueryOptions,
   getDeviceSetupRequestsQueryOptions,
+  getSimCarriersQueryOptions,
   useUpdateDeviceSetupRequestStatus,
 } from "@truckmoov/api/fleet";
 import { formatWithPattern } from "@truckmoov/app-core/utils/time-utils";
 import {
-  CheckCircle2, ClipboardList, Clock, Eye, Loader2, RefreshCw,
+  CalendarClock, CircleCheck, ClipboardList, Clock, Eye, Loader2, RefreshCw,
 } from "lucide-react";
 import {
   useEffect, useRef, useState,
@@ -48,72 +47,97 @@ import { StockInstallationBooking } from "./StockInstallationBooking";
 // The design app's request badge tones (rounded-full pills, tinted by stage).
 const BADGE_BASE = "rounded-full px-2.5 whitespace-nowrap";
 const MUTED = "shadow-none border-muted-foreground/20 bg-muted-foreground/10 text-muted-foreground hover:bg-muted-foreground/10 dark:border-muted-foreground/20 dark:bg-muted-foreground/10 dark:text-muted-foreground";
-const SECONDARY = "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80";
-const SUCCESS = "shadow-none border-success/20 bg-success/10 text-success hover:bg-success/10 dark:border-success/20 dark:bg-success/10 dark:text-success";
+const SCHEDULE = "shadow-none border-installation-scheduled/20 bg-installation-scheduled/10 text-installation-scheduled hover:bg-installation-scheduled/10 dark:border-installation-scheduled/20 dark:bg-installation-scheduled/10 dark:text-installation-scheduled";
+const INFO = "shadow-none border-info/20 bg-info/10 text-info hover:bg-info/10 dark:border-info/20 dark:bg-info/10 dark:text-info";
 const DESTRUCTIVE = "shadow-none border-destructive/20 bg-destructive/10 text-destructive hover:bg-destructive/10 dark:border-destructive/20 dark:bg-destructive/10 dark:text-destructive";
 
-// Setup-request statuses mapped onto the design's labels and badge styles. The
-// onboarding status map adds the payment and installation stages, which only
-// the onboarding application has.
-const STATUS: Record<string, {
-  label: string; tone: string; note: string;
+/**
+ * The design's request stages (10 Dec 2026). Devices are covered by the subscription,
+ * so there is no payment stage: an approved request goes straight to scheduling.
+ */
+type Stage = "under_review" | "schedule_installation" | "installation_in_progress" | "rejected" | "cancelled";
+
+const STAGE: Record<Stage, {
+  label: string; tone: string;
 }> = {
   under_review: {
-    label: "Under Review", tone: MUTED, note: "Waiting for approval. Once approved, your devices are prepared for installation.",
+    label: "Under Review", tone: MUTED,
   },
-  pending_review: {
-    label: "Under Review", tone: MUTED, note: "Waiting for approval. Once approved, your devices are prepared for installation.",
-  },
-  approved: {
-    label: "Approved", tone: SECONDARY, note: "Approved. Your devices are being prepared.",
-  },
-  assigned: {
-    label: "Approved", tone: SECONDARY, note: "Approved and assigned for provisioning.",
-  },
-  awaiting_payment: {
-    label: "Awaiting Payment", tone: MUTED, note: "When stock is reserved for you, review and pay here. Waitlisted devices are not charged.",
-  },
-  ready_for_installation: {
-    label: "Ready for Installation", tone: SECONDARY, note: "Payment received. Choose an available slot for your paid devices.",
+  schedule_installation: {
+    label: "Schedule Installation", tone: SCHEDULE,
   },
   installation_in_progress: {
-    label: "Installation In Progress", tone: SECONDARY, note: "An installer has been assigned for installation.",
-  },
-  completed: {
-    label: "Completed", tone: SUCCESS, note: "Installation is complete for the paid devices.",
-  },
-  in_progress: {
-    label: "Installation In Progress", tone: SECONDARY, note: "Devices are being provisioned and installed.",
-  },
-  provisioned: {
-    label: "Completed", tone: SUCCESS, note: "Installation is complete. The devices are in your active list.",
-  },
-  active: {
-    label: "Completed", tone: SUCCESS, note: "Installation is complete. The devices are in your active list.",
+    label: "Installation In Progress", tone: INFO,
   },
   rejected: {
-    label: "Rejected", tone: DESTRUCTIVE, note: "This request was rejected.",
+    label: "Rejected", tone: DESTRUCTIVE,
   },
   cancelled: {
-    label: "Cancelled", tone: DESTRUCTIVE, note: "You cancelled this request.",
+    label: "Cancelled", tone: DESTRUCTIVE,
   },
 };
 
-function statusInfo(status: string) {
-  return STATUS[status] ?? {
-    label: status.replace(
-      /_/g,
-      " ",
-    ), tone: MUTED, note: "",
-  };
+/**
+ * Backend statuses (setup requests and the onboarding application) mapped onto the
+ * design's stages. The backend still emits the pre-subscription payment statuses, so:
+ *   under_review, pending_review, more_info                  -> Under Review
+ *   approved, awaiting_payment, payment_completed,
+ *   ready_for_installation                                   -> Schedule Installation
+ *   assigned, installation_scheduled, installer_assigned,
+ *   installation_in_progress, in_progress, awaiting_heartbeat -> Installation In Progress
+ *   rejected -> Rejected, cancelled -> Cancelled
+ *   completed, provisioned, active -> no stage: as in the design, finished requests leave
+ *   this list because their devices are in the Devices list.
+ */
+const STATUS_STAGE: Record<string, Stage | null> = {
+  under_review: "under_review",
+  pending_review: "under_review",
+  more_info: "under_review",
+  approved: "schedule_installation",
+  awaiting_payment: "schedule_installation",
+  payment_completed: "schedule_installation",
+  ready_for_installation: "schedule_installation",
+  assigned: "installation_in_progress",
+  installation_scheduled: "installation_in_progress",
+  installer_assigned: "installation_in_progress",
+  installation_in_progress: "installation_in_progress",
+  in_progress: "installation_in_progress",
+  awaiting_heartbeat: "installation_in_progress",
+  rejected: "rejected",
+  cancelled: "cancelled",
+  completed: null,
+  provisioned: null,
+  active: null,
+};
+
+function statusStage(status: string): Stage | null | undefined {
+  return STATUS_STAGE[status];
 }
 
-const TRACKER_TYPE_LABEL: Record<string, string> = {
-  obd: "OBD-II Plug & Play", hardwired: "Hardwired", asset: "Battery / Portable",
-};
+function statusInfo(status: string) {
+  const stage = statusStage(status);
+  return stage
+    ? STAGE[stage]
+    : {
+        label: status.replace(
+          /_/g,
+          " ",
+        ), tone: MUTED,
+      };
+}
 
 /** Requests the tenant can still withdraw: the platform has not approved them, so no stock is held. */
 const CANCELLABLE_STATUSES = ["under_review"];
+
+/** Statuses the stock installation API knows about: the dialog shows the booking step for these. */
+const STOCK_INSTALLATION_STATUSES = [
+  "awaiting_payment",
+  "payment_completed",
+  "ready_for_installation",
+  "installation_scheduled",
+  "installer_assigned",
+  "installation_in_progress",
+];
 
 function dateOnly(iso: string) {
   return formatWithPattern(
@@ -128,12 +152,41 @@ function Detail({
   label: string; value: React.ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 text-sm">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="text-right font-medium">{value || "-"}</span>
+    <div>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd>{value || "-"}</dd>
     </div>
   );
 }
+
+function RequestDetailsSection({ children }: { children: React.ReactNode }) {
+  return (
+    <section className="rounded-xl border border-border/60 p-3 text-sm">
+      <p className="mb-2 font-semibold">Request details</p>
+      <dl className="grid gap-2 sm:grid-cols-2">{children}</dl>
+    </section>
+  );
+}
+
+function UnderReviewNote() {
+  return (
+    <section className="flex items-start gap-3 rounded-xl border border-border/60 bg-muted/40 p-3 text-sm">
+      <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+      <p className="text-muted-foreground">Waiting for approval. Your subscription covers this request, so once it is approved you can schedule the installation straight away.</p>
+    </section>
+  );
+}
+
+function RejectedNote({ reason }: { reason: string }) {
+  return (
+    <section className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm">
+      <p className="mb-1 font-semibold">Request rejected</p>
+      <p className="text-muted-foreground">{reason}</p>
+    </section>
+  );
+}
+
+const DIALOG_CLASS = "max-h-[85vh] overflow-y-auto sm:max-w-3xl";
 
 function RequestDetailsDialog({
   requestId, onOpenChange,
@@ -151,11 +204,15 @@ function RequestDetailsDialog({
   ] = useState(false);
   const request = detailQuery.data?.data;
   const info = request ? statusInfo(request.status) : null;
-  const pickupQuery = useQuery({
-    ...getPickupLocationsQueryOptions(),
-    enabled: Boolean(request?.pickupLocationId),
+  const stage = request ? statusStage(request.status) : null;
+  const carriersQuery = useQuery({
+    ...getSimCarriersQueryOptions(),
+    enabled: Boolean(request?.carrierId),
   });
-  const pickup = pickupQuery.data?.data.find(location => location.id === request?.pickupLocationId);
+  const carrier = carriersQuery.data?.data.find(c => c.id === request?.carrierId);
+  const rejectionReason = request?.status === "rejected"
+    ? [...request.timeline].reverse().find(item => item.status === "rejected")?.note
+    : null;
 
   const cancel = () => {
     if (!request)
@@ -183,7 +240,7 @@ function RequestDetailsDialog({
       open={Boolean(requestId)}
       onOpenChange={onOpenChange}
     >
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className={DIALOG_CLASS}>
         {!request
           ? (
               <div className="flex justify-center py-10">
@@ -222,60 +279,43 @@ function RequestDetailsDialog({
                     )}
                   </DialogDescription>
                 </DialogHeader>
-                <div className="space-y-2 rounded-xl border border-border/60 p-4">
-                  <p className="text-sm font-semibold">Request details</p>
-                  <Detail
-                    label="Number of Devices Requested"
-                    value={request.quantity}
-                  />
-                  <Detail
-                    label="Manufacturer"
-                    value={request.manufacturer}
-                  />
-                  <Detail
-                    label="Model"
-                    value={request.model}
-                  />
-                  {request.trackerType && (
+                <div className="space-y-5">
+                  <RequestDetailsSection>
                     <Detail
-                      label="Tracker Type"
-                      value={TRACKER_TYPE_LABEL[request.trackerType] ?? request.trackerType}
+                      label="Number of Devices Requested"
+                      value={request.quantity}
                     />
+                    <Detail
+                      label="Manufacturer"
+                      value={request.manufacturer}
+                    />
+                    <Detail
+                      label="Model"
+                      value={request.model}
+                    />
+                    {/* Requests submitted without a SIM have no carrierId, so SIM Carrier shows "-". */}
+                    <Detail
+                      label="SIM Carrier"
+                      value={carrier?.name}
+                    />
+                    <Detail
+                      label="Use Case"
+                      value={request.useCase}
+                    />
+                    <Detail
+                      label="Additional Notes"
+                      value={request.notes && <span className="whitespace-pre-line">{request.notes}</span>}
+                    />
+                  </RequestDetailsSection>
+                  {stage === "under_review" && <UnderReviewNote />}
+                  {/* ponytail: the stock installation API still gates booking on a paid stock offer. Until the
+                      backend drops payment, an approved or awaiting_payment request has no bookable batch, so
+                      the dialog shows only its details, as the design does for those statuses. */}
+                  {STOCK_INSTALLATION_STATUSES.includes(request.status) && (
+                    <StockInstallationBooking requestId={request.id} />
                   )}
-                  <Detail
-                    label="Location"
-                    value={[
-                      request.city,
-                      request.state,
-                    ].filter(Boolean).join(", ")}
-                  />
-                  <Detail
-                    label="Pickup Point"
-                    value={pickup
-                      ? [
-                          pickup.name,
-                          pickup.address,
-                        ].filter(Boolean).join(", ")
-                      : request.pickupLocationId}
-                  />
-                  <Detail
-                    label="Use Case"
-                    value={request.useCase}
-                  />
-                  <Detail
-                    label="Additional Notes"
-                    value={<span className="whitespace-pre-line">{request.notes}</span>}
-                  />
+                  {rejectionReason && <RejectedNote reason={rejectionReason} />}
                 </div>
-                {info?.note && <p className="text-sm text-muted-foreground">{info.note}</p>}
-                {[
-                  "awaiting_payment",
-                  "ready_for_installation",
-                  "installation_in_progress",
-                  "completed",
-                ].includes(request.status) && (
-                  <StockInstallationBooking requestId={request.id} />
-                )}
                 <DialogFooter>
                   {CANCELLABLE_STATUSES.includes(request.status) && (
                     <Button
@@ -310,7 +350,7 @@ function RequestDetailsDialog({
                         {" "}
                         {request.quantity === 1 ? "device" : "devices"}
                         {" "}
-                        will be withdrawn from review. Nothing has been charged. You can submit a new request at any time.
+                        will be withdrawn from review. You can submit a new request at any time.
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
@@ -375,7 +415,9 @@ function OnboardingRequestDetailsDialog({
   application: OnboardingApplicationSummary | null;
   onOpenChange: (open: boolean) => void;
 }) {
-  const info = application ? statusInfo(onboardingStatusKey(application)) : null;
+  const statusKey = application ? onboardingStatusKey(application) : null;
+  const info = statusKey ? statusInfo(statusKey) : null;
+  const stage = statusKey ? statusStage(statusKey) : null;
   const useCases = application?.deviceRequests
     .map(request => request.useCase)
     .filter(Boolean)
@@ -390,7 +432,7 @@ function OnboardingRequestDetailsDialog({
       open={Boolean(application)}
       onOpenChange={onOpenChange}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className={DIALOG_CLASS}>
         {application && (
           <>
             <DialogHeader>
@@ -416,57 +458,65 @@ function OnboardingRequestDetailsDialog({
                 {dateOnly(application.submittedAt ?? application.createdAt)}
               </DialogDescription>
             </DialogHeader>
-            <div className="space-y-2 rounded-xl border border-border/60 p-4">
-              <p className="text-sm font-semibold">Request details</p>
-              <Detail
-                label="Application Reference"
-                value={application.reference}
-              />
-              <Detail
-                label="Vehicles on Application"
-                value={application.vehicleCount}
-              />
-              <Detail
-                label="Number of Devices Requested"
-                value={application.requestedDevices}
-              />
-              <Detail
-                label="Use Case"
-                value={useCases}
-              />
-              <Detail
-                label="Additional Notes"
-                value={<span className="whitespace-pre-line">{notes}</span>}
-              />
+            <div className="space-y-5">
+              <RequestDetailsSection>
+                <Detail
+                  label="Number of Devices Requested"
+                  value={application.requestedDevices}
+                />
+                {/* ponytail: the onboarding summary carries no manufacturer, model or SIM carrier. */}
+                <Detail
+                  label="Manufacturer"
+                  value={null}
+                />
+                <Detail
+                  label="Model"
+                  value={null}
+                />
+                <Detail
+                  label="SIM Carrier"
+                  value={null}
+                />
+                <Detail
+                  label="Use Case"
+                  value={useCases}
+                />
+                <Detail
+                  label="Additional Notes"
+                  value={notes && <span className="whitespace-pre-line">{notes}</span>}
+                />
+              </RequestDetailsSection>
+              {stage === "under_review" && <UnderReviewNote />}
+              {application.installation && (
+                <section className="rounded-xl border border-border/60 p-3 text-sm">
+                  <p className="mb-2 font-semibold">Installation</p>
+                  <dl className="grid gap-2 sm:grid-cols-2">
+                    <Detail
+                      label="Order"
+                      value={application.installation.orderNumber}
+                    />
+                    <Detail
+                      label="Status"
+                      value={INSTALLATION_STATUS_LABELS[application.installation.status]
+                        ?? application.installation.status.replace(
+                          /_/g,
+                          " ",
+                        )}
+                    />
+                    <Detail
+                      label="Scheduled"
+                      value={application.installation.scheduledDate
+                        ? dateOnly(application.installation.scheduledDate)
+                        : "Not scheduled"}
+                    />
+                    <Detail
+                      label="Time Slot"
+                      value={application.installation.timeSlotLabel ?? application.installation.timeSlot}
+                    />
+                  </dl>
+                </section>
+              )}
             </div>
-            {application.installation && (
-              <div className="space-y-2 rounded-xl border border-border/60 p-4">
-                <p className="text-sm font-semibold">Installation</p>
-                <Detail
-                  label="Order"
-                  value={application.installation.orderNumber}
-                />
-                <Detail
-                  label="Status"
-                  value={INSTALLATION_STATUS_LABELS[application.installation.status]
-                    ?? application.installation.status.replace(
-                      /_/g,
-                      " ",
-                    )}
-                />
-                <Detail
-                  label="Scheduled"
-                  value={application.installation.scheduledDate
-                    ? dateOnly(application.installation.scheduledDate)
-                    : "Not scheduled"}
-                />
-                <Detail
-                  label="Time Slot"
-                  value={application.installation.timeSlotLabel ?? application.installation.timeSlot}
-                />
-              </div>
-            )}
-            {info?.note && <p className="text-sm text-muted-foreground">{info.note}</p>}
             <DialogFooter>
               <Button
                 variant="outline"
@@ -501,35 +551,13 @@ type OpenRequest
   | { kind: "onboarding" }
   | null;
 
-const COMPLETED_STATUSES = new Set([
-  "completed",
-  "provisioned",
-  "active",
-]);
-const UNDER_REVIEW_STATUSES = new Set([
-  "under_review",
-  "pending_review",
-  "more_info",
-]);
-const IN_PROGRESS_STATUSES = new Set([
-  "approved",
-  "assigned",
-  "awaiting_payment",
-  "ready_for_installation",
-  "installation_in_progress",
-  "in_progress",
-  "awaiting_heartbeat",
-]);
-const INSTALLATION_STATUSES = new Set([
-  "ready_for_installation",
-  "installation_in_progress",
-  "in_progress",
-  "awaiting_heartbeat",
-]);
+/** Finished requests: they leave the list and their devices join the Devices list. */
+const COMPLETED_STATUSES = new Set(Object.keys(STATUS_STAGE).filter(status => STATUS_STAGE[status] === null));
+const INSTALLATION_STATUSES = new Set(Object.keys(STATUS_STAGE).filter(status => STATUS_STAGE[status] === "installation_in_progress"));
 const INSTALLATION_REFRESH_MS = 30_000;
 
-// The design's status filter, one option per label.
-const STATUS_OPTIONS = [...new Set(Object.values(STATUS).map(info => info.label))].map(label => ({
+// The design's status filter, one option per stage.
+const STATUS_OPTIONS = Object.values(STAGE).map(({ label }) => ({
   value: label, label,
 }));
 
@@ -670,7 +698,8 @@ export function DeviceRequestsTracker({ withKpis = false }: { withKpis?: boolean
       }
     : null;
 
-  const rows: RequestRow[] = [
+  // As in the design, completed requests are not listed: their devices are in the Devices list.
+  const allRows: RequestRow[] = [
     ...(onboardingRow ? [onboardingRow] : []),
     ...requests.map(request => ({
       id: request.id,
@@ -684,6 +713,7 @@ export function DeviceRequestsTracker({ withKpis = false }: { withKpis?: boolean
       statusKey: request.status,
     })),
   ];
+  const rows = allRows.filter(row => !COMPLETED_STATUSES.has(row.statusKey));
 
   const term = search.trim().toLowerCase();
   const submitted = filters.submitted?.enabled ? filters.submitted.date : undefined;
@@ -720,18 +750,19 @@ export function DeviceRequestsTracker({ withKpis = false }: { withKpis?: boolean
         },
   );
 
+  const stageCount = (stage: Stage) => rows.filter(r => statusStage(r.statusKey) === stage).length;
   const kpis = [
     {
       label: "Total Requests", value: rows.length, icon: ClipboardList, tone: "text-primary", bg: "bg-primary/10",
     },
     {
-      label: "Under Review", value: rows.filter(r => UNDER_REVIEW_STATUSES.has(r.statusKey)).length, icon: Clock, tone: "text-warning", bg: "bg-warning/10",
+      label: "Under Review", value: stageCount("under_review"), icon: Clock, tone: "text-warning", bg: "bg-warning/10",
     },
     {
-      label: "In Progress", value: rows.filter(r => IN_PROGRESS_STATUSES.has(r.statusKey)).length, icon: RefreshCw, tone: "text-info", bg: "bg-info/10",
+      label: "Schedule Installation", value: stageCount("schedule_installation"), icon: CalendarClock, tone: "text-installation-scheduled", bg: "bg-installation-scheduled/10",
     },
     {
-      label: "Completed", value: rows.filter(r => COMPLETED_STATUSES.has(r.statusKey)).length, icon: CheckCircle2, tone: "text-success", bg: "bg-success/10",
+      label: "Installation In Progress", value: stageCount("installation_in_progress"), icon: RefreshCw, tone: "text-info", bg: "bg-info/10",
     },
   ];
   const kpiPending = requestsQuery.isLoading || onboardingQuery.isLoading;
@@ -867,7 +898,7 @@ export function DeviceRequestsTracker({ withKpis = false }: { withKpis?: boolean
               <div>
                 <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display">My Device Requests</h3>
                 <p className="text-sm text-muted-foreground">
-                  Track every device request from Platform Admin approval through payment and installation. Devices join your active list once installation is complete.
+                  Track every device request from review through to installation. Once installation is complete, the devices move to your Devices list.
                 </p>
               </div>
             </div>

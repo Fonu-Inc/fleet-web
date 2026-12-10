@@ -6,8 +6,8 @@ import {
   Truck,
   Users,
 } from "lucide-react";
-import { StatCard } from "@/components/dashboard/StatCard";
 import { useDashboardTotals } from "@/features/dashboard/hooks/useDashboardTotals";
+import { KpiTile } from "@/shared/components/ui/KpiTile";
 import { formatCount } from "./overviewFormat";
 
 /** Primary Stats Grid — the only KPIs on this dashboard (fleetflow PlatformDashboard). */
@@ -20,41 +20,41 @@ export function OverviewStats({ period }: { period: DashboardPeriod }) {
 
   return (
     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
-      <StatCard
-        title="Total Tenants"
+      <KpiTile
+        label="Total Tenants"
         value={formatCount(totals.tenants)}
         change={changes.tenants}
         changeLabel="vs last month"
         icon={Building2}
         loading={loading.tenants}
       />
-      <StatCard
-        title="Active Tenants"
+      <KpiTile
+        label="Active Tenants"
         value={formatCount(totals.activeTenants)}
         change={changes.activeTenants}
         changeLabel="vs last month"
         icon={ShieldCheck}
-        variant="success"
+        tone="success"
         loading={loading.activeTenants}
       />
-      <StatCard
-        title="Total Vehicles by Tenant"
+      <KpiTile
+        label="Total Vehicles by Tenant"
         value={formatCount(totals.vehicles)}
         change={changes.vehicles}
         changeLabel="vs last month"
         icon={Truck}
         loading={loading.vehicles}
       />
-      <StatCard
-        title="Total Drivers by Tenant"
+      <KpiTile
+        label="Total Drivers by Tenant"
         value={formatCount(totals.drivers)}
         change={changes.drivers}
         changeLabel="vs last month"
         icon={Users}
         loading={loading.drivers}
       />
-      <StatCard
-        title="Total Devices by Tenant"
+      <KpiTile
+        label="Total Devices by Tenant"
         value={formatCount(totals.devices)}
         change={changes.devices}
         changeLabel="vs last month"

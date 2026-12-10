@@ -1,6 +1,7 @@
 import type {
   FleetViolation, ViolationSubject,
 } from "@truckmoov/api/fleet";
+import type { ViolationVehicle } from "@/features/fleet/components/ui/violations/VehicleViolationsTab";
 import type { SeverityFilter } from "@/features/fleet/components/ui/violations/ViolationsSeverityFilter";
 import {
   Download, Eye, Search,
@@ -8,6 +9,7 @@ import {
 import {
   useMemo, useState,
 } from "react";
+import { DriverViolationDetailsDialog } from "@/features/drivers/components/ui/violations/DriverViolationDetailsDialog";
 import { driverViolationTypeLabel } from "@/features/drivers/components/ui/violations/driverViolationsUi";
 import { ViolationQuotaCell } from "@/features/fleet/components/ui/violations/ViolationQuotaCell";
 import { ViolationsSeverityFilter } from "@/features/fleet/components/ui/violations/ViolationsSeverityFilter";
@@ -16,7 +18,7 @@ import {
   CARD_CLASS, downloadViolationsCsv, EXPORT_BUTTON_CLASS, formatViolationDate, GHOST_ROW_BUTTON_CLASS, INPUT_CLASS, PILL_SHADOW_CLASS, quotaText, SEARCH_ICON_CLASS, SEVERITY_CLASS, TABLE_CLASS, TBODY_CLASS, TD_CLASS, TH_CLASS, TH_RIGHT_CLASS, THEAD_CLASS, TR_CLASS,
 } from "@/features/fleet/components/ui/violations/violationsUi";
 
-/** Driver Violations sub-tab — one row per driver from the violations summary. */
+/** Driver Violations sub-tab — one row per driver from the violations summary; View Details opens that driver's dialog. */
 export function DriverViolationsTab({
   subjects,
   items,
@@ -24,7 +26,8 @@ export function DriverViolationsTab({
   isLoading,
   isError,
   onRetry,
-  onViewDetails,
+  vehiclePlate,
+  vehicle,
 }: {
   subjects: ViolationSubject[];
   items: FleetViolation[];
@@ -32,8 +35,13 @@ export function DriverViolationsTab({
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
-  onViewDetails: (name: string) => void;
+  vehiclePlate: (id: string | null) => string;
+  vehicle: (id: string) => ViolationVehicle;
 }) {
+  const [
+    selectedId,
+    setSelectedId,
+  ] = useState<string | null>(null);
   const [
     search,
     setSearch,
@@ -166,7 +174,7 @@ export function DriverViolationsTab({
                     <button
                       type="button"
                       className={GHOST_ROW_BUTTON_CLASS}
-                      onClick={() => onViewDetails(r.name)}
+                      onClick={() => setSelectedId(r.subjectId)}
                     >
                       <Eye className="h-4 w-4 mr-1" />
                       View Details
@@ -178,6 +186,14 @@ export function DriverViolationsTab({
           </table>
         </div>
       </div>
+      <DriverViolationDetailsDialog
+        row={rows.find(r => r.subjectId === selectedId) ?? null}
+        items={items}
+        driverName={driverName}
+        vehiclePlate={vehiclePlate}
+        vehicle={vehicle}
+        onClose={() => setSelectedId(null)}
+      />
     </div>
   );
 }

@@ -133,10 +133,6 @@ export function formatNgn(amount: number) {
   return `₦${amount.toLocaleString()}`;
 }
 
-export function canActivate(sim: SimRow) {
-  return Boolean(sim.tenantId) && sim.status !== "active";
-}
-
 export function canDelete(sim: SimRow) {
   return !sim.tenantId && !sim.deviceId;
 }

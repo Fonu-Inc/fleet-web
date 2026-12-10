@@ -5,6 +5,7 @@ import type { DriverRow } from "@/features/drivers/utils/driverRows";
 import type { CheckboxFilterValue } from "@/features/fleet/utils/checkboxFilter";
 import type { Driver } from "@/types";
 import { useUpdateDriverGroup } from "@truckmoov/api/fleet";
+import { formatDayMonthYear24h } from "@truckmoov/app-core/utils/time-utils";
 import { format } from "date-fns";
 import {
   Ban, CalendarDays, Eye, MoreHorizontal, Pencil, Search, ShieldAlert, Trash2, UserCheck, UserMinus, UserPlus, Users, UsersRound, UserX,
@@ -288,7 +289,10 @@ export function DriverGroupDetailsDialog({
                   {" "}
                   Created
                   {" "}
-                  {group ? new Date(group.createdAt).toLocaleDateString() : "-"}
+                  {group ? formatDayMonthYear24h(
+                    group.createdAt,
+                    "-",
+                  ) : "-"}
                 </Badge>
               </div>
             </DialogDescription>

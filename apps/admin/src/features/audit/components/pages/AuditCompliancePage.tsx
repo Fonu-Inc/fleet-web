@@ -14,7 +14,6 @@ import {
   useMemo, useRef, useState,
 } from "react";
 import { useSearchParams } from "react-router";
-import { StatCard } from "@/components/dashboard/StatCard";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import {
@@ -44,10 +43,12 @@ import {
   OUTCOME_LABELS,
   SEVERITY_LABELS,
   SOURCE_LABELS,
+  VIEW_HEADINGS,
   VIEW_LABELS,
   VIEWS,
 } from "@/features/audit/utils/unifiedAudit";
 import { cn } from "@/lib/utils";
+import { KpiTile } from "@/shared/components/ui/KpiTile";
 
 /** GET /auth/system/audit-log caps `limit` at 500 and has no offset. */
 const AUDIT_LOG_LIMIT = 500;
@@ -298,19 +299,19 @@ export default function AuditCompliancePage() {
   return (
     <div className="space-y-6">
       <div className="grid gap-3 sm:grid-cols-3">
-        <StatCard
-          title="Total Entries"
+        <KpiTile
+          label="Total Entries"
           value={total.toLocaleString()}
           icon={Archive}
           loading={isLoading}
         />
-        <StatCard
-          title="Immutability"
+        <KpiTile
+          label="Immutability"
           value="Enforced"
           icon={Lock}
         />
-        <StatCard
-          title="Retention (NCC)"
+        <KpiTile
+          label="Retention (NCC)"
           value="7 years"
           icon={ShieldCheck}
         />
@@ -348,9 +349,9 @@ export default function AuditCompliancePage() {
             <CardHeader className="space-y-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
-                  <CardTitle>Audit Log</CardTitle>
+                  <CardTitle>{VIEW_HEADINGS[view].title}</CardTitle>
                   <CardDescription>
-                    Immutable cross-tenant audit trail retained for 7 years per NCC requirements
+                    {VIEW_HEADINGS[view].description}
                     {total > entries.length && (
                       <span className="mt-1 block text-xs">
                         {`Showing the latest ${entries.length.toLocaleString()} of ${total.toLocaleString()} entries.`}

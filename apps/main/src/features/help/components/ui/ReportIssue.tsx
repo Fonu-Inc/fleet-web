@@ -43,7 +43,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
 import { Textarea } from "@/components/shadcn/textarea";
-import { MIN_TICKET_TEXT } from "./ticketAttachments";
+import { MIN_TICKET_TEXT } from "@/features/help/utils/ticketAttachments";
 
 type ReportIssueProps = { onSuccess: () => void };
 

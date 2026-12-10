@@ -22,7 +22,6 @@ import {
   ArrowUpRight,
   CheckCircle2,
   CircleDot,
-  Clock,
   Download,
   Eye,
   Loader2,
@@ -35,87 +34,38 @@ import {
 import { toast } from "sonner";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
-import {
-  Card, CardContent, CardDescription, CardHeader, CardTitle,
-} from "@/components/shadcn/card";
 import { DataTable } from "@/components/shadcn/data-table";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
+import { ViewTicketDialog } from "@/features/help/components/ui/ViewTicketDialog";
+import {
+  channelName, formatTicketCategory, TICKET_BADGE, TICKET_PRIORITY, TICKET_STATUS,
+} from "@/features/help/utils/ticketBadges";
 import { useSupportTicketLiveUpdates } from "@/hooks/useSupportTicketLiveUpdates";
-import { TicketDetailSheet } from "./TicketDetailSheet";
+import { cn } from "@/lib/utils";
 
-const statusConfig: Record<SupportTicketStatus, {
-  label: string; variant: "default" | "secondary" | "destructive" | "outline";
-}> = {
-  open: {
-    label: "Open", variant: "default",
+const statusOptions = [
+  {
+    value: "all", label: "All Statuses",
   },
-  in_progress: {
-    label: "In Progress", variant: "secondary",
-  },
-  waiting_on_tenant: {
-    label: "Awaiting Response", variant: "outline",
-  },
-  escalated: {
-    label: "Escalated", variant: "destructive",
-  },
-  resolved: {
-    label: "Resolved", variant: "secondary",
-  },
-  closed: {
-    label: "Closed", variant: "outline",
-  },
-};
-
-const priorityConfig: Record<SupportTicketPriority, {
-  label: string; className: string;
-}> = {
-  low: {
-    label: "Low", className: "bg-muted text-muted-foreground",
-  },
-  medium: {
-    label: "Medium", className: "bg-primary/10 text-primary",
-  },
-  high: {
-    label: "High", className: "bg-chart-5/10 text-chart-5",
-  },
-  critical: {
-    label: "Critical", className: "bg-destructive/10 text-destructive",
-  },
-};
-
-const statusOptions = Object.entries(statusConfig).map(([
-  value,
-  config,
-]) => ({
-  value,
-  label: config.label,
-}));
-
-function formatCategory(category: string) {
-  return category.replace(
-    /_/g,
-    " ",
-  ).replace(
-    /\b\w/g,
-    letter => letter.toUpperCase(),
-  );
-}
+  ...Object.entries(TICKET_STATUS).map(([
+    value,
+    config,
+  ]) => ({
+    value,
+    label: config.label,
+  })),
+];
 
 function reporterName(ticket: SupportTicket) {
   return ticket.reporterName ?? "Former user";
 }
 
-function channelName(ticket: SupportTicket) {
-  const channel = ticket.channel ?? ticket.contextType;
-  if (!channel || channel === "none")
-    return "Web";
-  return channel === "messaging" || channel === "whatsapp"
-    ? "Messaging"
-    : formatCategory(channel);
-}
-
-export function MyTickets() {
+/** The design's channel words: Device, SIM, Vehicle, Billing, WhatsApp, Web. */
+export function TicketsPanel({ showReporter }: {
+  /** The design shows the Reporter column to enterprise roles, not to an owner-operator. */
+  showReporter: boolean;
+}) {
   useSupportTicketLiveUpdates();
   const [
     search,
@@ -178,24 +128,22 @@ export function MyTickets() {
   const optionsQuery = useQuery(getSupportTicketOptionsQueryOptions());
   const options = optionsQuery.data?.data;
 
+  // Awaiting Response has no tile in the design; its tickets still count in Total.
   const kpis = [
     {
-      label: "Total Tickets", value: summary?.total ?? 0, icon: TicketIcon, accent: "text-foreground",
+      label: "Total Tickets", value: summary?.total, icon: TicketIcon, accent: "text-foreground",
     },
     {
-      label: "Open", value: summary?.open ?? 0, icon: CircleDot, accent: "text-chart-5",
+      label: "Open", value: summary?.open, icon: CircleDot, accent: "text-chart-5",
     },
     {
-      label: "In Progress", value: summary?.inProgress ?? 0, icon: Loader2, accent: "text-primary",
+      label: "In Progress", value: summary?.inProgress, icon: Loader2, accent: "text-primary",
     },
     {
-      label: "Escalated", value: summary?.escalated ?? 0, icon: ArrowUpRight, accent: "text-destructive",
+      label: "Escalated", value: summary?.escalated, icon: ArrowUpRight, accent: "text-destructive",
     },
     {
-      label: "Awaiting Response", value: summary?.awaitingResponse ?? 0, icon: Clock, accent: "text-muted-foreground",
-    },
-    {
-      label: "Closed", value: summary?.closed ?? 0, icon: CheckCircle2, accent: "text-muted-foreground",
+      label: "Closed", value: summary?.closed, icon: CheckCircle2, accent: "text-muted-foreground",
     },
   ];
 
@@ -211,7 +159,7 @@ export function MyTickets() {
         type: "select",
         key: "priority",
         label: "Priority",
-        options: options?.priorities ?? Object.entries(priorityConfig).map(([
+        options: options?.priorities ?? Object.entries(TICKET_PRIORITY).map(([
           value,
           config,
         ]) => ({
@@ -256,73 +204,88 @@ export function MyTickets() {
   // No early returns: KPIs, toolbar and table each show their own loading
   // state, so a slow tickets call (or a filter change) never unmounts the
   // search input.
-  const hasFilters = search.trim() || statusFilter !== "all"
+  const hasFilters = !!search.trim() || statusFilter !== "all"
     || Object.values(filters).some(filter => filter.enabled);
 
+  // Column classes copied from the design's <td>s. No "text-sm" in meta: the
+  // table is already text-sm, and meta also styles the header cell.
   const ticketColumns: ColumnDef<SupportTicket>[] = [
-    {
-      id: "id",
-      header: "Ticket ID",
-      enableSorting: false,
-      meta: { className: "font-mono text-xs" },
-      cell: ({ row }) => row.original.displayId,
-    },
     {
       accessorKey: "subject",
       header: "Title",
+      enableSorting: false,
       meta: { className: "font-medium max-w-[200px] truncate" },
     },
     {
       accessorKey: "description",
       header: "Message",
       enableSorting: false,
-      meta: { className: "text-sm max-w-[260px] truncate text-muted-foreground" },
+      meta: { className: "max-w-[260px] truncate text-muted-foreground" },
     },
-    {
-      id: "reporter",
-      header: "Reporter",
-      accessorFn: reporterName,
-      cell: ({ row }) => {
-        const reporter = reporterName(row.original);
-        return (
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
-              {getInitials(reporter)}
-            </div>
-            <span className="text-sm truncate">{reporter}</span>
-          </div>
-        );
-      },
-    },
+    ...(showReporter
+      ? [
+          {
+            id: "reporter",
+            header: "Reporter",
+            enableSorting: false,
+            cell: ({ row }) => {
+              const reporter = reporterName(row.original);
+              return (
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
+                    {getInitials(reporter)}
+                  </div>
+                  <span className="text-sm truncate">{reporter}</span>
+                </div>
+              );
+            },
+          } satisfies ColumnDef<SupportTicket>,
+        ]
+      : []),
     {
       id: "channel",
       header: "Channel",
-      accessorFn: channelName,
-      meta: { className: "text-sm" },
+      enableSorting: false,
+      cell: ({ row }) => channelName(row.original),
     },
     {
       accessorKey: "category",
       header: "Category",
-      meta: { className: "text-sm" },
-      cell: ({ row }) => formatCategory(row.original.category),
+      enableSorting: false,
+      cell: ({ row }) => formatTicketCategory(row.original.category),
     },
     {
       accessorKey: "status",
       header: "Status",
+      enableSorting: false,
       cell: ({ row }) => {
-        const status = statusConfig[row.original.status];
-        return <Badge variant={status.variant}>{status.label}</Badge>;
+        const status = TICKET_STATUS[row.original.status];
+        return (
+          <Badge
+            variant="outline"
+            className={cn(
+              TICKET_BADGE,
+              status.className,
+            )}
+          >
+            {status.label}
+          </Badge>
+        );
       },
     },
     {
       accessorKey: "priority",
       header: "Priority",
+      enableSorting: false,
       cell: ({ row }) => {
-        const priority = priorityConfig[row.original.priority];
+        const priority = TICKET_PRIORITY[row.original.priority];
         return (
           <Badge
             variant="outline"
-            className={priority.className}
+            className={cn(
+              TICKET_BADGE,
+              priority.className,
+            )}
           >
             {priority.label}
           </Badge>
@@ -351,15 +314,28 @@ export function MyTickets() {
     },
   ];
 
+  const emptyState = (
+    <div className="py-12 text-center">
+      <MessageSquare className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+      <h3 className="text-lg font-medium mb-2">No tickets found</h3>
+      <p className="text-sm text-muted-foreground">
+        {hasFilters ? "Try adjusting your search or filters" : "No support tickets have been logged yet"}
+      </p>
+    </div>
+  );
+
   return (
     <>
       <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {kpis.map((kpi) => {
             const Icon = kpi.icon;
             return (
-              <Card key={kpi.label}>
-                <CardContent className="flex items-center gap-3 p-4">
+              <div
+                key={kpi.label}
+                className="rounded-2xl surface-sleek text-card-foreground"
+              >
+                <div className="flex items-center gap-3 p-4">
                   <div className="flex h-9 w-9 items-center justify-center rounded-md bg-muted">
                     <Icon className={`h-4 w-4 ${kpi.accent}`} />
                   </div>
@@ -367,31 +343,32 @@ export function MyTickets() {
                     <p className="text-xs text-muted-foreground truncate">{kpi.label}</p>
                     {summaryQuery.isPending
                       ? <Skeleton className="mt-1 h-6 w-10" />
-                      : <p className="text-xl font-semibold leading-tight">{summary ? kpi.value : "-"}</p>}
+                      : <p className="text-xl font-semibold leading-tight">{kpi.value ?? "-"}</p>}
                   </div>
-                </CardContent>
-              </Card>
+                </div>
+              </div>
             );
           })}
         </div>
 
-        <Card className="bg-card/50 border-border/50">
-          <CardHeader>
+        <div className="rounded-2xl surface-sleek text-card-foreground">
+          <div className="flex flex-col space-y-1.5 p-6 pb-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <CardTitle>All Tickets</CardTitle>
-                <CardDescription>
-                  Browse, filter, and manage the tickets your team has raised.
-                </CardDescription>
+                <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display">All Tickets</h3>
+                <p className="text-sm text-muted-foreground">
+                  Browse, filter, and manage every support ticket logged on the platform.
+                </p>
               </div>
               <Button
                 variant="outline"
                 size="sm"
+                className="bg-transparent border-input"
                 onClick={handleExport}
-                disabled={isExporting}
+                loading={isExporting}
               >
                 <Download className="h-4 w-4 mr-2" />
-                {isExporting ? "Exporting…" : "Export"}
+                Export Data
               </Button>
             </div>
             <div className="pt-4">
@@ -401,7 +378,7 @@ export function MyTickets() {
                   setSearch(value);
                   updateSearch(value);
                 }}
-                searchPlaceholder="Search by ticket number (#tkt-1000), title, or description..."
+                searchPlaceholder="Search by ID, title, or description..."
                 status={statusFilter}
                 onStatusChange={setStatusFilter}
                 statusOptions={statusOptions}
@@ -411,36 +388,27 @@ export function MyTickets() {
                 onFiltersApply={setFilters}
               />
             </div>
-          </CardHeader>
-          <CardContent>
-            {!isLoading && !error && tickets.length === 0
-              ? (
-                  <div className="py-12 text-center">
-                    <MessageSquare className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                    <h3 className="text-lg font-medium mb-2">No tickets found</h3>
-                    <p className="text-sm text-muted-foreground">
-                      {hasFilters ? "Try adjusting your search or filters" : "No support tickets have been logged yet"}
-                    </p>
-                  </div>
-                )
-              : (
-                  <div className="overflow-x-auto">
-                    <DataTable
-                      columns={ticketColumns}
-                      data={tickets}
-                      isLoading={isLoading}
-                      isError={!!error}
-                      errorMessage="Unable to load support tickets."
-                      onRetry={() => void refetch()}
-                      onRowClick={ticket => setSelectedTicketId(ticket.id)}
-                    />
-                  </div>
-                )}
-          </CardContent>
-        </Card>
+          </div>
+          <div className="p-6 pt-0">
+            <div className="overflow-x-auto">
+              <DataTable
+                columns={ticketColumns}
+                data={tickets}
+                isLoading={isLoading}
+                isError={!!error}
+                errorMessage="Unable to load support tickets."
+                onRetry={() => void refetch()}
+                hasActiveFilters={hasFilters}
+                emptyState={emptyState}
+                filteredEmptyState={emptyState}
+                onRowClick={ticket => setSelectedTicketId(ticket.id)}
+              />
+            </div>
+          </div>
+        </div>
       </div>
 
-      <TicketDetailSheet
+      <ViewTicketDialog
         ticketId={selectedTicketId}
         onClose={() => setSelectedTicketId(null)}
       />

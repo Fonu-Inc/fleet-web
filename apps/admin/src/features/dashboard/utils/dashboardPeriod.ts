@@ -4,6 +4,7 @@ import {
   endOfDay,
   endOfMonth,
   endOfYear,
+  getReportPeriodRange,
   isWithinRange,
   startOfDay,
   startOfMonth,
@@ -19,19 +20,26 @@ import {
  */
 export type DashboardPeriod
   = | "overall"
+    | "allTime"
     | "today"
     | "yesterday"
     | "thisWeek"
     | "lastWeek"
     | "thisMonth"
+    | "lastMonth"
+    | "last3months"
     | "last6months"
-    | "thisYear";
+    | "thisYear"
+    | "lastYear";
 
 export const DASHBOARD_PERIOD_OPTIONS: {
   value: DashboardPeriod; label: string;
 }[] = [
   {
     value: "overall", label: "Overall",
+  },
+  {
+    value: "allTime", label: "All Time",
   },
   {
     value: "today", label: "Today",
@@ -49,10 +57,19 @@ export const DASHBOARD_PERIOD_OPTIONS: {
     value: "thisMonth", label: "This Month",
   },
   {
+    value: "lastMonth", label: "Last Month",
+  },
+  {
+    value: "last3months", label: "Last Three Months",
+  },
+  {
     value: "last6months", label: "Last Six Months",
   },
   {
     value: "thisYear", label: "This Year",
+  },
+  {
+    value: "lastYear", label: "Last Year",
   },
 ];
 
@@ -64,6 +81,7 @@ export function periodRange(period: DashboardPeriod, now: Date = new Date()): {
 } | null {
   switch (period) {
     case "overall":
+    case "allTime":
       return null;
     case "today":
       return {
@@ -106,6 +124,13 @@ export function periodRange(period: DashboardPeriod, now: Date = new Date()): {
       return {
         start: startOfYear(now), end: endOfYear(now),
       };
+    case "lastMonth":
+    case "last3months":
+    case "lastYear":
+      return getReportPeriodRange(
+        period,
+        now,
+      );
     case "last6months":
       return {
         start: subMonths(
@@ -141,7 +166,7 @@ export function filterByPeriod<T>(
 
 /** Whether a single timestamp falls inside the period. */
 export function inPeriod(date: DateInput, period: DashboardPeriod, now: Date = new Date()): boolean {
-  if (period === "overall")
+  if (period === "overall" || period === "allTime")
     return true;
   return filterByPeriod(
     [date],

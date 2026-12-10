@@ -8,7 +8,7 @@ import {
 } from "@truckmoov/api/auth";
 import { useAuthStore } from "@truckmoov/api/lib/auth-store";
 import { getInitials } from "@truckmoov/app-core/utils/general-utils";
-import { formatWithPattern } from "@truckmoov/app-core/utils/time-utils";
+import { formatDateTime12 } from "@truckmoov/app-core/utils/time-utils";
 import {
   ArrowUpRight,
   Loader2,
@@ -194,14 +194,12 @@ function channelFromContext(value: string) {
   }
 }
 
+/** The design's "Created" stamp, e.g. "Dec 10, 2026, 5:08 PM". */
 function formatCreatedAt(date: string) {
-  const parsed = new Date(date);
-  return Number.isNaN(parsed.getTime())
-    ? date
-    : formatWithPattern(
-        parsed,
-        "PPP, p",
-      );
+  return formatDateTime12(
+    date,
+    "-",
+  );
 }
 
 export function AdminTicketSheet({
@@ -337,7 +335,7 @@ export function AdminTicketSheet({
               <div>
                 <DialogTitle className="text-xl">Manage Ticket</DialogTitle>
                 <DialogDescription className="mt-1.5 max-w-xl text-sm">
-                  Review the ticket details, respond to the reporter, and update the status or escalate as needed.
+                  Review the ticket details and update the status or escalate as needed.
                 </DialogDescription>
               </div>
               <Button
@@ -356,7 +354,7 @@ export function AdminTicketSheet({
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <FieldLabel>Update Ticket Status</FieldLabel>
-                  <p className="mt-1 text-sm text-muted-foreground">Change the workflow stage of this ticket. To escalate, use the Escalate tab.</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Change the workflow stage of this ticket.</p>
                 </div>
                 <Select
                   value={status}

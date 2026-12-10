@@ -3,7 +3,7 @@ import {
   useDriverLicenceReminders, useDrivers,
 } from "@truckmoov/api/fleet";
 import {
-  daysUntil, formatDate, formatDayMonth, toDateParam,
+  daysUntil, formatDateTime12, formatDayMonth, toDateParam,
 } from "@truckmoov/app-core/utils/time-utils";
 import {
   AlertTriangle, Bell, CalendarIcon, CheckCircle, Clock, Download, FileText, IdCard, MoreHorizontal, Pencil, Search, Shield, SlidersHorizontal,
@@ -598,7 +598,12 @@ export default function DriverCompliancePage() {
                                   )
                                 : "-"}
                             </TableCell>
-                            <TableCell>{formatDate(driver.licenseExpiryDate)}</TableCell>
+                            <TableCell className="whitespace-nowrap">
+                              {formatDateTime12(
+                                driver.licenseExpiryDate,
+                                "-",
+                              )}
+                            </TableCell>
                             <TableCell className={cn(
                               status === "expired" && "text-destructive",
                               status === "expiring" && "text-warning",

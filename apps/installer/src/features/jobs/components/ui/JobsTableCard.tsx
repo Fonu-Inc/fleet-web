@@ -1,8 +1,11 @@
 import type { InstallerJobListItem } from "@truckmoov/api/auth";
+import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { FilterValues } from "@/components/shadcn/table-toolbar";
 import { formatDayMonthYearTimeInTimezone } from "@truckmoov/app-core/utils/time-utils";
-import { Eye } from "lucide-react";
+import {
+  Eye, HardHat,
+} from "lucide-react";
 import { useState } from "react";
 import {
   useNavigate, useSearchParams,
@@ -20,6 +23,7 @@ import {
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/shared/components/ui/Card";
+import { IconCell } from "@/shared/components/ui/IconCell";
 
 /** A full-width message row for loading, errors and empty lists. */
 export function MessageRow({
@@ -45,7 +49,7 @@ export function MessageRow({
  * History): heading, Export Data, search, status, scheduled-date filter and the job table.
  */
 export function JobsTableCard({
-  title, description, filename, jobs, loading, error, statusOptions, searchPlaceholder, empty, zone,
+  title, description, filename, jobs, loading, error, statusOptions, searchPlaceholder, empty, zone, rowIcon = HardHat,
 }: {
   title: string;
   description: string;
@@ -60,6 +64,8 @@ export function JobsTableCard({
   searchPlaceholder: string;
   empty: string;
   zone: string;
+  /** The design's first-column icon tile. */
+  rowIcon?: LucideIcon;
 }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -184,7 +190,12 @@ export function JobsTableCard({
             <TableBody>
               {rows.map(j => (
                 <TableRow key={j.id}>
-                  <TableCell className="font-medium">{j.companyName || "-"}</TableCell>
+                  <IconCell
+                    icon={rowIcon}
+                    className="font-medium"
+                  >
+                    {j.companyName || "-"}
+                  </IconCell>
                   <TableCell>{j.siteContactName || "-"}</TableCell>
                   <TableCell>{j.siteContactPhone || "-"}</TableCell>
                   <TableCell>{jobPlace(j)}</TableCell>

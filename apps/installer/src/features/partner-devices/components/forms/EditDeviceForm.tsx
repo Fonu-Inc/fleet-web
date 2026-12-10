@@ -110,7 +110,7 @@ const EMPTY: EditDeviceValues = {
   status: "active",
 };
 
-/** Assigned Devices → Edit Details. The partner API has no route for this yet, so saving reports that. */
+/** Assigned Devices → Edit Details. The partner API has no route for this yet, so Save Changes is disabled. */
 export function EditDeviceForm({
   device, manufacturers, models, onClose,
 }: {
@@ -135,7 +135,8 @@ export function EditDeviceForm({
             model: device.model,
             firmwareVersion: device.firmwareVersion,
             protocol: (PROTOCOLS.some(p => p.value === device.protocol) ? device.protocol : "http") as EditDeviceValues["protocol"],
-            status: device.state,
+            // A failed device has no edit action; it never reaches this form.
+            status: device.state === "failed" ? "inactive" : device.state,
           }
         : EMPTY);
     },
@@ -343,10 +344,11 @@ export function EditDeviceForm({
               >
                 Cancel
               </Button>
+              {/* ponytail: needs an endpoint to update an assigned device (PATCH /auth/installer/partner/units/:imei) */}
               <Button
                 type="submit"
                 form={EDIT_DEVICE_FORM_ID}
-                disabled={form.formState.isSubmitting}
+                disabled
               >
                 Save Changes
               </Button>

@@ -15,7 +15,7 @@ import { filterByPeriod } from "@/features/dashboard/utils/dashboardPeriod";
  * Values are undefined until their query has data.
  */
 export function useDashboardTotals(period: DashboardPeriod) {
-  const filtered = period !== "overall";
+  const filtered = period !== "overall" && period !== "allTime";
   const dashboard = useQuery({
     ...getSystemDashboardQueryOptions(),
     enabled: !filtered,

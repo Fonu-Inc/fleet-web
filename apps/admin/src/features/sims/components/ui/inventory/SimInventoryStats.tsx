@@ -6,7 +6,7 @@ import {
   Wifi,
   XCircle,
 } from "lucide-react";
-import { StatCard } from "@/components/dashboard/StatCard";
+import { KpiTile } from "@/shared/components/ui/KpiTile";
 import { EMPTY_VALUE } from "./simInventoryShared";
 
 type SimInventoryStatsProps = {
@@ -22,37 +22,37 @@ export function SimInventoryStats({
 
   return (
     <div className="grid gap-4 md:grid-cols-5">
-      <StatCard
-        title="Total SIMs"
+      <KpiTile
+        label="Total SIMs"
         value={value(summary?.total)}
         icon={Wifi}
         loading={loading}
       />
-      <StatCard
-        title="Active"
+      <KpiTile
+        label="Active"
         value={value(summary?.active)}
         icon={CheckCircle}
-        variant="success"
+        tone="success"
         loading={loading}
       />
-      <StatCard
-        title="Assigned"
+      <KpiTile
+        label="Assigned"
         value={value(summary?.assigned)}
         icon={Smartphone}
         loading={loading}
       />
-      <StatCard
-        title="Unassigned"
+      <KpiTile
+        label="Unassigned"
         value={value(summary?.unassigned)}
         icon={AlertTriangle}
-        variant="warning"
+        tone="warning"
         loading={loading}
       />
-      <StatCard
-        title="Suspended"
+      <KpiTile
+        label="Suspended"
         value={value(summary?.suspended)}
         icon={XCircle}
-        variant="danger"
+        tone="warning"
         loading={loading}
       />
     </div>

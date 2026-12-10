@@ -37,7 +37,6 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
-import { StatCard } from "@/components/dashboard/StatCard";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import {
@@ -94,6 +93,7 @@ import { useCurrency } from "@/contexts/CurrencyContext";
 import {
   PageActions, PageTitle,
 } from "@/shared/components/layout/PageTitle";
+import { KpiTile } from "@/shared/components/ui/KpiTile";
 import { useConfirmAction } from "@/shared/hooks/useConfirmAction";
 
 type BundleCatalogItem = {
@@ -451,26 +451,26 @@ export default function PlatformDataBundles() {
 
         {/* KPI strip */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard
-            title="Total Active Bundles"
+          <KpiTile
+            label="Total Active Bundles"
             value={figure(summary?.totalActiveBundles)}
             icon={Layers}
             loading={summaryQuery.isPending}
           />
-          <StatCard
-            title="Expiring in 7 Days"
+          <KpiTile
+            label="Expiring in 7 Days"
             value={figure(summary?.expiringIn7Days)}
             icon={Clock}
             loading={summaryQuery.isPending}
           />
-          <StatCard
-            title="SIMs Across Tenants"
+          <KpiTile
+            label="SIMs Across Tenants"
             value={figure(summary?.simsAcrossTenants)}
             icon={Building2}
             loading={summaryQuery.isPending}
           />
-          <StatCard
-            title="Monthly Bundle Spend"
+          <KpiTile
+            label="Monthly Bundle Spend"
             value={summary ? fmtCurrency(summary.monthlyBundleSpendNgn) : "-"}
             icon={TrendingUp}
             loading={summaryQuery.isPending}

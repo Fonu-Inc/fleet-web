@@ -5,7 +5,7 @@ import {
   fireEvent, render, screen, waitFor,
 } from "@testing-library/react";
 import {
-  bookStockInstallation, getStockInstallations, getStockInstallationSlots, getTenantStockPaymentOffers,
+  bookStockInstallation, getStockInstallations, getStockInstallationSlots,
 } from "@truckmoov/api/auth/device-stock";
 import { MemoryRouter } from "react-router";
 import {
@@ -19,7 +19,6 @@ vi.mock(
     bookStockInstallation: vi.fn(),
     getStockInstallations: vi.fn(),
     getStockInstallationSlots: vi.fn(),
-    getTenantStockPaymentOffers: vi.fn(),
   }),
 );
 
@@ -50,36 +49,24 @@ function open() {
 beforeEach(() => vi.resetAllMocks());
 
 it(
-  "opens a customer-only payment link from the tracker before the batch is paid",
+  "has no payment step: a request without a ready batch shows no booking form",
   async () => {
-    vi.mocked(getTenantStockPaymentOffers).mockResolvedValue([
-      {
-        id: "offer-request", manufacturer: "TrackerKing", model: "EC33B", quantity: 1, path: "/stock-offer/offer-request?request=request",
-      },
-    ]);
     vi.mocked(getStockInstallations).mockResolvedValue({
       ...details, batches: [],
     });
     open();
-    expect(await screen.findByRole(
-      "link",
-      { name: /Review and pay/ },
-    ))
-      .toHaveAttribute(
-        "href",
-        "/stock-offer/offer-request?request=request",
-      );
+    await waitFor(() => expect(getStockInstallations).toHaveBeenCalledWith("request"));
     expect(screen.queryByRole(
-      "button",
-      { name: /Schedule installation/ },
+      "link",
+      { name: /pay/i },
     )).not.toBeInTheDocument();
+    expect(screen.queryByText("Schedule Your Installation")).not.toBeInTheDocument();
   },
 );
 
 it(
-  "confirms a paid batch only after selecting an available slot and a vehicle",
+  "confirms a ready batch only after selecting an available slot and a vehicle",
   async () => {
-    vi.mocked(getTenantStockPaymentOffers).mockResolvedValue([]);
     vi.mocked(getStockInstallations).mockResolvedValueOnce(details).mockResolvedValue({
       ...details,
       batches: [
@@ -95,11 +82,8 @@ it(
       id: "job", status: "assigned",
     });
     open();
-    fireEvent.click(await screen.findByRole(
-      "button",
-      { name: /Schedule installation/ },
-    ));
-    const date = screen.getByLabelText(/Installation date/);
+    expect(await screen.findByText("Schedule Your Installation")).toBeInTheDocument();
+    const date = screen.getByLabelText(/Preferred Date/);
     fireEvent.change(
       date,
       { target: { value: "2026-12-01" } },
@@ -122,16 +106,16 @@ it(
       { name: /TEST-01/ },
     ));
     fireEvent.change(
-      screen.getByLabelText(/Site contact name/),
+      screen.getByLabelText(/Site Contact Name/),
       { target: { value: "Test Contact" } },
     );
     fireEvent.change(
-      screen.getByLabelText(/Site contact phone/),
+      screen.getByLabelText(/Phone Number/),
       { target: { value: "08000000001" } },
     );
     fireEvent.click(screen.getByRole(
       "button",
-      { name: /Confirm installation slot/ },
+      { name: /Confirm Installation Appointment/ },
     ));
     await waitFor(() => expect(bookStockInstallation).toHaveBeenCalledWith(
       "request",

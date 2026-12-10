@@ -65,6 +65,23 @@ export const VIEWS: AuditView[] = [
 export const VIEW_LABELS: Record<AuditView, string> = {
   all: "All activity", security: "Security Events", sim: "SIM Audit",
 };
+/** The audit card's heading and line under it, per view (the design's per-tab card copy). */
+export const VIEW_HEADINGS: Record<AuditView, {
+  title: string; description: string;
+}> = {
+  all: {
+    title: "All Activity",
+    description: "Every recorded action across the platform, security, SIM and tenant activity, in one immutable audit trail.",
+  },
+  security: {
+    title: "Security Events",
+    description: "Authentication and security activity only: sign-ins, permission changes, suspicious attempts and policy enforcement.",
+  },
+  sim: {
+    title: "SIM Audit",
+    description: "SIM card lifecycle events only: activations, assignments, suspensions and inventory changes across tenants.",
+  },
+};
 export const VIEW_CATEGORIES: Record<AuditView, AuditCategory[] | null> = {
   all: null, security: [
     "security",

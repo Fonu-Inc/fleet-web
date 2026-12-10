@@ -527,16 +527,15 @@ export const router = createBrowserRouter([
                 lazy: async () => ({ Component: (await import("@/features/drivers/components/pages/DriverViolationsPage")).default }),
               },
               {
-                path: "behaviour",
-                lazy: async () => ({ Component: (await import("@/features/drivers/components/pages/BehaviourPage")).default }),
+                // The design app dropped its Behavior and Fatigue tabs; old links land on Drivers.
+                path: "behaviour", loader: () => redirect("/drivers"),
               },
               {
                 path: "insights",
                 lazy: async () => ({ Component: (await import("@/features/drivers/components/pages/DriverInsightsPage")).default }),
               },
               {
-                path: "fatigue",
-                lazy: async () => ({ Component: (await import("@/features/drivers/components/pages/FatiguePage")).default }),
+                path: "fatigue", loader: () => redirect("/drivers"),
               },
               {
                 path: "groups",

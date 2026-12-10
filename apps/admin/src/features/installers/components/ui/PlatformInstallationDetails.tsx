@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { getSystemInstallationJobQueryOptions } from "@truckmoov/api/auth";
 import { formatDateOnlyInTimezone } from "@truckmoov/app-core/utils/time-utils";
 import { Badge } from "@/components/shadcn/badge";
-import { Button } from "@/components/shadcn/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from "@/components/shadcn/dialog";
@@ -29,19 +28,16 @@ import { InstallationStatusBadge } from "./InstallationStatusBadge";
  * stores with no API here, so their checklist / units / evidence sections fall
  * back to the copy fleetflow shows for a live record.
  *
- * `onAssign` opens fleetflow's "Installation Assignment" dialog. Fleetflow
- * defines that dialog but wires no button to it; the trigger sits on the
- * Assigned Installer heading because opening it closes this dialog, as in
- * fleetflow's `openAssignment`.
+ * The design has no assign / reassign action here: installers are assigned
+ * automatically.
  */
 export function PlatformInstallationDetails({
-  record, onClose, profileOnly = false, installers, onAssign,
+  record, onClose, profileOnly = false, installers,
 }: {
   record: InstallationRecord | null;
   onClose: () => void;
   profileOnly?: boolean;
   installers: SystemInstaller[];
-  onAssign?: () => void;
 }) {
   const { timezone } = usePreferences();
   const detailQuery = useQuery({
@@ -122,18 +118,7 @@ export function PlatformInstallationDetails({
         {!profileOnly && (
           <>
             <section className="space-y-3 border-b pb-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-base font-semibold">Assigned Installer</h3>
-                {onAssign && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={onAssign}
-                  >
-                    {record.installerId || record.installerName ? "Reassign Installer" : "Assign Installer"}
-                  </Button>
-                )}
-              </div>
+              <h3 className="text-base font-semibold">Assigned Installer</h3>
               <dl className="grid gap-3 sm:grid-cols-2">
                 <Field
                   label="Installer"

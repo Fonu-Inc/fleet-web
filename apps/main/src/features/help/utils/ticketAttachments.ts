@@ -31,8 +31,6 @@ export const TICKET_FILE_ACCEPT = [
   ".xlsx",
 ].join(",");
 
-export const TICKET_FILE_HINT = `JPG, PNG, WebP, GIF, PDF, Word, Excel, CSV or TXT · up to ${MAX_TICKET_FILE_MB}MB each · max ${MAX_TICKET_FILES} files`;
-
 /** `current` plus the acceptable files of `incoming`, with a toast for each one left out. */
 export function addTicketFiles(current: File[], incoming: FileList | null): File[] {
   const next = [...current];

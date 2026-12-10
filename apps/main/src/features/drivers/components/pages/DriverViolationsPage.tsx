@@ -198,11 +198,9 @@ export default function DriverViolationsPage() {
                 subjects={subjects}
                 items={items}
                 driverName={driverName}
+                vehiclePlate={vehiclePlate}
+                vehicle={vehicle}
                 {...queryState}
-                onViewDetails={(name) => {
-                  setEventsSearch(name);
-                  setTab("events");
-                }}
               />
             </TabsPrimitive.Content>
             <TabsPrimitive.Content

@@ -31,7 +31,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
 import { CheckboxGroupsFilter } from "@/features/fleet/components/ui/CheckboxGroupsFilter";
-import { VehicleDetailsSheet } from "@/features/fleet/components/ui/VehicleDetailsSheet";
+import { VehicleDetailsDialog } from "@/features/fleet/components/ui/vehicle-details/VehicleDetailsDialog";
 import { VehicleFormDialog } from "@/features/fleet/components/ui/VehicleFormDialog";
 import { passesFilter } from "@/features/fleet/utils/checkboxFilter";
 import {
@@ -532,14 +532,13 @@ export function FleetDetailsDialog({
         </DialogContent>
       </Dialog>
 
-      <VehicleDetailsSheet
+      <VehicleDetailsDialog
         open={Boolean(selectedVehicle)}
         onOpenChange={(open) => {
           if (!open)
             setSelectedVehicle(null);
         }}
         vehicle={selectedVehicle}
-        driverName={selectedVehicle?.assignedDriverName ?? null}
       />
 
       <VehicleFormDialog
