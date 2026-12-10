@@ -376,9 +376,21 @@ chunk loads.
   supervisor tree, `/help`, the architecture docs, detail pages — stay
   open, same as before. Settings tabs are guarded a second time by their
   own `hasPermissions` list.
-- **Admin app.** Every route shares the three `ADMIN_ROLES`, so a single
+- **Admin app.** Every route shares the four `ADMIN_ROLES`, so a single
   `withGuard(ADMIN_ROLES, DashboardLayout)` at the shell covers the whole
   tree; the settings layout gets the same wrapper.
+
+**Roles by app.** Each backend role signs in to exactly one app
+(`UserRole` in `packages/api/src/auth/types.ts`, ids as the backend's):
+
+| App | Roles |
+|---|---|
+| admin | SUPER_ADMIN (9), SYSTEM_ADMIN (10), PLATFORM_ADMIN (4), GOVERNANCE_OFFICER (11) |
+| installer | INSTALLER (12), DEVICE_PARTNER (13) |
+| main, top role per org type | ENTERPRISE_ADMIN (1), AGGREGATOR_ADMIN (2), OWNER_OPERATOR (3) |
+| main, sub-roles under ENTERPRISE_ADMIN | OPERATIONS_MANAGER (6), DISPATCHER (7), FINANCE_VIEWER (8) |
+
+Only ENTERPRISE_ADMIN invites and manages the sub-roles (`/settings/users`).
 
 `AuthGuard` still only checks for a session — role gating is the wrapper's
 job. `/not-authorized` is reached three ways now: `getPostLoginRedirectPath`

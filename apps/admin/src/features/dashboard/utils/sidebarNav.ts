@@ -70,21 +70,23 @@ export function isNavGroup(entry: SidebarEntry): entry is SidebarNavGroup {
 }
 
 /**
- * The three roles that can sign in to the admin app. Exported so route.tsx
- * can gate the whole dashboard shell (and the settings tabs) with the same
- * list the sidebar uses.
+ * The four platform staff roles that can sign in to the admin app. Exported so
+ * route.tsx can gate the whole dashboard shell (and the settings tabs) with the
+ * same list the sidebar uses. What each one may do inside is up to its
+ * permissions, which the backend enforces.
  */
 export const ADMIN_ROLES: UserRole[] = [
   "SUPER_ADMIN",
   "SYSTEM_ADMIN",
   "PLATFORM_ADMIN",
+  "GOVERNANCE_OFFICER",
 ];
 
 /**
  * Every sidebar entry, in one list. `hasPermission` decides visibility — a role
  * sees an entry iff its key is listed.
  *
- * Today every entry lists all three admin roles, so the filter is a no-op; the
+ * Today every entry lists all four admin roles, so the filter is a no-op; the
  * mechanism is here so narrowing one page to one role is a one-line edit rather
  * than new plumbing.
  *

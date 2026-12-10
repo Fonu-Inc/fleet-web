@@ -1831,21 +1831,26 @@ export type SystemChangePasswordPayload = {
  * call sites. Same convention as `ORG_ROLES`.
  */
 export const UserRole = {
-  // Admin roles
-  SUPER_ADMIN: 'SUPER_ADMIN',
-  SYSTEM_ADMIN: 'SYSTEM_ADMIN',
-  PLATFORM_ADMIN: 'PLATFORM_ADMIN',
+  // System roles: platform staff, system tenant only. Admin app.
+  SUPER_ADMIN: 'SUPER_ADMIN', // id 9
+  SYSTEM_ADMIN: 'SYSTEM_ADMIN', // id 10
+  PLATFORM_ADMIN: 'PLATFORM_ADMIN', // id 4
+  GOVERNANCE_OFFICER: 'GOVERNANCE_OFFICER', // id 11
 
-  // Main roles
-  ENTERPRISE_ADMIN: 'ENTERPRISE_ADMIN',
-  AGGREGATOR_ADMIN: 'AGGREGATOR_ADMIN',
-  OWNER_OPERATOR: 'OWNER_OPERATOR',
-  OPERATIONS_MANAGER: 'OPERATIONS_MANAGER',
-  DISPATCHER: 'DISPATCHER',
-  FINANCE_VIEWER: 'FINANCE_VIEWER',
-  INSTALLER: 'INSTALLER',
-  // Signs in through the installer portal; runs installers and supplies stock.
-  DEVICE_PARTNER: 'DEVICE_PARTNER',
+  // Installer portal (system tenant, but not platform staff). Installer app.
+  INSTALLER: 'INSTALLER', // id 12
+  // Runs installers and supplies stock.
+  DEVICE_PARTNER: 'DEVICE_PARTNER', // id 13
+
+  // One top role per customer organisation type. Main app.
+  ENTERPRISE_ADMIN: 'ENTERPRISE_ADMIN', // id 1
+  AGGREGATOR_ADMIN: 'AGGREGATOR_ADMIN', // id 2
+  OWNER_OPERATOR: 'OWNER_OPERATOR', // id 3
+
+  // Sub-roles an ENTERPRISE_ADMIN assigns inside their organisation. Main app.
+  OPERATIONS_MANAGER: 'OPERATIONS_MANAGER', // id 6
+  DISPATCHER: 'DISPATCHER', // id 7
+  FINANCE_VIEWER: 'FINANCE_VIEWER', // id 8
 } as const
 
 export type UserRole = (typeof UserRole)[keyof typeof UserRole]

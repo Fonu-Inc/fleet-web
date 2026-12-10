@@ -84,23 +84,14 @@ const TEAM_ROLES: RoleOption[] = [
 /**
  * Who each admin role may invite. `/settings` is admin-only (see sidebarNav),
  * so the signed-in role is the whole org context — no separate org-type axis.
- * OWNER_OPERATOR is absent: those accounts are single-user.
+ * The sub-roles (OPERATIONS_MANAGER, DISPATCHER, FINANCE_VIEWER) belong to
+ * enterprise organisations only, so ENTERPRISE_ADMIN is the only role here.
  *
  * ponytail: the old "Maintenance Supervisor" and "Analyst" options are gone —
  * the backend has no matching role, so those invites silently landed as
  * something else. Add them back when `UserRole` gains SUPERVISOR / ANALYST.
  */
-const INVITE_ROLES_BY_ADMIN_ROLE: Partial<Record<UserRole, RoleOption[]>> = {
-  ENTERPRISE_ADMIN: TEAM_ROLES,
-  AGGREGATOR_ADMIN: [
-    {
-      value: UserRole.OPERATIONS_MANAGER, label: "Operations Manager - Cross-fleet coordination",
-    },
-    {
-      value: UserRole.FINANCE_VIEWER, label: "Finance Viewer - Reporting & insights",
-    },
-  ],
-};
+const INVITE_ROLES_BY_ADMIN_ROLE: Partial<Record<UserRole, RoleOption[]>> = { ENTERPRISE_ADMIN: TEAM_ROLES };
 
 type TenantUser = {
   id: string;

@@ -5,10 +5,11 @@ export const ROLE_LABELS: Partial<Record<UserRole, string>> = {
   SUPER_ADMIN: "Super Admin",
   SYSTEM_ADMIN: "System Admin",
   PLATFORM_ADMIN: "Platform Admin",
+  GOVERNANCE_OFFICER: "Governance Officer",
 };
 
 /**
- * ponytail: only the three platform roles are mapped — snake_case → Title Case
+ * ponytail: only the four platform roles are mapped — snake_case → Title Case
  * covers anything else the backend hands us (including the legacy lowercase
  * "platform_admin", which resolves to "Platform Admin" for free).
  */
