@@ -2223,6 +2223,8 @@ export type AuthSystemSettings = {
     gpsDataRetentionDays?: number
     logRetentionDays?: number
     backupFrequency?: string
+    /** Read-only. The audit trail is never purged; this is the NCC floor it meets (2555 = 7 years). */
+    auditLogRetentionDays?: number
   }
   security?: {
     requireTwoFactor?: boolean
@@ -5386,10 +5388,23 @@ export type SystemAuditLogEntry = {
   source: string
   summary: string | null
   reason?: string | null
+  category: SystemAuditCategory
+  severity: SystemAuditSeverity
+  outcome: SystemAuditOutcome
+  /** Null until a geo-IP source exists. */
+  location: string | null
+  /** Browser and OS from the recorded User-Agent. */
+  device: string | null
 }
+
+export type SystemAuditCategory = 'security' | 'sim' | 'kyc' | 'billing' | 'webhook' | 'api_key' | 'tenant' | 'device' | 'other'
+export type SystemAuditSeverity = 'info' | 'low' | 'medium' | 'high' | 'critical'
+export type SystemAuditOutcome = 'success' | 'failure'
 
 export type SystemAuditLogQuery = {
   params?: {
+    /** One entry, for a deep link. */
+    id?: string
     search?: string
     tenantId?: string
     actor?: string
@@ -5398,8 +5413,14 @@ export type SystemAuditLogQuery = {
     source?: string
     from?: string
     to?: string
-    /** Default 100, capped at 500. The server has no offset — page client-side. */
+    /** A tab: security = security + api_key categories, sim = sim. */
+    view?: 'all' | 'security' | 'sim'
+    category?: SystemAuditCategory
+    severity?: SystemAuditSeverity
+    outcome?: SystemAuditOutcome
+    /** Default 100, capped at 500. */
     limit?: number
+    offset?: number
   }
 }
 
@@ -5410,13 +5431,15 @@ export type SystemAuditLogResponse = ServerResponse<{
   items: SystemAuditLogEntry[]
 }>
 
-// TRU-FE-8: GET /auth/system/audit-log/filters — spec says each tenant carries a
-// `tenantName` string; actual response returns `tenantName: null` for every tenant.
 export type SystemAuditLogFilters = {
   tenants: { tenantId: string; tenantName: string | null }[]
   actions: string[]
   resourceTypes: string[]
   services: string[]
+  actors: { email: string; name: string | null }[]
+  categories: SystemAuditCategory[]
+  severities: SystemAuditSeverity[]
+  outcomes: SystemAuditOutcome[]
 }
 
 export type SystemAuditLogFiltersResponse = ServerResponse<SystemAuditLogFilters>

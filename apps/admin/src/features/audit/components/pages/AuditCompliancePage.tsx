@@ -1,25 +1,39 @@
+import type { SystemAuditLogQuery } from "@truckmoov/api/auth";
 import type {
   FilterDraft, FilterField,
 } from "@/components/shadcn/platform-filter-popover";
 import type {
   AuditView, UnifiedAuditEntry,
 } from "@/features/audit/utils/unifiedAudit";
-import { useQuery } from "@tanstack/react-query";
-import { getSystemAuditLogQueryOptions } from "@truckmoov/api/auth";
-import { formatDateInTimezone } from "@truckmoov/app-core/utils/time-utils";
 import {
-  Archive, Lock, Search, ShieldCheck,
+  keepPreviousData, useQuery,
+} from "@tanstack/react-query";
+import {
+  exportSystemAuditLog,
+  getSystemAuditLogFiltersQueryOptions,
+  getSystemAuditLogQueryOptions,
+  getSystemAuditLogVerifyQueryOptions,
+  getSystemSettingsQueryOptions,
+} from "@truckmoov/api/auth";
+import { downloadBlob } from "@truckmoov/app-core/utils/general-utils";
+import {
+  endOfDay, formatDateInTimezone, nowIso, startOfDay, toDateParam,
+} from "@truckmoov/app-core/utils/time-utils";
+import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
+import {
+  Archive, Download, Lock, Search, ShieldCheck,
 } from "lucide-react";
 import {
   useMemo, useRef, useState,
 } from "react";
 import { useSearchParams } from "react-router";
+import { toast } from "sonner";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/components/shadcn/card";
-import { ExportButton } from "@/components/shadcn/export-button";
+import { PaginationBar } from "@/components/shadcn/data-table";
 import { Input } from "@/components/shadcn/input";
 import {
   buildEmptyDraft, PlatformFilterPopover,
@@ -38,73 +52,36 @@ import { AuditEntryDialog } from "@/features/audit/components/ui/AuditEntryDialo
 import { useHorizontalOverflow } from "@/features/audit/hooks/useHorizontalOverflow";
 import {
   CATEGORY_LABELS,
-  filterUnifiedAudit,
   fromSystemAuditEntry,
   OUTCOME_LABELS,
   SEVERITY_LABELS,
-  SOURCE_LABELS,
+  sourceLabel,
+  VIEW_CATEGORIES,
   VIEW_HEADINGS,
   VIEW_LABELS,
   VIEWS,
 } from "@/features/audit/utils/unifiedAudit";
+import { useDebouncedValue } from "@/features/communications/useDebouncedValue";
 import { cn } from "@/lib/utils";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
 
-/** GET /auth/system/audit-log caps `limit` at 500 and has no offset. */
-const AUDIT_LOG_LIMIT = 500;
+const PAGE_SIZE = 50;
 
-const exportColumns = [
-  {
-    header: "Timestamp", accessor: (r: UnifiedAuditEntry) => r.timestamp,
-  },
-  {
-    header: "Actor", accessor: (r: UnifiedAuditEntry) => r.actorName,
-  },
-  {
-    header: "Actor email", accessor: (r: UnifiedAuditEntry) => r.actorEmail ?? "",
-  },
-  {
-    header: "Event", accessor: (r: UnifiedAuditEntry) => r.action,
-  },
-  {
-    header: "Category", accessor: (r: UnifiedAuditEntry) => CATEGORY_LABELS[r.category],
-  },
-  {
-    header: "Outcome", accessor: (r: UnifiedAuditEntry) => OUTCOME_LABELS[r.outcome],
-  },
-  {
-    header: "Severity", accessor: (r: UnifiedAuditEntry) => SEVERITY_LABELS[r.severity],
-  },
-  {
-    header: "Resource", accessor: (r: UnifiedAuditEntry) => r.resource,
-  },
-  {
-    header: "Tenant", accessor: (r: UnifiedAuditEntry) => r.tenantName,
-  },
-  {
-    header: "IP address", accessor: (r: UnifiedAuditEntry) => r.ipAddress ?? "",
-  },
-  {
-    header: "Location", accessor: (r: UnifiedAuditEntry) => r.location ?? "",
-  },
-  {
-    header: "Device", accessor: (r: UnifiedAuditEntry) => r.device ?? "",
-  },
-  {
-    header: "Source", accessor: (r: UnifiedAuditEntry) => SOURCE_LABELS[r.source],
-  },
-  {
-    header: "Description", accessor: (r: UnifiedAuditEntry) => r.description,
-  },
-];
+function retentionLabel(days: number | undefined) {
+  if (!days)
+    return undefined;
+  if (days % 365 === 0)
+    return `${days / 365} year${days === 365 ? "" : "s"}`;
+  return `${days} days`;
+}
 
 /**
  * One immutable cross-tenant audit log — security events, SIM activity and
  * platform operations — with saved views as tabs, kept in `?view=`. Replaces the old
  * Security section and Compliance & Audit page (both URLs redirect here).
  *
- * Live rows come from GET /auth/system/audit-log. An empty log renders the
- * page's normal empty state.
+ * Search, filters, tabs and paging all go to GET /auth/system/audit-log, so
+ * every view covers the whole trail.
  */
 export default function AuditCompliancePage() {
   const [
@@ -112,10 +89,6 @@ export default function AuditCompliancePage() {
     setParams,
   ] = useSearchParams();
   const { timezone } = usePreferences();
-  const liveQuery = useQuery(getSystemAuditLogQueryOptions({ params: { limit: AUDIT_LOG_LIMIT } }));
-  const isLoading = liveQuery.isLoading;
-  const live = liveQuery.data?.data?.items;
-  const total = liveQuery.data?.data?.total ?? live?.length ?? 0;
 
   const viewParam = params.get("view") as AuditView | null;
   const view: AuditView = viewParam && VIEWS.includes(viewParam) ? viewParam : "all";
@@ -134,85 +107,52 @@ export default function AuditCompliancePage() {
     );
   };
 
-  const entries: UnifiedAuditEntry[] = useMemo(
-    () => {
-      if (isLoading)
-        return [];
-      return live?.map(fromSystemAuditEntry) ?? [];
-    },
-    [
-      isLoading,
-      live,
-    ],
-  );
+  const filtersQuery = useQuery(getSystemAuditLogFiltersQueryOptions());
+  const options = filtersQuery.data?.data;
+  const totalQuery = useQuery(getSystemAuditLogQueryOptions({ params: { limit: 1 } }));
+  const verifyQuery = useQuery(getSystemAuditLogVerifyQueryOptions());
+  const settingsQuery = useQuery(getSystemSettingsQueryOptions());
+  const retention = retentionLabel(settingsQuery.data?.data?.retention?.auditLogRetentionDays);
 
   const fields: FilterField[] = useMemo(
     () => {
-      const uniq = <T,>(arr: [string, T][]) => Array.from(new Map(arr).entries());
+      const inView = VIEW_CATEGORIES[view];
       return [
         {
-          key: "tenant", label: "Tenant", type: "select", options: uniq(entries.map(e => [
-            e.tenantId,
-            e.tenantName,
-          ])).map(([
-            value,
-            label,
-          ]) => ({
-            value, label,
+          key: "tenant", label: "Tenant", type: "select", options: (options?.tenants ?? []).map(t => ({
+            value: t.tenantId, label: t.tenantName ?? t.tenantId,
           })),
         },
         {
-          key: "actor", label: "Actor / user", type: "select", options: uniq(entries.map(e => [
-            e.actorEmail || e.actorName,
-            e.actorEmail ? `${e.actorName} (${e.actorEmail})` : e.actorName,
-          ])).map(([
-            value,
-            label,
-          ]) => ({
-            value, label,
+          key: "actor", label: "Actor / user", type: "select", options: (options?.actors ?? []).map(a => ({
+            value: a.email, label: a.name ? `${a.name} (${a.email})` : a.email,
           })),
         },
         {
-          key: "eventType", label: "Event type", type: "select", options: uniq(entries.map(e => [
-            e.eventType,
-            e.action,
-          ])).map(([
-            value,
-            label,
-          ]) => ({
-            value, label,
+          key: "eventType", label: "Event type", type: "select", options: (options?.actions ?? []).map(a => ({
+            value: a, label: a,
           })),
         },
         {
-          key: "category", label: "Category", type: "select", options: Object.entries(CATEGORY_LABELS).map(([
-            value,
-            label,
-          ]) => ({
-            value, label,
+          key: "category", label: "Category", type: "select", options: (options?.categories ?? [])
+            .filter(c => !inView || inView.includes(c))
+            .map(c => ({
+              value: c, label: CATEGORY_LABELS[c],
+            })),
+        },
+        {
+          key: "outcome", label: "Outcome", type: "select", options: (options?.outcomes ?? []).map(o => ({
+            value: o, label: OUTCOME_LABELS[o],
           })),
         },
         {
-          key: "outcome", label: "Outcome", type: "select", options: Object.entries(OUTCOME_LABELS).map(([
-            value,
-            label,
-          ]) => ({
-            value, label,
+          key: "severity", label: "Severity", type: "select", options: (options?.severities ?? []).map(sv => ({
+            value: sv, label: SEVERITY_LABELS[sv],
           })),
         },
         {
-          key: "severity", label: "Severity", type: "select", options: Object.entries(SEVERITY_LABELS).map(([
-            value,
-            label,
-          ]) => ({
-            value, label,
-          })),
-        },
-        {
-          key: "source", label: "Source", type: "select", options: Object.entries(SOURCE_LABELS).map(([
-            value,
-            label,
-          ]) => ({
-            value, label,
+          key: "source", label: "Source", type: "select", options: (options?.services ?? []).map(sv => ({
+            value: sv, label: sourceLabel(sv),
           })),
         },
         {
@@ -220,13 +160,20 @@ export default function AuditCompliancePage() {
         },
       ];
     },
-    [entries],
+    [
+      options,
+      view,
+    ],
   );
 
   const [
     search,
     setSearch,
   ] = useState("");
+  const debouncedSearch = useDebouncedValue(
+    search.trim(),
+    300,
+  );
   const [
     draft,
     setDraft,
@@ -240,41 +187,94 @@ export default function AuditCompliancePage() {
     }
     return d;
   });
-  const rows = useMemo(
-    () => {
+
+  const filterParams = useMemo(
+    (): NonNullable<SystemAuditLogQuery["params"]> => {
       const pick = (k: string) => (draft[k]?.enabled ? draft[k]?.value || undefined : undefined);
-      return filterUnifiedAudit(
-        entries,
-        {
-          search,
-          view,
-          tenant: pick("tenant"),
-          actor: pick("actor"),
-          eventType: pick("eventType"),
-          category: pick("category"),
-          outcome: pick("outcome"),
-          severity: pick("severity"),
-          source: pick("source"),
-          from: draft.date?.enabled ? draft.date.from : undefined,
-          to: draft.date?.enabled ? draft.date.to : undefined,
-        },
-      );
+      // Appending a time makes the yyyy-mm-dd parse as local midnight, not UTC.
+      const from = draft.date?.enabled && draft.date.from ? startOfDay(`${draft.date.from}T00:00:00`) : null;
+      const to = draft.date?.enabled && draft.date.to ? endOfDay(`${draft.date.to}T00:00:00`) : null;
+      return {
+        view,
+        search: debouncedSearch || undefined,
+        tenantId: pick("tenant"),
+        actor: pick("actor"),
+        action: pick("eventType"),
+        category: pick("category") as NonNullable<SystemAuditLogQuery["params"]>["category"],
+        outcome: pick("outcome") as NonNullable<SystemAuditLogQuery["params"]>["outcome"],
+        severity: pick("severity") as NonNullable<SystemAuditLogQuery["params"]>["severity"],
+        source: pick("source"),
+        from: from?.toISOString(),
+        to: to?.toISOString(),
+      };
     },
     [
-      entries,
-      search,
-      view,
       draft,
+      debouncedSearch,
+      view,
     ],
   );
+  const {
+    page, pageSize, pagination,
+  } = useServerPagination(
+    [filterParams],
+    PAGE_SIZE,
+  );
+  const liveQuery = useQuery({
+    ...getSystemAuditLogQueryOptions({
+      params: {
+        ...filterParams,
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+      },
+    }),
+    placeholderData: keepPreviousData,
+  });
+  const isLoading = liveQuery.isLoading;
+  const matching = liveQuery.data?.data?.total ?? 0;
+  const rows: UnifiedAuditEntry[] = useMemo(
+    () => liveQuery.data?.data?.items?.map(fromSystemAuditEntry) ?? [],
+    [liveQuery.data],
+  );
 
-  // A row click picks an entry; otherwise `?event=<id>` (the notification deep link) does.
+  const [
+    isExporting,
+    setIsExporting,
+  ] = useState(false);
+  const handleExport = async () => {
+    setIsExporting(true);
+    try {
+      const blob = await exportSystemAuditLog({ params: filterParams });
+      downloadBlob(
+        blob,
+        `platform_audit_log_${toDateParam(nowIso())}.csv`,
+      );
+    }
+    catch {
+      toast.error("Export failed");
+    }
+    finally {
+      setIsExporting(false);
+    }
+  };
+
+  // A row click picks an entry; otherwise `?event=<id>` (the notification deep link) does,
+  // fetched on its own so it opens whatever page it sits on.
   const [
     picked,
     setPicked,
   ] = useState<UnifiedAuditEntry | null>(null);
   const eventParam = params.get("event");
-  const selected = picked ?? (eventParam ? entries.find(e => e.id === eventParam) ?? null : null);
+  const eventQuery = useQuery({
+    ...getSystemAuditLogQueryOptions({
+      params: {
+        id: eventParam ?? undefined, limit: 1,
+      },
+    }),
+    enabled: Boolean(eventParam) && !picked,
+  });
+  const deepLinked = eventParam ? eventQuery.data?.data?.items?.[0] : undefined;
+  const selected = picked ?? (deepLinked ? fromSystemAuditEntry(deepLinked) : null);
   const closeDetails = () => {
     setPicked(null);
     if (eventParam)
@@ -301,19 +301,26 @@ export default function AuditCompliancePage() {
       <div className="grid gap-3 sm:grid-cols-3">
         <KpiTile
           label="Total Entries"
-          value={total.toLocaleString()}
+          value={(totalQuery.data?.data?.total ?? 0).toLocaleString()}
           icon={Archive}
-          loading={isLoading}
+          loading={totalQuery.isLoading}
         />
         <KpiTile
           label="Immutability"
-          value="Enforced"
+          value={verifyQuery.isError
+            ? "Not checked"
+            : verifyQuery.data?.data?.intact
+              ? "Verified intact"
+              : `Broken (${verifyQuery.data?.data?.brokenChains.length ?? 0} chains)`}
+          tone={verifyQuery.data?.data && !verifyQuery.data.data.intact ? "warning" : "default"}
           icon={Lock}
+          loading={verifyQuery.isLoading}
         />
         <KpiTile
           label="Retention (NCC)"
-          value="7 years"
+          value={retention ?? "-"}
           icon={ShieldCheck}
+          loading={settingsQuery.isLoading}
         />
       </div>
 
@@ -350,27 +357,25 @@ export default function AuditCompliancePage() {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <CardTitle>{VIEW_HEADINGS[view].title}</CardTitle>
-                  <CardDescription>
-                    {VIEW_HEADINGS[view].description}
-                    {total > entries.length && (
-                      <span className="mt-1 block text-xs">
-                        {`Showing the latest ${entries.length.toLocaleString()} of ${total.toLocaleString()} entries.`}
-                      </span>
-                    )}
-                  </CardDescription>
+                  <CardDescription>{VIEW_HEADINGS[view].description}</CardDescription>
                 </div>
-                <ExportButton
-                  rows={rows}
-                  columns={exportColumns}
-                  filename="platform_audit_log"
-                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleExport()}
+                  loading={isExporting}
+                  className="border-input bg-transparent"
+                >
+                  <Download className="mr-2 h-4 w-4" />
+                  Export Data
+                </Button>
               </div>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <div className="relative min-w-0 flex-1">
                   <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     aria-label="Search audit log"
-                    placeholder="Search actor, event, resource, tenant, IP or location..."
+                    placeholder="Search actor, event, resource, tenant, IP or service..."
                     value={search}
                     onChange={e => setSearch(e.target.value)}
                     className="pl-9"
@@ -436,7 +441,7 @@ export default function AuditCompliancePage() {
                               </TableCell>
                             </TableRow>
                           )
-                        : isLoading && entries.length === 0
+                        : isLoading && rows.length === 0
                           ? (
                               <TableRow>
                                 <TableCell
@@ -500,13 +505,14 @@ export default function AuditCompliancePage() {
                                   <TableCell>
                                     <div className="font-mono text-xs">{e.ipAddress ?? "-"}</div>
                                     <div className="text-xs text-muted-foreground">{e.location ?? "-"}</div>
+                                    {e.device && <div className="text-xs text-muted-foreground">{e.device}</div>}
                                   </TableCell>
                                   <TableCell>
                                     <Badge
                                       variant="secondary"
                                       className="rounded-full"
                                     >
-                                      {SOURCE_LABELS[e.source]}
+                                      {sourceLabel(e.source)}
                                     </Badge>
                                   </TableCell>
                                   <TableCell className="text-right">
@@ -534,22 +540,14 @@ export default function AuditCompliancePage() {
                   )}
                 />
               </div>
+              <PaginationBar pagination={pagination(matching)} />
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span>
-                  {rows.length}
-                  {" "}
-                  of
-                  {" "}
-                  {total.toLocaleString()}
-                  {" "}
-                  entries ·
-                  {" "}
-                  {VIEW_LABELS[view]}
-                  {total > entries.length && ` · latest ${entries.length.toLocaleString()} loaded`}
+                  {`${matching.toLocaleString()} matching ${matching === 1 ? "entry" : "entries"} · ${VIEW_LABELS[view]}`}
                 </span>
                 <span className="flex items-center gap-1.5">
                   <Lock className="h-3 w-3" />
-                  Entries are immutable. Retained for 7 years per NCC regulatory requirement.
+                  {retention ? `Entries are immutable. Retained for ${retention} per NCC regulatory requirement.` : "Entries are immutable."}
                 </span>
               </div>
             </CardContent>
@@ -561,6 +559,7 @@ export default function AuditCompliancePage() {
         entry={selected}
         onClose={closeDetails}
         formatTimestamp={fmt}
+        retention={retention}
       />
     </div>
   );
