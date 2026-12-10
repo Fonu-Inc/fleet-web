@@ -87,19 +87,19 @@ describe(
     });
 
     it(
-      "drops the job and driver alerts in an owner operator's account",
+      "keeps the job and vehicle alerts in an owner operator's account, since they still gate its pushes",
       () => {
         account.ownerOperator = true;
         render(<NotificationPreferencesPanel />);
 
-        expect(screen.queryByRole(
+        expect(screen.getByRole(
           "switch",
           { name: "Job Assignments" },
-        )).not.toBeInTheDocument();
-        expect(screen.queryByRole(
+        )).toBeInTheDocument();
+        expect(screen.getByRole(
           "switch",
-          { name: "Driver Alerts" },
-        )).not.toBeInTheDocument();
+          { name: "Vehicle & Driver Alerts" },
+        )).toBeInTheDocument();
         expect(screen.getByRole(
           "switch",
           { name: "Fuel Alerts" },
@@ -114,7 +114,7 @@ describe(
 
         expect(screen.getByRole(
           "switch",
-          { name: "Driver Alerts" },
+          { name: "Vehicle & Driver Alerts" },
         )).toBeChecked();
         expect(screen.getByRole(
           "switch",
@@ -129,7 +129,7 @@ describe(
 
     it.each([
       [
-        "Driver Alerts",
+        "Vehicle & Driver Alerts",
         "incidentAlerts",
         false,
       ],
@@ -179,7 +179,7 @@ describe(
         render(<NotificationPreferencesPanel />);
         const driverAlerts = screen.getByRole(
           "switch",
-          { name: "Driver Alerts" },
+          { name: "Vehicle & Driver Alerts" },
         );
 
         fireEvent.click(driverAlerts);
@@ -205,7 +205,7 @@ describe(
         render(<NotificationPreferencesPanel />);
         expect(screen.getByRole(
           "switch",
-          { name: "Driver Alerts" },
+          { name: "Vehicle & Driver Alerts" },
         )).toBeDisabled();
         expect(screen.getByRole(
           "switch",
