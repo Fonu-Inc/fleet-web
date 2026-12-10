@@ -1443,6 +1443,7 @@ export type SupportTicketCategory =
   | 'account_access'
   | 'compliance'
   | 'onboarding'
+  | 'jobs_dispatch'
   | 'other'
 
 export type SupportTicketStatus =
@@ -1638,8 +1639,14 @@ export type SupportTicketContextDeviceSnapshot = {
   lastSeen: string | null
 }
 
-// ponytail: vehicle snapshot shape unknown from batch 9 doc — leave generic until
-// the field-by-field reference in new-endpoints.md is available.
+export type SupportTicketContextVehicleSnapshot = {
+  vehicleId: string
+  registrationNumber: string | null
+  make: string | null
+  model: string | null
+  status: string | null
+}
+
 export type SupportTicketContext<TSnapshot = unknown> = {
   available: boolean
   contextType: SupportTicketContextType

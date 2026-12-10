@@ -2,9 +2,12 @@ import type {
   SupportTicketCategory,
   SupportTicketChannel,
   SupportTicketContextDeviceSnapshot,
+  SupportTicketContextVehicleSnapshot,
   SupportTicketPriority,
 } from "@truckmoov/api/auth";
-import { useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData, useQuery,
+} from "@tanstack/react-query";
 import {
   getSimsQueryOptions,
   getSupportTicketContextQueryOptions,
@@ -43,6 +46,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
 import { Textarea } from "@/components/shadcn/textarea";
+import { useDebouncedValue } from "@/features/data-bundle/utils/dataBundle";
 import { MIN_TICKET_TEXT } from "@/features/help/utils/ticketAttachments";
 
 type ReportIssueProps = { onSuccess: () => void };
@@ -72,7 +76,7 @@ const CATEGORIES: IssueCategory[] = [
     description: "Application review, activation link, Get Started steps, subscription activation.",
     icon: Rocket,
     context: null,
-    ticketCategory: "account_access",
+    ticketCategory: "onboarding",
     channel: "other",
     issues: [
       "My application is still under review",
@@ -177,7 +181,7 @@ const CATEGORIES: IssueCategory[] = [
     description: "Creating jobs, recommending or assigning drivers and vehicles, job status.",
     icon: Truck,
     context: "vehicle",
-    ticketCategory: "other",
+    ticketCategory: "jobs_dispatch",
     channel: "vehicle",
     issues: [
       "I cannot recommend or assign a driver or vehicle",
@@ -241,14 +245,19 @@ const HEALTH_LABELS: Record<string, string> = {
 };
 
 /** The tenant's own devices, SIMs or vehicles to pick from; each list loads only when its step is open. */
-function useContextItems(context: RecordContext | null) {
+function useContextItems(context: RecordContext | null, simSearch: string) {
   const devices = useQuery({
     ...getDevicesQueryOptions(),
     enabled: context === "device",
   });
   const sims = useQuery({
-    ...getSimsQueryOptions({ params: { limit: 100 } }),
+    ...getSimsQueryOptions({
+      params: {
+        search: simSearch || undefined, limit: 100,
+      },
+    }),
     enabled: context === "sim",
+    placeholderData: keepPreviousData,
   });
   const vehicles = useQuery({
     ...getVehiclesQueryOptions(),
@@ -359,8 +368,13 @@ export function ReportIssue({ onSuccess }: ReportIssueProps) {
 
   const category = CATEGORIES.find(c => c.id === categoryId) ?? null;
   const context = category?.context ?? null;
-  const contextItems = useContextItems(step === 2 ? context : null);
-  const filteredItems = contextFilter.trim()
+  const debouncedContextFilter = useDebouncedValue(contextFilter.trim());
+  const contextItems = useContextItems(
+    step === 2 ? context : null,
+    debouncedContextFilter,
+  );
+  // SIMs are searched on the server; the other lists are small enough to filter here.
+  const filteredItems = contextFilter.trim() && context !== "sim"
     ? contextItems.items.filter(i => `${i.label} ${i.extra ?? ""}`.toLowerCase().includes(contextFilter.trim().toLowerCase()))
     : contextItems.items;
   const [
@@ -633,22 +647,30 @@ export function ReportIssue({ onSuccess }: ReportIssueProps) {
                         </div>
                       );
                     })()
-                  : (
-                      <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
-                        {Object.entries(snapshot as Record<string, unknown>).slice(
-                          0,
-                          6,
-                        ).map(([
-                          key,
-                          value,
-                        ]) => (
-                          <div key={key}>
-                            {`${key}: `}
-                            <span className="text-foreground">{value == null ? "-" : String(value)}</span>
+                  : (() => {
+                      const snap = snapshot as SupportTicketContextVehicleSnapshot;
+                      return (
+                        <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+                          <div>
+                            {"Plate: "}
+                            <span className="text-foreground">{snap.registrationNumber ?? "-"}</span>
                           </div>
-                        ))}
-                      </div>
-                    )}
+                          <div>
+                            {"Make / Model: "}
+                            <span className="text-foreground">
+                              {[
+                                snap.make,
+                                snap.model,
+                              ].filter(Boolean).join(" ") || "-"}
+                            </span>
+                          </div>
+                          <div>
+                            {"Status: "}
+                            <span className="text-foreground capitalize">{snap.status ?? "-"}</span>
+                          </div>
+                        </div>
+                      );
+                    })()}
               </div>
             )}
 
