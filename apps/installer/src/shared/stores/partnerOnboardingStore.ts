@@ -1,3 +1,4 @@
+import { useAuthStore as useApiAuthStore } from "@truckmoov/api/lib/auth-store";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
@@ -20,43 +21,54 @@ export type VerificationDraft = {
   documents: Partial<Record<string, VerificationDocument>>;
 };
 
-/** The optional Get Started steps, ticked when the partner first does each one. */
-export type SetupStep = "stock" | "model" | "installers";
-
 type OnboardingState = {
+  /** The signed-in partner user this journey belongs to. */
+  ownerId: string | null;
   /** The welcome modal has been dismissed once. */
   welcomeSeen: boolean;
   /** The verification form as last edited, saved as the partner types. */
   draft: VerificationDraft | null;
-  steps: Partial<Record<SetupStep, boolean>>;
   /** Get Started is retired: set when another page is opened after verification. */
   retired: boolean;
+  /** Starts a fresh journey when a different partner signs in on this browser. */
+  claim: (userId: string) => void;
   dismissWelcome: () => void;
   saveDraft: (draft: VerificationDraft) => void;
-  markStep: (step: SetupStep) => void;
   retire: () => void;
 };
 
+const FRESH = {
+  welcomeSeen: false,
+  draft: null,
+  retired: false,
+};
+
 /**
- * The Get Started journey's browser-side state: the welcome modal, the typed-but-unsent
- * verification draft, the optional steps ticked and whether the journey is retired.
- * Verification itself (fields, documents, status) lives on the server.
+ * The Get Started journey's browser-side state for the signed-in partner: the welcome modal, the
+ * typed-but-unsent verification draft and whether the journey is retired. Verification and the
+ * setup steps live on the server.
  */
 export const useOnboardingStore = create<OnboardingState>()(persist(
   set => ({
-    welcomeSeen: false,
-    draft: null,
-    steps: {},
-    retired: false,
+    ownerId: null,
+    ...FRESH,
+    claim: userId => set(s => (s.ownerId === userId
+      ? s
+      : {
+          ...FRESH,
+          ownerId: userId,
+        })),
     dismissWelcome: () => set({ welcomeSeen: true }),
     saveDraft: draft => set({ draft }),
-    markStep: step => set(s => ({
-      steps: {
-        ...s.steps,
-        [step]: true,
-      },
-    })),
     retire: () => set({ retired: true }),
   }),
   { name: "device-partner-onboarding" },
 ));
+
+function claimSignedInUser() {
+  const userId = useApiAuthStore.getState().user?.id;
+  if (userId)
+    useOnboardingStore.getState().claim(userId);
+}
+claimSignedInUser();
+useApiAuthStore.subscribe(claimSignedInUser);

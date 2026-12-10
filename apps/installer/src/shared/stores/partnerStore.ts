@@ -7,8 +7,8 @@ import type {
   PartnerModelFeature,
   PartnerModelInput,
   PartnerUnit,
+  PartnerWaitlistRow,
 } from "@truckmoov/api/auth/device-partner";
-import type { StockWaitlistRow } from "@truckmoov/api/auth/device-stock";
 import type {
   DeviceModel,
   Installation,
@@ -35,21 +35,14 @@ import {
   useAddPartnerModelPhoto,
   useAddPartnerStock,
   useCreatePartnerModel,
+  useDeletePartnerModel,
   useInvitePartnerInstaller,
+  useMarkPartnerUnitFaulty,
   useReactivatePartnerInstaller,
   useSuspendPartnerInstaller,
   useUpdatePartnerModel,
 } from "@truckmoov/api/auth/device-partner";
-
-/** A partner's edits to an assigned device (Edit Details / Suspend / Reactivate). */
-export type DeviceEdit = {
-  imei?: string;
-  manufacturer?: string;
-  model?: string;
-  firmwareVersion?: string;
-  protocol?: string;
-  status?: "active" | "inactive" | "suspended";
-};
+import { formatTimeInTimezone } from "@truckmoov/app-core/utils/time-utils";
 
 export type ActionResult = {
   ok: true; error?: undefined;
@@ -72,9 +65,7 @@ type PartnerState = {
   installations: Installation[];
   waitlist: WaitlistEntry[];
   notices: PartnerNotice[];
-  deviceEdits: Record<string, DeviceEdit>;
   isLoading: boolean;
-  editDevice: (imei: string, edit: DeviceEdit) => Promise<ActionResult>;
   /** Create a model, or update one. The API has no drafts: every save goes to approval. */
   saveModel: (draft: ModelDraft, options: {
     id?: string; submit: boolean;
@@ -90,7 +81,7 @@ type PartnerState = {
   setInstallerStatus: (id: string, status: InstallerStatus) => Promise<ActionResult>;
 };
 
-// shortcut: one 100-row page per list (the API's max); page through on the server once a partner outgrows it.
+// Lookups only (model names, installer names, the related-job picker); screens with totals or paging query the API themselves.
 const PAGE = {
   page: 1, limit: 100,
 };
@@ -106,24 +97,24 @@ const MODEL_STATUS: Record<PartnerModel["status"], ModelStatus> = {
   rejected: "Rejected",
 };
 
-const UNIT_STATUS: Record<PartnerUnit["state"], StockStatus> = {
+export const UNIT_STATUS: Record<PartnerUnit["state"], StockStatus> = {
   pending: "Pending Approval",
   available: "In Stock",
   held: "Reserved",
-  deployed: "Installed",
-  unavailable: "Faulty",
-  rejected: "Retired",
+  deployed: "With Customers",
+  unavailable: "Unavailable",
+  rejected: "Rejected",
 };
 
-const JOB_STATUS: Record<InstallerJobStatus, JobStatus> = {
+export const JOB_STATUS: Record<InstallerJobStatus, JobStatus> = {
   unassigned: "Unassigned",
   assigned: "Offered",
   scheduled: "Scheduled",
   in_progress: "In Progress",
-  overdue: "Problem",
-  issue_reported: "Problem",
-  completed: "Done",
-  cancelled: "Done",
+  overdue: "Overdue",
+  issue_reported: "Issue Reported",
+  completed: "Completed",
+  cancelled: "Cancelled",
 };
 
 const INSTALLER_STATUS: Record<PartnerInstaller["status"], InstallerStatus> = {
@@ -251,12 +242,12 @@ export function toModelInput(d: ModelDraft): PartnerModelInput {
   };
 }
 
-function toStockDevice(u: PartnerUnit): StockDevice {
+export function toStockDevice(u: PartnerUnit): StockDevice {
   return {
     imei: u.imei,
     modelId: u.model.id,
     status: UNIT_STATUS[u.state],
-    faultReason: u.rejectionReason ?? undefined,
+    faultReason: u.faultReason ?? u.rejectionReason ?? undefined,
     updatedAt: u.reviewedAt ?? u.createdAt,
     addedAt: u.createdAt,
   };
@@ -271,7 +262,9 @@ function toInstaller(i: PartnerInstaller): Installer {
     states: i.state ? [i.state] : [],
     cities: i.city ? [i.city] : [],
     completedJobs: i.jobsCompleted,
-    rating: null,
+    activeJobs: i.activeJobs,
+    rating: i.averageRating,
+    ratingCount: i.ratingCount,
     status: INSTALLER_STATUS[i.status],
     addedAt: i.createdAt,
     lga: "",
@@ -285,22 +278,30 @@ function toInstaller(i: PartnerInstaller): Installer {
   };
 }
 
-function hhmm(iso: string) {
-  return iso.slice(
-    11,
-    16,
+function lagosTime(iso: string) {
+  return formatTimeInTimezone(
+    iso,
+    "Africa/Lagos",
   );
 }
-const modelKey = (manufacturer: string, model: string) => `${manufacturer}|${model}`.toLowerCase();
+export const modelKey = (manufacturer: string, model: string) => `${manufacturer}|${model}`.toLowerCase();
 
-function toInstallation(j: SystemInstallationJob, modelIds: Map<string, string>): Installation {
+export function tenantTypeLabel(type: string | null | undefined): Installation["tenantType"] {
+  if (type === "owner_operator")
+    return "Owner-Operator";
+  return type === "enterprise" ? "Enterprise" : "Not recorded";
+}
+
+export function toInstallation(j: SystemInstallationJob, modelIds: Map<string, string>): Installation {
   return {
     id: j.id,
-    tenantType: j.tenantType === "owner_operator" ? "Owner-Operator" : "Enterprise",
+    jobNumber: j.jobNumber,
+    tenantType: tenantTypeLabel(j.tenantType),
     createdAt: j.createdAt,
     customer: j.customer,
     status: JOB_STATUS[j.status],
     installerId: j.installer?.id,
+    installerName: j.installer?.fullName,
     address: [
       j.location.city,
       j.location.state,
@@ -310,31 +311,38 @@ function toInstallation(j: SystemInstallationJob, modelIds: Map<string, string>)
     siteContact: j.siteContactName,
     sitePhone: j.siteContactPhone,
     date: j.scheduledDate,
-    slot: `${hhmm(j.scheduledAt)}-${hhmm(j.scheduledUntil)}`,
+    slot: `${lagosTime(j.scheduledAt)}-${lagosTime(j.scheduledUntil)}`,
     vehicles: j.firstVehicle ? [j.firstVehicle.registrationNumber] : [],
+    vehicleCount: j.vehicleCount,
+    deviceCount: j.deviceCount,
     modelId: (j.firstDevice && modelIds.get(modelKey(
       j.firstDevice.manufacturer,
       j.firstDevice.model,
     ))) ?? "",
-    imeis: [],
-    progress: j.status === "completed" ? 100 : j.status === "in_progress" ? 50 : 0,
     problem: j.issueTicket ? `Issue ${j.issueTicket.displayId}` : undefined,
-    logs: [],
+    startedAt: j.startedAt ?? undefined,
+    completedAt: j.completedAt ?? undefined,
   };
 }
 
-function toWaitlistEntry(w: StockWaitlistRow, modelIds: Map<string, string>): WaitlistEntry {
+export function toWaitlistEntry(w: PartnerWaitlistRow, modelIds: Map<string, string>): WaitlistEntry {
   return {
     id: w.id,
+    reference: w.reference,
     customer: w.organisation,
-    // ponytail: company email not in the stock waitlist API
-    email: "",
+    email: w.organisationEmail ?? "",
     modelId: modelIds.get(modelKey(
       w.manufacturer,
       w.model,
     )) ?? "",
     quantity: w.requested,
-    allocated: w.requested - w.waiting,
+    offered: w.offered,
+    paid: w.paid,
+    assigned: w.assigned,
+    waiting: w.waiting,
+    optedOut: w.optedOut,
+    status: w.status,
+    position: w.position,
     joinedAt: w.joinedAt ?? "",
   };
 }
@@ -374,6 +382,8 @@ export function usePartnerStore<T>(selector: (state: PartnerState) => T): T {
   const updateModel = useUpdatePartnerModel();
   const addPhoto = useAddPartnerModelPhoto();
   const addStock = useAddPartnerStock();
+  const removeModel = useDeletePartnerModel();
+  const faulty = useMarkPartnerUnitFaulty();
   const invite = useInvitePartnerInstaller();
   const suspend = useSuspendPartnerInstaller();
   const reactivate = useReactivatePartnerInstaller();
@@ -401,11 +411,10 @@ export function usePartnerStore<T>(selector: (state: PartnerState) => T): T {
     )),
     notices: (dashboard.data?.alerts ?? []).map((a, i) => ({
       id: `alert-${i}`,
-      at: "",
+      at: a.createdAt,
       text: a.message,
       href: a.type === "waitlist" ? "/inventory?view=waitlist" : "/inventory",
     })),
-    deviceEdits: {},
     isLoading: models.isLoading || units.isLoading || installers.isLoading,
 
     saveModel: async (draft, { id }) => {
@@ -482,11 +491,28 @@ export function usePartnerStore<T>(selector: (state: PartnerState) => T): T {
         return failed(error);
       }
     },
-    // No API routes for these yet (services-ts e394cb24).
+    // No API route for this yet (services-ts e394cb24).
     updateInstaller: async () => NOT_AVAILABLE("Editing an installer's details"),
-    deleteModel: async () => NOT_AVAILABLE("Deleting a device model"),
-    markFaulty: async () => NOT_AVAILABLE("Marking a device faulty"),
-    editDevice: async () => NOT_AVAILABLE("Changing an assigned device"),
+    deleteModel: async (id) => {
+      try {
+        await removeModel.mutateAsync(id);
+        return ok();
+      }
+      catch (error) {
+        return failed(error);
+      }
+    },
+    markFaulty: async (imei, reason) => {
+      try {
+        await faulty.mutateAsync({
+          imei, reason,
+        });
+        return ok();
+      }
+      catch (error) {
+        return failed(error);
+      }
+    },
   };
 
   return selector(state);

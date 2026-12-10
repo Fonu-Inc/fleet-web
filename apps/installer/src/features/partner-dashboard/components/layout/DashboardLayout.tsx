@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { partnerSecurityQueryOptions } from "@truckmoov/api/auth/device-partner";
 import { ErrorBoundary } from "@truckmoov/reusables/components/ErrorBoundary";
 import { useEffect } from "react";
 import {
@@ -8,6 +10,7 @@ import { DashboardSidebar } from "@/features/partner-dashboard/components/ui/Das
 import { useSidebarStore } from "@/features/partner-dashboard/stores/sidebarStore";
 import { cn } from "@/lib/utils";
 import { BrandingStyle } from "@/shared/components/layout/BrandingStyle";
+import { useIdleSignOut } from "@/shared/hooks/useIdleSignOut";
 import { useKycSubmitted } from "@/shared/hooks/useKycSubmitted";
 import { useOnboardingStore } from "@/shared/stores/partnerOnboardingStore";
 
@@ -20,6 +23,7 @@ export function DashboardLayout() {
   const { pathname } = useLocation();
   const navigating = useNavigation().state !== "idle";
   useRetireGetStarted(pathname);
+  useIdleSignOut(useQuery(partnerSecurityQueryOptions()).data?.sessionTimeoutMinutes);
 
   return (
     <div className="min-h-screen bg-background">

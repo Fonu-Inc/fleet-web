@@ -1,3 +1,4 @@
+import { useInstallerDisplayPreferences } from "@truckmoov/api/auth";
 import { ErrorBoundary } from "@truckmoov/reusables/components/ErrorBoundary";
 import { useEffect } from "react";
 import {
@@ -7,6 +8,7 @@ import { DashboardHeader } from "@/features/dashboard/components/ui/DashboardHea
 import { DashboardSidebar } from "@/features/dashboard/components/ui/DashboardSidebar";
 import { useSidebarStore } from "@/features/dashboard/stores/sidebarStore";
 import { cn } from "@/lib/utils";
+import { useIdleSignOut } from "@/shared/hooks/useIdleSignOut";
 import { useInstallerKycSubmitted } from "@/shared/hooks/useKycSubmitted";
 import { useOnboardingStore } from "@/shared/stores/onboardingStore";
 import { useAuthStore } from "@/stores/authStore";
@@ -27,6 +29,7 @@ export function DashboardLayout() {
   const { pathname } = useLocation();
   const navigating = useNavigation().state !== "idle";
   useRetireGetStarted(pathname);
+  useIdleSignOut(useInstallerDisplayPreferences().data?.data.sessionTimeoutMinutes);
 
   return (
     <div className="min-h-screen bg-background">
