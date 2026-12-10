@@ -1,9 +1,10 @@
 import type { FleetDriver } from "@truckmoov/api/fleet";
+import { useQuery } from "@tanstack/react-query";
 import {
-  useDriverLicenceReminders, useDrivers,
+  getAllDriversQueryOptions, useDriverLicenceReminders, useDriverLicenceSummary,
 } from "@truckmoov/api/fleet";
 import {
-  daysUntil, formatDateTime12, formatDayMonth, toDateParam,
+  formatDate, formatDayMonth, toDateParam,
 } from "@truckmoov/app-core/utils/time-utils";
 import {
   AlertTriangle, Bell, CalendarIcon, CheckCircle, Clock, Download, FileText, IdCard, MoreHorizontal, Pencil, Search, Shield, SlidersHorizontal,
@@ -47,9 +48,6 @@ import { PageHeader } from "@/shared/components/layout/PageHeader";
 
 type LicenceStatus = "valid" | "expiring" | "expired";
 
-/** A licence inside this many days is "Expiring Soon". */
-const EXPIRING_WITHIN_DAYS = 30;
-
 const statusLabels: Record<LicenceStatus, string> = {
   valid: "Valid",
   expiring: "Expiring Soon",
@@ -69,17 +67,14 @@ type LicenceRow = {
   status: LicenceStatus | null;
 };
 
+// State and days come from the server so this table, the summary tiles and the
+// driver details dialog all apply the same rule.
 function toLicenceRow(driver: FleetDriver): LicenceRow {
-  const daysLeft = daysUntil(driver.licenseExpiryDate);
-  const status: LicenceStatus | null = daysLeft === null
-    ? null
-    : daysLeft < 0
-      ? "expired"
-      : daysLeft <= EXPIRING_WITHIN_DAYS ? "expiring" : "valid";
+  const state = driver.licenseState;
   return {
     driver,
-    daysLeft,
-    status,
+    daysLeft: driver.licenseDaysUntilExpiry ?? null,
+    status: state && state !== "unknown" ? state : null,
   };
 }
 
@@ -93,12 +88,13 @@ function csvCell(value: string | number | null | undefined) {
 
 const kpiCardClass = "rounded-2xl surface-sleek text-card-foreground bg-card/50 border-border/50";
 
-/** `/drivers/compliance` — the design app's driver Compliance tab, derived from GET /fleet/drivers. */
+/** `/drivers/compliance` — the design app's driver Compliance tab: tiles from GET /fleet/drivers/licences/summary, rows from every page of GET /fleet/drivers. */
 export default function DriverCompliancePage() {
-  const driversQuery = useDrivers();
+  const driversQuery = useQuery(getAllDriversQueryOptions());
+  const summaryQuery = useDriverLicenceSummary();
   const isLoading = driversQuery.isLoading && !driversQuery.data;
   const rows = useMemo(
-    () => (driversQuery.data?.data ?? []).map(toLicenceRow),
+    () => (driversQuery.data ?? []).map(toLicenceRow),
     [driversQuery.data],
   );
 
@@ -155,20 +151,7 @@ export default function DriverCompliancePage() {
     [remindersQuery.data],
   );
 
-  const stats = useMemo(
-    () => {
-      const total = rows.length;
-      const valid = rows.filter(r => r.status === "valid").length;
-      return {
-        total,
-        valid,
-        expiring: rows.filter(r => r.status === "expiring").length,
-        expired: rows.filter(r => r.status === "expired").length,
-        complianceRate: total ? Math.round((valid / total) * 100) : 0,
-      };
-    },
-    [rows],
-  );
+  const stats = summaryQuery.data?.data ?? null;
 
   const filteredRows = useMemo(
     () => {
@@ -258,13 +241,13 @@ export default function DriverCompliancePage() {
     toast.success("Exported driver licences");
   };
 
-  const kpiValue = (value: string | number) => (isLoading ? "…" : value);
+  const kpiValue = (value: string | number | undefined) => (summaryQuery.isLoading ? "…" : value ?? "-");
 
   return (
     <div>
       <PageHeader
         title="Driver Compliance"
-        description="Details and current information your drivers compliance."
+        description="Licence validity and expiry dates for your drivers."
       />
       <div className="space-y-6">
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
@@ -275,7 +258,8 @@ export default function DriverCompliancePage() {
               </div>
               <div className="min-w-0">
                 <p className="text-xs text-muted-foreground truncate">Total Driver Licences</p>
-                <p className="text-xl font-bold truncate">{kpiValue(stats.total)}</p>
+                <p className="text-xl font-bold truncate">{kpiValue(stats?.total)}</p>
+                {stats && stats.noExpiry > 0 && <p className="text-xs text-muted-foreground">{`${stats.noExpiry} with no expiry on file`}</p>}
               </div>
             </div>
           </div>
@@ -286,7 +270,7 @@ export default function DriverCompliancePage() {
               </div>
               <div className="min-w-0">
                 <p className="text-xs text-muted-foreground truncate">Valid</p>
-                <p className="text-xl font-bold truncate text-success">{kpiValue(stats.valid)}</p>
+                <p className="text-xl font-bold truncate text-success">{kpiValue(stats?.valid)}</p>
               </div>
             </div>
           </div>
@@ -297,7 +281,7 @@ export default function DriverCompliancePage() {
               </div>
               <div className="min-w-0">
                 <p className="text-xs text-muted-foreground truncate">Expiring Soon</p>
-                <p className="text-xl font-bold truncate text-warning">{kpiValue(stats.expiring)}</p>
+                <p className="text-xl font-bold truncate text-warning">{kpiValue(stats?.expiring)}</p>
               </div>
             </div>
           </div>
@@ -308,7 +292,7 @@ export default function DriverCompliancePage() {
               </div>
               <div className="min-w-0">
                 <p className="text-xs text-muted-foreground truncate">Expired</p>
-                <p className="text-xl font-bold truncate text-destructive">{kpiValue(stats.expired)}</p>
+                <p className="text-xl font-bold truncate text-destructive">{kpiValue(stats?.expired)}</p>
               </div>
             </div>
           </div>
@@ -319,13 +303,28 @@ export default function DriverCompliancePage() {
               </div>
               <div className="min-w-0">
                 <p className="text-xs text-muted-foreground truncate">Compliance Rate</p>
-                <p className="text-xl font-bold truncate">{kpiValue(`${stats.complianceRate}%`)}</p>
+                <p className="text-xl font-bold truncate">{kpiValue(stats?.complianceRate == null ? undefined : `${stats.complianceRate}%`)}</p>
+                <p className="text-xs text-muted-foreground">Valid, of licences with an expiry date</p>
               </div>
             </div>
           </div>
         </div>
 
-        {stats.expired > 0 && (
+        {summaryQuery.isError && (
+          <p className="text-sm text-muted-foreground">
+            Licence counts could not be loaded.
+            {" "}
+            <Button
+              variant="link"
+              className="h-auto p-0"
+              onClick={() => void summaryQuery.refetch()}
+            >
+              Try again
+            </Button>
+          </p>
+        )}
+
+        {stats && stats.expired > 0 && (
           <div className="rounded-2xl surface-sleek text-card-foreground bg-destructive/10 border-destructive/30">
             <div className="p-4 flex items-center gap-3">
               <AlertTriangle className="h-5 w-5 text-destructive" />
@@ -599,7 +598,7 @@ export default function DriverCompliancePage() {
                                 : "-"}
                             </TableCell>
                             <TableCell className="whitespace-nowrap">
-                              {formatDateTime12(
+                              {formatDate(
                                 driver.licenseExpiryDate,
                                 "-",
                               )}
