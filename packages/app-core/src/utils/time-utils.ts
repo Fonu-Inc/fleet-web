@@ -590,6 +590,12 @@ export function reportPeriodBounds(period: ReportPeriod, now: Date = new Date())
   }
 }
 
+/** The report period as inclusive "YYYY-MM-DD" days for a `from`/`to` query, or `{}` for "Overall" / "All Time". */
+export function reportPeriodDays(period: ReportPeriod, now: Date = new Date()): { from?: string, to?: string } {
+  const range = getReportPeriodRange(period, now)
+  return range ? { from: toDateParam(range.start), to: toDateParam(range.end) } : {}
+}
+
 /** Whether `value` falls inside the report period. Always true for "Overall"; false for a bad date. */
 export function isInReportPeriod(value: DateInput, period: ReportPeriod): boolean {
   const range = getReportPeriodRange(period)

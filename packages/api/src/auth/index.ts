@@ -52,6 +52,10 @@ import {
   suspendSystemInstaller,
   updateSystemInstaller,
   getInstallerDashboard,
+  getInstallerActivity,
+  replyInstallerSupportTicket,
+  uploadInstallerSupportTicketFiles,
+  removeInstallerProfilePhoto,
   getInstallerDisplayPreferences,
   changeInstallerPassword,
   getInstallerNotificationPreferences,
@@ -475,6 +479,9 @@ import type {
   DeleteInstallerEvidencePayload,
   InstallerJobsQuery,
   InstallerSupportTicketsQuery,
+  InstallerSupportTicketResponse,
+  InstallerDashboardQuery,
+  InstallerActivityQuery,
   ReportInstallerJobIssuePayload,
   SaveInstallerJobNotesPayload,
   SetInstallerChecklistItemPayload,
@@ -486,7 +493,7 @@ import type {
 export type * from './types'
 
 // Value + type export: UserRole is a const object, so it must not be type-only.
-export { canSeeOrgCard, DEVICE_CATALOG_PROTOCOLS, INSTALLER_CAPABILITIES, INSTALLER_ISSUE_TYPES, NIGERIAN_STATES, SYSTEM_TENANT_EXPORT_SCOPES, UserRole } from './types'
+export { canSeeOrgCard, DEVICE_CATALOG_PROTOCOLS, INSTALLER_CAPABILITIES, INSTALLER_ISSUE_TYPES, NIGERIAN_STATES, SESSION_TIMEOUT_MINUTES, SYSTEM_TENANT_EXPORT_SCOPES, UserRole } from './types'
 export { CITIES_BY_STATE } from './nigeriaCities'
 
 export const AUTH_QUERY_KEY = {
@@ -861,12 +868,24 @@ export function useCreateSystemInstaller() {
 
 // TRU-FE-19 — installer portal dashboard.
 
-export function getInstallerDashboardQueryOptions() {
-  return queryOptions({ queryKey: AUTH_QUERY_KEY.installerDashboard, queryFn: getInstallerDashboard })
+export function getInstallerDashboardQueryOptions(params?: InstallerDashboardQuery) {
+  return queryOptions({
+    queryKey: [...AUTH_QUERY_KEY.installerDashboard, params ?? {}],
+    queryFn: () => getInstallerDashboard(params),
+    placeholderData: keepPreviousData,
+  })
 }
 
-export function useInstallerDashboard() {
-  return useQuery(getInstallerDashboardQueryOptions())
+export function useInstallerDashboard(params?: InstallerDashboardQuery) {
+  return useQuery(getInstallerDashboardQueryOptions(params))
+}
+
+export function useInstallerActivity(params?: InstallerActivityQuery) {
+  return useQuery({
+    queryKey: [...AUTH_QUERY_KEY.installerDashboard, 'activity', params ?? {}],
+    queryFn: () => getInstallerActivity(params),
+    placeholderData: keepPreviousData,
+  })
 }
 
 export function useInstallerNotifications(limit?: number) {
@@ -915,6 +934,23 @@ export function useCreateInstallerSupportTicket() {
   })
 }
 
+function ticketAnswerHandlers() {
+  return {
+    onSuccess: (res: InstallerSupportTicketResponse) => {
+      queryClient.setQueryData(AUTH_QUERY_KEY.installerSupportTicket(res.data.id), res)
+      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.installerSupportTickets() })
+    },
+  }
+}
+
+export function useReplyInstallerSupportTicket() {
+  return useMutation({ mutationFn: replyInstallerSupportTicket, ...ticketAnswerHandlers() })
+}
+
+export function useUploadInstallerSupportTicketFiles() {
+  return useMutation({ mutationFn: uploadInstallerSupportTicketFiles, ...ticketAnswerHandlers() })
+}
+
 /** Reference data (checklist, categories, tips) — changes with a deploy, not a session. */
 export function useInstallerOptions() {
   return useQuery({ queryKey: AUTH_QUERY_KEY.installerOptions, queryFn: getInstallerOptions, staleTime: Infinity })
@@ -947,6 +983,13 @@ export function useUpdateInstallerProfile() {
 export function useUploadInstallerProfilePhoto() {
   return useMutation({
     mutationFn: uploadInstallerProfilePhoto,
+    onSuccess: res => queryClient.setQueryData(AUTH_QUERY_KEY.installerProfile, res),
+  })
+}
+
+export function useRemoveInstallerProfilePhoto() {
+  return useMutation({
+    mutationFn: removeInstallerProfilePhoto,
     onSuccess: res => queryClient.setQueryData(AUTH_QUERY_KEY.installerProfile, res),
   })
 }
@@ -1159,7 +1202,7 @@ export function useStartInstallerDeviceVerification() {
   })
 }
 
-export { exportInstallerJobs, getInstallerEvidenceLink, getInstallerSupportTicketAttachmentLink }
+export { exportInstallerJobs, getInstallerEvidenceLink, getInstallerJobs, getInstallerSupportTicketAttachmentLink }
 
 export function useLogout() {
   return useMutation({

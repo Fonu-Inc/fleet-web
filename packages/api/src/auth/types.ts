@@ -103,13 +103,16 @@ export type DashboardJob = {
 export type DashboardSection = { items: DashboardJob[], total: number }
 
 export type InstallerDashboard = {
-  /** `total` excludes offers not yet accepted; `successRate` is a whole percentage. */
+  /**
+   * `total` excludes offers not yet accepted; `successRate` is completed out of completed and cancelled, a whole
+   * percentage. With from/to they cover jobs booked in the window and jobs completed or cancelled in it.
+   */
   counters: { total: number, completed: number, pending: number, successRate: number }
   /** `assigned` jobs waiting for Accept or Reject. */
   offers: DashboardSection
   todaysJobs: DashboardSection
   upcomingJobs: DashboardSection
-  /** The last 6 months, oldest first; `month` is "YYYY-MM". */
+  /** The last 6 months, or the months of from/to, oldest first; `month` is "YYYY-MM". */
   activityOverTime: { month: string, completed: number, inProgress: number, scheduled: number }[]
   /** The last 10 events, newest first. */
   recentActivity: {
@@ -119,6 +122,12 @@ export type InstallerDashboard = {
     occurredAt: string
   }[]
 }
+
+/** "YYYY-MM-DD" Lagos days, inclusive. */
+export type InstallerDashboardQuery = { from?: string, to?: string }
+export type InstallerActivityEvent = InstallerDashboard['recentActivity'][number]
+export type InstallerActivityQuery = InstallerDashboardQuery & { page?: number, limit?: number }
+export type InstallerActivityPage = { items: InstallerActivityEvent[], page: number, limit: number, total: number }
 
 // Confirmed on dev 2026-09-30 (e.g. type "support_ticket_updated").
 export type InstallerNotification = {
@@ -179,11 +188,14 @@ export type InstallerSupportTicket = {
   status: InstallerSupportTicketStatus
   statusLabel: string
   createdAt: string
+  updatedAt: string
 }
 
 export type InstallerSupportTicketsPage = {
-  /** `closed` counts resolved and closed. */
-  counts: { total: number, open: number, inProgress: number, escalated: number, closed: number }
+  /** `closed` counts resolved and closed; `resolved` resolved only. */
+  counts: {
+    total: number, open: number, inProgress: number, waitingOnTenant: number, escalated: number, resolved: number, closed: number
+  }
   items: InstallerSupportTicket[]
   page: number
   limit: number
@@ -195,16 +207,34 @@ export type InstallerSupportTicketDetail = Omit<InstallerSupportTicket, 'message
   issueCode?: string | null
   callbackPhone?: string | null
   relatedJob: { id: string, jobNumber: string } | null
-  attachments: { id: string, fileName: string, size: number, createdAt: string }[]
+  attachments: TicketFile[]
+  /** The conversation without internal notes, oldest first. */
+  messages: TicketMessage[]
+  history: TicketHistoryEvent[]
+}
+
+export type TicketFile = { id: string, fileName: string, size: number, mimeType: string }
+/** `reporter` is the signed-in installer or partner; `support` the platform desk. */
+export type TicketMessage = {
+  id: string, author: 'reporter' | 'support', senderName: string, body: string, createdAt: string, attachments: TicketFile[]
+}
+export type TicketHistoryEvent = {
+  type: 'raised' | 'reporter_replied' | 'support_replied' | 'escalated' | 'resolved' | 'closed', at: string
 }
 
 export type InstallerSupportTicketsQuery = {
   params?: {
-    status?: InstallerSupportTicketStatus
+    /** One or more, comma-separated. */
+    status?: string
+    /** One or more, comma-separated. */
     category?: string
-    priority?: SupportTicketPriority
+    /** One or more, comma-separated. */
+    priority?: string
     /** Ticket id (#tkt-1000), title or description. */
     search?: string
+    /** "YYYY-MM-DD" Lagos days, inclusive. */
+    createdFrom?: string
+    createdTo?: string
     page?: number
     limit?: number
   }
@@ -215,6 +245,10 @@ export type CreateInstallerSupportTicketPayload = {
     category: InstallerIssueType
     /** Required from the category's chips when it has any. */
     issueCode?: string
+    /** The installer's own title, at most 120 characters; the category and chip when left out. */
+    title?: string
+    /** With category "other": what it is about, at most 64 characters. */
+    otherCategory?: string
     /** One of the installer's own jobs. */
     relatedJobId?: string
     priority: SupportTicketPriority
@@ -228,7 +262,13 @@ export type InstallerDisplayPreferences = {
   /** IANA name, e.g. "Africa/Lagos" — the default until the installer changes it. */
   timezone: string
   defaultTimeRange: 'today' | 'last_7_days' | 'last_30_days' | 'last_90_days'
+  language: 'en' | 'ha' | 'yo' | 'ig' | 'pcm'
+  /** Idle minutes before the portal signs out. */
+  sessionTimeoutMinutes: SessionTimeoutMinutes
 }
+
+export const SESSION_TIMEOUT_MINUTES = [15, 30, 60, 120, 240, 480] as const
+export type SessionTimeoutMinutes = (typeof SESSION_TIMEOUT_MINUTES)[number]
 
 // TRU-FE-21 — installer settings.
 export const NIGERIAN_STATES = [
@@ -247,6 +287,8 @@ export type InstallerProfile = {
     phoneNumber: string
     state: NigerianState | null
     city: string | null
+    /** Local government area. */
+    lga: string | null
     /** Signed link that expires after about five minutes; null without a photo. */
     photoUrl: string | null
   }
@@ -259,11 +301,11 @@ export type InstallerProfile = {
   }
 }
 export type UpdateInstallerProfilePayload = {
-  data: Partial<{ firstName: string, lastName: string, phoneNumber: string, state: NigerianState, city: string }>
+  data: Partial<{ firstName: string, lastName: string, phoneNumber: string, state: NigerianState, city: string, lga: string | null }>
 }
 export type UpdateInstallerDisplayPreferencesPayload = { data: Partial<InstallerDisplayPreferences> }
 
-/** Alerts go by email and to the in-platform inbox only — there is no SMS channel. */
+/** Alerts go by email and to the in-platform inbox; with emailAlerts on, a new job offer also goes by SMS. */
 export type InstallerNotificationPreferences = {
   newInstallationOffers: boolean
   scheduleReminders: boolean
@@ -310,6 +352,8 @@ export type InstallerJobListItem = {
   status: InstallerJobStatus
   /** When it was completed or cancelled. */
   completedAt: string | null
+  createdAt: string
+  startedAt: string | null
   /** Empty when the application is gone. */
   companyName: string
   address: string
@@ -335,16 +379,22 @@ export type InstallerJobsPage = {
   page: number
   limit: number
   total: number
+  /** Only with status=assigned: every pending offer, not one page. */
+  offerSummary?: { offers: number, vehicles: number, devices: number, locations: number }
 }
 
 export type InstallerJobsQuery = {
-  /** active (default): every status but completed and cancelled; history: completed and cancelled. */
-  scope?: 'active' | 'history'
-  status?: InstallerJobStatus
+  /** active (default): every status but completed and cancelled; history: completed and cancelled; all: every status. */
+  scope?: 'active' | 'history' | 'all'
+  /** One or more, comma-separated, within the scope. */
+  status?: string
   search?: string
   /** "YYYY-MM-DD" */
   completedFrom?: string
   completedTo?: string
+  /** Booked Lagos days, "YYYY-MM-DD", inclusive. */
+  scheduledFrom?: string
+  scheduledTo?: string
   page?: number
   /** Default 20, at most 100. */
   limit?: number
@@ -459,6 +509,7 @@ export const INSTALLER_ISSUE_TYPES = [
   'job_scheduling',
   'site_access_safety',
   'account_tools',
+  'other',
 ] as const
 export type InstallerIssueType = (typeof INSTALLER_ISSUE_TYPES)[number]
 

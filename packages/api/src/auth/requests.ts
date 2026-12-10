@@ -124,6 +124,9 @@ import type {
   AuthTokenResponse,
   CreateSystemInstallerPayload,
   InstallerDashboardResponse,
+  InstallerDashboardQuery,
+  InstallerActivityQuery,
+  InstallerActivityPage,
   InstallerDisplayPreferencesResponse,
   InstallerNotificationPreferencesResponse,
   InstallerProfileResponse,
@@ -719,8 +722,8 @@ export async function getAuditReport(payload?: AuditReportQuery) {
 
 // ─── TRU-FE-19 — installer portal dashboard ─────────────────────────────────
 
-export async function getInstallerDashboard() {
-  const { data } = await axiosInstance.get<InstallerDashboardResponse>('/auth/installer/dashboard')
+export async function getInstallerDashboard(params?: InstallerDashboardQuery) {
+  const { data } = await axiosInstance.get<InstallerDashboardResponse>('/auth/installer/dashboard', { params })
   return data
 }
 
@@ -820,6 +823,33 @@ export async function getInstallerNotificationPreferences() {
 
 export async function updateInstallerNotificationPreferences({ data: body }: UpdateInstallerNotificationPreferencesPayload) {
   const { data } = await axiosInstance.patch<InstallerNotificationPreferencesResponse>('/auth/installer/preferences/notifications', body)
+  return data
+}
+
+// Installer dashboard activity, ticket replies and files, photo removal.
+export async function getInstallerActivity(params?: InstallerActivityQuery) {
+  const { data } = await axiosInstance.get<ServerResponse<InstallerActivityPage>>('/auth/installer/activity', { params })
+  return data
+}
+
+export async function replyInstallerSupportTicket({ id, message }: { id: string, message: string }) {
+  const { data } = await axiosInstance.post<InstallerSupportTicketResponse>(`/auth/installer/support/tickets/${id}/messages`, { message })
+  return data
+}
+
+/** Up to 5 files, 10 MB each; with messageId they belong to that reply. */
+export async function uploadInstallerSupportTicketFiles({ id, files, messageId }: { id: string, files: File[], messageId?: string }) {
+  const form = new FormData()
+  files.forEach(file => form.append('files', file))
+  const { data } = await axiosInstance.post<InstallerSupportTicketResponse>(`/auth/installer/support/tickets/${id}/attachments`, form, {
+    params: { messageId },
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return data
+}
+
+export async function removeInstallerProfilePhoto() {
+  const { data } = await axiosInstance.delete<InstallerProfileResponse>('/auth/installer/profile/photo')
   return data
 }
 
