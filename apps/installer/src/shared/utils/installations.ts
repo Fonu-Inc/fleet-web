@@ -10,6 +10,7 @@ export const JOB_STATUS_LABEL: Record<JobStatus, string> = {
   "Unassigned": "Unassigned",
   "Offered": "Scheduled",
   "Scheduled": "Scheduled",
+  "On the Way": "On the Way",
   "In Progress": "In Progress",
   "Overdue": "Overdue",
   "Issue Reported": "Issue Reported",
@@ -17,8 +18,8 @@ export const JOB_STATUS_LABEL: Record<JobStatus, string> = {
   "Cancelled": "Cancelled",
 };
 
-/** Statuses folded together for counting and filtering ("Offered" counts as "Scheduled"). */
-export const jobStatusGroup = (status: JobStatus): JobStatus => (status === "Offered" ? "Scheduled" : status);
+/** Statuses folded together for counting and filtering ("Offered" and "On the Way" count as "Scheduled"). */
+export const jobStatusGroup = (status: JobStatus): JobStatus => (status === "Offered" || status === "On the Way" ? "Scheduled" : status);
 
 /** Status order of the dashboard's Installation Overview bars. */
 export const JOB_STATUS_ORDER: JobStatus[] = [

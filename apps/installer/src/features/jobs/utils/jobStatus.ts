@@ -17,6 +17,9 @@ export const INSTALLER_JOB_STATUS: Record<InstallerJobStatus, {
   scheduled: {
     label: "Scheduled", className: "bg-secondary text-secondary-foreground",
   },
+  en_route: {
+    label: "On the way", className: "bg-primary/10 text-primary",
+  },
   in_progress: {
     label: "In progress", className: "bg-warning/10 text-warning",
   },

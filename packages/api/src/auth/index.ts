@@ -39,6 +39,7 @@ import {
   reportInstallerJobIssue,
   saveInstallerJobNotes,
   setInstallerChecklistItem,
+  setOffInstallerJob,
   startInstallerJob,
   uploadInstallerEvidence,
   createSystemInstaller,
@@ -1113,6 +1114,10 @@ export function useRejectInstallerJob() {
         refreshInstallerJobs(jobId)
     },
   })
+}
+
+export function useSetOffInstallerJob() {
+  return useMutation({ mutationFn: setOffInstallerJob, ...jobMutationHandlers<{ jobId: string }>() })
 }
 
 export function useStartInstallerJob() {

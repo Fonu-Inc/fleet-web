@@ -78,6 +78,7 @@ export type InstallerJobStatus =
   | 'unassigned'
   | 'assigned'
   | 'scheduled'
+  | 'en_route'
   | 'in_progress'
   | 'overdue'
   | 'issue_reported'
@@ -4926,7 +4927,7 @@ export type ScheduledOnboardingInstallation = {
   scheduledDate: string
   timeSlot: OnboardingTimeSlot
   timeSlotLabel: string
-  status: 'unassigned' | 'assigned' | 'scheduled' | 'in_progress' | 'overdue' | 'issue_reported' | 'completed' | 'cancelled'
+  status: 'unassigned' | 'assigned' | 'scheduled' | 'en_route' | 'in_progress' | 'overdue' | 'issue_reported' | 'completed' | 'cancelled'
   /** Null when nobody could be assigned yet — still a success. */
   installer: OnboardingInstallerContact | null
   /** Whether the account setup email was accepted for delivery. */

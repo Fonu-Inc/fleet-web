@@ -105,7 +105,7 @@ export type Installer = {
   kycCompleted?: boolean;
 };
 
-export type JobStatus = "Unassigned" | "Offered" | "Scheduled" | "In Progress" | "Overdue" | "Issue Reported" | "Completed" | "Cancelled";
+export type JobStatus = "Unassigned" | "Offered" | "Scheduled" | "On the Way" | "In Progress" | "Overdue" | "Issue Reported" | "Completed" | "Cancelled";
 
 export type JobLog = {
   at: string;

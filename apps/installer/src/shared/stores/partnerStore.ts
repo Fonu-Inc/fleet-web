@@ -110,6 +110,7 @@ export const JOB_STATUS: Record<InstallerJobStatus, JobStatus> = {
   unassigned: "Unassigned",
   assigned: "Offered",
   scheduled: "Scheduled",
+  en_route: "On the Way",
   in_progress: "In Progress",
   overdue: "Overdue",
   issue_reported: "Issue Reported",

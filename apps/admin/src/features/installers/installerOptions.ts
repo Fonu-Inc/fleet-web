@@ -49,6 +49,7 @@ export const JOB_STATUS_LABEL: Record<InstallerJobStatus, string> = {
   unassigned: "Awaiting assignment",
   assigned: "Offer pending",
   scheduled: "Scheduled",
+  en_route: "On the way",
   in_progress: "In progress",
   overdue: "Overdue",
   issue_reported: "Issue reported",

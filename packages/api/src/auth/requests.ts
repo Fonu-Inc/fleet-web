@@ -888,6 +888,12 @@ export async function getInstallerJob({ jobId }: { jobId: string }) {
   return data
 }
 
+/** Scheduled or overdue becomes en_route; the customer is told by email, SMS and WhatsApp. */
+export async function setOffInstallerJob({ jobId }: { jobId: string }) {
+  const { data } = await axiosInstance.post<InstallerJobResponse>(`/auth/installer/jobs/${jobId}/on-the-way`)
+  return data
+}
+
 export async function startInstallerJob({ jobId }: { jobId: string }) {
   const { data } = await axiosInstance.post<InstallerJobResponse>(`/auth/installer/jobs/${jobId}/start`)
   return data

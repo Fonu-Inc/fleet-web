@@ -43,6 +43,7 @@ const jobTone: Record<InstallerJobStatus, string> = {
   unassigned: "bg-muted text-muted-foreground",
   assigned: "bg-primary/10 text-primary",
   scheduled: "bg-secondary text-secondary-foreground",
+  en_route: "bg-primary/10 text-primary",
   in_progress: "bg-warning/10 text-warning",
   overdue: "bg-destructive/10 text-destructive",
   issue_reported: "bg-destructive/10 text-destructive",
