@@ -192,7 +192,6 @@ export function TripDetailsDialog({
               fitMarkers
               routeCoordinates={located.map(w => w.pos)}
               routeColor="#f5b301"
-              showRouteOptimizer={false}
             />
           </div>
 

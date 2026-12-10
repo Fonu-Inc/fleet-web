@@ -493,6 +493,44 @@ export type RouteAlternative = {
   ordered_steps?: RouteStep[]
 }
 
+export type RoutePoint = {
+  latitude: number
+  longitude: number
+}
+
+export type RoutePreviewPayload = {
+  data: {
+    points: RoutePoint[]
+    /** Up to 2 other routes, built leg by leg; the server caps higher values at 2. */
+    alternatives?: number
+  }
+}
+
+export type RouteMatrixPayload = {
+  data: { points: RoutePoint[] }
+}
+
+/** One drive through the points in the order sent, as one polyline6 shape per leg. */
+export type RouteOption = {
+  shapes: string[]
+  distance_km: number
+  duration_seconds: number
+}
+
+export type RoutePreview = RouteOption & {
+  shape_encoding: 'polyline6'
+  alternatives?: RouteOption[]
+}
+
+/** Row i, column j is the truck drive from point i to point j; null where no road joins them. */
+export type RouteMatrix = {
+  distances_km: Array<Array<number | null>>
+  durations_seconds: Array<Array<number | null>>
+}
+
+export type RoutePreviewResponse = ServerResponse<RoutePreview>
+export type RouteMatrixResponse = ServerResponse<RouteMatrix>
+
 export type RoutePlan = {
   vehicle_id?: string
   vehicle_type?: string

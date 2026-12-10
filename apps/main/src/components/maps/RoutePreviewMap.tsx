@@ -10,7 +10,7 @@ import {
   Check, Loader2, Minus, Plus, Sparkles,
 } from "lucide-react";
 import {
-  useEffect, useRef, useState,
+  useEffect, useRef,
 } from "react";
 import { getBrowserCoordinates } from "@/lib/browserLocation";
 import "leaflet/dist/leaflet.css";
@@ -27,13 +27,18 @@ export type RoutePreviewMapProps = {
   markers?: RoutePreviewMapMarker[];
   fitMarkers?: boolean;
   routeCoordinates?: LatLngExpression[];
-  routeWaypoints?: LatLngTuple[];
-  routeStart?: LatLngTuple;
-  routeEnd?: LatLngTuple;
+  /** Road routes to draw, best first (useRoadRoutes); the selected one replaces routeCoordinates. */
+  routes?: RoutePreviewMapRoute[];
+  selectedRouteIndex?: number;
+  /** Shows the route choices when given. */
+  onSelectRoute?: (index: number) => void;
+  routeLoading?: boolean;
+  routeError?: string | null;
+  /** Shows an Optimize button that reorders the stops. */
+  onOptimize?: () => void;
+  isOptimizing?: boolean;
   routeColor?: string;
-  showRouteOptimizer?: boolean;
   onMapReady?: (map: LeafletMap) => void;
-  onRouteSelected?: (route: RoutePreviewMapRoute) => void;
 };
 
 export type RoutePreviewMapMarker = {
@@ -53,20 +58,10 @@ export type RoutePreviewMapRoute = {
   durationMinutes: number;
 };
 
-type OsrmRouteResponse = {
-  code: string;
-  routes?: Array<{
-    distance: number;
-    duration: number;
-    geometry: { coordinates: Array<[number, number]> };
-  }>;
-};
-
 const DEFAULT_CENTER: LatLngExpression = [
   6.5244,
   3.3792,
 ];
-const OSRM_ROUTE_URL = "https://router.project-osrm.org/route/v1/driving";
 
 function createLocationPin(color: string) {
   return L.divIcon({
@@ -93,8 +88,8 @@ function createLocationPin(color: string) {
 }
 
 /**
- * Locked Leaflet route preview with light tiles, markers, route drawing, and
- * optional route optimization when routeStart and routeEnd are provided.
+ * Locked Leaflet route preview with light tiles, markers and route drawing. Road routes and
+ * stop optimisation come from the caller; this only draws them and offers the choices.
  */
 export function RoutePreviewMap({
   center,
@@ -108,60 +103,29 @@ export function RoutePreviewMap({
   markers = [],
   fitMarkers = false,
   routeCoordinates = [],
-  routeWaypoints,
-  routeStart,
-  routeEnd,
+  routes = [],
+  selectedRouteIndex = 0,
+  onSelectRoute,
+  routeLoading = false,
+  routeError = null,
+  onOptimize,
+  isOptimizing = false,
   routeColor = "#2563eb",
-  showRouteOptimizer = true,
   onMapReady,
-  onRouteSelected,
 }: RoutePreviewMapProps) {
   const initialCenter = center ?? DEFAULT_CENTER;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const markerRefs = useRef<L.Marker[]>([]);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
-  const routingAbortRef = useRef<AbortController | null>(null);
   const onMapReadyRef = useRef(onMapReady);
-  const onRouteSelectedRef = useRef(onRouteSelected);
-  const [
-    optimizedRoutes,
-    setOptimizedRoutes,
-  ] = useState<RoutePreviewMapRoute[]>([]);
-  const [
-    selectedRouteIndex,
-    setSelectedRouteIndex,
-  ] = useState(0);
-  const [
-    isOptimizing,
-    setIsOptimizing,
-  ] = useState(false);
-  const [
-    routeError,
-    setRouteError,
-  ] = useState<string | null>(null);
 
   onMapReadyRef.current = onMapReady;
-  onRouteSelectedRef.current = onRouteSelected;
+  const onSelectRouteRef = useRef(onSelectRoute);
+  onSelectRouteRef.current = onSelectRoute;
 
-  const selectedRoute = optimizedRoutes[selectedRouteIndex] ?? null;
+  const selectedRoute = routes[selectedRouteIndex] ?? routes[0] ?? null;
   const displayedRouteCoordinates = selectedRoute?.coordinates ?? routeCoordinates;
-  const optimizationPoints
-    = routeWaypoints && routeWaypoints.length >= 2
-      ? routeWaypoints
-      : routeStart && routeEnd
-        ? [
-            routeStart,
-            routeEnd,
-          ]
-        : [];
-  const optimizationPointsKey = optimizationPoints
-    .map(([
-      lat,
-      lng,
-    ]) => `${lat},${lng}`)
-    .join(";");
-  const canOptimizeRoute = optimizationPoints.length >= 2;
 
   useEffect(
     () => {
@@ -198,11 +162,13 @@ export function RoutePreviewMap({
 
       mapRef.current = map;
       onMapReadyRef.current?.(map);
-      const resizeFrame = window.requestAnimationFrame(() => map.invalidateSize());
+      // Dialogs and wizard steps change the container's size after mount; Leaflet leaves
+      // untiled grey bands unless told.
+      const resizeObserver = new ResizeObserver(() => map.invalidateSize());
+      resizeObserver.observe(containerRef.current);
 
       return () => {
-        window.cancelAnimationFrame(resizeFrame);
-        routingAbortRef.current?.abort();
+        resizeObserver.disconnect();
         map.remove();
         mapRef.current = null;
         markerRefs.current = [];
@@ -335,7 +301,25 @@ export function RoutePreviewMap({
       if (displayedRouteCoordinates.length < 2)
         return;
 
+      const otherRoutes = routes.flatMap((route, index) => route === selectedRoute
+        ? []
+        : [
+            L.polyline(
+              route.coordinates,
+              {
+                color: "#64748b",
+                weight: 5,
+                opacity: 0.55,
+                lineCap: "round",
+                lineJoin: "round",
+              },
+            ).on(
+              "click",
+              () => onSelectRouteRef.current?.(index),
+            ),
+          ]);
       routeLayerRef.current = L.layerGroup([
+        ...otherRoutes,
         L.polyline(
           displayedRouteCoordinates,
           {
@@ -359,7 +343,7 @@ export function RoutePreviewMap({
       ]).addTo(map);
 
       map.fitBounds(
-        L.latLngBounds(displayedRouteCoordinates),
+        L.latLngBounds(routes.length > 0 ? routes.flatMap(route => route.coordinates) : displayedRouteCoordinates),
         {
           padding: [
             70,
@@ -371,92 +355,11 @@ export function RoutePreviewMap({
     },
     [
       displayedRouteCoordinates,
+      routes,
+      selectedRoute,
       routeColor,
     ],
   );
-
-  useEffect(
-    () => {
-      routingAbortRef.current?.abort();
-      setOptimizedRoutes([]);
-      setSelectedRouteIndex(0);
-      setRouteError(null);
-      setIsOptimizing(false);
-    },
-    [optimizationPointsKey],
-  );
-
-  const optimizeRoute = async () => {
-    if (optimizationPoints.length < 2 || isOptimizing)
-      return;
-
-    routingAbortRef.current?.abort();
-    const controller = new AbortController();
-    routingAbortRef.current = controller;
-    setIsOptimizing(true);
-    setRouteError(null);
-    setOptimizedRoutes([]);
-
-    const coordinates = optimizationPoints
-      .map(([
-        lat,
-        lng,
-      ]) => `${lng},${lat}`)
-      .join(";");
-    const params = new URLSearchParams({
-      alternatives: "3",
-      overview: "full",
-      geometries: "geojson",
-      steps: "false",
-    });
-
-    try {
-      const response = await fetch(
-        `${OSRM_ROUTE_URL}/${coordinates}?${params.toString()}`,
-        { signal: controller.signal },
-      );
-      if (!response.ok)
-        throw new Error("Route request failed");
-
-      const data = (await response.json()) as OsrmRouteResponse;
-      if (data.code !== "Ok" || !data.routes?.length) {
-        setRouteError("No driving route was found between these points.");
-        return;
-      }
-
-      const routes = data.routes.map(route => ({
-        coordinates: route.geometry.coordinates.map(
-          ([
-            lng,
-            lat,
-          ]) => [
-            lat,
-            lng,
-          ] as LatLngTuple,
-        ),
-        distanceKm: route.distance / 1000,
-        durationMinutes: Math.round(route.duration / 60),
-      }));
-
-      setOptimizedRoutes(routes);
-      setSelectedRouteIndex(0);
-      onRouteSelectedRef.current?.(routes[0]);
-    }
-    catch (error) {
-      if ((error as Error).name !== "AbortError") {
-        setRouteError("Unable to optimize routes right now.");
-      }
-    }
-    finally {
-      if (!controller.signal.aborted)
-        setIsOptimizing(false);
-    }
-  };
-
-  const selectRoute = (index: number) => {
-    setSelectedRouteIndex(index);
-    onRouteSelectedRef.current?.(optimizedRoutes[index]);
-  };
 
   return (
     <div
@@ -491,23 +394,23 @@ export function RoutePreviewMap({
         </button>
       </div>
 
-      {showRouteOptimizer && canOptimizeRoute && (
+      {(onSelectRoute || onOptimize || routeLoading || routeError) && (
         <div className="absolute right-3 top-3 z-[1000] flex max-w-[calc(100%-4.5rem)] flex-col items-end gap-2">
-          {optimizedRoutes.length > 0 && (
+          {onSelectRoute && routes.length > 0 && (
             <div
               className="flex max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-card/95 p-1 text-card-foreground shadow-md backdrop-blur-sm"
               role="radiogroup"
-              aria-label="Optimized route options"
+              aria-label="Route options"
             >
-              {optimizedRoutes.map((route, index) => {
-                const isSelected = selectedRouteIndex === index;
+              {routes.map((route, index) => {
+                const isSelected = selectedRoute === route;
                 return (
                   <button
                     key={`${route.distanceKm}-${route.durationMinutes}-${index}`}
                     type="button"
                     role="radio"
                     aria-checked={isSelected}
-                    onClick={() => selectRoute(index)}
+                    onClick={() => onSelectRoute(index)}
                     className={`flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-left transition-colors ${
                       isSelected
                         ? "border-primary bg-primary/10"
@@ -541,16 +444,23 @@ export function RoutePreviewMap({
             </div>
           )}
 
-          {routeError && (
+          {routeLoading && (
+            <p className="flex items-center gap-1.5 rounded-md border border-border bg-card/95 px-2.5 py-1.5 text-xs text-card-foreground shadow-md">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Finding road route…
+            </p>
+          )}
+
+          {routeError && !routeLoading && (
             <p className="max-w-xs rounded-md bg-destructive px-2.5 py-1.5 text-xs text-destructive-foreground shadow-md">
               {routeError}
             </p>
           )}
 
-          {optimizedRoutes.length === 0 && (
+          {onOptimize && (
             <button
               type="button"
-              onClick={optimizeRoute}
+              onClick={onOptimize}
               disabled={isOptimizing}
               className="flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground shadow-md transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
             >
@@ -561,7 +471,7 @@ export function RoutePreviewMap({
                 : (
                     <Sparkles className="h-4 w-4" />
                   )}
-              {isOptimizing ? "Optimizing routes..." : "Optimize route"}
+              {isOptimizing ? "Optimising stop order…" : "Optimise stop order"}
             </button>
           )}
         </div>

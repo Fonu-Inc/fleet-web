@@ -22,7 +22,11 @@ import type {
   DeleteJobPayload,
   LegacyStatusPayload,
   OptimizeRoutePayload,
+  RouteMatrixPayload,
+  RouteMatrixResponse,
   RoutePlan,
+  RoutePreviewPayload,
+  RoutePreviewResponse,
   SendWhatsappInstructionPayload,
   UpdateJobDetailsPayload,
   UpdateJobSchedulingPayload,
@@ -168,6 +172,18 @@ export async function confirmDriverStatusRequest({
 
 export async function legacyUpdateJobStatus({ data }: LegacyStatusPayload) {
   const { data: res } = await axiosInstance.post<EventPublishedResponse>('/dispatch/jobs/status', data)
+  return res
+}
+
+/** Truck route through the points in the order given, with optional alternatives. */
+export async function previewRoute({ data }: RoutePreviewPayload) {
+  const { data: res } = await axiosInstance.post<RoutePreviewResponse>('/dispatch/routes/preview', data)
+  return res
+}
+
+/** Truck distance and time between every pair of points (at most 12). */
+export async function getRouteMatrix({ data }: RouteMatrixPayload) {
+  const { data: res } = await axiosInstance.post<RouteMatrixResponse>('/dispatch/routes/matrix', data)
   return res
 }
 

@@ -5,6 +5,7 @@ import type { RoutePreviewMapMarker } from "@/components/maps/RoutePreviewMap";
 import type { JobFormPrefill } from "@/features/jobs/utils/jobPayload";
 import type { Job } from "@/types";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouteMatrix } from "@truckmoov/api/dispatch";
 import {
   formatHumanDuration, formatTimeInTimezone, formatWithPattern, toDate, toDateTimeInputValue,
 } from "@truckmoov/app-core/utils/time-utils";
@@ -63,6 +64,10 @@ import {
 import { Separator } from "@/components/shadcn/separator";
 import { Switch } from "@/components/shadcn/switch";
 import { Textarea } from "@/components/shadcn/textarea";
+import { useRoadRoutes } from "@/features/jobs/hooks/useRoadRoutes";
+import {
+  bestStopOrder, routeCost,
+} from "@/features/jobs/utils/stopOrder";
 import { cn } from "@/lib/utils";
 import {
   ANY_VEHICLE_TYPE,
@@ -230,6 +235,8 @@ type JobFormDialogProps = {
 };
 
 type JobRoutePoint = {
+  /** The stop's id, with ":pickup" or ":delivery" for a pickup & delivery stop; "" for the main ends. */
+  key: string;
   lat: number;
   lng: number;
   label: string;
@@ -257,6 +264,13 @@ const STEPS = [
     id: 3, label: "Review", icon: Check,
   },
 ] as const;
+
+/** Puts the middle items in the optimised visiting order, or leaves them as entered when the stops changed since. */
+function inRouteOrder<T extends { key: string }>(items: T[], order: string[] | null) {
+  if (!order || order.length !== items.length || !items.every(item => order.includes(item.key)))
+    return items;
+  return [...items].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+}
 
 function generateReference() {
   return `JOB-${Date.now().toString(36).toUpperCase()}`;
@@ -337,6 +351,11 @@ export function JobFormDialog({
     showStopErrors,
     setShowStopErrors,
   ] = useState(false);
+  const [
+    routeOrder,
+    setRouteOrder,
+  ] = useState<string[] | null>(null);
+  const routeMatrix = useRouteMatrix();
 
   const form = useForm<JobFormData>({
     resolver: zodResolver(jobSchema),
@@ -358,6 +377,7 @@ export function JobFormDialog({
         return;
       setStep(1);
       setStops([]);
+      setRouteOrder(null);
       setPickupDetails(emptyDetails());
       setDeliveryDetails(emptyDetails());
       setDimensionsOn(false);
@@ -503,13 +523,14 @@ export function JobFormDialog({
       const arr: JobRoutePoint[] = [];
       if (pickupValue.lat && pickupValue.lng) {
         arr.push({
-          lat: pickupValue.lat, lng: pickupValue.lng, label: pickupValue.address, type: "pickup", move: moveEnd("pickup"),
+          key: "", lat: pickupValue.lat, lng: pickupValue.lng, label: pickupValue.address, type: "pickup", move: moveEnd("pickup"),
         });
       }
+      const middle: JobRoutePoint[] = [];
       stops.forEach((s) => {
         if (s.kind === "simple" && s.lat && s.lng) {
-          arr.push({
-            lat: s.lat, lng: s.lng, label: s.address, type: "stop", move: moveStop(
+          middle.push({
+            key: s.id, lat: s.lat, lng: s.lng, label: s.address, type: "stop", move: moveStop(
               s.id,
               "",
             ),
@@ -517,16 +538,16 @@ export function JobFormDialog({
         }
         else if (s.kind === "pickup-delivery") {
           if (s.pickupLat && s.pickupLng) {
-            arr.push({
-              lat: s.pickupLat, lng: s.pickupLng, label: s.pickupAddress || "Intermediate pickup", type: "intermediate-pickup", move: moveStop(
+            middle.push({
+              key: `${s.id}:pickup`, lat: s.pickupLat, lng: s.pickupLng, label: s.pickupAddress || "Intermediate pickup", type: "intermediate-pickup", move: moveStop(
                 s.id,
                 "pickup",
               ),
             });
           }
           if (s.deliveryLat && s.deliveryLng) {
-            arr.push({
-              lat: s.deliveryLat, lng: s.deliveryLng, label: s.deliveryAddress || "Intermediate delivery", type: "intermediate-delivery", move: moveStop(
+            middle.push({
+              key: `${s.id}:delivery`, lat: s.deliveryLat, lng: s.deliveryLng, label: s.deliveryAddress || "Intermediate delivery", type: "intermediate-delivery", move: moveStop(
                 s.id,
                 "delivery",
               ),
@@ -534,9 +555,13 @@ export function JobFormDialog({
           }
         }
       });
+      arr.push(...inRouteOrder(
+        middle,
+        routeOrder,
+      ));
       if (deliveryValue.lat && deliveryValue.lng) {
         arr.push({
-          lat: deliveryValue.lat, lng: deliveryValue.lng, label: deliveryValue.address, type: "delivery", move: moveEnd("delivery"),
+          key: "", lat: deliveryValue.lat, lng: deliveryValue.lng, label: deliveryValue.address, type: "delivery", move: moveEnd("delivery"),
         });
       }
       return arr;
@@ -545,22 +570,108 @@ export function JobFormDialog({
       pickupValue,
       deliveryValue,
       stops,
+      routeOrder,
       form,
     ],
   );
 
-  // The design's estimate (straight-line legs at 50 km/h), shown above the map and kept with the job.
-  // The ETA counts from the scheduled start, or from now until one is picked.
+  const mapWaypoints = useMemo<LatLngTuple[]>(
+    () => routePoints.map(p => [
+      p.lat,
+      p.lng,
+    ]),
+    [routePoints],
+  );
+  const roadRoutes = useRoadRoutes(mapWaypoints);
+
+  // The chosen truck route's distance and drive time, shown above the map and kept with the job.
+  // Straight-line legs at 50 km/h stand in only when road routing fails. The ETA counts from the
+  // scheduled start, or from now until one is picked.
   const routeEstimate = useMemo(
-    () => estimateRoute(
-      routePoints,
-      toDate(values.startDate)?.getTime(),
-    ),
+    () => {
+      const start = toDate(values.startDate)?.getTime() ?? Date.now();
+      const road = roadRoutes.selectedRoute;
+      if (road) {
+        return {
+          km: road.distanceKm, minutes: road.durationMinutes, eta: new Date(start + road.durationMinutes * 60_000),
+        };
+      }
+      return roadRoutes.error ? estimateRoute(
+        routePoints,
+        start,
+      ) : null;
+    },
     [
+      roadRoutes.selectedRoute,
+      roadRoutes.error,
       routePoints,
       values.startDate,
     ],
   );
+
+  const optimizeStopOrder = async () => {
+    const points = routePoints;
+    if (points[0]?.type !== "pickup" || points.at(-1)?.type !== "delivery") {
+      toast.error("Set the pickup and delivery before optimising.");
+      return;
+    }
+    if (points.length > 12) {
+      toast.error("Optimising handles up to 10 intermediate stops.");
+      return;
+    }
+    try {
+      const { data: matrix } = await routeMatrix.mutateAsync({
+        data: {
+          points: points.map(p => ({
+            latitude: p.lat, longitude: p.lng,
+          })),
+        },
+      });
+      const dist = matrix.distances_km.map(row => row.map(km => km ?? Number.POSITIVE_INFINITY));
+      const precedence: Array<[number, number]> = [];
+      points.forEach((p, i) => {
+        if (p.type !== "intermediate-pickup")
+          return;
+        const delivery = points.findIndex(q => q.key === p.key.replace(
+          /:pickup$/,
+          ":delivery",
+        ));
+        if (delivery >= 0) {
+          precedence.push([
+            i,
+            delivery,
+          ]);
+        }
+      });
+      const current = points.map((_, i) => i);
+      const best = bestStopOrder(
+        dist,
+        precedence,
+      );
+      const saved = routeCost(
+        dist,
+        current,
+      ) - routeCost(
+        dist,
+        best,
+      );
+      if (!(saved > 0.5)) {
+        toast.success("The stops are already in the shortest order.");
+        return;
+      }
+      setRouteOrder(best.slice(
+        1,
+        -1,
+      ).map(i => points[i].key));
+      toast.success(Number.isFinite(saved)
+        ? `Stops reordered: ${Math.round(saved).toLocaleString()} km shorter.`
+        : "Stops reordered so every leg has a road route.");
+    }
+    catch {
+      toast.error("Could not optimise the stop order right now.");
+    }
+  };
+  const canOptimize = routePoints.filter(p => p.type !== "pickup" && p.type !== "delivery").length >= 2;
 
   // Stops whose contact details are switched on and filled, in route order, for the Review step.
   const reviewDetails = useMemo(
@@ -640,14 +751,6 @@ export function JobFormDialog({
         lng,
       ),
     })),
-    [routePoints],
-  );
-
-  const mapWaypoints = useMemo<LatLngTuple[]>(
-    () => routePoints.map(p => [
-      p.lat,
-      p.lng,
-    ]),
     [routePoints],
   );
 
@@ -788,29 +891,36 @@ export function JobFormDialog({
           }
         : null,
     };
-    const flatStops = stops.flatMap((s) => {
+    const keyedStops = stops.flatMap((s) => {
       if (s.kind === "simple" && s.address.trim()) {
         return [
           {
-            address: s.address, latitude: s.lat, longitude: s.lng,
+            key: s.id, address: s.address, latitude: s.lat, longitude: s.lng,
           },
         ];
       }
       const out: Array<{
-        address: string; latitude: number; longitude: number;
+        key: string; address: string; latitude: number; longitude: number;
       }> = [];
       if (s.pickupAddress.trim()) {
         out.push({
-          address: s.pickupAddress, latitude: s.pickupLat, longitude: s.pickupLng,
+          key: `${s.id}:pickup`, address: s.pickupAddress, latitude: s.pickupLat, longitude: s.pickupLng,
         });
       }
       if (s.deliveryAddress.trim()) {
         out.push({
-          address: s.deliveryAddress, latitude: s.deliveryLat, longitude: s.deliveryLng,
+          key: `${s.id}:delivery`, address: s.deliveryAddress, latitude: s.deliveryLat, longitude: s.deliveryLng,
         });
       }
       return out;
     });
+    // Sent in visiting order: an optimised route can interleave pickups and deliveries.
+    const flatStops = inRouteOrder(
+      keyedStops,
+      routeOrder,
+    ).map(({
+      key: _key, ...stop
+    }) => stop);
     onSubmit({
       ...data, stops: flatStops, metadata, attachmentFiles: attachments,
     });
@@ -1168,7 +1278,13 @@ export function JobFormDialog({
                             zoom={12}
                             markers={mapMarkers}
                             fitMarkers
-                            routeWaypoints={mapWaypoints.length >= 2 ? mapWaypoints : undefined}
+                            routes={roadRoutes.routes}
+                            selectedRouteIndex={roadRoutes.selectedIndex}
+                            onSelectRoute={roadRoutes.setSelectedIndex}
+                            routeLoading={roadRoutes.loading}
+                            routeError={roadRoutes.error}
+                            onOptimize={canOptimize ? optimizeStopOrder : undefined}
+                            isOptimizing={routeMatrix.isPending}
                             routeColor="#facc15"
                           />
                         </div>
@@ -1705,9 +1821,10 @@ export function JobFormDialog({
                         zoom={11}
                         markers={mapMarkers}
                         fitMarkers
-                        routeWaypoints={mapWaypoints.length >= 2 ? mapWaypoints : undefined}
+                        routes={roadRoutes.routes}
+                        selectedRouteIndex={roadRoutes.selectedIndex}
+                        routeLoading={roadRoutes.loading}
                         routeColor="#facc15"
-                        showRouteOptimizer={false}
                       />
                     </div>
                   )}
