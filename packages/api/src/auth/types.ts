@@ -3541,6 +3541,8 @@ export interface TenantStorageUsage {
   planName: string | null
   /** null when the plan sets no storage limit */
   limitBytes: number | null
+  /** The stored counter uploads are checked against; can differ from the live recount in usedBytes. */
+  enforcedUsedBytes?: number
   kyc: { files: number, bytes: number }
   /** Every category; their bytes add up to usedBytes. `files` is null for `other`, and both are null for a fleet category fleet couldn't report. */
   categories: Array<{
