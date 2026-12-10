@@ -17,6 +17,7 @@
     "./auth/manufacturer-stock": "./src/auth/manufacturer-stock.ts",
     "./auth/device-partner": "./src/auth/device-partner.ts",
     "./auth/installer-kyc": "./src/auth/installer-kyc.ts",
+    "./auth/organization-roles": "./src/auth/organization-roles.ts",
     "./fleet": "./src/fleet/index.ts",
     "./fleet/fuel-monitoring": "./src/fleet/fuel-monitoring.ts",
     "./dispatch": "./src/dispatch/index.ts",

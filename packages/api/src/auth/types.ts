@@ -2003,10 +2003,13 @@ export type OrganizationUser = {
   email: string
   tenantId: string
   role: UserRole
-  /** Staff only: a custom or personal role that overrides `role`'s permissions. */
+  /** A custom role (or, for staff, a personal one) that overrides `role`'s permissions. */
   customRoleId?: string | null
   accountStatus: string
+  /** The account: active is enabled, inactive is disabled, invited is a pending invite. */
   status: string
+  /** Holds a live session right now. */
+  online?: boolean
   lastActiveAt: string
   profile: UserProfile
 }
