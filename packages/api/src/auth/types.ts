@@ -1779,6 +1779,11 @@ export type SystemSupportTicket = {
   id: string
   displayId?: string
   reporterName?: string | null
+  /** tenant_user, installer, or staff (raised in the admin portal about a customer). */
+  reporterType?: 'tenant_user' | 'installer' | 'staff'
+  /** The customer an installer or staff ticket is about; those tickets carry tenantId "system". */
+  relatedTenantId?: string | null
+  assigneeName?: string | null
   relatedJob?: { id: string; jobNumber: string } | null
   tenantId: string
   subject: string
@@ -2000,6 +2005,9 @@ export const UserRole = {
   SUPER_ADMIN: 'SUPER_ADMIN',
   SYSTEM_ADMIN: 'SYSTEM_ADMIN',
   PLATFORM_ADMIN: 'PLATFORM_ADMIN',
+  // Back-office staff: admin portal with a scoped view.
+  ORDER_MANAGER: 'ORDER_MANAGER',
+  CUSTOMER_SUPPORT_PARTNER: 'CUSTOMER_SUPPORT_PARTNER',
 
   // Main roles
   ENTERPRISE_ADMIN: 'ENTERPRISE_ADMIN',
@@ -2094,12 +2102,14 @@ export type OrganizationUser = {
   /** Holds a live session right now. */
   online?: boolean
   lastActiveAt: string
+  /** Staff list only: when the account was created. */
+  createdAt?: string | null
   profile: UserProfile
 }
 
 // ─── Staff roles (admin portal) ───────────────────────────────────────────────
 
-export type StaffRoleName = 'SUPER_ADMIN' | 'SYSTEM_ADMIN' | 'PLATFORM_ADMIN' | 'GOVERNANCE_OFFICER'
+export type StaffRoleName = 'SUPER_ADMIN' | 'SYSTEM_ADMIN' | 'PLATFORM_ADMIN' | 'GOVERNANCE_OFFICER' | 'ORDER_MANAGER' | 'CUSTOMER_SUPPORT_PARTNER'
 export type PredefinedStaffRole = { role: StaffRoleName, permissions: string[], editable: false }
 export type CustomStaffRole = {
   id: string
@@ -2313,6 +2323,8 @@ export type SystemSupportDashboard = {
   // ⚠️ null (not zero) when nothing has resolved. Zero reads as instant.
   avgResolutionHours: number | null
   resolvedLast7Days: number
+  /** Response commitment from Settings > Support Preferences; SLA Breaching uses it. */
+  slaHours: number
 }
 
 import type { ServerResponse } from '../lib/types'
@@ -2515,6 +2527,8 @@ export type SystemTenant = SystemTenantSuspension & {
   /** @deprecated use collectedThisMonthNgn */
   monthlyRevenueNgn: number
   lastActiveAt: string | null
+  /** Enterprise customers' support partner; null when none is assigned. */
+  supportPartner?: { id: string, name: string } | null
   primaryContactName?: string | null
   organizationTypes?: string[]
   businessInfo?: {
@@ -3992,6 +4006,27 @@ export interface AdminInvite {
   expiresAt: string;
   createdAt: string;
 }
+
+export type SupportPartner = {
+  id: string
+  name: string
+  email: string
+  accountStatus: 'enabled' | 'disabled'
+  tenantCount: number
+}
+export type SupportPartnersResponse = ServerResponse<{ items: SupportPartner[], total: number }>
+export type SupportPartnerTenantsResponse = ServerResponse<{ partnerId: string, tenantIds: string[] }>
+export type TenantSupportPartnerResponse = ServerResponse<{ tenantId: string, partnerId: string | null }>
+export type RaiseStaffSupportTicketPayload = {
+  tenantId: string
+  subject: string
+  description: string
+  category: string
+  priority?: string
+  channel?: string
+  otherChannel?: string
+}
+export type RaiseStaffSupportTicketResponse = ServerResponse<{ ticket: SystemSupportTicket }>
 
 export type SystemAdminInvitesResponse = ServerResponse<{
   total: number;

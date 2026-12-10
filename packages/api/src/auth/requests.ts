@@ -276,6 +276,11 @@ import type {
   SystemAdminInviteCancelResponse,
   SystemAdminInviteResponse,
   SystemAdminInvitesResponse,
+  SupportPartnersResponse,
+  SupportPartnerTenantsResponse,
+  TenantSupportPartnerResponse,
+  RaiseStaffSupportTicketPayload,
+  RaiseStaffSupportTicketResponse,
   SystemChangePasswordPayload,
   SystemDashboardResponse,
   SystemDashboardRange,
@@ -1073,6 +1078,26 @@ export async function createSystemAdminInvite({ data }: CreateSystemAdminInviteP
 
 export async function deleteSystemAdminInvite({ id }: { id: string }) {
   await axiosInstance.delete<SystemAdminInviteCancelResponse>(`/auth/system/admin-invites/${id}`)
+}
+
+export async function getSupportPartners() {
+  const { data } = await axiosInstance.get<SupportPartnersResponse>('/auth/system/support-partners')
+  return data
+}
+
+export async function getSupportPartnerTenants(partnerId: string) {
+  const { data } = await axiosInstance.get<SupportPartnerTenantsResponse>(`/auth/system/support-partners/${partnerId}/tenants`)
+  return data
+}
+
+export async function setSupportPartnerTenants({ partnerId, tenantIds }: { partnerId: string, tenantIds: string[] }) {
+  const { data } = await axiosInstance.put<SupportPartnerTenantsResponse>(`/auth/system/support-partners/${partnerId}/tenants`, { tenantIds })
+  return data
+}
+
+export async function assignTenantSupportPartner({ tenantId, partnerId }: { tenantId: string, partnerId: string | null }) {
+  const { data } = await axiosInstance.put<TenantSupportPartnerResponse>(`/auth/system/tenants/${tenantId}/support-partner`, { partnerId })
+  return data
 }
 
 export async function resendSystemAdminInvite({ id }: { id: string }) {
@@ -2069,6 +2094,20 @@ export async function getSystemSupportTicketSummary() {
 export async function getSystemSupportTickets(payload?: SystemSupportTicketsQuery) {
   const { data } = await axiosInstance.get<SystemSupportTicketsListResponse>('/auth/system/support/tickets', {
     params: payload?.params,
+  })
+  return data
+}
+
+export async function raiseStaffSupportTicket(body: RaiseStaffSupportTicketPayload) {
+  const { data } = await axiosInstance.post<RaiseStaffSupportTicketResponse>('/auth/system/support/tickets', body)
+  return data
+}
+
+export async function attachStaffSupportTicketFiles({ ticketId, files }: { ticketId: string, files: File[] }) {
+  const form = new FormData()
+  files.forEach(file => form.append('files', file))
+  const { data } = await axiosInstance.post<ServerResponse<unknown>>(`/auth/system/support/tickets/${ticketId}/attachments`, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
   })
   return data
 }

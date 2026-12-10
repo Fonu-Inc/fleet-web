@@ -129,6 +129,12 @@ import {
   getSupportTicketMessages,
   getSystemActivityLog,
   getSystemAdminInvites,
+  getSupportPartners,
+  getSupportPartnerTenants,
+  setSupportPartnerTenants,
+  assignTenantSupportPartner,
+  raiseStaffSupportTicket,
+  attachStaffSupportTicketFiles,
   getSystemAdmins,
   getSystemDashboard,
   getSystemDeviceSetupRequest,
@@ -420,6 +426,7 @@ import {
   verifyOnboardingApplicationPhone,
 } from './requests'
 import type {
+  RaiseStaffSupportTicketPayload,
   AdminNotificationsQuery,
   AIRequestsQuery,
   SystemInstallationJobsQuery,
@@ -526,6 +533,8 @@ export const AUTH_QUERY_KEY = {
     payload ? ['supportTicketsExport', payload] : ['supportTicketsExport'],
 
   systemAdmins: ['systemAdmins'],
+  supportPartners: ['supportPartners'],
+  supportPartnerTenants: (partnerId: string) => ['supportPartnerTenants', partnerId],
   staffRoles: ['staffRoles'],
   staffPermissions: ['staffPermissions'],
   systemInstallers: ['systemInstallers'],
@@ -1456,6 +1465,46 @@ export function getSystemSecurityEventsQueryOptions(payload?: SystemSecurityEven
   return queryOptions({
     queryKey: AUTH_QUERY_KEY.systemSecurityEvents(payload),
     queryFn: () => getSystemSecurityEvents(payload),
+  })
+}
+
+export function getSupportPartnersQueryOptions() {
+  return queryOptions({ queryKey: AUTH_QUERY_KEY.supportPartners, queryFn: getSupportPartners })
+}
+
+export function getSupportPartnerTenantsQueryOptions(partnerId: string) {
+  return queryOptions({
+    queryKey: AUTH_QUERY_KEY.supportPartnerTenants(partnerId),
+    queryFn: () => getSupportPartnerTenants(partnerId),
+    enabled: !!partnerId,
+  })
+}
+
+function invalidateSupportPartners() {
+  queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.supportPartners })
+  queryClient.invalidateQueries({ queryKey: ['supportPartnerTenants'] })
+  queryClient.invalidateQueries({ queryKey: ['systemTenants'] })
+}
+
+export function useAssignTenantSupportPartner() {
+  return useMutation({ mutationFn: assignTenantSupportPartner, onSuccess: invalidateSupportPartners })
+}
+
+export function useSetSupportPartnerTenants() {
+  return useMutation({ mutationFn: setSupportPartnerTenants, onSuccess: invalidateSupportPartners })
+}
+
+export function useRaiseStaffSupportTicket() {
+  return useMutation({
+    mutationFn: async ({ files, ...body }: RaiseStaffSupportTicketPayload & { files?: File[] }) => {
+      const raised = await raiseStaffSupportTicket(body)
+      if (files?.length)
+        await attachStaffSupportTicketFiles({ ticketId: raised.data.ticket.id, files })
+      return raised
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['systemSupportTickets'] })
+    },
   })
 }
 
