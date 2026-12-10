@@ -1,11 +1,13 @@
-import type { SystemDeviceInventoryItem } from "@truckmoov/api/auth";
+import type {
+  SystemAssignedDeviceStatus, SystemDeviceInventoryItem,
+} from "@truckmoov/api/auth";
 import {
   formatDayMonthTime,
   minutesBetween,
 } from "@truckmoov/app-core/utils/time-utils";
 
-// Design app Assigned Devices: every assigned device reads Active, Inactive, Suspended or Failed.
-export type AssignedDeviceStatus = "active" | "inactive" | "suspended" | "failed";
+// Design app Assigned Devices: every assigned device reads Active, Inactive, Suspended or Failed (the API's assignedStatus).
+export type AssignedDeviceStatus = SystemAssignedDeviceStatus;
 
 export const deviceStatusOptions = [
   {
@@ -36,18 +38,6 @@ export const statusLabels: Record<AssignedDeviceStatus, string> = {
   suspended: "Suspended",
   failed: "Failed",
 };
-
-/**
- * Suspended wins; a device that failed to register with the tracking network is Failed;
- * otherwise the server's `active` bucket is Active and everything else Inactive.
- */
-export function assignedDeviceStatus(device: Pick<SystemDeviceInventoryItem, "bucket" | "lifecycleStatus" | "operationalStatus" | "provisionStatus">): AssignedDeviceStatus {
-  if (device.operationalStatus === "suspended" || device.lifecycleStatus === "suspended")
-    return "suspended";
-  if (isRetryableProvisionFailure(device))
-    return "failed";
-  return device.bucket === "active" ? "active" : "inactive";
-}
 
 /** Platform-side view of a device row from the inventory list. */
 export type PlatformDevice = SystemDeviceInventoryItem;

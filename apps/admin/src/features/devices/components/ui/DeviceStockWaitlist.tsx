@@ -53,6 +53,12 @@ function Kpi({
   );
 }
 
+// Units held and unpaid cover the remaining need only while the offer is open.
+const RESERVING = new Set<string>([
+  "Stock offered",
+  "Payment pending",
+]);
+
 export function DeviceStockInventorySummary() {
   const {
     data, isPending, isError, refetch,
@@ -370,6 +376,16 @@ export function DeviceStockWaitlist() {
       cell: ({ row: { original: r } }) => r.offered,
     },
     {
+      id: "paid",
+      header: "Paid",
+      cell: ({ row: { original: r } }) => r.ready,
+    },
+    {
+      id: "assigned",
+      header: "Assigned",
+      cell: ({ row: { original: r } }) => r.assigned,
+    },
+    {
       id: "waiting",
       header: "Still Waiting",
       cell: ({ row: { original: r } }) => r.waiting,
@@ -433,7 +449,7 @@ export function DeviceStockWaitlist() {
         />
         <KpiTile
           label="Requests Fully Reserved"
-          value={waitlist.filter(r => !r.optedOut && r.waiting === 0).length}
+          value={waitlist.filter(r => RESERVING.has(r.status) && r.waiting === 0 && r.offered > 0).length}
           icon={ClipboardCheck}
           tone="success"
           loading={isPending}
@@ -524,6 +540,12 @@ export function DeviceStockWaitlist() {
                 },
                 {
                   header: "Reserved", accessor: (r: StockWaitlistRow) => String(r.offered),
+                },
+                {
+                  header: "Paid", accessor: (r: StockWaitlistRow) => String(r.ready),
+                },
+                {
+                  header: "Assigned", accessor: (r: StockWaitlistRow) => String(r.assigned),
                 },
                 {
                   header: "Still Waiting", accessor: (r: StockWaitlistRow) => String(r.waiting),
@@ -653,7 +675,7 @@ function WaitlistWindow({
         )}
         {data && (
           <>
-            <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
               {([
                 [
                   "Requested",
@@ -662,6 +684,14 @@ function WaitlistWindow({
                 [
                   "Reserved",
                   data.offered,
+                ],
+                [
+                  "Paid",
+                  data.ready,
+                ],
+                [
+                  "Assigned",
+                  data.assigned,
                 ],
                 [
                   "Still Waiting",

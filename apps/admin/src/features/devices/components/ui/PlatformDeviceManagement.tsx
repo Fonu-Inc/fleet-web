@@ -1,5 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type {
+  SystemAssignedDeviceStatus,
   SystemDevicesQuery, SystemSimItem,
 } from "@truckmoov/api/auth";
 import type { PlatformDevice } from "./management/deviceStatus";
@@ -74,7 +75,6 @@ import { KpiTile } from "@/shared/components/ui/KpiTile";
 import { statusToneClass } from "@/shared/utils/statusTone";
 import { DeviceDetailSheet } from "./management/DeviceDetailSheet";
 import {
-  assignedDeviceStatus,
   deviceStatusOptions,
   formatLastSeen,
   LAST_SEEN_DAYS,
@@ -112,7 +112,10 @@ function getSignalIcon(strength: number | null, status: string) {
 export function PlatformDeviceManagement() {
   const queryClient = useQueryClient();
   const tenantsQuery = useQuery(getSystemTenantsQueryOptions());
-  const manufacturersQuery = useQuery(getSystemDeviceManufacturersQueryOptions("all"));
+  const manufacturersQuery = useQuery(getSystemDeviceManufacturersQueryOptions(
+    "all",
+    "assigned",
+  ));
   const suspendMutation = useSuspendSystemDevice();
   const reinstateMutation = useReinstateSystemDevice();
 
@@ -160,13 +163,10 @@ export function PlatformDeviceManagement() {
   const tenantId = filterDraft.tenant?.enabled ? filterDraft.tenant.value : undefined;
   const manufacturer = filterDraft.manufacturer?.enabled ? filterDraft.manufacturer.value : undefined;
   const lastSeen = filterDraft.lastSeen?.enabled && filterDraft.lastSeen.value ? LAST_SEEN_DAYS[filterDraft.lastSeen.value] : undefined;
-  // The API has no Suspended bucket: Suspended filters on the lifecycle state, Active and Inactive on the bucket.
   const filters: NonNullable<SystemDevicesQuery["params"]> = {
     scope: SCOPE,
     search: debouncedSearch || undefined,
-    bucket: statusFilter === "active" || statusFilter === "inactive" ? statusFilter : undefined,
-    lifecycleStatus: statusFilter === "suspended" ? "suspended" : undefined,
-    provisionStatus: statusFilter === "failed" ? "failed" : undefined,
+    assignedStatus: statusFilter === "all" ? undefined : statusFilter as SystemAssignedDeviceStatus,
     tenantId,
     manufacturer,
     lastSeenDays: lastSeen,
@@ -210,31 +210,10 @@ export function PlatformDeviceManagement() {
   // Placeholder data is the previous page's SIMs, so it can't answer for the current devices.
   const simsLoading = simsQuery.isFetching || simsQuery.isPlaceholderData;
   const stats = devicesQuery.data?.data.summary;
-  // The list summary has no Suspended count, so it comes from the total of a suspended-only query.
-  const suspendedQuery = useQuery(getSystemDevicesQueryOptions({
-    params: {
-      scope: SCOPE,
-      lifecycleStatus: "suspended",
-      hideFaulty: true,
-      page: 1,
-      limit: 1,
-    },
-  }));
-  const suspendedCount = suspendedQuery.data?.data.total;
-  // Without the suspended count, Inactive falls back to the server's own inactive bucket.
-  const kpis = stats && !suspendedQuery.isLoading
-    ? {
-        all: stats.all,
-        active: stats.active,
-        inactive: suspendedCount === undefined
-          ? stats.inactive
-          : Math.max(
-              0,
-              stats.all - stats.active - suspendedCount,
-            ),
-        suspended: suspendedCount ?? "-",
-      }
-    : undefined;
+  const kpis = stats && {
+    all: stats.all,
+    ...stats.byAssignedStatus,
+  };
   const total = devicesQuery.data?.data.total ?? 0;
   // Last row of the last page was removed: step back to the last valid page.
   useEffect(
@@ -293,8 +272,6 @@ export function PlatformDeviceManagement() {
       },
     );
   };
-
-  const failedCount = stats?.failedProvision;
 
   const handleExport = async () => {
     setIsExporting(true);
@@ -390,7 +367,7 @@ export function PlatformDeviceManagement() {
       meta: { className: "min-w-[110px]" },
       cell: ({ row }) => {
         const device = row.original;
-        const label = statusLabels[assignedDeviceStatus(device)];
+        const label = statusLabels[device.assignedStatus];
         return (
           <Badge
             variant="outline"
@@ -411,7 +388,7 @@ export function PlatformDeviceManagement() {
       meta: { className: "min-w-[90px]" },
       cell: ({ row }) => {
         const device = row.original;
-        if (assignedDeviceStatus(device) === "failed") {
+        if (device.assignedStatus === "failed") {
           return (
             <span
               className="text-muted-foreground"
@@ -557,7 +534,7 @@ export function PlatformDeviceManagement() {
         />
         <KpiTile
           label="Failed"
-          value={failedCount ?? 0}
+          value={kpis?.failed ?? 0}
           icon={CircleX}
           tone="warning"
           loading={!kpis}

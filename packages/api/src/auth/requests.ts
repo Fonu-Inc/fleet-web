@@ -297,6 +297,7 @@ import type {
   SystemDeviceSummaryResponse,
   SystemDeviceManufacturersResponse,
   SystemSimCarrierBreakdownResponse,
+  SystemDeviceManufacturerScope,
   SystemSnapshotPeriod,
   SystemRevenueByMonthResponse,
   SystemTenantGrowthResponse,
@@ -1187,9 +1188,9 @@ export async function getSystemDevices(payload?: SystemDevicesQuery) {
   return data
 }
 
-export async function getSystemDeviceManufacturers(period?: SystemSnapshotPeriod) {
+export async function getSystemDeviceManufacturers(period?: SystemSnapshotPeriod, scope?: SystemDeviceManufacturerScope) {
   const { data } = await axiosInstance.get<SystemDeviceManufacturersResponse>('/auth/system/devices/manufacturers', {
-    params: { period },
+    params: { period, scope },
   })
   return data
 }

@@ -1099,6 +1099,7 @@ export type SystemDevicesQuery = {
     scope?: 'assigned' | 'stock' | 'all'
     tenantId?: string
     bucket?: SystemDeviceBucket
+    assignedStatus?: SystemAssignedDeviceStatus
     lastSeenDays?: 7 | 30 | 90
     hideFaulty?: boolean
     /** `failed` leaves out decommissioned devices. */
@@ -1133,10 +1134,14 @@ export type SystemDeviceCatalogQuery = {
   }
 }
 
+/** tenant / no_tenant: held by a tenant or not; device / no_device: linked to a device or not. */
+export type SystemSimAssignment = 'tenant' | 'no_tenant' | 'device' | 'no_device'
+
 export type SystemSimsQuery = {
   params?: {
     search?: string
     status?: string
+    assignment?: SystemSimAssignment
     carrier?: string
     tenantId?: string
     /** Comma-separated device ids, max 100 */
@@ -1156,6 +1161,8 @@ export type UpdateSystemSimPayload = {
     carrier?: string
     dataLimitMb?: number
     smsLimit?: number
+    /** 0 reads as not set. */
+    monthlyCostNgn?: number
   }
 }
 
@@ -2671,7 +2678,11 @@ export type SystemSimsSummary = {
   active: number
   assigned: number
   suspended: number
+  /** No tenant, any status. */
   unassigned: number
+  /** Held by a tenant, any status; with `unassigned` it adds up to `total`. */
+  assignedToTenant: number
+  linkedToDevice: number
   carriers: number
   byStatus: Record<string, number>
   byCarrier: Record<string, number>
@@ -3033,6 +3044,8 @@ export type SystemSimItem = {
   signalStrength: number | null
   networkType: string | null
   roaming: boolean
+  /** When a reading last set the usage; null means usage was never reported. */
+  usageReportedAt: string | null
   fonuStatus: string | null
   createdAt: string
   updatedAt: string
@@ -3176,6 +3189,8 @@ export type SystemFeatureFlagsList = {
 }
 
 export type SystemDeviceBucket = 'active' | 'inactive' | 'assigned' | 'unassigned'
+/** Assigned Devices status: suspended, then failed registration, then the active bucket, else inactive. */
+export type SystemAssignedDeviceStatus = 'active' | 'inactive' | 'suspended' | 'failed'
 
 export type SystemDeviceInventoryItem = {
   id: string
@@ -3198,6 +3213,7 @@ export type SystemDeviceInventoryItem = {
   provisionNextAttemptAt?: string | null
   provisionError?: string | null
   bucket: SystemDeviceBucket
+  assignedStatus: SystemAssignedDeviceStatus
   isPlatformStock: boolean
   createdAt: string
   updatedAt: string
@@ -3216,7 +3232,10 @@ export type SystemDeviceInventoryList = {
     inactive: number
     assigned: number
     unassigned: number
+    /** Fleet-wide, whatever the scope: what the retry action requeues. */
     failedProvision: number
+    /** Devices in scope per assignedStatus; the four add up to `all`. */
+    byAssignedStatus: Record<SystemAssignedDeviceStatus, number>
   }
 }
 
@@ -3491,8 +3510,11 @@ export type SystemDeviceSummaryResponse = ServerResponse<SystemDevicesSummary>
 
 export type SystemSnapshotPeriod = '7d' | '30d' | '90d' | 'all'
 
+export type SystemDeviceManufacturerScope = 'all' | 'assigned'
+
 export type SystemDeviceManufacturers = {
   period: SystemSnapshotPeriod
+  scope?: SystemDeviceManufacturerScope
   manufacturers: { manufacturer: string; count: number }[]
   generatedAt: string
 }
@@ -5245,9 +5267,14 @@ export type BundleAdoptionResponse = ServerResponse<{
 
 /** The four figures above the M2M bundle tables. */
 export type BundleSummary = {
+  /** Catalog bundles switched on. */
   totalActiveBundles: number
+  /** Bundles live on SIMs (allocations with status active). */
+  liveAllocations: number
   expiringIn7Days: number
+  /** Every SIM held by a tenant. */
   simsAcrossTenants: number
+  simsWithActiveBundle: number
   monthlyBundleSpendNgn: number
 }
 

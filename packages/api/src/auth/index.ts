@@ -452,6 +452,7 @@ import type {
   SupportTicketsQuery,
   SystemTenantsQuery,
   DataBundleAnalyticsRangeQuery,
+  SystemDeviceManufacturerScope,
   SystemSnapshotPeriod,
   DataBundleAllocationsQuery,
   AllocatableSimsQuery,
@@ -557,7 +558,7 @@ export const AUTH_QUERY_KEY = {
     payload ? ['systemDevices', payload] : ['systemDevices'],
   systemDevice: (id: string) => ['systemDevice', id],
   systemDevicesSummary: ['systemDevicesSummary'],
-  systemDeviceManufacturers: (period?: SystemSnapshotPeriod) => ['systemDeviceManufacturers', period],
+  systemDeviceManufacturers: (period?: SystemSnapshotPeriod, scope?: SystemDeviceManufacturerScope) => ['systemDeviceManufacturers', period, scope],
   systemSimCarrierBreakdown: (period?: SystemSnapshotPeriod) => ['systemSimCarrierBreakdown', period],
   systemRevenueByMonth: ['systemRevenueByMonth'],
   systemTenantGrowth: ['systemTenantGrowth'],
@@ -1657,10 +1658,10 @@ export function getSystemDeviceQueryOptions(id: string) {
   })
 }
 
-export function getSystemDeviceManufacturersQueryOptions(period?: SystemSnapshotPeriod) {
+export function getSystemDeviceManufacturersQueryOptions(period?: SystemSnapshotPeriod, scope?: SystemDeviceManufacturerScope) {
   return queryOptions({
-    queryKey: AUTH_QUERY_KEY.systemDeviceManufacturers(period),
-    queryFn: () => getSystemDeviceManufacturers(period),
+    queryKey: AUTH_QUERY_KEY.systemDeviceManufacturers(period, scope),
+    queryFn: () => getSystemDeviceManufacturers(period, scope),
   })
 }
 
