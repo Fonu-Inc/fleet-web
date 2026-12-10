@@ -532,7 +532,10 @@ export default function AuditCompliancePage() {
                   )}
                 />
               </div>
-              <PaginationBar pagination={pagination(matching)} />
+              <PaginationBar pagination={{
+                ...pagination(matching), onPageSizeChange: undefined,
+              }}
+              />
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span>
                   {`${matching.toLocaleString()} matching ${matching === 1 ? "entry" : "entries"} · ${VIEW_LABELS[view]}`}
