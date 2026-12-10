@@ -1,9 +1,10 @@
 import type { DriverGroup } from "@truckmoov/api/fleet";
+import { useQuery } from "@tanstack/react-query";
 import {
+  getAllDriversQueryOptions,
   useCreateDriverGroup,
   useDeleteDriverGroup,
   useDriverGroups,
-  useDrivers,
   useUpdateDriverGroup,
 } from "@truckmoov/api/fleet";
 import {
@@ -68,7 +69,8 @@ export default function DriverGroupsPage() {
   const mayManage = role === "ENTERPRISE_ADMIN" || role === "OWNER_OPERATOR" || role === "OPERATIONS_MANAGER";
 
   const groupsQuery = useDriverGroups();
-  const driversQuery = useDrivers();
+  // Members and the pickers need every driver, not the first page.
+  const driversQuery = useQuery(getAllDriversQueryOptions());
   const createGroup = useCreateDriverGroup();
   const updateGroup = useUpdateDriverGroup();
   const deleteGroup = useDeleteDriverGroup();
@@ -78,7 +80,7 @@ export default function DriverGroupsPage() {
     [groupsQuery.data],
   );
   const drivers = useMemo(
-    () => driversQuery.data?.data ?? [],
+    () => driversQuery.data ?? [],
     [driversQuery.data],
   );
 

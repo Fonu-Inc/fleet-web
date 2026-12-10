@@ -8,7 +8,7 @@ import { useUpdateDriverGroup } from "@truckmoov/api/fleet";
 import { formatDayMonthYear24h } from "@truckmoov/app-core/utils/time-utils";
 import { format } from "date-fns";
 import {
-  Ban, CalendarDays, Eye, MoreHorizontal, Pencil, Search, ShieldAlert, Trash2, UserCheck, UserMinus, UserPlus, Users, UsersRound, UserX,
+  Ban, CalendarDays, Clock, Eye, MoreHorizontal, Pencil, Search, ShieldAlert, Trash2, UserCheck, UserMinus, UserPlus, Users, UsersRound, UserX,
 } from "lucide-react";
 import {
   useMemo, useState,
@@ -44,9 +44,9 @@ import { useAuthStore } from "@/features/auth/stores/authStore";
 import {
   DeleteDriverDialog, EditDriverDialog,
 } from "@/features/drivers/components/ui/DriverManageDialogs";
-import { getPerformanceBand } from "@/features/drivers/utils/driverPerformance";
+import { SCORE_BANDS } from "@/features/drivers/utils/driverPerformance";
 import {
-  driverScore, toDriverRow, toLocalDriver,
+  driverScore, driverScoreBand, toDriverRow, toLocalDriver,
 } from "@/features/drivers/utils/driverRows";
 import { CheckboxGroupsFilter } from "@/features/fleet/components/ui/CheckboxGroupsFilter";
 import { passesFilter } from "@/features/fleet/utils/checkboxFilter";
@@ -72,8 +72,8 @@ function channelOf(d: DriverRow) {
   return String(d.preferredChannel ?? d.communicationPreference ?? "");
 }
 
-function bandLabel(score: number | null) {
-  return score === null ? "Unscored" : getPerformanceBand(score).label;
+function bandLabel(d: DriverRow) {
+  return SCORE_BANDS[driverScoreBand(d)].label;
 }
 
 /** View Details on the Driver Groups tab: the group's drivers, with add, remove, edit and a profile view. */
@@ -162,7 +162,7 @@ export function DriverGroupDetailsDialog({
     && passesFilter(
       filters,
       "Performance",
-      bandLabel(driverScore(d)),
+      bandLabel(d),
     ));
 
   const count = (s: string) => members.filter(d => d.status === s).length;
@@ -172,6 +172,9 @@ export function DriverGroupDetailsDialog({
     },
     {
       label: "Active", value: count("active"), icon: UserCheck, tone: "bg-success/10 text-success",
+    },
+    {
+      label: "Available", value: count("available"), icon: Clock, tone: "bg-primary/10 text-primary",
     },
     {
       label: "Offline", value: count("offline"), icon: UserX, tone: "bg-warning/10 text-warning",
@@ -335,7 +338,7 @@ export function DriverGroupDetailsDialog({
             </div>
           )}
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
             {kpis.map(k => (
               <div
                 key={k.label}
@@ -385,14 +388,14 @@ export function DriverGroupDetailsDialog({
                       header: "Status", accessor: d => d.status ?? "",
                     },
                     {
-                      header: "Performance Score",
+                      header: "Behaviour Score (30 days)",
                       accessor: (d) => {
                         const score = driverScore(d);
                         return score === null ? "Unscored" : `${Math.round(score)}%`;
                       },
                     },
                     {
-                      header: "Trips", accessor: d => d.trips ?? 0,
+                      header: "Completed Trips", accessor: d => d.completedTrips ?? 0,
                     },
                     {
                       header: "Preferred Channel", accessor: d => channelOf(d),
@@ -449,8 +452,8 @@ export function DriverGroupDetailsDialog({
                         "Email",
                         "License",
                         "Status",
-                        "Performance Score",
-                        "Trips",
+                        "Behaviour Score (30 days)",
+                        "Completed Trips",
                         "Preferred Channel",
                       ].map(h => (
                         <th
@@ -466,7 +469,7 @@ export function DriverGroupDetailsDialog({
                   <tbody className="divide-y divide-border">
                     {filtered.map((d) => {
                       const score = driverScore(d);
-                      const band = score === null ? null : getPerformanceBand(score);
+                      const band = SCORE_BANDS[driverScoreBand(d)];
                       return (
                         <tr
                           key={d.id}
@@ -508,7 +511,7 @@ export function DriverGroupDetailsDialog({
                             </span>
                           </td>
                           <td className="py-4 pr-6">
-                            {score === null || !band
+                            {score === null
                               ? <span className="text-muted-foreground">Unscored</span>
                               : (
                                   <div className="min-w-[110px] space-y-1">
@@ -531,7 +534,7 @@ export function DriverGroupDetailsDialog({
                                   </div>
                                 )}
                           </td>
-                          <td className="py-4 pr-6">{d.trips ?? 0}</td>
+                          <td className="py-4 pr-6">{d.completedTrips ?? 0}</td>
                           <td className="py-4 pr-6 capitalize">{channelOf(d) || "-"}</td>
                           <td className="py-4 text-right">
                             <DropdownMenu>
