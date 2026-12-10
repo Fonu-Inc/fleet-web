@@ -1,6 +1,6 @@
 import type { SetupTask } from "@/features/partner-get-started/components/ui/SetupTaskList";
 import { useQuery } from "@tanstack/react-query";
-import { partnerKycQueryOptions } from "@truckmoov/api/auth/device-partner";
+import { partnerGetStartedQueryOptions } from "@truckmoov/api/auth/device-partner";
 import { useEffect } from "react";
 import {
   Navigate, useNavigate, useSearchParams,
@@ -24,8 +24,9 @@ export default function GetStartedPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const isVerification = params.get("screen") === "verification";
-  const submitted = isKycDone(useQuery(partnerKycQueryOptions()).data?.status);
-  const steps = useOnboardingStore(s => s.steps);
+  const getStarted = useQuery(partnerGetStartedQueryOptions()).data;
+  const submitted = isKycDone(getStarted?.kyc.status);
+  const steps = getStarted?.steps;
   const retired = useOnboardingStore(s => s.retired);
   const welcomeSeen = useOnboardingStore(s => s.welcomeSeen);
   const dismissWelcome = useOnboardingStore(s => s.dismissWelcome);
@@ -45,17 +46,17 @@ export default function GetStartedPage() {
       key: "kyc", label: "Complete Verification", description: "Set up your company profile and upload the documents that verify your company.", href: "/get-started?screen=verification", action: "Start Your KYC Verification", done: submitted,
     },
     {
-      key: "stock", label: "Add stock", description: "Add the units you hold, each with its IMEI.", href: "/inventory?view=stock", action: "Add Stock", done: !!steps.stock,
+      key: "stock", label: "Add stock", description: "Add the units you hold, each with its IMEI.", href: "/inventory?view=stock", action: "Add Stock", done: !!steps?.stock,
     },
     {
-      key: "model", label: "Add a device model", description: "Register the tracker model you supply, with its commands and setup sequence.", href: "/inventory?view=stock", action: "Add Device Model", done: !!steps.model,
+      key: "model", label: "Add a device model", description: "Register the tracker model you supply and get it approved by the platform.", href: "/inventory?view=stock", action: "Add Device Model", done: !!steps?.models,
     },
     {
-      key: "installers", label: "Add installers", description: "Add the installers who will carry out your installation jobs.", href: "/installations?tab=installers", action: "Add Installer", done: !!steps.installers,
+      key: "installers", label: "Add installers", description: "Add the installers who will carry out your installation jobs, and get one active.", href: "/installations?tab=installers", action: "Add Installer", done: !!steps?.installers,
     },
   ];
 
-  if ((retired && submitted) || tasks.every(t => t.done)) {
+  if ((retired && submitted) || getStarted?.ready) {
     return (
       <Navigate
         to="/"

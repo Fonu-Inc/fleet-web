@@ -220,7 +220,7 @@ function HeaderSearch() {
               <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 autoFocus
-                placeholder="Search..."
+                placeholder="Search stock by IMEI, brand or model..."
                 value={value}
                 onChange={e => setValue(e.target.value)}
                 onKeyDown={(e) => {
