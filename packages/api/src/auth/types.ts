@@ -5246,6 +5246,8 @@ export type BundleAdoptionLine = {
   /** The first live bundle on a number is its subscription, each one added on top a top-up; null when not live. */
   kind: BundleType | null
   priceNgn: number | null
+  /** The line's price per month (yearly bundles divided by 12); null when not live. */
+  monthlyPriceNgn?: number | null
   expiresAt: string | null
   /** Whole days left, null when there is no expiry or it has passed. */
   expiresInDays: number | null

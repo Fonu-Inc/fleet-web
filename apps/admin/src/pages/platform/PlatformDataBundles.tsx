@@ -2,7 +2,9 @@ import type {
   BundleAdoptionItem,
   BundleType,
 } from "@truckmoov/api/auth";
-import { useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData, useQuery,
+} from "@tanstack/react-query";
 import {
   getBundleAdoptionExportQueryOptions,
   getBundleAdoptionQueryOptions,
@@ -52,6 +54,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/shadcn/collapsible";
+import { PaginationBar } from "@/components/shadcn/data-table";
 import {
   Dialog,
   DialogContent,
@@ -90,6 +93,7 @@ import {
   TabsTrigger,
 } from "@/components/shadcn/tabs";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { useDebouncedValue } from "@/features/communications/useDebouncedValue";
 import {
   PageActions, PageTitle,
 } from "@/shared/components/layout/PageTitle";
@@ -111,6 +115,8 @@ type BundleCatalogItem = {
   is_active: boolean;
 };
 
+const CATALOG_PAGE_SIZE = 25;
+
 function formatBundleSize(mb: number): string {
   if (mb >= 1024)
     return `${(mb / 1024).toFixed(mb % 1024 === 0 ? 0 : 1)} GB`;
@@ -129,12 +135,14 @@ type TenantSim = {
     name: string;
     type: "subscription" | "top-up";
     price_ngn: number;
-    expires_in_days: number;
+    expires_in_days: number | null;
   }[];
 };
 type TenantAdoption = {
   tenant: string;
-  /** What the tenant's live bundles cost per month. */
+  /** Every SIM the tenant holds, with or without a bundle. */
+  simCount: number;
+  /** What the shown live bundles cost per month, so it follows the bundle type filter. */
   monthlySpendNgn: number;
   sims: TenantSim[];
 };
@@ -142,9 +150,11 @@ type TenantAdoption = {
 /** One tenant's live bundles grouped per mobile number, the shape the table renders. */
 function toTenantAdoption(item: BundleAdoptionItem): TenantAdoption {
   const byNumber = new Map<string, TenantSim>();
+  let monthlySpendNgn = 0;
   for (const line of item.lines) {
     if (line.status !== "active" || !line.kind)
       continue;
+    monthlySpendNgn += line.monthlyPriceNgn ?? 0;
     const sim = byNumber.get(line.mobileNumber) ?? {
       msisdn: line.mobileNumber,
       iccid: line.iccid ?? "-",
@@ -156,7 +166,7 @@ function toTenantAdoption(item: BundleAdoptionItem): TenantAdoption {
       name: line.bundleName ?? line.bundleId,
       type: line.kind === "top_up" ? "top-up" : "subscription",
       price_ngn: line.priceNgn ?? 0,
-      expires_in_days: line.expiresInDays ?? 0,
+      expires_in_days: line.expiresInDays,
     });
     byNumber.set(
       line.mobileNumber,
@@ -165,7 +175,8 @@ function toTenantAdoption(item: BundleAdoptionItem): TenantAdoption {
   }
   return {
     tenant: item.tenantName,
-    monthlySpendNgn: item.monthlySpendNgn,
+    simCount: item.simCount,
+    monthlySpendNgn: item.lines.some(l => l.monthlyPriceNgn === undefined) ? item.monthlySpendNgn : monthlySpendNgn,
     sims: [...byNumber.values()],
   };
 }
@@ -210,11 +221,42 @@ export default function PlatformDataBundles() {
         title: "M2M Data Bundles", description: "Manage available M2M data bundles, configure bundle offerings, and monitor their availability across the platform.",
       };
   const { format: fmtCurrency } = useCurrency();
-  const catalogQuery = useQuery(getBundleCatalogQueryOptions({
-    params: {
-      status: "all", page: 1, limit: 100,
-    },
-  }));
+  const [
+    search,
+    setSearch,
+  ] = useState("");
+  const [
+    carrierFilter,
+    setCarrierFilter,
+  ] = useState<string>("");
+  const [
+    statusFilter,
+    setStatusFilter,
+  ] = useState<"all" | "active" | "inactive">("all");
+  const [
+    catalogPage,
+    setCatalogPage,
+  ] = useState(1);
+  const debouncedSearch = useDebouncedValue(
+    search.trim(),
+    300,
+  );
+  const catalogFilters = {
+    status: statusFilter,
+    carrierId: carrierFilter || undefined,
+    search: debouncedSearch || undefined,
+  };
+  const catalogQuery = useQuery({
+    ...getBundleCatalogQueryOptions({
+      params: {
+        ...catalogFilters,
+        page: catalogPage,
+        limit: CATALOG_PAGE_SIZE,
+      },
+    }),
+    placeholderData: keepPreviousData,
+  });
+  const catalogTotal = catalogQuery.data?.data.total ?? 0;
   const summaryQuery = useQuery(getBundleSummaryQueryOptions());
   const summary = summaryQuery.data?.data;
   const figure = (value: number | undefined) => summaryQuery.isError || value === undefined ? "-" : value;
@@ -242,22 +284,6 @@ export default function PlatformDataBundles() {
     })),
     [catalogQuery.data],
   );
-  const [
-    search,
-    setSearch,
-  ] = useState("");
-  const [
-    carrierFilter,
-    setCarrierFilter,
-  ] = useState<string>("");
-  const [
-    carrierFilterEnabled,
-    setCarrierFilterEnabled,
-  ] = useState(false);
-  const [
-    statusFilter,
-    setStatusFilter,
-  ] = useState<"all" | "active" | "inactive">("all");
 
   const [
     formOpen,
@@ -288,33 +314,8 @@ export default function PlatformDataBundles() {
     price_ngn: form.price_ngn > 0 ? undefined : "Enter a price above 0",
   };
 
-  const carriers = useMemo(
-    () => Array.from(new Set(catalog.map(b => b.carrier))).sort(),
-    [catalog],
-  );
-
-  const filtered = useMemo(
-    () => {
-      return catalog.filter((b) => {
-        if (search && !`${b.name} ${b.code}`.toLowerCase().includes(search.toLowerCase()))
-          return false;
-        if (carrierFilterEnabled && carrierFilter && b.carrier !== carrierFilter)
-          return false;
-        if (statusFilter === "active" && !b.is_active)
-          return false;
-        if (statusFilter === "inactive" && b.is_active)
-          return false;
-        return true;
-      });
-    },
-    [
-      catalog,
-      search,
-      carrierFilter,
-      carrierFilterEnabled,
-      statusFilter,
-    ],
-  );
+  // Search, carrier and status run on the server, so the table is one page of every match.
+  const filtered = catalog;
 
   // Fleetflow's form has no carrier field and defaults new bundles to MTN Nigeria.
   const defaultCarrierId = (carrierList.find(c => /mtn/i.test(`${c.id} ${c.name}`)) ?? carrierList[0])?.id ?? "";
@@ -414,15 +415,8 @@ export default function PlatformDataBundles() {
   const handleExport = async () => {
     setIsExporting(true);
     try {
-      const carrierId = carrierFilterEnabled && carrierFilter
-        ? catalog.find(b => b.carrier === carrierFilter)?.carrierId
-        : undefined;
       downloadBlob(
-        await queryClient.fetchQuery(getBundleCatalogExportQueryOptions({
-          params: {
-            search: search || undefined, carrierId, status: statusFilter,
-          },
-        })),
+        await queryClient.fetchQuery(getBundleCatalogExportQueryOptions({ params: catalogFilters })),
         "bundle-catalog.csv",
       );
       toast.success("Bundles exported");
@@ -452,8 +446,8 @@ export default function PlatformDataBundles() {
         {/* KPI strip */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <KpiTile
-            label="Total Active Bundles"
-            value={figure(summary?.totalActiveBundles)}
+            label={activeTab === "adoption" ? "Live Bundles on SIMs" : "Active Bundle Offerings"}
+            value={figure(activeTab === "adoption" ? summary?.liveAllocations : summary?.totalActiveBundles)}
             icon={Layers}
             loading={summaryQuery.isPending}
           />
@@ -507,9 +501,7 @@ export default function PlatformDataBundles() {
                 <div>
                   <CardTitle>All Bundles</CardTitle>
                   <CardDescription>
-                    {filtered.length}
-                    {" of "}
-                    {catalog.length}
+                    {catalogTotal}
                     {" bundle(s)"}
                   </CardDescription>
                 </div>
@@ -530,38 +522,38 @@ export default function PlatformDataBundles() {
                     className="pl-9"
                     placeholder="Search bundles..."
                     value={search}
-                    onChange={e => setSearch(e.target.value)}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setCatalogPage(1);
+                    }}
                   />
                 </div>
                 <Select
-                  value={carrierFilterEnabled && carrierFilter ? carrierFilter : "all"}
+                  value={carrierFilter || "all"}
                   onValueChange={(v) => {
-                    if (v === "all") {
-                      setCarrierFilterEnabled(false);
-                      setCarrierFilter("");
-                    }
-                    else {
-                      setCarrierFilterEnabled(true);
-                      setCarrierFilter(v);
-                    }
+                    setCarrierFilter(v === "all" ? "" : v);
+                    setCatalogPage(1);
                   }}
                 >
                   <SelectTrigger className="w-[170px]"><SelectValue placeholder="All Carriers" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Carriers</SelectItem>
-                    {carriers.map(c => (
+                    {carrierList.map(c => (
                       <SelectItem
-                        key={c}
-                        value={c}
+                        key={c.id}
+                        value={c.id}
                       >
-                        {c}
+                        {c.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
                 <Select
                   value={statusFilter}
-                  onValueChange={v => setStatusFilter(v as typeof statusFilter)}
+                  onValueChange={(v) => {
+                    setStatusFilter(v as typeof statusFilter);
+                    setCatalogPage(1);
+                  }}
                 >
                   <SelectTrigger className="w-[160px]"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -661,6 +653,15 @@ export default function PlatformDataBundles() {
                       ))}
                 </TableBody>
               </Table>
+              {catalogTotal > 0 && (
+                <PaginationBar pagination={{
+                  page: catalogPage,
+                  pageSize: CATALOG_PAGE_SIZE,
+                  total: catalogTotal,
+                  onPageChange: setCatalogPage,
+                }}
+                />
+              )}
             </CardContent>
           </Card>
         </TabsContent>
@@ -1076,7 +1077,7 @@ function TenantAdoptionTable() {
                                   : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
                               </TableCell>
                               <TableCell className="font-medium">{t.tenant}</TableCell>
-                              <TableCell>{t.sims.length}</TableCell>
+                              <TableCell>{t.simCount}</TableCell>
                               <TableCell>{totalBundles}</TableCell>
                               <TableCell className="text-right font-semibold">
                                 {fmtCurrency(tenantSpend(t))}
@@ -1129,9 +1130,7 @@ function TenantAdoptionTable() {
                                                   <span className="font-medium">{b.name}</span>
                                                   <span className="text-muted-foreground text-xs">
                                                     {fmtCurrency(b.price_ngn)}
-                                                    {" · expires in "}
-                                                    {b.expires_in_days}
-                                                    d
+                                                    {b.expires_in_days === null ? " · no expiry" : ` · expires in ${b.expires_in_days}d`}
                                                   </span>
                                                 </div>
                                               ))}
