@@ -62,8 +62,8 @@ import {
   applicationToDetails,
   businessDetailsSchemaFor,
   describeClaims,
-  DUPLICATE_COMPANY_NAME_MESSAGE,
   detailsToPayload,
+  DUPLICATE_COMPANY_NAME_MESSAGE,
   EMPTY_BUSINESS_DETAILS,
   normalizePhone,
   SERVER_FIELD_TO_FORM_FIELD,
@@ -548,7 +548,10 @@ export function GetStartedDialog({
   function applyDetailsError(error: unknown) {
     const err = error as ServerErrorResponse;
     if (err.claimTypes?.length === 1 && err.claimTypes[0] === "organization_name") {
-      form.setError("organizationName", { message: DUPLICATE_COMPANY_NAME_MESSAGE });
+      form.setError(
+        "organizationName",
+        { message: DUPLICATE_COMPANY_NAME_MESSAGE },
+      );
       return;
     }
     const claims = describeClaims(err.claimTypes);
