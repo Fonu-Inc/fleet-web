@@ -809,6 +809,7 @@ export type RecommendedVehicle = {
   plateNumber: string
   make: string | null
   model: string | null
+  year: number | null
   type: string | null
   fuelType: string | null
   status: string

@@ -1,16 +1,15 @@
 import type { DispatchJob } from "@truckmoov/api/dispatch";
 import type {
-  FleetDriver, RecommendDriversQuery, RecommendedDriver, RecommendedVehicle, Vehicle, VehicleType,
+  FleetDriver, RecommendDriversQuery, RecommendedDriver, RecommendedVehicle, VehicleType,
 } from "@truckmoov/api/fleet";
 import { useQuery } from "@tanstack/react-query";
 import {
   getRecommendDriversQueryOptions,
   getRecommendVehiclesQueryOptions,
   useDrivers,
-  useVehicles,
 } from "@truckmoov/api/fleet";
 import {
-  Fuel, Gauge, Loader2, Package, Search, Truck, User,
+  Gauge, Loader2, Package, Search, Truck, User,
 } from "lucide-react";
 import {
   useEffect, useMemo, useState,
@@ -49,10 +48,6 @@ function driverPerformance(d: FleetDriver) {
   return d.behaviorScore ?? d.performanceScore ?? null;
 }
 
-function vehicleCapacityTonnes(v: Vehicle) {
-  return v.capacityWeightKg ? v.capacityWeightKg / 1000 : v.capacity;
-}
-
 const VEHICLE_TYPES: VehicleType[] = [
   "truck",
   "van",
@@ -75,9 +70,6 @@ function rankParams(job: DispatchJob | null): NonNullable<RecommendDriversQuery[
 
 type DriverRow = {
   rank: RecommendedDriver; driver?: FleetDriver;
-};
-type VehicleRow = {
-  rank: RecommendedVehicle; vehicle?: Vehicle;
 };
 
 export function AssignResourceDialog({
@@ -111,7 +103,6 @@ export function AssignResourceDialog({
   );
 
   const driversQuery = useDrivers();
-  const vehiclesQuery = useVehicles();
   // Fleet decides availability: licence expiry, active jobs, workshop visits and status.
   const params = rankParams(job);
   const driverRanksQuery = useQuery({
@@ -138,21 +129,7 @@ export function AssignResourceDialog({
       driverRanksQuery.data?.data,
     ],
   );
-  const vehicleRows = useMemo<VehicleRow[]>(
-    () => {
-      const byId = new Map((vehiclesQuery.data?.data ?? []).map(v => [
-        v.id,
-        v,
-      ]));
-      return (vehicleRanksQuery.data?.data ?? []).map(rank => ({
-        rank, vehicle: byId.get(rank.vehicleId),
-      }));
-    },
-    [
-      vehiclesQuery.data?.data,
-      vehicleRanksQuery.data?.data,
-    ],
-  );
+  const vehicleRows = vehicleRanksQuery.data?.data ?? [];
 
   const ranksQuery = kind === "driver" ? driverRanksQuery : vehicleRanksQuery;
   const isListLoading = ranksQuery.isLoading;
@@ -164,11 +141,11 @@ export function AssignResourceDialog({
     }) => rank.driverName.toLowerCase().includes(q) || driver?.phone?.toLowerCase().includes(q),
   );
   const listVehicles = vehicleRows.filter(
-    ({ rank }) => rank.plateNumber.toLowerCase().includes(q) || `${rank.make ?? ""} ${rank.model ?? ""}`.toLowerCase().includes(q),
+    rank => rank.plateNumber.toLowerCase().includes(q) || `${rank.make ?? ""} ${rank.model ?? ""}`.toLowerCase().includes(q),
   );
   const availableCount = kind === "driver"
     ? listDrivers.filter(r => r.rank.available).length
-    : listVehicles.filter(r => r.rank.available).length;
+    : listVehicles.filter(r => r.available).length;
 
   const ctaLabel = recommendOnly
     ? kind === "driver" ? "Recommend Driver" : "Recommend Vehicle"
@@ -241,9 +218,7 @@ export function AssignResourceDialog({
     );
   };
 
-  const renderVehicleRow = ({
-    rank, vehicle: v,
-  }: VehicleRow) => (
+  const renderVehicleRow = (rank: RecommendedVehicle) => (
     <button
       key={rank.vehicleId}
       type="button"
@@ -285,24 +260,15 @@ export function AssignResourceDialog({
                 rank.make,
                 rank.model,
               ].filter(Boolean).join(" ")}
-              {v?.year ? ` · ${v.year}` : ""}
+              {rank.year ? ` · ${rank.year}` : ""}
             </span>
-            {v && vehicleCapacityTonnes(v) !== null && (
+            {rank.capacityWeightKg !== null && (
               <span className="flex items-center gap-1">
                 <Package className="h-3 w-3" />
                 Capacity
                 {" "}
-                {vehicleCapacityTonnes(v)}
+                {rank.capacityWeightKg / 1000}
                 t
-              </span>
-            )}
-            {typeof v?.fuelLevelPercent === "number" && (
-              <span className="flex items-center gap-1">
-                <Fuel className="h-3 w-3" />
-                Fuel
-                {" "}
-                {v.fuelLevelPercent}
-                %
               </span>
             )}
           </div>
