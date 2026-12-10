@@ -29,17 +29,20 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/shadcn/table";
+import { useStaffAccess } from "@/features/settings/hooks/useStaffAccess";
+import { roleLabel } from "@/features/settings/utils/platformPermissions";
 
 /**
  * Settings → Team & Access → Pending Invitations, fleetflow's card from
- * `PlatformTeamManagement`: Email · Expires · Cancel. Live from
- * `GET /auth/system/admin-invites`; Cancel calls the delete endpoint. Shown
- * only while there are pending invitations, as in fleetflow.
+ * `PlatformTeamManagement`: Email · Role · Expires · Cancel. Live from
+ * `GET /auth/system/admin-invites` (every staff role); Cancel calls the delete
+ * endpoint. Shown only while there are pending invitations, as in fleetflow.
  */
 export function PlatformAdminInvitesPanel() {
   const invitesQuery = useQuery(getSystemAdminInvitesQueryOptions());
   const pendingInvitations: AdminInvite[] = invitesQuery.data?.data?.invites ?? [];
   const deleteInvite = useDeleteSystemAdminInvite();
+  const { roles } = useStaffAccess();
 
   const [
     invitationToCancel,
@@ -74,6 +77,7 @@ export function PlatformAdminInvitesPanel() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Email</TableHead>
+                  <TableHead>Role</TableHead>
                   <TableHead>Expires</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
@@ -86,6 +90,14 @@ export function PlatformAdminInvitesPanel() {
                         <Mail className="h-4 w-4 text-muted-foreground" />
                         <span>{invitation.email}</span>
                       </div>
+                    </TableCell>
+                    <TableCell>
+                      <span className="text-sm">
+                        {roleLabel(
+                          roles,
+                          invitation.role,
+                        )}
+                      </span>
                     </TableCell>
                     <TableCell>
                       <span className="text-sm text-muted-foreground">

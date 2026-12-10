@@ -113,6 +113,12 @@ const ROLE_TEXT: Record<string, {
   GOVERNANCE_OFFICER: {
     label: "Governance Officer", description: "Reviews tenant permissions and manages staff.",
   },
+  ORDER_MANAGER: {
+    label: "Order management", description: "Reviews enterprise applications and manages customer accounts and support partner assignments.",
+  },
+  CUSTOMER_SUPPORT_PARTNER: {
+    label: "Customer Support Partner", description: "Looks after assigned enterprise customers and raises support tickets.",
+  },
 };
 
 function titleCase(value: string): string {
