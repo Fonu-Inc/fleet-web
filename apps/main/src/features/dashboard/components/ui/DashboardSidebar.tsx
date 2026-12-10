@@ -72,8 +72,10 @@ const ROW_IDLE = "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-
 const ROW_GROUP = "w-full text-left";
 const ICON = "h-[18px] w-[18px] shrink-0";
 const FOOTER_ROW = "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors";
-// Icon-only rows sit on the rail's centre line, under the logo.
-const ROW_COLLAPSED = "justify-center px-0";
+// Icon-only rows sit on the rail's centre line, under the logo. Nav rows carry a
+// 2px left rail, so 2px on the right keeps their icons on the same line.
+const ROW_COLLAPSED = "justify-center pl-0 pr-0.5";
+const FOOTER_ROW_COLLAPSED = "justify-center px-0";
 
 /** Stable empty array for the pre-auth render, so `navItems` never changes identity. */
 const NO_ENTRIES: SidebarEntry[] = [];
@@ -491,7 +493,7 @@ function DashboardSidebarBase() {
                   to="/help"
                   className={({ isActive }) => cn(
                     FOOTER_ROW,
-                    collapsed && ROW_COLLAPSED,
+                    collapsed && FOOTER_ROW_COLLAPSED,
                     isActive ? ROW_ACTIVE : ROW_IDLE,
                   )}
                 >
@@ -508,7 +510,7 @@ function DashboardSidebarBase() {
                 onClick={logout}
                 className={cn(
                   FOOTER_ROW,
-                  collapsed && ROW_COLLAPSED,
+                  collapsed && FOOTER_ROW_COLLAPSED,
                   "text-destructive/80 hover:bg-destructive/10 hover:text-destructive",
                 )}
               >
