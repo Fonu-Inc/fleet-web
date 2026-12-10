@@ -39,7 +39,9 @@ import { getSimColumns } from "./simInventoryColumns";
 import { SimInventoryFilters } from "./SimInventoryFilters";
 import {
   EMPTY_SIM_FILTERS,
+  getCarrierFilterOptions,
   getCarrierOptions,
+  statusFilterParams,
 } from "./simInventoryShared";
 import { SimInventoryStats } from "./SimInventoryStats";
 import { useSimInventoryData } from "./useSimInventoryData";
@@ -54,7 +56,7 @@ function buildQuery(search: string, status: string, filters: FilterDraft): Syste
   return {
     params: {
       ...(search ? { search } : {}),
-      ...(status !== "all" ? { status } : {}),
+      ...statusFilterParams(status),
       ...(carrier?.enabled && carrier.value ? { carrier: carrier.value } : {}),
       ...(tenant?.enabled && tenant.value ? { tenantId: tenant.value } : {}),
     },
@@ -173,6 +175,10 @@ export function SimInventoryTab() {
     () => getCarrierOptions(summaryQuery.data?.data.byCarrier),
     [summaryQuery.data],
   );
+  const carrierFilterOptions = useMemo(
+    () => getCarrierFilterOptions(summaryQuery.data?.data.byCarrier),
+    [summaryQuery.data],
+  );
   const total = simsQuery.data?.data.total ?? 0;
 
   const activeTenants = useMemo(
@@ -272,7 +278,7 @@ export function SimInventoryTab() {
             onStatusChange={setStatus}
             filters={filters}
             onFiltersChange={setFilters}
-            carriers={carriers}
+            carriers={carrierFilterOptions}
             tenants={tenants}
           />
 

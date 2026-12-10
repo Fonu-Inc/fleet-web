@@ -37,7 +37,7 @@ export function SimInventoryStats({
       />
       <KpiTile
         label="Assigned"
-        value={value(summary?.assigned)}
+        value={value(summary?.assignedToTenant)}
         icon={Smartphone}
         loading={loading}
       />

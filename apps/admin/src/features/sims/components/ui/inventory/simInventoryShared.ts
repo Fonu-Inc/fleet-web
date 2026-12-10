@@ -1,4 +1,6 @@
-import type { SystemSimItem } from "@truckmoov/api/auth";
+import type {
+  SystemSimItem, SystemSimsQuery,
+} from "@truckmoov/api/auth";
 import type { FilterDraft } from "@/components/shadcn/platform-filter-popover";
 
 export const SIM_STATUSES = [
@@ -43,6 +45,23 @@ export const STATUS_LABELS: Record<string, string> = {
 };
 
 export const EMPTY_VALUE = "-";
+export const NOT_REPORTED = "Not reported";
+
+/** The status badge, except a SIM that a tenant still holds after its device was unlinked reads "No device". */
+export function simStatusLabel(status: string, tenantId: string | null) {
+  return status === "unassigned" && tenantId ? "No device" : STATUS_LABELS[status] ?? status;
+}
+
+/** The Assigned and Unassigned options follow the KPI cards: held by a tenant or not, whatever the SIM status. */
+export function statusFilterParams(status: string): Pick<NonNullable<SystemSimsQuery["params"]>, "status" | "assignment"> {
+  if (status === "all")
+    return {};
+  if (status === "assigned")
+    return { assignment: "tenant" };
+  if (status === "unassigned")
+    return { assignment: "no_tenant" };
+  return { status };
+}
 
 export type SimRow = {
   id: string;
@@ -68,6 +87,7 @@ export type SimRow = {
   signalStrength: number | null;
   networkType: string | null;
   roaming: boolean;
+  usageReportedAt: string | null;
   monthlyCost: number;
 };
 
@@ -101,6 +121,7 @@ export function mapSimToRow(sim: SystemSimItem, lookups: SimLookups): SimRow {
     signalStrength: sim.signalStrength,
     networkType: sim.networkType,
     roaming: sim.roaming,
+    usageReportedAt: sim.usageReportedAt ?? null,
     monthlyCost: sim.monthlyCostNgn,
   };
 }
@@ -112,6 +133,11 @@ export function getCarrierOptions(byCarrier: Record<string, number> = {}) {
       ...Object.keys(byCarrier),
     ]),
   ];
+}
+
+/** Only carriers that have SIMs, so every filter option matches rows. */
+export function getCarrierFilterOptions(byCarrier: Record<string, number> = {}) {
+  return Object.keys(byCarrier).filter(c => byCarrier[c] > 0).sort();
 }
 
 export function getUsagePercentage(usage: number, limit: number) {
@@ -131,6 +157,11 @@ export function canReinstate(sim: SimRow) {
 
 export function formatNgn(amount: number) {
   return `₦${amount.toLocaleString()}`;
+}
+
+/** No cost is recorded as 0, so 0 reads as not set rather than free. */
+export function formatMonthlyCost(amount: number) {
+  return amount > 0 ? formatNgn(amount) : "Not set";
 }
 
 export function canDelete(sim: SimRow) {

@@ -17,6 +17,7 @@ import {
 import {
   EMPTY_VALUE,
   getUsagePercentage,
+  NOT_REPORTED,
 } from "./simInventoryShared";
 import { SimRowMenu } from "./SimRowMenu";
 
@@ -90,56 +91,65 @@ export function getSimColumns(options: SimRowActions): ColumnDef<SimRow>[] {
       id: "status",
       meta: { className: "min-w-[130px]" },
       header: "Status",
-      cell: ({ row }) => <SimStatusBadge status={row.original.status} />,
+      cell: ({ row }) => (
+        <SimStatusBadge
+          status={row.original.status}
+          tenantId={row.original.tenantId}
+        />
+      ),
     },
     {
       id: "dataUsage",
       meta: { className: "min-w-[150px]" },
       header: "Data Usage",
-      cell: ({ row }) => (
-        <div className="w-24">
-          <div className="flex justify-between text-xs mb-1">
-            <span>
-              {row.original.dataUsage}
-              {" "}
-              MB
-            </span>
-            <span className="text-muted-foreground">
-              /
-              {" "}
-              {row.original.dataLimit}
-            </span>
-          </div>
-          <Progress
-            value={getUsagePercentage(
-              row.original.dataUsage,
-              row.original.dataLimit,
-            )}
-            className="h-1.5"
-          />
-        </div>
-      ),
+      cell: ({ row }) => (row.original.usageReportedAt === null
+        ? <span className="text-xs text-muted-foreground">{`${NOT_REPORTED} / ${row.original.dataLimit} MB`}</span>
+        : (
+            <div className="w-24">
+              <div className="flex justify-between text-xs mb-1">
+                <span>
+                  {row.original.dataUsage}
+                  {" "}
+                  MB
+                </span>
+                <span className="text-muted-foreground">
+                  /
+                  {" "}
+                  {row.original.dataLimit}
+                </span>
+              </div>
+              <Progress
+                value={getUsagePercentage(
+                  row.original.dataUsage,
+                  row.original.dataLimit,
+                )}
+                className="h-1.5"
+              />
+            </div>
+          )),
     },
     {
       id: "signal",
       meta: { className: "min-w-[110px]" },
       header: "Signal",
-      cell: ({ row }) => (
-        <div className="flex items-center gap-2">
-          <SimSignalIcon
-            strength={row.original.signalStrength}
-            status={row.original.status}
-          />
-          {row.original.status === "active" && row.original.networkType && (
-            <span className="text-xs">{row.original.networkType}</span>
-          )}
-          {row.original.roaming && (
-            <span title="Roaming">
-              <Globe className="h-3 w-3 text-warning" />
-            </span>
-          )}
-        </div>
-      ),
+      cell: ({ row }) => (row.original.signalStrength === null && !row.original.networkType
+        ? <span className="text-xs text-muted-foreground">{NOT_REPORTED}</span>
+        : (
+            <div className="flex items-center gap-2">
+              <SimSignalIcon
+                strength={row.original.signalStrength}
+                status={row.original.status}
+              />
+              {row.original.status === "active" && row.original.networkType && (
+                <span className="text-xs">{row.original.networkType}</span>
+              )}
+              {row.original.roaming && (
+                <span title="Roaming">
+                  <Globe className="h-3 w-3 text-warning" />
+                </span>
+              )}
+            </div>
+          )),
     },
     {
       id: "actions",

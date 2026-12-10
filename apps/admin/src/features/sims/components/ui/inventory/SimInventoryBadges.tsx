@@ -6,11 +6,20 @@ import {
 import { Badge } from "@/components/shadcn/badge";
 import {
   EMPTY_VALUE,
-  STATUS_LABELS,
+  simStatusLabel,
 } from "./simInventoryShared";
 
-export function SimStatusBadge({ status }: { status: string }) {
-  const label = STATUS_LABELS[status] ?? status;
+export function SimStatusBadge({
+  status,
+  tenantId = null,
+}: {
+  status: string;
+  tenantId?: string | null;
+}) {
+  const label = simStatusLabel(
+    status,
+    tenantId,
+  );
   switch (status) {
     case "active":
       return <Badge className="bg-success/10 text-success border-success/30">{label}</Badge>;

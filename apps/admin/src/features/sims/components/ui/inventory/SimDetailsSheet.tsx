@@ -32,9 +32,10 @@ import {
 } from "./SimInventoryBadges";
 import {
   EMPTY_VALUE,
-  formatNgn,
+  formatMonthlyCost,
   getUsagePercentage,
   mapSimToRow,
+  NOT_REPORTED,
   PLAN_LABELS,
 } from "./simInventoryShared";
 
@@ -148,7 +149,12 @@ export function SimDetailsSheet({
             SIM Details
           </SheetTitle>
           <SheetDescription className="flex items-center gap-2">
-            {details && <SimStatusBadge status={details.status} />}
+            {details && (
+              <SimStatusBadge
+                status={details.status}
+                tenantId={details.tenantId}
+              />
+            )}
             <Badge variant="outline">{details?.carrier}</Badge>
             {details?.roaming && (
               <Badge className="bg-warning/10 text-warning">Roaming</Badge>
@@ -184,12 +190,21 @@ export function SimDetailsSheet({
               <div className="space-y-3">
                 <h4 className="font-medium text-sm text-muted-foreground">Usage</h4>
                 <div className="space-y-4">
-                  <UsageBar
-                    label="Data Usage"
-                    usage={details.dataUsage}
-                    limit={details.dataLimit}
-                    unit="MB"
-                  />
+                  {details.usageReportedAt === null
+                    ? (
+                        <div className="flex justify-between text-sm">
+                          <span>Data Usage</span>
+                          <span className="text-muted-foreground">{`${NOT_REPORTED} / ${details.dataLimit} MB`}</span>
+                        </div>
+                      )
+                    : (
+                        <UsageBar
+                          label="Data Usage"
+                          usage={details.dataUsage}
+                          limit={details.dataLimit}
+                          unit="MB"
+                        />
+                      )}
                   {details.smsLimit > 0 && (
                     <UsageBar
                       label="SMS Usage"
@@ -210,17 +225,17 @@ export function SimDetailsSheet({
                       strength={details.signalStrength}
                       status={details.status}
                     />
-                    <span>{details.signalStrength === null ? EMPTY_VALUE : `${details.signalStrength}%`}</span>
+                    <span>{details.signalStrength === null ? NOT_REPORTED : `${details.signalStrength}%`}</span>
                   </div>
                 </div>
-                <Field label="Network Type">{details.networkType ?? EMPTY_VALUE}</Field>
-                <Field label="Last Activity">{lastActivity ? formatRelative(lastActivity) : "Never"}</Field>
+                <Field label="Network Type">{details.networkType ?? NOT_REPORTED}</Field>
+                <Field label="Last Activity">{lastActivity ? formatRelative(lastActivity) : NOT_REPORTED}</Field>
               </Section>
 
               <Separator />
 
               <Section title="Billing">
-                <Field label="Monthly Cost"><span className="font-medium">{formatNgn(details.monthlyCost)}</span></Field>
+                <Field label="Monthly Cost"><span className="font-medium">{formatMonthlyCost(details.monthlyCost)}</span></Field>
                 <Field label="Activation Date">
                   {formatDate(
                     details.activationDate,
