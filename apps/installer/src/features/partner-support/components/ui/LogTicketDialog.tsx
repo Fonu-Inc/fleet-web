@@ -1,8 +1,7 @@
 import type {
-  SupportCategory, TicketAttachment, TicketPriority,
+  SupportCategory, TicketPriority,
 } from "@/features/partner-support/utils/support";
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
 import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
@@ -13,9 +12,11 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
 import { Textarea } from "@/components/shadcn/textarea";
-import { useTicketStore } from "@/features/partner-support/stores/ticketStore";
+import { RelatedInstallationSelect } from "@/features/partner-support/components/ui/RelatedInstallationSelect";
+import { TicketFilesInput } from "@/features/partner-support/components/ui/TicketFilesInput";
+import { useRaiseTicket } from "@/features/partner-support/hooks/useRaiseTicket";
 import {
-  DETAILS_PLACEHOLDER, filesToAttachments, OTHER_CATEGORY, SUPPORT_CATEGORIES, TICKET_PRIORITIES,
+  DETAILS_PLACEHOLDER, OTHER_CATEGORY, SUPPORT_CATEGORIES, TICKET_PRIORITIES,
 } from "@/features/partner-support/utils/support";
 
 /** My Tickets → Log Ticket: a short form to raise a ticket without the category walkthrough. */
@@ -25,7 +26,9 @@ export function LogTicketDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const createTicket = useTicketStore(s => s.createTicket);
+  const {
+    raise, pending,
+  } = useRaiseTicket();
   const [
     subject,
     setSubject,
@@ -47,9 +50,13 @@ export function LogTicketDialog({
     setMessage,
   ] = useState("");
   const [
-    attachments,
-    setAttachments,
-  ] = useState<TicketAttachment[]>([]);
+    jobId,
+    setJobId,
+  ] = useState<string | undefined>();
+  const [
+    files,
+    setFiles,
+  ] = useState<File[]>([]);
 
   const reset = () => {
     setSubject("");
@@ -57,28 +64,32 @@ export function LogTicketDialog({
     setOtherLabel("");
     setPriority("medium");
     setMessage("");
-    setAttachments([]);
+    setJobId(undefined);
+    setFiles([]);
   };
   const close = (next: boolean) => {
     if (!next)
       reset();
     onOpenChange(next);
   };
-  const ready = !!category && (category.id !== "other" || !!otherLabel.trim()) && !!subject.trim() && !!message.trim();
+  const ready = !!category && (category.id !== "other" || !!otherLabel.trim()) && subject.trim().length >= 3 && !!message.trim();
 
-  const submit = () => {
+  const submit = async () => {
     if (!category || !ready)
       return;
-    createTicket({
-      subject: subject.trim(),
-      description: message.trim(),
-      category: category.ticketCategory,
-      priority,
-      partnerCategory: category.id === "other" ? otherLabel.trim() || "Other" : category.label,
-      attachments,
-    });
-    toast.success("Ticket submitted to partner support.");
-    close(false);
+    const ok = await raise(
+      {
+        title: subject.trim(),
+        description: message.trim(),
+        category: category.id,
+        priority,
+        issueType: category.id === "other" ? otherLabel.trim() : undefined,
+        installationId: jobId,
+      },
+      files,
+    );
+    if (ok)
+      close(false);
   };
 
   return (
@@ -96,6 +107,7 @@ export function LogTicketDialog({
             <Input
               id="log-subject"
               value={subject}
+              maxLength={120}
               onChange={e => setSubject(e.target.value)}
               placeholder="Briefly describe what you need help with"
             />
@@ -164,16 +176,15 @@ export function LogTicketDialog({
               placeholder={DETAILS_PLACEHOLDER}
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="log-files">Attachments</Label>
-            <Input
-              id="log-files"
-              type="file"
-              multiple
-              accept="image/*,.pdf,.doc,.docx,.txt"
-              onChange={e => setAttachments(filesToAttachments(e.target.files))}
-            />
-          </div>
+          <RelatedInstallationSelect
+            value={jobId}
+            onChange={setJobId}
+          />
+          <TicketFilesInput
+            id="log-files"
+            files={files}
+            onChange={setFiles}
+          />
         </div>
         <DialogFooter>
           <Button
@@ -183,7 +194,7 @@ export function LogTicketDialog({
             Cancel
           </Button>
           <Button
-            disabled={!ready}
+            disabled={!ready || pending}
             onClick={submit}
           >
             Submit Ticket

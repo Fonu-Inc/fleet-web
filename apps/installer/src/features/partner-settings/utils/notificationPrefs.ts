@@ -1,8 +1,11 @@
+import type { PartnerNotificationPreferences } from "@truckmoov/api/auth/device-partner";
+import { SESSION_TIMEOUT_MINUTES } from "@truckmoov/api/auth";
+
 export type NotificationGroup = {
   title: string;
   description: string;
   items: {
-    key: string;
+    key: keyof PartnerNotificationPreferences;
     label: string;
     description: string;
   }[];
@@ -90,7 +93,7 @@ export const NOTIFICATION_GROUPS: NotificationGroup[] = [
       {
         key: "email",
         label: "Email alerts",
-        description: "Receive notifications by email.",
+        description: "Receive a digest email of new notifications, sent at most every 15 minutes.",
       },
       {
         key: "inPlatform",
@@ -101,35 +104,16 @@ export const NOTIFICATION_GROUPS: NotificationGroup[] = [
   },
 ];
 
-/** Everything on by default. */
-export const DEFAULT_NOTIFICATION_PREFS: Record<string, boolean> = Object.fromEntries(NOTIFICATION_GROUPS.flatMap(g => g.items.map(i => [
-  i.key,
-  true,
-])));
+const TIMEOUT_LABELS: Record<number, string> = {
+  15: "15 minutes",
+  30: "30 minutes",
+  60: "1 hour",
+  120: "2 hours",
+  240: "4 hours",
+  480: "8 hours",
+};
 
-export const SESSION_TIMEOUTS = [
-  {
-    value: "15",
-    label: "15 minutes",
-  },
-  {
-    value: "30",
-    label: "30 minutes",
-  },
-  {
-    value: "60",
-    label: "1 hour",
-  },
-  {
-    value: "120",
-    label: "2 hours",
-  },
-  {
-    value: "240",
-    label: "4 hours",
-  },
-  {
-    value: "480",
-    label: "8 hours",
-  },
-];
+export const SESSION_TIMEOUTS = SESSION_TIMEOUT_MINUTES.map(m => ({
+  value: String(m),
+  label: TIMEOUT_LABELS[m],
+}));
