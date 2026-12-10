@@ -129,10 +129,10 @@ describe(
             address: "Ibadan", latitude: 7.4, longitude: 3.9, contact_name: "Chi",
           },
           {
-            address: "Ore", latitude: 6.7, longitude: 4.8, contact_phone: "0801",
+            address: "Ore", latitude: 6.7, longitude: 4.8, contact_phone: "0801", kind: "pickup", group: "pair-2",
           },
           {
-            address: "Benin", latitude: 6.3, longitude: 5.6,
+            address: "Benin", latitude: 6.3, longitude: 5.6, kind: "delivery", group: "pair-2",
           },
         ]);
       },
