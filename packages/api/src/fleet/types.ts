@@ -70,6 +70,11 @@ export type VehiclesQuery = {
     type?: VehicleType
     yearFrom?: number
     yearTo?: number
+    /** Comma-separated vehicle ids, at most 100. */
+    ids?: string
+    /** With page or limit the server pages the list and returns meta. */
+    page?: number
+    limit?: number
   }
 }
 
@@ -1934,7 +1939,14 @@ import type { ServerResponse } from '../lib/types'
 // ─── Response envelopes ───────────────────────────────────────────────────────
 
 export type VehicleResponse = ServerResponse<Vehicle>
-export type VehicleListResponse = ServerResponse<Vehicle[]>
+export type VehicleListResponse = ServerResponse<Vehicle[]> & {
+  meta?: {
+    total: number
+    page: number
+    limit: number
+    totalPages: number
+  }
+}
 export type GeofenceResponse = ServerResponse<Geofence>
 export type GeofenceListResponse = ServerResponse<Geofence[]>
 export type VehicleSummaryResponse = ServerResponse<VehicleSummary>

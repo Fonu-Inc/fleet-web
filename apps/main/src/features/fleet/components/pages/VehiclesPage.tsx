@@ -2,13 +2,15 @@ import type { Vehicle as FleetApiVehicle } from "@truckmoov/api/fleet";
 import type { VehiclesFilterValue } from "@/features/fleet/components/ui/VehiclesFilterDialog";
 import type { Vehicle } from "@/types";
 import {
+  keepPreviousData, useQuery,
+} from "@tanstack/react-query";
+import {
   exportVehicles,
-
+  getVehiclesQueryOptions,
   useCreateVehicle,
   useDeleteVehicle,
   useFleetGroups,
   useUpdateVehicle,
-  useVehicles,
   useVehiclesSummary,
 } from "@truckmoov/api/fleet";
 import {
@@ -68,7 +70,7 @@ import {
   countActiveVehicleFilters,
 } from "@/features/fleet/components/ui/vehiclesFilter";
 import { VehiclesFilterDialog } from "@/features/fleet/components/ui/VehiclesFilterDialog";
-import { useClientPage } from "@/features/fleet/utils/useClientPage";
+import { FLEET_PAGE_SIZE } from "@/features/fleet/utils/useClientPage";
 import {
   toVehicleFormValue, toVehicleUpdate,
 } from "@/features/fleet/utils/vehicleForm";
@@ -193,9 +195,29 @@ export default function VehiclesPage() {
     yearTo: filterValue.yearEnabled && yearTo > 0 ? yearTo : undefined,
   };
 
+  const filterKey = JSON.stringify(vehicleQueryParams);
+  const [
+    pageState,
+    setPageState,
+  ] = useState({
+    page: 1, filterKey,
+  });
+  // A filter change goes back to the first page.
+  const page = pageState.filterKey === filterKey ? pageState.page : 1;
+  const setPage = (next: number) => setPageState({
+    page: next, filterKey,
+  });
   const {
     data: vehiclesResp, isLoading,
-  } = useVehicles({ params: vehicleQueryParams });
+  } = useQuery({
+    ...getVehiclesQueryOptions({
+      params: {
+        ...vehicleQueryParams, page, limit: FLEET_PAGE_SIZE,
+      },
+    }),
+    placeholderData: keepPreviousData,
+  });
+  const matchingTotal = vehiclesResp?.meta?.total ?? 0;
   const {
     data: vehiclesSummaryResp, isLoading: summaryLoading,
   } = useVehiclesSummary();
@@ -223,9 +245,6 @@ export default function VehiclesPage() {
     () => (selectedVehicle ? toVehicleFormValue(selectedVehicle) : null),
     [selectedVehicle],
   );
-
-  const filteredVehicles = vehicles;
-  const vehiclePage = useClientPage(filteredVehicles);
 
   const handleAddVehicle = async (newVehicle: Partial<Vehicle>) => {
     try {
@@ -291,20 +310,12 @@ export default function VehiclesPage() {
     }
   };
 
-  const localStatusCounts = {
-    all: vehicles.length,
-    active: vehicles.filter(v => v.status === "active").length,
-    inactive: vehicles.filter(v => v.status === "inactive").length,
-    maintenance: vehicles.filter(v => v.status === "maintenance").length,
-    decommissioned: vehicles.filter(v => v.status === "decommissioned").length,
-  };
-
   const statusCounts = {
-    all: vehiclesSummaryResp?.data?.total ?? localStatusCounts.all,
-    active: vehiclesSummaryResp?.data?.active ?? localStatusCounts.active,
-    inactive: vehiclesSummaryResp?.data?.inactive ?? localStatusCounts.inactive,
-    maintenance: vehiclesSummaryResp?.data?.maintenance ?? localStatusCounts.maintenance,
-    decommissioned: vehiclesSummaryResp?.data?.decommissioned ?? localStatusCounts.decommissioned,
+    all: vehiclesSummaryResp?.data?.total ?? 0,
+    active: vehiclesSummaryResp?.data?.active ?? 0,
+    inactive: vehiclesSummaryResp?.data?.inactive ?? 0,
+    maintenance: vehiclesSummaryResp?.data?.maintenance ?? 0,
+    decommissioned: vehiclesSummaryResp?.data?.decommissioned ?? 0,
   };
 
   const handleExportVehicles = async () => {
@@ -433,7 +444,7 @@ export default function VehiclesPage() {
                 <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
                   <Truck className="h-5 w-5 text-primary" />
                   Vehicles
-                  {isLoading ? <Skeleton className="h-4 w-8" /> : ` (${filteredVehicles.length})`}
+                  {isLoading ? <Skeleton className="h-4 w-8" /> : ` (${matchingTotal})`}
                 </h3>
                 <p className="text-sm text-muted-foreground mt-1">All vehicles in your fleet: registration, assigned driver, and operational status at a glance.</p>
               </div>
@@ -532,7 +543,7 @@ export default function VehiclesPage() {
                           </td>
                         </tr>
                       ))
-                    : filteredVehicles.length === 0
+                    : vehicles.length === 0
                       ? (
                           <tr>
                             <td
@@ -543,7 +554,7 @@ export default function VehiclesPage() {
                             </td>
                           </tr>
                         )
-                      : vehiclePage.pageRows.map((vehicle) => {
+                      : vehicles.map((vehicle) => {
                           const pct = vehicle.fuelLevelPercent;
                           return (
                             <tr
@@ -649,10 +660,10 @@ export default function VehiclesPage() {
               </table>
             </div>
             <FleetTablePager
-              page={vehiclePage.page}
-              pageSize={vehiclePage.pageSize}
-              total={vehiclePage.total}
-              onPageChange={vehiclePage.setPage}
+              page={page}
+              pageSize={FLEET_PAGE_SIZE}
+              total={matchingTotal}
+              onPageChange={setPage}
             />
           </div>
         </div>
