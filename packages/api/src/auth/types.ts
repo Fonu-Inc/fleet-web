@@ -5645,6 +5645,7 @@ export type SystemTenantAuditLogResponse = ServerResponse<{
 
 export type SystemOnboardingApplicationsSummary = {
   total: number
+  notSubmitted: number
   pendingReview: number
   approved: number
   rejected: number

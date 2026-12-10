@@ -51,6 +51,7 @@ export type { Decision } from "@/shared/utils/applicationDecision";
 export { toDecision } from "@/shared/utils/applicationDecision";
 
 export const DECISIONS: Decision[] = [
+  "not_submitted",
   "pending",
   "approved",
   "more_info",
@@ -64,7 +65,9 @@ export function decisionLabel(d: Decision) {
       ? "Rejected"
       : d === "more_info"
         ? "More information needed"
-        : "Pending review";
+        : d === "not_submitted"
+          ? "Not submitted"
+          : "Pending review";
 }
 
 export type SectionKey = "business" | "fleet" | "documents";

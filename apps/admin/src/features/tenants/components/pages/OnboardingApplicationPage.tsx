@@ -94,7 +94,7 @@ import { PageTitle } from "@/shared/components/layout/PageTitle";
 import { useBackOfficePersona } from "@/shared/hooks/useBackOfficePersona";
 import { backOfficeAccess } from "@/shared/utils/backOffice";
 
-type DialogKind = Exclude<Decision, "pending">;
+type DialogKind = Exclude<Decision, "pending" | "not_submitted">;
 
 /** Fleetflow's applicationFormSections, filled from the live application. */
 function applicationFormSections(app: SystemOnboardingApplicationDetail) {

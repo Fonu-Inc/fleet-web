@@ -96,6 +96,7 @@ export function TenantOnboardingPanel() {
       const count = (decision: string) => applications.filter(a => toDecision(a.status) === decision).length;
       return {
         total: applications.length,
+        notSubmitted: count("not_submitted"),
         pendingReview: count("pending"),
         approved: count("approved"),
         changesRequested: count("more_info"),
@@ -299,6 +300,7 @@ export function TenantOnboardingPanel() {
                             </TableCell>
                             <TableCell className="text-sm text-muted-foreground">
                               <span className="block whitespace-nowrap">
+                                {a.submittedAt ? "" : "Started "}
                                 {formatWithPattern(
                                   submitted,
                                   "dd MMM yyyy",
@@ -376,10 +378,16 @@ export function TenantOnboardingPanel() {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-5">
+      <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
         <StatCard
           title="Total Applications"
           value={summary?.total ?? "-"}
+          icon={FileText}
+          loading={summaryLoading}
+        />
+        <StatCard
+          title="Not Submitted"
+          value={summary?.notSubmitted ?? "-"}
           icon={FileText}
           loading={summaryLoading}
         />
