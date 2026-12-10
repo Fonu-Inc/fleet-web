@@ -78,7 +78,6 @@ import {
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
 import { useBackOfficeTenants } from "@/shared/hooks/useBackOfficeScope";
-import { useSupportPartnerStore } from "@/shared/stores/supportPartnerStore";
 import { statusToneClass } from "@/shared/utils/statusTone";
 
 const tenantFilterFields: FilterField[] = [
@@ -157,7 +156,6 @@ export default function TenantsPage() {
   const {
     access, tenants: scopedTenants,
   } = useBackOfficeTenants();
-  const assignments = useSupportPartnerStore(s => s.assignments);
   const [
     partnerTarget,
     setPartnerTarget,
@@ -465,7 +463,7 @@ export default function TenantsPage() {
                 {access.canAssignPartners && normalizeStatus(tenant.status) !== "suspended" && tenantTypeOf(tenant) !== "OWNER_OPERATOR" && (
                   <DropdownMenuItem onClick={() => setPartnerTarget(tenant)}>
                     <Users className="h-4 w-4 mr-2" />
-                    {assignments[tenant.id] ? "Change support partner" : "Assign support partner"}
+                    {tenant.supportPartner ? "Change support partner" : "Assign support partner"}
                   </DropdownMenuItem>
                 )}
                 {access.canManageAccounts && (normalizeStatus(tenant.status) === "suspended"

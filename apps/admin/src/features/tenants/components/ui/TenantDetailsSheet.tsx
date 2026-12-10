@@ -86,7 +86,7 @@ import {
   tenantTypeOf,
 } from "@/features/tenants/utils/tenants";
 import { RaiseTicketDialog } from "@/shared/components/ui/RaiseTicketDialog";
-import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
+import { useBackOfficePersona } from "@/shared/hooks/useBackOfficePersona";
 import { backOfficeAccess } from "@/shared/utils/backOffice";
 import { TerminateTenantDialog } from "./TerminateTenantDialog";
 
@@ -225,7 +225,7 @@ export function TenantDetailsSheet({
     setAuditFilters,
   ] = useState<FilterValues>({});
   const updateStatusMutation = useUpdateTenantStatus();
-  const access = backOfficeAccess(useBackOfficeStore(s => s.persona));
+  const access = backOfficeAccess(useBackOfficePersona());
   const [
     raiseOpen,
     setRaiseOpen,
@@ -519,6 +519,7 @@ export function TenantDetailsSheet({
                     customer={{
                       id: tenant.id,
                       name: tenant.businessInfo?.companyName || company?.companyName || tenant.name,
+                      supportPartner: tenant.supportPartner,
                     }}
                   />
                 )}
