@@ -18,7 +18,6 @@ import {
 } from "@/components/shadcn/alert";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { Switch } from "@/components/shadcn/switch";
-import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 
 type PreferenceRow = {
   key: keyof NotificationPreferences;
@@ -29,19 +28,19 @@ type PreferenceRow = {
 
 const ALERT_PREFERENCES: PreferenceRow[] = [
   {
-    key: "jobAssignment", label: "Job Assignments", description: "When new jobs are assigned to drivers",
+    key: "jobAssignment", label: "Job Assignments", description: "When a job is assigned or a job offer arrives",
   },
   {
-    key: "jobCompletion", label: "Job Completions", description: "When jobs are marked as completed",
+    key: "jobCompletion", label: "Job Completions & Cancellations", description: "When jobs are delivered or cancelled",
   },
   {
-    key: "incidentAlerts", label: "Driver Alerts", description: "SOS signals and emergency notifications",
+    key: "incidentAlerts", label: "Vehicle & Driver Alerts", description: "Safety, device and SOS alerts of medium severity or higher",
   },
   {
-    key: "maintenanceReminders", label: "Maintenance Reminders", description: "Upcoming vehicle maintenance schedules",
+    key: "maintenanceReminders", label: "Maintenance Reminders", description: "Due and overdue maintenance reminder emails",
   },
   {
-    key: "fuelAlerts", label: "Fuel Alerts", description: "Low fuel warnings and refueling events",
+    key: "fuelAlerts", label: "Fuel Alerts", description: "Sudden fuel drops reported by trackers",
   },
   {
     key: "geofenceAlerts", label: "Geofence Alerts", description: "When vehicles enter or exit zones",
@@ -50,13 +49,13 @@ const ALERT_PREFERENCES: PreferenceRow[] = [
 
 const DELIVERY_CHANNELS: PreferenceRow[] = [
   {
-    key: "emailDigest", label: "Email Digest", description: "Daily summary of all activities", icon: Mail,
+    key: "emailDigest", label: "Email Digest", description: "A daily email summarising yesterday's activity", icon: Mail,
   },
   {
-    key: "smsAlerts", label: "SMS Alerts", description: "Critical alerts via SMS", icon: Phone,
+    key: "smsAlerts", label: "SMS Alerts", description: "High and critical alerts by SMS to your profile phone number", icon: Phone,
   },
   {
-    key: "pushAlerts", label: "Push Notifications", description: "Real-time browser notifications", icon: Bell,
+    key: "pushAlerts", label: "Push Notifications", description: "Real-time notifications in the FleetPro mobile app", icon: Bell,
   },
 ];
 
@@ -99,18 +98,7 @@ function LoadingPanel() {
   );
 }
 
-// Owner-operators have no jobs or drivers, so the design app drops these alerts for them.
-const NOT_FOR_OWNER_OPERATORS = new Set([
-  "jobAssignment",
-  "jobCompletion",
-  "incidentAlerts",
-]);
-
 export function NotificationPreferencesPanel() {
-  const ownerOperatorAccount = useIsOwnerOperatorAccount();
-  const alertPreferences = ownerOperatorAccount
-    ? ALERT_PREFERENCES.filter(row => !NOT_FOR_OWNER_OPERATORS.has(row.key))
-    : ALERT_PREFERENCES;
   const preferencesQuery = useQuery(getNotificationPreferencesQueryOptions());
   const updateMutation = useUpdateNotificationPreferences();
   const serverPreferences = preferencesQuery.data?.data.notificationPreferences;
@@ -202,7 +190,7 @@ export function NotificationPreferencesPanel() {
           <h3 className={CARD_TITLE}>Alert Preferences</h3>
           <p className="text-sm text-muted-foreground">Choose which events trigger notifications</p>
         </div>
-        <div className={CARD_CONTENT}>{renderRows(alertPreferences)}</div>
+        <div className={CARD_CONTENT}>{renderRows(ALERT_PREFERENCES)}</div>
       </div>
 
       <div className={CARD}>
