@@ -99,6 +99,7 @@ import type {
   DriverImportColumnsResponse,
   DriversFiltersResponse,
   DriversSummaryResponse,
+  DriverLicenceSummaryResponse,
   FleetDriver,
   FleetDriverListResponse,
   FleetDriverResponse,
@@ -677,7 +678,7 @@ export async function getDrivers(payload?: DriversQuery) {
 export async function getAllDrivers(payload?: DriversQuery) {
   const drivers: FleetDriver[] = []
   for (let page = 1, totalPages = 1; page <= totalPages; page++) {
-    const { data } = await axiosInstance.get<FleetDriverListResponse & { meta?: { totalPages: number } }>(
+    const { data } = await axiosInstance.get<FleetDriverListResponse>(
       '/fleet/drivers',
       { params: { ...payload?.params, page, limit: 100 } },
     )
@@ -734,6 +735,11 @@ export async function updateDriverContactChannels({ id, data }: UpdateDriverCont
 
 export async function getDriversSummary() {
   const { data } = await axiosInstance.get<DriversSummaryResponse>('/fleet/drivers/summary')
+  return data
+}
+
+export async function getDriverLicenceSummary() {
+  const { data } = await axiosInstance.get<DriverLicenceSummaryResponse>('/fleet/drivers/licences/summary')
   return data
 }
 

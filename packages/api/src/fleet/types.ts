@@ -498,7 +498,22 @@ export type DriversSummary = {
   available: number
   offline: number
   suspended: number
+  /** Drivers with a job under way now. */
+  onJob: number
   allowance?: VehicleAllowance | null
+}
+
+export type DriverLicenceState = 'valid' | 'expiring' | 'expired' | 'unknown'
+
+/** GET /fleet/drivers/licences/summary. complianceRate is valid over drivers with an expiry on file; null when none has one. */
+export type DriverLicenceSummary = {
+  total: number
+  valid: number
+  expiring: number
+  expired: number
+  noExpiry: number
+  complianceRate: number | null
+  expiringWithinDays: number
 }
 
 // § 3
@@ -598,6 +613,8 @@ export type DriverDetail = {
     preferredChannel: string
     /** Assigned jobs that were not cancelled. */
     totalTrips: number
+    /** Assigned jobs that were delivered. */
+    completedTrips: number
   }
   header: {
     behaviorScore: number | null
@@ -790,6 +807,7 @@ export type RecommendDriversQuery = {
     /** Tonnes. Prefer requiredWeightKg, which wins when both are sent. */
     requiredCapacity?: number
     requiredWeightKg?: number
+    requiredVolumeM3?: number
     vehicleType?: VehicleType
     pickupLat?: number
     pickupLng?: number
@@ -800,6 +818,7 @@ export type RecommendDriversQuery = {
 export type RecommendVehiclesQuery = {
   params?: {
     requiredWeightKg?: number
+    requiredVolumeM3?: number
     vehicleType?: VehicleType
     fuelType?: string
     pickupLat?: number
@@ -819,6 +838,7 @@ export type RecommendedVehicle = {
   fuelType: string | null
   status: string
   capacityWeightKg: number | null
+  capacityVolumeM3: number | null
   available: boolean
   unavailableReason: string | null
   score: number
@@ -830,6 +850,11 @@ export type RecommendedVehicle = {
 export type RecommendedDriver = {
   driverId: string
   driverName: string
+  phone: string | null
+  /** 30-day behaviour score, as on the roster; null when unscored. */
+  behaviorScore: number | null
+  /** Assigned jobs that were delivered. */
+  completedTrips: number
   status: string
   assignedVehicleId: string | null
   vehicle: {
@@ -1367,8 +1392,16 @@ export type FleetDriver = {
   // TRU-FE-3 § 1 — server-driven enrichment fields. Null on legacy rows / no telemetry.
   behaviorScore?: number | null
   scoreBand?: DriverScoreBand | null
+  /** Assigned jobs that were not cancelled. */
   trips?: number | null
+  /** Assigned jobs that were delivered; tripBand bands this count. */
+  completedTrips?: number
   tripBand?: DriverTripBand | null
+  /** True while one of the driver's jobs is under way (en-route, arrived or loaded). */
+  onJob?: boolean
+  /** Negative once lapsed, null with no expiry on file. Same rule as the detail endpoint. */
+  licenseDaysUntilExpiry?: number | null
+  licenseState?: DriverLicenceState
   preferredChannel?: DriverCommunicationPreference | null
   performanceScore?: number | null
   createdAt: string
@@ -1954,7 +1987,14 @@ export type GeofenceResponse = ServerResponse<Geofence>
 export type GeofenceListResponse = ServerResponse<Geofence[]>
 export type VehicleSummaryResponse = ServerResponse<VehicleSummary>
 export type FleetDriverResponse = ServerResponse<FleetDriver>
-export type FleetDriverListResponse = ServerResponse<FleetDriver[]>
+export type FleetDriverListResponse = ServerResponse<FleetDriver[]> & {
+  meta?: {
+    total: number
+    page: number
+    limit: number
+    totalPages: number
+  }
+}
 export type FleetDeviceResponse = ServerResponse<FleetDevice>
 export type FleetDeviceListResponse = ServerResponse<FleetDevice[]> & {
   meta?: {
@@ -2058,6 +2098,7 @@ export type BulkVehicleImportResponse = ServerResponse<BulkImportResult<Vehicle>
 export type BulkDriverImportResponse = ServerResponse<BulkImportResult<FleetDriver>>
 // TRU-FE-3 pre-wire response envelopes.
 export type DriversSummaryResponse = ServerResponse<DriversSummary>
+export type DriverLicenceSummaryResponse = ServerResponse<DriverLicenceSummary>
 export type DriversFiltersResponse = ServerResponse<DriversFilters>
 export type DriverConsentResponse = ServerResponse<DriverConsent>
 export type DriverConsentEntryResponse = ServerResponse<DriverConsentEntry>

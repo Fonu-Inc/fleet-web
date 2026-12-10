@@ -95,8 +95,8 @@ export function useJobs(payload?: JobsQuery, options?: PollingOptions) {
   return useQuery({ ...getJobsQueryOptions(payload), refetchInterval: options?.refetchInterval })
 }
 
-export function useJobsSummary() {
-  return useQuery(getJobsSummaryQueryOptions())
+export function useJobsSummary(options?: PollingOptions) {
+  return useQuery({ ...getJobsSummaryQueryOptions(), refetchInterval: options?.refetchInterval })
 }
 
 export function useJob(jobId: string, options?: PollingOptions) {

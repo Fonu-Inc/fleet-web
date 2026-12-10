@@ -31,8 +31,11 @@ export type JobsQuery = {
     weight_to?: number
     amount_from?: number
     amount_to?: number
-    /** YYYY-MM-DD */
+    /** YYYY-MM-DD, matched on the UTC day. Prefer deadline_from / deadline_to for a local day. */
     deadline?: string
+    /** RFC3339 instants bounding the deadline, inclusive. */
+    deadline_from?: string
+    deadline_to?: string
     /** 1-based; default 1. */
     page?: number
     /** Default 20, at most 100. */

@@ -75,6 +75,7 @@ import {
   getDrivers,
   getDriversFilters,
   getDriversSummary,
+  getDriverLicenceSummary,
   markGeofenceAlertsRead,
   patchDriverConsent,
   reinstateDriver,
@@ -289,6 +290,7 @@ export const FLEET_QUERY_KEY = {
   // TRU-FE-3 pre-wire query keys.
   driversRoot: ['fleet', 'drivers'],
   driversSummary: ['fleet', 'driversSummary'],
+  driverLicenceSummary: ['fleet', 'driverLicenceSummary'],
   driversFilters: ['fleet', 'driversFilters'],
   driverImportColumns: ['fleet', 'driverImportColumns'],
   driverConsent: (id: string) => ['fleet', 'driver', id, 'consent'],
@@ -589,6 +591,12 @@ export function getDriversSummaryQueryOptions() {
   return queryOptions({
     queryKey: FLEET_QUERY_KEY.driversSummary,
     queryFn: getDriversSummary,
+  })
+}
+export function getDriverLicenceSummaryQueryOptions() {
+  return queryOptions({
+    queryKey: FLEET_QUERY_KEY.driverLicenceSummary,
+    queryFn: getDriverLicenceSummary,
   })
 }
 export function getDriversFiltersQueryOptions() {
@@ -1162,6 +1170,7 @@ export function useDriver(id: string) {
 
 // TRU-FE-3 pre-wire hooks (queries).
 export function useDriversSummary() { return useQuery(getDriversSummaryQueryOptions()) }
+export function useDriverLicenceSummary() { return useQuery(getDriverLicenceSummaryQueryOptions()) }
 export function useDriversFilters() { return useQuery(getDriversFiltersQueryOptions()) }
 export function useDriverImportColumns() { return useQuery(getDriverImportColumnsQueryOptions()) }
 export function useDriverConsent(id: string) { return useQuery(getDriverConsentQueryOptions(id)) }
@@ -1178,6 +1187,7 @@ export function useDriverFatigueById(id: string) { return useQuery(getDriverFati
 function invalidateDriverRoots(id?: string) {
   queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driversRoot })
   queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driversSummary })
+  queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driverLicenceSummary })
   if (id)
     queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driver(id) })
 }
@@ -1666,37 +1676,28 @@ export function useUnassignDevice() {
 export function useCreateDriver() {
   return useMutation({
     mutationFn: createDriver,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.drivers() })
-    },
+    onSuccess: () => invalidateDriverRoots(),
   })
 }
 
 export function useUpdateDriver() {
   return useMutation({
     mutationFn: updateDriver,
-    onSuccess: (_, { id }) => {
-      queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.drivers() })
-      queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driver(id) })
-    },
+    onSuccess: (_, { id }) => invalidateDriverRoots(id),
   })
 }
 
 export function useDeleteDriver() {
   return useMutation({
     mutationFn: deleteDriver,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.drivers() })
-    },
+    onSuccess: () => invalidateDriverRoots(),
   })
 }
 
 export function useImportDrivers() {
   return useMutation({
     mutationFn: importDrivers,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.drivers() })
-    },
+    onSuccess: () => invalidateDriverRoots(),
   })
 }
 
