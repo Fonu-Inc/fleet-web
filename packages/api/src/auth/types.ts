@@ -919,6 +919,7 @@ export type UpdateUserStatusPayload = {
 export type OrganizationBrandingSettings = {
   organizationName?: string
   contactEmail?: string
+  billingEmail?: string | null
   phoneNumber?: string
   address?: string
   logoUrl?: string
@@ -942,10 +943,20 @@ export type OrganizationDefaultSettings = {
   weekStartsOn?: string
 }
 
+/** Idle timeout in minutes: the organisation's own, null to follow the platform. */
+export type OrganizationSecuritySettings = {
+  sessionTimeoutMinutes: number | null
+  /** The platform's timeout; the organisation cannot set a longer one. */
+  platformSessionTimeoutMinutes?: number | null
+  /** The one that applies: the lower of the two. */
+  effectiveSessionTimeoutMinutes?: number | null
+}
+
 export type UpdateOrgSettingsPayload = {
   data: {
     branding?: Partial<OrganizationBrandingSettings>
     defaults?: Partial<OrganizationDefaultSettings>
+    security?: { sessionTimeoutMinutes: number | null }
   }
 }
 
@@ -3282,6 +3293,7 @@ export type OrgSettingsData = {
   tenantId: string
   branding?: OrganizationBrandingSettings
   defaults?: OrganizationDefaultSettings
+  security?: OrganizationSecuritySettings
 }
 
 export type OrganizationSettingsResponse = ServerResponse<OrgSettingsData>
