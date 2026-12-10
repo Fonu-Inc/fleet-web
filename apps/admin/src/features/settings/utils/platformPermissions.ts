@@ -57,6 +57,9 @@ const RESOURCES: Record<string, {
   devices: {
     label: "Devices", description: "Device inventory and provisioning",
   },
+  device_requests: {
+    label: "Device Requests", description: "Customers' device provisioning requests",
+  },
   sims: {
     label: "SIMs", description: "SIM inventory and bundles",
   },
