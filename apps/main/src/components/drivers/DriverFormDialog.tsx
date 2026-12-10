@@ -1,6 +1,4 @@
-import type {
-  DriverCommunicationPreference, DriverStatus,
-} from "@truckmoov/api/fleet";
+import type { DriverCommunicationPreference } from "@truckmoov/api/fleet";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toDateParam } from "@truckmoov/app-core/utils/time-utils";
 import { useEffect } from "react";
@@ -27,10 +25,13 @@ const driverSchema = z.object({
     2,
     "Last name required",
   ).max(50),
-  phone: z.string().min(
-    10,
+  phone: z.string().max(20).refine(
+    value => value.replace(
+      /\D/g,
+      "",
+    ).length >= 10,
     "Phone must be at least 10 digits",
-  ).max(20),
+  ),
   email: z.string().email("Invalid email").optional().or(z.literal("")),
   licenseNumber: z.string().min(
     5,
@@ -45,7 +46,6 @@ const driverSchema = z.object({
     "available",
     "offline",
     "suspended",
-    "inactive",
   ]),
   communicationPreference: z.enum([
     "whatsapp",
@@ -63,7 +63,7 @@ type DriverFormDriver = {
   email?: string | null;
   licenseNumber: string;
   licenseExpiry?: string | Date | null;
-  status?: DriverStatus;
+  status?: DriverFormData["status"];
   communicationPreference?: DriverCommunicationPreference;
 };
 
@@ -274,11 +274,10 @@ export function DriverFormDialog({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="active">Active (On Job)</SelectItem>
+                        <SelectItem value="active">Active</SelectItem>
                         <SelectItem value="available">Available</SelectItem>
                         <SelectItem value="offline">Offline</SelectItem>
                         <SelectItem value="suspended">Suspended</SelectItem>
-                        <SelectItem value="inactive">Inactive</SelectItem>
                       </SelectContent>
                     </Select>
                     <FormMessage />
