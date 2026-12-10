@@ -86,6 +86,17 @@ const healthTone: Record<DeviceHealth, string> = {
   unknown: "text-muted-foreground",
 };
 
+/** Five-minute averages: 288 points that cover the whole 24h. */
+const TELEMETRY_BUCKET_SECONDS = 300;
+
+function qualityTone(pct: number) {
+  return pct >= 90 ? "text-success" : pct >= 50 ? "text-warning" : "text-destructive";
+}
+
+function healthLabel(health: DeviceHealth) {
+  return health === "degraded" ? "Offline" : health === "unknown" ? "Unknown" : health === "online" ? "Online" : "Offline";
+}
+
 function formatSeconds(seconds: number | null | undefined) {
   if (seconds == null)
     return "-";
@@ -108,7 +119,11 @@ export function DeviceDetailsSheet({
   const deviceId = device?.id ?? "";
   const overviewQuery = useDeviceOverview(deviceId);
   const connectivityQuery = useDeviceConnectivity(deviceId);
-  const telemetryQuery = useDeviceTelemetry(deviceId);
+  const telemetryQuery = useDeviceTelemetry(
+    deviceId,
+    undefined,
+    TELEMETRY_BUCKET_SECONDS,
+  );
   const firmwareQuery = useDeviceFirmware(deviceId);
 
   if (!device)
@@ -119,8 +134,7 @@ export function DeviceDetailsSheet({
   const telemetry = telemetryQuery.data;
   const firmware = firmwareQuery.data;
 
-  // Overview values prefer the live endpoint, fall back to the prop while loading.
-  const status = overview?.health ?? device.status;
+  const health: DeviceHealth = overview?.health ?? connectivity?.health ?? "unknown";
   const lastSeen = device.last_seen ?? (device.lastSeen?.toISOString() ?? null);
   const signalStrength = device.signalStrength;
   const batteryLevel = device.batteryLevel;
@@ -145,16 +159,12 @@ export function DeviceDetailsSheet({
           <DialogTitle className="flex items-center gap-3">
             <div className={cn(
               "flex h-12 w-12 items-center justify-center rounded-xl",
-              status === "active" || status === "assigned"
-                ? "bg-success/10"
-                : "bg-secondary",
+              health === "online" ? "bg-success/10" : "bg-secondary",
             )}
             >
               <Cpu className={cn(
                 "h-6 w-6",
-                status === "active" || status === "assigned"
-                  ? "text-success"
-                  : "text-muted-foreground",
+                healthTone[health],
               )}
               />
             </div>
@@ -197,14 +207,14 @@ export function DeviceDetailsSheet({
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <p className="text-sm text-muted-foreground">Status</p>
-                      <Badge className={cn(
-                        "mt-1",
-                        status === "active" && "bg-success hover:bg-success",
-                        status === "assigned" && "bg-primary hover:bg-primary",
-                        status === "faulty" && "bg-destructive hover:bg-destructive",
-                      )}
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "mt-1",
+                          healthTone[health],
+                        )}
                       >
-                        {status}
+                        {healthLabel(health)}
                       </Badge>
                     </div>
                     <div>
@@ -217,63 +227,84 @@ export function DeviceDetailsSheet({
                 </CardContent>
               </Card>
 
-              {(signalStrength != null || batteryLevel != null) && (
-                <Card>
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-sm font-medium">Device Health</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    {signalStrength != null && (
-                      <div className="space-y-2">
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm font-medium">Device Health</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {signalStrength == null
+                    ? (
                         <div className="flex items-center justify-between text-sm">
                           <div className="flex items-center gap-2">
                             <Signal className="h-4 w-4 text-muted-foreground" />
                             <span>Signal Strength</span>
                           </div>
-                          <span className={cn(
-                            "font-medium",
-                            signalStrength > 70
-                              ? "text-success"
-                              : signalStrength > 40 ? "text-warning" : "text-destructive",
-                          )}
-                          >
-                            {signalStrength}
-                            %
-                          </span>
+                          <span className="text-muted-foreground">-</span>
                         </div>
-                        <Progress
-                          value={signalStrength}
-                          className="h-2"
-                        />
-                      </div>
-                    )}
-                    {batteryLevel != null && (
-                      <div className="space-y-2">
+                      )
+                    : (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between text-sm">
+                            <div className="flex items-center gap-2">
+                              <Signal className="h-4 w-4 text-muted-foreground" />
+                              <span>Signal Strength</span>
+                            </div>
+                            <span className={cn(
+                              "font-medium",
+                              signalStrength > 70
+                                ? "text-success"
+                                : signalStrength > 40 ? "text-warning" : "text-destructive",
+                            )}
+                            >
+                              {signalStrength}
+                              %
+                            </span>
+                          </div>
+                          <Progress
+                            value={signalStrength}
+                            className="h-2"
+                          />
+                        </div>
+                      )}
+                  {batteryLevel == null
+                    ? (
                         <div className="flex items-center justify-between text-sm">
                           <div className="flex items-center gap-2">
                             <Battery className="h-4 w-4 text-muted-foreground" />
                             <span>Battery Level</span>
                           </div>
-                          <span className={cn(
-                            "font-medium",
-                            batteryLevel > 50
-                              ? "text-success"
-                              : batteryLevel > 20 ? "text-warning" : "text-destructive",
-                          )}
-                          >
-                            {batteryLevel}
-                            %
-                          </span>
+                          <span className="text-muted-foreground">-</span>
                         </div>
-                        <Progress
-                          value={batteryLevel}
-                          className="h-2"
-                        />
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              )}
+                      )
+                    : (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between text-sm">
+                            <div className="flex items-center gap-2">
+                              <Battery className="h-4 w-4 text-muted-foreground" />
+                              <span>Battery Level</span>
+                            </div>
+                            <span className={cn(
+                              "font-medium",
+                              batteryLevel > 50
+                                ? "text-success"
+                                : batteryLevel > 20 ? "text-warning" : "text-destructive",
+                            )}
+                            >
+                              {batteryLevel}
+                              %
+                            </span>
+                          </div>
+                          <Progress
+                            value={batteryLevel}
+                            className="h-2"
+                          />
+                        </div>
+                      )}
+                  {(signalStrength == null || batteryLevel == null) && (
+                    <p className="text-xs text-muted-foreground">&quot;-&quot; means this tracker does not report the value.</p>
+                  )}
+                </CardContent>
+              </Card>
 
               <Card>
                 <CardHeader className="pb-3">
@@ -343,7 +374,7 @@ export function DeviceDetailsSheet({
                             ],
                             [
                               "Data Usage",
-                              `${sim.dataUsage} / ${sim.dataLimit} GB`,
+                              `${Number(sim.dataUsage ?? 0).toFixed(2)} / ${Number(sim.dataLimit ?? 0).toFixed(2)} GB`,
                             ],
                             [
                               "SIM Status",
@@ -404,7 +435,7 @@ export function DeviceDetailsSheet({
                         )}
                       >
                         {connectivity.health === "online" ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-                        {connectivity.health}
+                        {connectivity.health ? healthLabel(connectivity.health) : "-"}
                       </Badge>
                       {connectivity.health === "offline" && (
                         <p className="mt-3 text-sm text-muted-foreground">
@@ -430,12 +461,12 @@ export function DeviceDetailsSheet({
                         <p className="text-xs text-muted-foreground flex items-center gap-1.5">
                           <Activity className="h-3.5 w-3.5" />
                           {" "}
-                          Last Health Check
+                          {connectivity.last_health_check?.result ? `${healthLabel(connectivity.last_health_check.result)} since` : "Status since"}
                         </p>
                         <p className="text-sm font-medium mt-1">
                           {connectivity.last_health_check?.at
-                            ? `${formatRelative(connectivity.last_health_check.at)} (${connectivity.last_health_check.result})`
-                            : "Pending"}
+                            ? `${connectivity.last_health_check.at_least ? "at least " : ""}${formatRelative(connectivity.last_health_check.at)}`
+                            : "-"}
                         </p>
                       </div>
                     </div>
@@ -444,25 +475,21 @@ export function DeviceDetailsSheet({
                       <p className="text-xs text-muted-foreground mb-3">Heartbeat Configuration</p>
                       <div className="grid grid-cols-3 gap-3">
                         <div className="rounded-lg bg-secondary/50 p-3 text-center">
-                          <p className="text-xs text-muted-foreground">Expected</p>
+                          <p className="text-xs text-muted-foreground">Expected every</p>
                           <p className="text-sm font-semibold mt-1">
-                            {connectivity.status_timeout_seconds}
-                            s
+                            {formatSeconds(connectivity.heartbeat?.expected_interval_seconds)}
                           </p>
                         </div>
                         <div className="rounded-lg bg-warning/10 p-3 text-center">
                           <p className="text-xs text-warning">Online ≤</p>
-                          {/* ponytail: online threshold not in API, derived as 3× reporting interval; use a real field if the backend adds one */}
                           <p className="text-sm font-semibold mt-1 text-warning">
-                            {connectivity.heartbeat.online_threshold_seconds}
-                            s
+                            {formatSeconds(connectivity.heartbeat?.online_threshold_seconds)}
                           </p>
                         </div>
                         <div className="rounded-lg bg-destructive/10 p-3 text-center">
                           <p className="text-xs text-destructive">Offline &gt;</p>
                           <p className="text-sm font-semibold mt-1 text-destructive">
-                            {connectivity.heartbeat.offline_threshold_seconds}
-                            s
+                            {formatSeconds(connectivity.heartbeat?.offline_threshold_seconds)}
                           </p>
                         </div>
                       </div>
@@ -564,7 +591,7 @@ export function DeviceDetailsSheet({
                             </CardHeader>
                             <CardContent className="space-y-3">
                               <div className="flex justify-between text-sm">
-                                <span className="text-muted-foreground">Today's Records</span>
+                                <span className="text-muted-foreground">Records (last 24h)</span>
                                 <span className="font-medium">{telemetry.aggregates_24h.sample_count.toLocaleString()}</span>
                               </div>
                               <div className="flex justify-between text-sm">
@@ -573,7 +600,11 @@ export function DeviceDetailsSheet({
                               </div>
                               <div className="flex justify-between text-sm">
                                 <span className="text-muted-foreground">Data Quality</span>
-                                <span className="font-medium text-success">
+                                <span className={cn(
+                                  "font-medium",
+                                  qualityTone(telemetry.aggregates_24h.data_quality_pct),
+                                )}
+                                >
                                   {telemetry.aggregates_24h.data_quality_pct}
                                   %
                                 </span>

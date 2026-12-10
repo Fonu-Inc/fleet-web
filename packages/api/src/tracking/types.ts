@@ -49,9 +49,12 @@ export type DeviceConnectivity = {
     offline_threshold_seconds?: number
     expected_interval_seconds?: number | null
   }
+  /** When the device entered its current health, from telemetry gaps. */
   last_health_check?: {
     at?: string
     result?: DeviceHealth
+    /** The device has been in this state at least since `at`; no earlier gap was found in the lookback. */
+    at_least?: boolean
   }
 }
 
@@ -170,6 +173,8 @@ export type PublishTrackingAlertResponse = {
 export type DeviceTelemetryQuery = {
   deviceId: string
   limit?: number
+  /** Seconds per history bucket (60 to 3600): history then averages each bucket over the whole 24h. */
+  bucket?: number
 }
 
 export type VehicleLocationHistoryQuery = {

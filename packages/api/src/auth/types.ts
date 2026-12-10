@@ -3655,6 +3655,8 @@ export type SimsQuery = {
     search?: string
     status?: string
     operators?: string[]
+    /** Only the SIMs in these devices, at most 100. */
+    deviceIds?: string[]
     page?: number
     limit?: number
     format?: SimExportFormat

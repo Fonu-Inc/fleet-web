@@ -20,7 +20,7 @@ export type * from './types'
 export const TRACKING_QUERY_KEY = {
   deviceOverview: (deviceId: string) => ['tracking', 'device', deviceId, 'overview'],
   deviceConnectivity: (deviceId: string) => ['tracking', 'device', deviceId, 'connectivity'],
-  deviceTelemetry: (deviceId: string, limit?: number) => ['tracking', 'device', deviceId, 'telemetry', limit],
+  deviceTelemetry: (deviceId: string, limit?: number, bucket?: number) => ['tracking', 'device', deviceId, 'telemetry', limit, bucket],
   deviceFirmware: (deviceId: string) => ['tracking', 'device', deviceId, 'firmware'],
   vehicleLocations: ['tracking', 'vehicles'],
   vehicleLocationHistory: (vehicleId: string, limit?: number) => ['tracking', 'vehicle', vehicleId, 'history', limit],
@@ -46,10 +46,10 @@ export function getDeviceConnectivityQueryOptions(deviceId: string) {
   })
 }
 
-export function getDeviceTelemetryQueryOptions(deviceId: string, limit?: number) {
+export function getDeviceTelemetryQueryOptions(deviceId: string, limit?: number, bucket?: number) {
   return queryOptions({
-    queryKey: TRACKING_QUERY_KEY.deviceTelemetry(deviceId, limit),
-    queryFn: () => getDeviceTelemetry({ deviceId, limit }),
+    queryKey: TRACKING_QUERY_KEY.deviceTelemetry(deviceId, limit, bucket),
+    queryFn: () => getDeviceTelemetry({ deviceId, limit, bucket }),
     enabled: Boolean(deviceId),
   })
 }
@@ -95,8 +95,8 @@ export function useDeviceConnectivity(deviceId: string) {
   return useQuery(getDeviceConnectivityQueryOptions(deviceId))
 }
 
-export function useDeviceTelemetry(deviceId: string, limit?: number) {
-  return useQuery(getDeviceTelemetryQueryOptions(deviceId, limit))
+export function useDeviceTelemetry(deviceId: string, limit?: number, bucket?: number) {
+  return useQuery(getDeviceTelemetryQueryOptions(deviceId, limit, bucket))
 }
 
 export function useDeviceFirmware(deviceId: string) {

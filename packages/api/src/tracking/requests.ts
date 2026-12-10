@@ -30,9 +30,9 @@ export async function getDeviceConnectivity({ deviceId }: { deviceId: string }) 
   return data.data
 }
 
-export async function getDeviceTelemetry({ deviceId, limit }: DeviceTelemetryQuery) {
+export async function getDeviceTelemetry({ deviceId, limit, bucket }: DeviceTelemetryQuery) {
   const { data } = await axiosInstance.get<ServerResponse<DeviceTelemetryResponse>>(`/tracking/devices/${deviceId}/telemetry`, {
-    params: { limit },
+    params: { limit, bucket },
   })
   return data.data
 }

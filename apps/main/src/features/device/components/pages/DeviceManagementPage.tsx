@@ -95,23 +95,30 @@ import { cn } from "@/lib/utils";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
 
 type DeviceState = "active" | "offline" | "suspended";
+type DeviceBadge = "online" | "offline" | "never_reported" | "suspended" | "decommissioned";
 
-// ponytail: /fleet/devices/summary has no online/offline counts, so Active/Offline are
-// derived from each device's real lastSeen — "online" = seen in the last 10 minutes, the
-// same rule fleetflow uses. Switch to server counts once the summary carries them.
-const ONLINE_WINDOW_MS = 10 * 60 * 1000;
-
-function deviceState(device: FleetDevice, now: number): DeviceState {
+/** The server's heartbeat for the device, the same rule as the summary cards, unless its lifecycle overrides it. */
+function deviceBadge(device: FleetDevice): DeviceBadge {
+  if (device.lifecycleStatus === "decommissioned")
+    return "decommissioned";
   if (device.lifecycleStatus === "suspended" || String(device.status) === "suspended")
     return "suspended";
-  const seen = device.lastSeen ? new Date(device.lastSeen).getTime() : 0;
-  return seen && now - seen < ONLINE_WINDOW_MS ? "active" : "offline";
+  return device.heartbeat ?? (device.lastSeen ? "offline" : "never_reported");
 }
 
-const STATE_BADGE: Record<DeviceState, string> = {
-  active: "bg-success/10 text-success",
+const BADGE_STYLE: Record<DeviceBadge, string> = {
+  online: "bg-success/10 text-success",
   offline: "bg-muted text-muted-foreground",
+  never_reported: "bg-muted text-muted-foreground",
   suspended: "bg-warning/10 text-warning",
+  decommissioned: "bg-destructive/10 text-destructive",
+};
+const BADGE_LABEL: Record<DeviceBadge, string> = {
+  online: "Online",
+  offline: "Offline",
+  never_reported: "Never reported",
+  suspended: "Suspended",
+  decommissioned: "Decommissioned",
 };
 
 const LAST_SEEN_OPTIONS: Array<{
@@ -260,7 +267,18 @@ export default function DeviceManagement() {
   const devicesSummaryQuery = useDevicesSummary();
   const devicesFiltersQuery = useDevicesFilters();
   const { data: vehiclesResponse } = useVehicles();
-  const simsQuery = useQuery(getSimsQueryOptions({ params: { limit: 200 } }));
+  const pageDeviceIds = (devicesQuery.data?.data ?? []).map(device => device.id);
+  const simsQuery = useQuery({
+    ...getSimsQueryOptions({
+      params: {
+        deviceIds: pageDeviceIds, limit: Math.max(
+          pageDeviceIds.length,
+          1,
+        ),
+      },
+    }),
+    enabled: pageDeviceIds.length > 0,
+  });
   const { data: deviceResponse } = useDevice(selectedDevice?.id ?? "");
   const updateDevice = useUpdateDevice();
   const suspendDevice = useSuspendDevice();
@@ -303,7 +321,6 @@ export default function DeviceManagement() {
     [simsQuery.data?.data?.items],
   );
 
-  const now = Date.now();
   const totalDevices = devicesQuery.data?.meta?.total ?? devices.length;
 
   const manufacturers = [
@@ -313,15 +330,11 @@ export default function DeviceManagement() {
     ]),
   ];
 
-  const states = devices.map(device => deviceState(
-    device,
-    now,
-  ));
   const stats = {
-    total: summary?.total ?? devices.length,
-    active: summary?.online ?? states.filter(s => s === "active").length,
-    offline: summary?.offline ?? states.filter(s => s === "offline").length,
-    suspended: summary?.suspended ?? states.filter(s => s === "suspended").length,
+    total: summary?.total ?? totalDevices,
+    active: summary?.online,
+    offline: summary?.offline,
+    suspended: summary?.suspended,
   };
 
   const handleEditDevice = async (updatedDevice: Partial<IoTDevice>) => {
@@ -430,14 +443,11 @@ export default function DeviceManagement() {
   const deviceColumns: ColumnDef<FleetDevice>[] = [
     {
       id: "model",
-      header: "Manufacturer / Model",
+      header: "Device",
       accessorFn: device => device.name || device.manufacturer,
       cell: ({ row }) => {
         const device = row.original;
-        const state = deviceState(
-          device,
-          now,
-        );
+        const state = deviceBadge(device) === "online" ? "active" : "other";
         return (
           <div className="flex items-center gap-3">
             <div className={cn(
@@ -506,23 +516,17 @@ export default function DeviceManagement() {
     {
       id: "status",
       header: "Status",
-      accessorFn: device => deviceState(
-        device,
-        now,
-      ),
+      accessorFn: device => deviceBadge(device),
       cell: ({ row }) => {
-        const state = deviceState(
-          row.original,
-          now,
-        );
+        const badge = deviceBadge(row.original);
         return (
           <>
             <span className={cn(
-              "rounded-full px-2.5 py-1 text-xs font-medium capitalize",
-              STATE_BADGE[state],
+              "rounded-full px-2.5 py-1 text-xs font-medium",
+              BADGE_STYLE[badge],
             )}
             >
-              {state}
+              {BADGE_LABEL[badge]}
             </span>
             <DeviceProvisionBadge
               device={row.original}
@@ -579,10 +583,7 @@ export default function DeviceManagement() {
       meta: { className: "text-right" },
       cell: ({ row }) => {
         const device = row.original;
-        const state = deviceState(
-          device,
-          now,
-        );
+        const suspended = deviceBadge(device) === "suspended";
         return (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -620,7 +621,7 @@ export default function DeviceManagement() {
                 Update Firmware
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              {state === "suspended"
+              {suspended
                 ? device.suspendedBy !== "platform" && (
                   <DropdownMenuItem onClick={() => setSuspended(
                     device,
@@ -693,7 +694,7 @@ export default function DeviceManagement() {
                             k.tone,
                           )}
                           >
-                            {k.value}
+                            {k.value ?? "-"}
                           </p>
                         )}
                   </div>
@@ -702,6 +703,18 @@ export default function DeviceManagement() {
             </div>
           ))}
         </div>
+        {devicesSummaryQuery.isError && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm">
+            <span className="text-destructive">Couldn&apos;t load the device counts.</span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => devicesSummaryQuery.refetch()}
+            >
+              Retry
+            </Button>
+          </div>
+        )}
 
         <div className="rounded-2xl surface-sleek text-card-foreground">
           <div className="flex flex-col p-6 pb-4 space-y-4">

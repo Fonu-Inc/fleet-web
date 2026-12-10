@@ -1441,6 +1441,7 @@ export type FleetDevice = {
   status: DeviceStatus
   lifecycleStatus: DeviceLifecycleStatus
   vehicleId: string | null
+  /** Percent, null when the tracker does not report it. */
   signalStrength: number | null
   batteryLevel: number | null
   lastSeen: string | null
