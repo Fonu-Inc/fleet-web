@@ -40,8 +40,8 @@ export function DashboardLayout() {
       <div
         role="presentation"
         className={cn(
-          "fixed inset-x-0 top-0 z-50 h-0.5 bg-primary transition-opacity duration-150 motion-reduce:transition-none",
-          navigating ? "animate-pulse opacity-100" : "opacity-0",
+          "fixed inset-x-0 top-0 z-50 h-0.5 origin-left bg-primary transition-opacity duration-200 motion-reduce:animate-none",
+          navigating ? "animate-nav-progress opacity-100" : "opacity-0",
         )}
       />
       <ErrorBoundary><DashboardSidebar /></ErrorBoundary>

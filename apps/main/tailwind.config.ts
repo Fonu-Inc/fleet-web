@@ -155,8 +155,15 @@ export default {
           "0%": { backgroundPosition: "200% 0" },
           "100%": { backgroundPosition: "-200% 0" },
         },
+        // Fills quickly, then creeps towards the end so a slow page still shows progress.
+        "nav-progress": {
+          "0%": { transform: "scaleX(0)" },
+          "30%": { transform: "scaleX(0.6)" },
+          "100%": { transform: "scaleX(0.9)" },
+        },
       },
       animation: {
+        "nav-progress": "nav-progress 4s cubic-bezier(0.1, 0.7, 0.3, 1) forwards",
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
         "fade-in": "fade-in 0.25s ease-out",
