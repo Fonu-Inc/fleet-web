@@ -1,7 +1,12 @@
-import type { ChartDateRange } from "@/components/shadcn/chart-date-filter";
 import { useQuery } from "@tanstack/react-query";
-import { getSystemRevenueByMonthQueryOptions } from "@truckmoov/api/auth";
-import { TrendingUp } from "lucide-react";
+import {
+  getSystemRevenueByMonthQueryOptions,
+  getSystemTenantGrowthQueryOptions,
+} from "@truckmoov/api/auth";
+import {
+  Calendar,
+  TrendingUp,
+} from "lucide-react";
 import { useState } from "react";
 import {
   Area,
@@ -19,39 +24,47 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/shadcn/card";
-import { ChartDateFilter } from "@/components/shadcn/chart-date-filter";
-import { useCurrency } from "@/contexts/CurrencyContext";
-import { convertCurrency } from "@/lib/currency";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/shadcn/select";
 import {
   CHART_TOOLTIP_STYLE,
   formatMonthLabel,
 } from "./overviewFormat";
 import { WidgetBody } from "./WidgetBody";
 
-const REVENUE_MONTHS = 12;
+const MONTH_OPTIONS = [
+  3,
+  6,
+  12,
+] as const;
 
-/** Revenue & Tenant Growth — fleetflow's 12-month revenue area chart, from live monthly collections. */
+/** Revenue & Tenant Growth — cash collected and tenants onboarded per Africa/Lagos month. */
 export function RevenueTrendCard() {
-  // Fleetflow's range control is presentational: the chart always plots the last 12 months.
   const [
-    revenueRange,
-    setRevenueRange,
-  ] = useState<ChartDateRange>("30d");
-  const { currency } = useCurrency();
-  const {
-    data,
-    isLoading,
-    isError,
-    refetch,
-  } = useQuery(getSystemRevenueByMonthQueryOptions(REVENUE_MONTHS));
-  const revenueData = (data?.data.months ?? []).map(entry => ({
+    months,
+    setMonths,
+  ] = useState<number>(12);
+  const revenue = useQuery(getSystemRevenueByMonthQueryOptions(months));
+  // One extra month so the first plotted month has a base to subtract.
+  const growth = useQuery(getSystemTenantGrowthQueryOptions(months + 1));
+  const cumulative = new Map((growth.data?.data.months ?? []).map(m => [
+    m.month,
+    m.tenants,
+  ]));
+  const growthMonths = growth.data?.data.months ?? [];
+  const newTenants = new Map(growthMonths.slice(1).map((m, i) => [
+    m.month,
+    m.tenants - (growthMonths[i]?.tenants ?? 0),
+  ]));
+  const revenueData = (revenue.data?.data.months ?? []).map(entry => ({
     month: formatMonthLabel(entry.month),
     revenueNGN: entry.collectedNgn,
-    revenueUSD: Math.round(convertCurrency(
-      entry.collectedNgn,
-      "NGN",
-      "USD",
-    )),
+    newTenants: cumulative.has(entry.month) ? (newTenants.get(entry.month) ?? 0) : null,
   }));
 
   return (
@@ -63,19 +76,40 @@ export function RevenueTrendCard() {
               <TrendingUp className="h-5 w-5 text-primary" />
               Revenue & Tenant Growth
             </CardTitle>
-            <CardDescription>{`Monthly platform revenue and tenant acquisition (${currency})`}</CardDescription>
+            <CardDescription>Cash collected (NGN) and tenants onboarded per month</CardDescription>
           </div>
-          <ChartDateFilter
-            value={revenueRange}
-            onValueChange={setRevenueRange}
-          />
+          <Select
+            value={String(months)}
+            onValueChange={v => setMonths(Number(v))}
+          >
+            <SelectTrigger
+              className="w-[160px] h-8"
+              aria-label="Months shown"
+            >
+              <Calendar className="h-3.5 w-3.5 mr-2 text-muted-foreground" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {MONTH_OPTIONS.map(m => (
+                <SelectItem
+                  key={m}
+                  value={String(m)}
+                >
+                  {`Last ${m} Months`}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </CardHeader>
       <CardContent>
         <WidgetBody
-          isLoading={isLoading}
-          isError={isError}
-          onRetry={refetch}
+          isLoading={revenue.isLoading || growth.isLoading}
+          isError={revenue.isError || growth.isError}
+          onRetry={() => {
+            void revenue.refetch();
+            void growth.refetch();
+          }}
           skeletonClassName="h-[300px] w-full"
         >
           <ResponsiveContainer
@@ -113,43 +147,46 @@ export function RevenueTrendCard() {
                 fontSize={12}
               />
               <YAxis
+                yAxisId="revenue"
                 stroke="hsl(var(--muted-foreground))"
                 fontSize={12}
-                tickFormatter={(value: number) => {
-                  if (currency === "NGN") {
-                    return `₦${(value / 1000000).toFixed(0)}M`;
-                  }
-                  return `$${(value / 1000).toFixed(0)}k`;
-                }}
+                tickFormatter={(value: number) => `₦${(value / 1000000).toFixed(1)}M`}
+              />
+              <YAxis
+                yAxisId="tenants"
+                orientation="right"
+                allowDecimals={false}
+                stroke="hsl(var(--muted-foreground))"
+                fontSize={12}
               />
               <Tooltip
                 contentStyle={CHART_TOOLTIP_STYLE}
-                formatter={(value: number, name: string) => {
-                  if (name === "revenueNGN" && currency === "NGN") {
-                    return [
+                formatter={(value: number, name: string) => name === "revenueNGN"
+                  ? [
                       `₦${value.toLocaleString()}`,
                       "Revenue",
-                    ];
-                  }
-                  if (name === "revenueUSD" && currency === "USD") {
-                    return [
-                      `$${value.toLocaleString()}`,
-                      "Revenue",
-                    ];
-                  }
-                  return [
-                    value,
-                    name,
-                  ];
-                }}
+                    ]
+                  : [
+                      value,
+                      "New tenants",
+                    ]}
               />
               <Area
+                yAxisId="revenue"
                 type="monotone"
-                dataKey={currency === "NGN" ? "revenueNGN" : "revenueUSD"}
+                dataKey="revenueNGN"
                 stroke="hsl(var(--primary))"
                 strokeWidth={2}
                 fillOpacity={1}
                 fill="url(#colorRevenue)"
+              />
+              <Area
+                yAxisId="tenants"
+                type="monotone"
+                dataKey="newTenants"
+                stroke="hsl(var(--chart-3))"
+                strokeWidth={2}
+                fillOpacity={0}
               />
             </AreaChart>
           </ResponsiveContainer>

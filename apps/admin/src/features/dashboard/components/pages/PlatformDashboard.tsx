@@ -74,7 +74,7 @@ export default function PlatformDashboard() {
           value="tenants"
           className="space-y-6"
         >
-          <StakeholderOverviewTab />
+          <StakeholderOverviewTab period={period} />
           <VehiclesPerTenantCard period={period} />
         </TabsContent>
 

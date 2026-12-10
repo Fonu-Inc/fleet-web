@@ -33,7 +33,7 @@ const QUICK_ACTIONS: QuickAction[] = [
   },
   {
     title: "Manage IoT SIMs",
-    desc: "Approve, activate and assign SIMs.",
+    desc: "View SIM inventory and the assignment log.",
     icon: Smartphone,
     cta: "Open SIMs",
     to: "/sims",

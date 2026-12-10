@@ -278,6 +278,7 @@ import type {
   SystemAdminInvitesResponse,
   SystemChangePasswordPayload,
   SystemDashboardResponse,
+  SystemDashboardRange,
   SystemDeviceCatalogDeleteResponse,
   SystemDeviceCatalogListResponse,
   SystemDeviceCatalogModelResponse,
@@ -1555,8 +1556,10 @@ export async function disableTwoFactor({ data }: DisableTwoFactorPayload) {
   return res
 }
 
-export async function getSystemDashboard() {
-  const { data } = await axiosInstance.get<SystemDashboardResponse>('/auth/system/dashboard')
+export async function getSystemDashboard(range?: SystemDashboardRange) {
+  const { data } = await axiosInstance.get<SystemDashboardResponse>('/auth/system/dashboard', {
+    params: range,
+  })
   return data
 }
 

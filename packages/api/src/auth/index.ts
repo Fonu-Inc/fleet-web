@@ -428,6 +428,7 @@ import type {
   SystemOnboardingApplicationsSummaryQuery,
   AIUsageQuery,
   ActivityLogQuery,
+  SystemDashboardRange,
   AuditEventsQuery,
   AuditReportQuery,
   CommunicationChannel,
@@ -2152,8 +2153,11 @@ export function useDisableTwoFactor() {
 
 // Dashboard, reference data, and subscription plans
 
-export function getSystemDashboardQueryOptions() {
-  return queryOptions({ queryKey: AUTH_QUERY_KEY.systemDashboard, queryFn: getSystemDashboard })
+export function getSystemDashboardQueryOptions(range?: SystemDashboardRange) {
+  return queryOptions({
+    queryKey: [...AUTH_QUERY_KEY.systemDashboard, range ?? null],
+    queryFn: () => getSystemDashboard(range),
+  })
 }
 
 export function getSystemHealthQueryOptions() {

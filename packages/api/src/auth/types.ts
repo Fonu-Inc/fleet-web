@@ -1020,6 +1020,9 @@ export type ActivityLogQuery = {
     entityId?: string
     action?: string
     actorId?: string
+    /** ISO date-time bounds, inclusive. */
+    from?: string
+    to?: string
     limit?: number
   }
 }
@@ -2231,11 +2234,32 @@ export type SystemDashboardChanges = {
   totalDevices: number | null
 }
 
+/** ISO bounds of a dashboard report period, both inclusive. */
+export type SystemDashboardRange = { from: string; to: string }
+
+/** Records created inside the requested range; devices count when assigned to a tenant. */
+export type SystemDashboardPeriod = {
+  from: string
+  to: string
+  tenantsAdded: number
+  /** Tenants whose own users did anything in the period. */
+  activeTenants: number
+  vehiclesAdded: number
+  driversAdded: number
+  devicesAdded: number
+}
+
 export type SystemDashboard = {
   totalTenants: number
+  activeTenants: number
   totalVehicles: number
   totalDrivers: number
+  /** Every device row, platform stock included. */
   totalSensors: number
+  /** Devices held by tenants; platform stock excluded. */
+  totalTenantDevices: number
+  /** Null unless from/to were sent. */
+  period: SystemDashboardPeriod | null
   totalSimCards: number | null
   dataUsageTodayMb: number | null
   sensorGpsMessagesPerHour: number | null
@@ -3493,7 +3517,8 @@ export type SystemTenantGrowthResponse = ServerResponse<SystemTenantGrowth>
 
 export type SystemSimDataUsage = {
   /** Oldest first. `day` is an Africa/Lagos calendar day, `YYYY-MM-DD`. */
-  days: { day: string; usageMb: number }[]
+  /** hasData is false when a daily snapshot is missing; usageMb is then not a reading. */
+  days: { day: string; usageMb: number; hasData: boolean }[]
   todayMb: number
   totalBoughtMb: number
   generatedAt: string

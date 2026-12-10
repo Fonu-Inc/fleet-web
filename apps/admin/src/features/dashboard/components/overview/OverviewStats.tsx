@@ -13,6 +13,7 @@ import { formatCount } from "./overviewFormat";
 /** Primary Stats Grid — the only KPIs on this dashboard (fleetflow PlatformDashboard). */
 export function OverviewStats({ period }: { period: DashboardPeriod }) {
   const {
+    dated,
     totals,
     changes,
     loading,
@@ -21,7 +22,7 @@ export function OverviewStats({ period }: { period: DashboardPeriod }) {
   return (
     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
       <KpiTile
-        label="Total Tenants"
+        label={dated ? "Tenants Onboarded" : "Total Tenants"}
         value={formatCount(totals.tenants)}
         change={changes.tenants}
         changeLabel="vs last month"
@@ -38,7 +39,7 @@ export function OverviewStats({ period }: { period: DashboardPeriod }) {
         loading={loading.activeTenants}
       />
       <KpiTile
-        label="Total Vehicles by Tenant"
+        label={dated ? "Vehicles Added by Tenants" : "Total Vehicles by Tenant"}
         value={formatCount(totals.vehicles)}
         change={changes.vehicles}
         changeLabel="vs last month"
@@ -46,7 +47,7 @@ export function OverviewStats({ period }: { period: DashboardPeriod }) {
         loading={loading.vehicles}
       />
       <KpiTile
-        label="Total Drivers by Tenant"
+        label={dated ? "Drivers Added by Tenants" : "Total Drivers by Tenant"}
         value={formatCount(totals.drivers)}
         change={changes.drivers}
         changeLabel="vs last month"
@@ -54,7 +55,7 @@ export function OverviewStats({ period }: { period: DashboardPeriod }) {
         loading={loading.drivers}
       />
       <KpiTile
-        label="Total Devices by Tenant"
+        label={dated ? "Devices Assigned to Tenants" : "Total Devices by Tenant"}
         value={formatCount(totals.devices)}
         change={changes.devices}
         changeLabel="vs last month"
