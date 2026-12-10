@@ -18,12 +18,18 @@ export type WizardLocationDetails = {
   instructions?: string;
 };
 
-export type WizardStopPrefill = {
+export type WizardPlacePrefill = {
   address: string;
   lat: number;
   lng: number;
   details: WizardLocationDetails;
 };
+
+export type WizardStopPrefill
+  = | ({ kind: "simple" } & WizardPlacePrefill)
+    | {
+      kind: "pickup-delivery"; pickup: WizardPlacePrefill; delivery: WizardPlacePrefill;
+    };
 
 /** Everything the wizard needs to show a saved job again, so an edit does not wipe what it cannot see. */
 export type JobFormPrefill = {
@@ -45,6 +51,11 @@ export type JobFormPrefill = {
   pickupDetails: WizardLocationDetails;
   deliveryDetails: WizardLocationDetails;
   stops: WizardStopPrefill[];
+  /**
+   * The saved visiting order of the in-between stops, as keys into `stops`: "2" for a plain stop,
+   * "0:pickup" / "0:delivery" for the halves of a pair. Optimisation can interleave pairs.
+   */
+  stopVisitOrder: string[];
 };
 
 type Coordinates = {
@@ -121,9 +132,9 @@ function inVisitingOrder<T>(stops: T[], order: unknown): T[] {
 function intermediateStops(metadata: Record<string, unknown>): CreateJobStopPayload[] {
   const rows = Array.isArray(metadata.stops) ? metadata.stops as WizardStopMetadata[] : [];
   return inVisitingOrder(
-    rows.flatMap((row) => {
+    rows.flatMap((row, index) => {
       if (row.kind === "pickup-delivery") {
-        return [
+        const halves = [
           row.pickupAddress?.trim()
             ? stopPayload(
                 {
@@ -141,6 +152,19 @@ function intermediateStops(metadata: Record<string, unknown>): CreateJobStopPayl
               )
             : undefined,
         ].filter((stop): stop is CreateJobStopPayload => stop !== undefined);
+        // The group keeps the pair together on the server, so route optimisation keeps this
+        // pickup before its delivery; a pair missing a half travels as a plain stop.
+        if (halves.length < 2)
+          return halves;
+        const group = `pair-${index + 1}`;
+        return [
+          {
+            ...halves[0], kind: "pickup" as const, group,
+          },
+          {
+            ...halves[1], kind: "delivery" as const, group,
+          },
+        ];
       }
       return row.address?.trim()
         ? [
@@ -294,12 +318,67 @@ export function readJobPrefill(job: DispatchJob): JobFormPrefill {
     equipmentOther: equipment.other,
     pickupDetails: prefillDetails(job.pickup),
     deliveryDetails: prefillDetails(job.dropoff),
-    stops: (job.stops ?? []).map(stop => ({
-      address: stop.address,
-      lat: stop.latitude ?? 0,
-      lng: stop.longitude ?? 0,
-      details: prefillDetails(stop),
-    })),
+    ...prefillStops(job.stops ?? []),
+  };
+}
+
+function prefillPlace(stop: DispatchStop): WizardPlacePrefill {
+  return {
+    address: stop.address,
+    lat: stop.latitude ?? 0,
+    lng: stop.longitude ?? 0,
+    details: prefillDetails(stop),
+  };
+}
+
+/** Saved stops back into wizard rows: a group of exactly one pickup and one delivery is a pair again. */
+function prefillStops(saved: DispatchStop[]): Pick<JobFormPrefill, "stops" | "stopVisitOrder"> {
+  const members = new Map<string, DispatchStop[]>();
+  for (const stop of saved) {
+    if (stop.group) {
+      members.set(
+        stop.group,
+        [
+          ...(members.get(stop.group) ?? []),
+          stop,
+        ],
+      );
+    }
+  }
+  const pairOf = (stop: DispatchStop) => {
+    const group = stop.group ? members.get(stop.group) : undefined;
+    return group?.length === 2 && group.some(s => s.kind === "pickup") && group.some(s => s.kind === "delivery")
+      ? group
+      : undefined;
+  };
+
+  const stops: WizardStopPrefill[] = [];
+  const rowOfGroup = new Map<string, number>();
+  const stopVisitOrder = saved.map((stop) => {
+    const pair = pairOf(stop);
+    if (!pair) {
+      stops.push({
+        kind: "simple", ...prefillPlace(stop),
+      });
+      return String(stops.length - 1);
+    }
+    let row = rowOfGroup.get(stop.group!);
+    if (row === undefined) {
+      row = stops.length;
+      rowOfGroup.set(
+        stop.group!,
+        row,
+      );
+      stops.push({
+        kind: "pickup-delivery",
+        pickup: prefillPlace(pair.find(s => s.kind === "pickup")!),
+        delivery: prefillPlace(pair.find(s => s.kind === "delivery")!),
+      });
+    }
+    return `${row}:${stop.kind}`;
+  });
+  return {
+    stops, stopVisitOrder,
   };
 }
 

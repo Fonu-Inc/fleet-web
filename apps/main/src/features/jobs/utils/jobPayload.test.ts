@@ -167,6 +167,12 @@ describe(
           "Ilorin",
           "Lokoja",
         ]);
+        expect(stops.map(stop => `${stop.kind}/${stop.group}`)).toEqual([
+          "pickup/pair-1",
+          "pickup/pair-2",
+          "delivery/pair-2",
+          "delivery/pair-1",
+        ]);
       },
     );
   },
@@ -315,6 +321,48 @@ describe(
         expect(prefill.cargoCategory).toBe("Other");
         expect(prefill.cargoCategoryOther).toBe("Live plants");
         expect(prefill.cargoUnit).toBe("kg");
+      },
+    );
+
+    it(
+      "rebuilds pickup & delivery pairs and keeps the saved visiting order",
+      () => {
+        const prefill = readJobPrefill({
+          stops: [
+            {
+              address: "Ibadan", kind: "pickup", group: "pair-1",
+            },
+            {
+              address: "Ogbomosho", kind: "pickup", group: "pair-2",
+            },
+            { address: "Ore" },
+            {
+              address: "Ilorin", kind: "delivery", group: "pair-2",
+            },
+            {
+              address: "Lokoja", kind: "delivery", group: "pair-1",
+            },
+          ],
+        });
+
+        expect(prefill.stops).toMatchObject([
+          {
+            kind: "pickup-delivery", pickup: { address: "Ibadan" }, delivery: { address: "Lokoja" },
+          },
+          {
+            kind: "pickup-delivery", pickup: { address: "Ogbomosho" }, delivery: { address: "Ilorin" },
+          },
+          {
+            kind: "simple", address: "Ore",
+          },
+        ]);
+        expect(prefill.stopVisitOrder).toEqual([
+          "0:pickup",
+          "1:pickup",
+          "2",
+          "1:delivery",
+          "0:delivery",
+        ]);
       },
     );
 

@@ -58,7 +58,13 @@ export type CreateJobStopPayload = {
   time_from?: string
   /** HH:MM */
   time_to?: string
+  /** In-between stops only: a pickup or a delivery; absent for a plain drop-by. */
+  kind?: DispatchStopKind
+  /** In-between stops only: pairs one pickup with one delivery, which route optimisation keeps after it. */
+  group?: string
 }
+
+export type DispatchStopKind = 'pickup' | 'delivery'
 
 export type JobDimensions = {
   length_cm?: number
@@ -343,6 +349,8 @@ export type DispatchStop = {
   date?: string
   time_from?: string
   time_to?: string
+  kind?: DispatchStopKind
+  group?: string
 }
 
 export type DispatchJobAttachment = {

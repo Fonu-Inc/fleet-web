@@ -431,13 +431,35 @@ export function JobFormDialog({
             setEquipment(prefill.equipment);
             setEquipmentOther(prefill.equipmentOther);
           }
-          setStops(prefill.stops.map(stop => ({
-            ...makeStop("simple"),
-            address: stop.address,
-            lat: stop.lat,
-            lng: stop.lng,
-            details: stop.details,
-          })));
+          const restored = prefill.stops.map(stop => stop.kind === "simple"
+            ? {
+                ...makeStop("simple"),
+                address: stop.address,
+                lat: stop.lat,
+                lng: stop.lng,
+                details: stop.details,
+              }
+            : {
+                ...makeStop("pickup-delivery"),
+                pickupAddress: stop.pickup.address,
+                pickupLat: stop.pickup.lat,
+                pickupLng: stop.pickup.lng,
+                pickupDetails: stop.pickup.details,
+                deliveryAddress: stop.delivery.address,
+                deliveryLat: stop.delivery.lat,
+                deliveryLng: stop.delivery.lng,
+                deliveryDetails: stop.delivery.details,
+              });
+          setStops(restored);
+          // Keep the saved (possibly optimised) visiting order rather than pair by pair.
+          setRouteOrder(prefill.stopVisitOrder.map((key) => {
+            const [
+              row,
+              half,
+            ] = key.split(":");
+            const id = restored[Number(row)].id;
+            return half ? `${id}:${half}` : id;
+          }));
         }
         else {
           setStops(jobStops.map(stop => ({
