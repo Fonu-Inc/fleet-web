@@ -1,3 +1,4 @@
+import type { SystemOnboardingInformationSection } from "@truckmoov/api/auth";
 import type { ServerErrorResponse } from "@truckmoov/api/lib/types";
 import {
   useApproveSystemOnboardingApplication,
@@ -108,7 +109,7 @@ export function useOnboardingApplicationActions() {
   };
 
   /** Reject or request changes with a reason the caller already collected. Resolves true on success. */
-  const decide = async (kind: "reject" | "changes", application: Target, reason: string) => {
+  const decide = async (kind: "reject" | "changes", application: Target, reason: string, section?: SystemOnboardingInformationSection) => {
     try {
       if (kind === "reject") {
         await rejectMutation.mutateAsync({
@@ -120,7 +121,9 @@ export function useOnboardingApplicationActions() {
       else {
         const res = await changesMutation.mutateAsync({
           id: application.id,
-          data: { reason },
+          data: {
+            reason, section,
+          },
         });
         if (res.data.delivered === false)
           toast.error(res.message || "Status updated but the email could not be sent: use Resend");
@@ -331,10 +334,11 @@ export function useOnboardingApplicationActions() {
       application,
       reason,
     ),
-    requestChanges: (application: Target, reason: string) => decide(
+    requestChanges: (application: Target, reason: string, section?: SystemOnboardingInformationSection) => decide(
       "changes",
       application,
       reason,
+      section,
     ),
     decisionPending: approveMutation.isPending || rejectMutation.isPending || changesMutation.isPending,
     openReject: (application: Target) => setReasonTarget({

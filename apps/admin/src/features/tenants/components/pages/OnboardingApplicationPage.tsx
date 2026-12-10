@@ -85,6 +85,7 @@ import {
   organizationTypeOf,
   prettyDocumentType,
   prettyFileSize,
+  SECTION_API,
   SECTION_LABEL,
   toDecision,
 } from "@/features/tenants/utils/onboarding";
@@ -290,10 +291,10 @@ export default function OnboardingApplicationPage() {
               app,
               message.trim(),
             )
-          // ponytail: no "area" field on the request-changes endpoint — the area leads the reason.
           : await actions.requestChanges(
               app,
-              `${SECTION_LABEL[section]}: ${message.trim()}`,
+              message.trim(),
+              SECTION_API[section],
             );
       if (ok) {
         setDialog(null);
@@ -310,7 +311,8 @@ export default function OnboardingApplicationPage() {
     setViewingDocument(doc);
   };
 
-  const showProvision = app.stage === "provisioning";
+  // Provisioning and payment reviews stay with platform staff.
+  const showProvision = !access.restricted && app.stage === "provisioning";
   const showResendChanges = app.status === "changes_requested";
   const showResendPayment = app.status === "approved" && app.stage === "payment";
   const showResendSetup = app.status === "approved";
@@ -442,7 +444,7 @@ export default function OnboardingApplicationPage() {
             Waiting for device stock. Payment opens by itself once enough devices are available, or you can open it now from the actions menu. If stock is still short, you will be asked for a reason.
           </p>
         )}
-        {app.paymentReviews.map(review => (
+        {!access.restricted && app.paymentReviews.map(review => (
           <PaymentReviewNotice
             key={review.paymentId}
             review={review}
