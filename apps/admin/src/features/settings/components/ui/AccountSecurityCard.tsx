@@ -48,7 +48,7 @@ const SESSION_TIMEOUTS: {
 function SessionTimeoutSelect() {
   const settings = useQuery(getSystemSettingsQueryOptions());
   const update = useUpdateSystemSettings();
-  const current = settings.data?.data?.security?.sessionTimeoutMinutes ?? 60;
+  const current = settings.data?.data?.security?.sessionTimeoutMinutes;
   const save = (value: string) => update.mutate(
     {
       data: {
@@ -64,7 +64,7 @@ function SessionTimeoutSelect() {
   );
   return (
     <Select
-      value={String(current)}
+      value={current === undefined ? undefined : String(current)}
       onValueChange={save}
       disabled={settings.isLoading || update.isPending}
     >
@@ -72,7 +72,7 @@ function SessionTimeoutSelect() {
         className="h-10 w-[150px] rounded-xl"
         aria-label="Portal Session Timeout"
       >
-        <SelectValue />
+        <SelectValue placeholder="-" />
       </SelectTrigger>
       <SelectContent>
         {SESSION_TIMEOUTS.map(t => (

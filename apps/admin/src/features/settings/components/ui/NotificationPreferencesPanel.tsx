@@ -8,7 +8,7 @@ import {
   useUpdatePlatformAlertSetting,
 } from "@truckmoov/api/auth";
 import {
-  AlertTriangle, Bell, CreditCard, FileCheck2, Mail, MessageSquare, Send, ServerCrash, ShieldAlert,
+  AlertTriangle, Bell, Cpu, CreditCard, FileCheck2, Mail, MessageSquare, Send, ServerCrash, ShieldAlert, Wrench,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -35,6 +35,13 @@ const CATEGORIES: Array<{
   },
   {
     type: "security_alerts", icon: ShieldAlert, tone: "text-warning", title: "Critical Security Events", desc: "Get notified for critical and high severity events",
+  },
+  // Listed so Alerts Enabled, the channels and the recipient describe every alert type, none hidden.
+  {
+    type: "installation_issues", icon: Wrench, tone: "text-muted-foreground", title: "Installation Issues", desc: "Issues installers report and installations gone overdue",
+  },
+  {
+    type: "device_approvals", icon: Cpu, tone: "text-muted-foreground", title: "Device Approvals", desc: "Device partner models waiting for review",
   },
 ];
 
@@ -65,7 +72,8 @@ const CHANNELS: Array<{
  *   land in the admin notification bell.
  * - Each **event category** is its alert type's `enabled`.
  * - **Suspicious Activity** lowers `security_alerts`' `minSeverity` from high
- *   to low, so lower-severity security events are sent too.
+ *   to low, adding new-IP sign-ins (low) and near-block failed-login bursts
+ *   (medium). Unusual-location sign-ins need geo-IP (services-ts TD-25).
  * - **Test** raises a real alert through the configured routing.
  */
 export function NotificationPreferencesPanel() {
@@ -319,7 +327,7 @@ export function NotificationPreferencesPanel() {
               <AlertTriangle className="h-5 w-5 text-muted-foreground" />
               <div>
                 <p className="text-sm font-medium">Suspicious Activity</p>
-                <p className="text-xs text-muted-foreground">Get notified for suspicious and unusual-location sign-ins</p>
+                <p className="text-xs text-muted-foreground">Get notified for sign-ins from a new IP address and repeated failed sign-ins</p>
               </div>
             </div>
             <Switch
