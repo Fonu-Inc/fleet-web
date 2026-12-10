@@ -6,7 +6,7 @@ import {
 } from "@truckmoov/api/auth";
 import { formatDate } from "@truckmoov/app-core/utils/time-utils";
 import {
-  Activity, AlertTriangle, Clock, Database, Plus, Smartphone, TrendingUp, Wallet, Wifi,
+  Activity, AlertTriangle, Clock, Database, Plus, ShieldCheck, Smartphone, TrendingUp, Wallet, Wifi,
 } from "lucide-react";
 import { useState } from "react";
 import {
@@ -25,6 +25,7 @@ import {
 import { Progress } from "@/components/shadcn/progress";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { useAuthStore } from "@/features/auth/stores/authStore";
+import { SpendingLimitDialog } from "@/features/data-bundle/components/ui/SpendingLimitDialog";
 import { TopUpBundleDialog } from "@/features/data-bundle/components/ui/TopUpBundleDialog";
 import {
   formatBundleSize,
@@ -45,9 +46,6 @@ export type DataBundlesLayoutContext = {
   openViewAllocation: (alloc: any) => void;
 };
 
-// ponytail: the design (fleetflow DataBundles.tsx) defines Auto Top-up and Spending Limit
-// dialogs but nothing on the page opens them, so neither is shown here. The API hooks
-// (useSaveDataBundleAutoTopup / useSaveDataBundleSpendingLimit) remain in packages/api.
 export function DataBundlesLayout() {
   const { catalog } = useDataBundleCatalog();
   const installationPending = useInstallationPending();
@@ -75,6 +73,10 @@ export function DataBundlesLayout() {
     viewAlloc,
     setViewAlloc,
   ] = useState<any | null>(null);
+  const [
+    limitOpen,
+    setLimitOpen,
+  ] = useState(false);
 
   const openTopUp = (mobileNumber?: string) => {
     setTopUpNumber(mobileNumber);
@@ -142,12 +144,19 @@ export function DataBundlesLayout() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={isOwnerOperator ? "M2M IoT Bundles" : "M2M Data Bundles"}
+        title="M2M IoT Bundles"
         description={isOwnerOperator
           ? "Manage data bundles, top-ups and usage for your personal tracking devices."
-          : "Manage bundle allocations, top-ups, auto-renewal and spending limits."}
+          : "Manage bundle allocations, top-ups and your monthly spending limit."}
         actions={(
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setLimitOpen(true)}
+            >
+              <ShieldCheck className="h-4 w-4 mr-2" />
+              Spending Limit
+            </Button>
             <Link
               to="/wallet"
               className="inline-flex h-10 items-center gap-2 rounded-xl border border-border/60 bg-card/50 px-3.5 text-sm hover:bg-muted/40"
@@ -222,7 +231,7 @@ export function DataBundlesLayout() {
             {" "}
             bundle(s) expiring within 7 days
           </AlertTitle>
-          <AlertDescription>Renew now or enable auto top-up to avoid interruption.</AlertDescription>
+          <AlertDescription>Top up these SIMs before they expire to avoid interruption.</AlertDescription>
         </Alert>
       )}
 
@@ -250,6 +259,11 @@ export function DataBundlesLayout() {
 
         <Outlet context={ctx} />
       </div>
+
+      <SpendingLimitDialog
+        open={limitOpen}
+        onOpenChange={setLimitOpen}
+      />
 
       <TopUpBundleDialog
         open={topUpOpen}

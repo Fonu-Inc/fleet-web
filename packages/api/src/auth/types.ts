@@ -2702,6 +2702,9 @@ export type DataBundleAllocationBundle = {
 export type DataBundleAllocation = {
   id: string
   mobileNumber: string
+  /** The tenant SIM with this number, null when it is not in the SIM inventory. */
+  sim?: { id: string, operator: string } | null
+  device?: { id: string, name: string, imei: string, type: string } | null
   bundle: DataBundleAllocationBundle | null
   dataUsedMb: number
   dataTotalMb: number

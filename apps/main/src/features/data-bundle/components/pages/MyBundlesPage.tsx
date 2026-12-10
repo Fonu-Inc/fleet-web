@@ -5,7 +5,7 @@ import {
   keepPreviousData, useQuery,
 } from "@tanstack/react-query";
 import {
-  exportDataBundleAllocations, getDataBundleAllocationsQueryOptions, getDataBundleCarriersQueryOptions, getSimsQueryOptions,
+  exportDataBundleAllocations, getDataBundleAllocationsQueryOptions, getDataBundleCarriersQueryOptions,
 } from "@truckmoov/api/auth";
 import { downloadBlob } from "@truckmoov/app-core/utils/general-utils";
 import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
@@ -46,17 +46,8 @@ export function MyBundlesPage() {
   const {
     openTopUp, openViewAllocation,
   } = useOutletContext<DataBundlesLayoutContext>();
-  // Allocations carry only the mobile number — carrier and fitted device come from the SIM list.
-  const simsQuery = useQuery(getSimsQueryOptions({ params: { limit: 200 } }));
   const carriersQuery = useQuery(getDataBundleCarriersQueryOptions());
   const carrierName = useCarrierName(carriersQuery.data?.data.carriers);
-  const simByNumber = useMemo(
-    () => new Map((simsQuery.data?.data?.items ?? []).map(sim => [
-      formatMobile(sim.mobileNumber),
-      sim,
-    ])),
-    [simsQuery.data],
-  );
 
   const [
     search,
@@ -115,7 +106,9 @@ export function MyBundlesPage() {
       return (allocationsQuery.data?.data.items ?? []).map(item => ({
         id: item.id,
         msisdn: item.mobileNumber,
-        bundle_code: item.bundle?.code ?? "?",
+        sim: item.sim ?? null,
+        device: item.device ?? null,
+        bundle_code: item.bundle?.code ?? "-",
         bundle: item.bundle,
         data_mb_total: item.dataTotalMb,
         data_mb_used: item.dataUsedMb,
@@ -158,11 +151,10 @@ export function MyBundlesPage() {
       header: "SIM Card",
       cell: ({ row }) => {
         const a = row.original;
-        const sim = simByNumber.get(formatMobile(a.msisdn));
         return (
           <>
             <p className="text-sm">{formatMobile(a.msisdn)}</p>
-            <p className="text-xs text-muted-foreground">{sim?.operator ?? (a.bundle?.carrier ? carrierName(a.bundle.carrier) : "-")}</p>
+            <p className="text-xs text-muted-foreground">{a.sim?.operator || (a.bundle?.carrier ? carrierName(a.bundle.carrier) : "-")}</p>
           </>
         );
       },
@@ -171,18 +163,25 @@ export function MyBundlesPage() {
       id: "device",
       header: "Device Assigned To",
       cell: ({ row }) => {
-        const sim = simByNumber.get(formatMobile(row.original.msisdn));
+        const device = row.original.device;
         return (
           <>
-            <p className="text-sm">{sim?.assignedDevice?.name || sim?.assignedDevice?.imei || "-"}</p>
-            <p className="text-xs text-muted-foreground">{sim?.assignedDevice?.type}</p>
+            <p className="text-sm">{device?.name || device?.imei || "-"}</p>
+            <p className="text-xs text-muted-foreground">{device?.type}</p>
           </>
         );
       },
     },
     {
-      accessorKey: "bundle_code",
+      id: "bundle",
       header: "Bundle",
+      accessorFn: a => a.bundle?.name ?? a.bundle_code,
+      cell: ({ row }) => (
+        <>
+          <p className="text-sm">{row.original.bundle?.name ?? row.original.bundle_code}</p>
+          {row.original.bundle?.name && <p className="text-xs text-muted-foreground font-mono">{row.original.bundle_code}</p>}
+        </>
+      ),
     },
     {
       id: "usage",
@@ -280,9 +279,9 @@ export function MyBundlesPage() {
               <CardTitle className="flex items-center gap-2">
                 <Wifi className="h-5 w-5" />
                 {" "}
-                Active Allocations
+                Bundle Allocations
               </CardTitle>
-              <CardDescription>Active data bundles assigned to your SIMs, with consumption and expiry status to help you plan top-ups.</CardDescription>
+              <CardDescription>Data bundles allocated to your SIMs, with consumption and expiry status to help you plan top-ups.</CardDescription>
             </div>
             <Button
               variant="outline"
