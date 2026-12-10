@@ -415,6 +415,7 @@ import {
   getSystemOnboardingApplicationsSummary,
   getSystemTenantAuditLog,
   getSystemTenantDocuments,
+  getSystemTenantDocumentLink,
   getSystemTenantResources,
   terminateSystemTenant,
   updateMailboxMessageFlags,
@@ -725,6 +726,7 @@ export const AUTH_QUERY_KEY = {
   systemTenantResources: (payload: SystemTenantResourcesPayload) =>
     ['systemTenantResources', payload],
   systemTenantDocuments: (id: string) => ['systemTenantDocuments', id],
+  systemTenantDocumentLink: (id: string, documentId: string) => ['systemTenantDocumentLink', id, documentId],
   systemTenantAuditLog: (id: string) => ['systemTenantAuditLog', id],
   systemOnboardingApplicationsSummary: ['systemOnboardingApplicationsSummary'],
   systemOnboardingApplicationsSummaryFiltered: (payload?: SystemOnboardingApplicationsSummaryQuery) =>
@@ -3826,6 +3828,17 @@ export function getSystemTenantDocumentsQueryOptions(id: string) {
     queryKey: AUTH_QUERY_KEY.systemTenantDocuments(id),
     queryFn: () => getSystemTenantDocuments({ id }),
     enabled: Boolean(id),
+  })
+}
+
+/** A fresh link to one tenant document, for anyone who can see the tenant (back-office staff included). */
+export function getSystemTenantDocumentLinkQueryOptions(id: string, documentId: string) {
+  return queryOptions({
+    queryKey: AUTH_QUERY_KEY.systemTenantDocumentLink(id, documentId),
+    queryFn: () => getSystemTenantDocumentLink({ id, documentId }),
+    enabled: Boolean(id && documentId),
+    staleTime: 0,
+    gcTime: 0,
   })
 }
 

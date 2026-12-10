@@ -16,8 +16,8 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import {
-  getSystemOnboardingApplicationDocumentLinkQueryOptions,
   getSystemTenantAuditLogQueryOptions,
+  getSystemTenantDocumentLinkQueryOptions,
   getSystemTenantDocumentsQueryOptions,
   getSystemTenantQueryOptions,
   getSystemTenantResourcesQueryOptions,
@@ -301,8 +301,8 @@ export function TenantDetailsSheet({
 
   const openDocument = async (document: SystemTenantDocument, download: boolean) => {
     try {
-      const { data } = await queryClient.fetchQuery(getSystemOnboardingApplicationDocumentLinkQueryOptions(
-        document.applicationId,
+      const { data } = await queryClient.fetchQuery(getSystemTenantDocumentLinkQueryOptions(
+        tenant.id,
         document.documentId,
       ));
       window.open(
@@ -344,14 +344,14 @@ export function TenantDetailsSheet({
                             data: { status: "active" },
                           },
                           {
-                            onSuccess: () => toast.success("Tenant activated"),
-                            onError: () => toast.error("Failed to activate tenant"),
+                            onSuccess: () => toast.success(access.restricted ? "Tenant reinstated" : "Tenant activated"),
+                            onError: () => toast.error(access.restricted ? "Failed to reinstate tenant" : "Failed to activate tenant"),
                           },
                         )}
                         className="gap-2 border-success/40 text-success hover:bg-success/10"
                       >
                         <CheckCircle className="h-4 w-4" />
-                        Activate
+                        {access.restricted ? "Reinstate" : "Activate"}
                       </Button>
                     )
                   : tenant.status === "active"

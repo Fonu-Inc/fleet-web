@@ -5243,9 +5243,12 @@ export type SystemRejectOnboardingApplicationPayload = {
   data: { reason: string }
 }
 
+export type SystemOnboardingInformationSection = 'business_details' | 'fleet_requirements' | 'submitted_documents'
+
 export type SystemRequestChangesOnboardingApplicationPayload = {
   id: string
-  data: { reason: string }
+  /** The server prefixes the reason with the section's label. */
+  data: { reason: string, section?: SystemOnboardingInformationSection }
 }
 
 // ─── Platform Integrations ───────────────────────────────────────────────────

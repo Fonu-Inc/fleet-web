@@ -3111,6 +3111,13 @@ export async function getSystemTenantDocuments({ id }: { id: string }) {
   return data
 }
 
+export async function getSystemTenantDocumentLink({ id, documentId }: { id: string, documentId: string }) {
+  const { data } = await axiosInstance.get<SystemOnboardingDocumentLinkResponse>(
+    `/auth/system/tenants/${id}/documents/${documentId}/link`,
+  )
+  return data
+}
+
 export async function getSystemTenantAuditLog({ id }: { id: string }) {
   const { data } = await axiosInstance.get<SystemTenantAuditLogResponse>(
     `/auth/system/tenants/${id}/audit-log`,
