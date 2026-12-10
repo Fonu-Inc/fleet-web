@@ -141,7 +141,8 @@ export type Driver = {
   email?: string;
   licenseNumber: string;
   licenseExpiry: Date;
-  status: "active" | "available" | "offline" | "suspended";
+  /** Unset when the server sent a status the app does not know. */
+  status?: "active" | "available" | "offline" | "suspended";
   rating?: number;
   totalTrips: number;
   currentVehicle?: string;

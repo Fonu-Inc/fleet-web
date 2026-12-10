@@ -1,14 +1,18 @@
+import type {
+  DriverCommunicationPreference, DriverScoreBand, DriversQuery, DriverTripBand,
+} from "@truckmoov/api/fleet";
 import type { DriverFormData } from "@/components/drivers/DriverFormDialog";
 import type { DriverRow } from "@/features/drivers/utils/driverRows";
 import {
-  useCreateDriver, useDriverGroups, useDrivers, useDriversFilters, useDriversSummary, useReinstateDriver, useSuspendDriver, useUpdateDriver,
+  keepPreviousData, useQuery, useQueryClient,
+} from "@tanstack/react-query";
+import {
+  getAllDriversQueryOptions, getDriversQueryOptions, useCreateDriver, useDriverGroups, useDriversSummary, useReinstateDriver, useSuspendDriver, useUpdateDriver,
 } from "@truckmoov/api/fleet";
 import { useAuthStore } from "@truckmoov/api/lib/auth-store";
 import { useSendNotifyMessage } from "@truckmoov/api/notification";
 import { getInitials } from "@truckmoov/app-core/utils/general-utils";
-import {
-  daysUntil, formatWithPattern,
-} from "@truckmoov/app-core/utils/time-utils";
+import { formatWithPattern } from "@truckmoov/app-core/utils/time-utils";
 import {
   AlertTriangle, Ban, Clock, Eye, Mail, MessageSquare,
   MoreHorizontal, Pencil, Plus, RotateCcw, Search, Send, SlidersHorizontal,
@@ -56,13 +60,16 @@ import {
 } from "@/components/shadcn/table";
 import { Textarea } from "@/components/shadcn/textarea";
 import { DeleteDriverDialog } from "@/features/drivers/components/ui/DriverManageDialogs";
-import { getPerformanceBand } from "@/features/drivers/utils/driverPerformance";
 import {
-  DRIVER_STATUSES, driverScore, formatScore, toDriverFormValues, toDriverInput, toDriverRow, toLocalDriver,
+  SCORE_BAND_OPTIONS, SCORE_BANDS, TRIP_BAND_OPTIONS,
+} from "@/features/drivers/utils/driverPerformance";
+import {
+  DRIVER_STATUSES, driverScore, driverScoreBand, formatScore, toDriverFormValues, toDriverInput, toDriverRow, toLocalDriver,
 } from "@/features/drivers/utils/driverRows";
 import { BulkUploadDialog } from "@/features/fleet/components/ui/BulkUploadDialog";
 import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager";
-import { useClientPage } from "@/features/fleet/utils/useClientPage";
+import { useDebouncedValue } from "@/features/fleet/utils/fleetFinancials";
+import { FLEET_PAGE_SIZE } from "@/features/fleet/utils/useClientPage";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
 
 // Classes copied from the design app's rendered DOM (shadcn Card / Badge bases
@@ -89,9 +96,7 @@ const statusColors: Record<string, string> = {
 
 export default function DriversPage() {
   const { user } = useAuthStore();
-  // TRU-FE-3 § 1 — pass the new server-side filter params. Client-side rating/trips
-  // filters still run on the returned list until the bands land server-side.
-  const driversQuery = useDrivers();
+  const queryClient = useQueryClient();
   const driverGroupsQuery = useDriverGroups();
   const groupNameByDriver = useMemo(
     () => new Map((driverGroupsQuery.data?.data ?? []).flatMap(g => g.driverIds.map(id => [
@@ -100,13 +105,8 @@ export default function DriversPage() {
     ] as const))),
     [driverGroupsQuery.data],
   );
-  // TRU-FE-3 § 2 / § 3 — pre-wired; render empty until BE ships. `useDriversFilters`
-  // fires so the dropdowns can pick up server-provided bands once available; today
-  // the response is 404 and the hardcoded DRIVER_STATUSES fallback covers the UI.
   const driversSummaryQuery = useDriversSummary();
-  useDriversFilters();
   const summary = driversSummaryQuery.data?.data ?? null;
-  const kpiPending = !summary && (driversSummaryQuery.isLoading || driversQuery.isLoading);
   const createDriver = useCreateDriver();
   const updateDriver = useUpdateDriver();
   const suspendDriver = useSuspendDriver();
@@ -169,81 +169,51 @@ export default function DriversPage() {
     setSelectedDriver,
   ] = useState<DriverRow | null>(null);
 
-  const drivers = useMemo(
-    () => (driversQuery.data?.data ?? []).map(toDriverRow),
-    [driversQuery.data?.data],
+  const debouncedSearch = useDebouncedValue(
+    searchQuery.trim(),
+    300,
   );
-
-  const localDrivers = useMemo(
-    () => drivers.map(toLocalDriver),
-    [drivers],
-  );
-
-  const stats = useMemo(
-    () => {
-      // TRU-FE-3 § 2 — prefer server summary when available; fall back to client aggregation.
-      if (summary) {
-        return {
-          total: summary.total,
-          onJob: summary.active,
-          available: summary.available,
-          offline: summary.offline,
-          suspended: summary.suspended,
-        };
-      }
-      return {
-        total: drivers.length,
-        onJob: drivers.filter(d => d.status === "active").length,
-        available: drivers.filter(d => d.status === "available").length,
-        offline: drivers.filter(d => d.status === "offline").length,
-        suspended: drivers.filter(d => d.status === "suspended").length,
-      };
-    },
-    [
-      drivers,
-      summary,
-    ],
-  );
-
-  const filteredDrivers = useMemo(
-    () => {
-      const query = searchQuery.trim().toLowerCase();
-      return drivers.filter((driver) => {
-        const matchesSearch = !query
-          || driver.name.toLowerCase().includes(query)
-          || driver.phone.toLowerCase().includes(query)
-          || driver.licenseNumber.toLowerCase().includes(query);
-        const matchesStatus = statusFilter === "all" || driver.status === statusFilter;
-        const matchesChannel = commFilter === "all"
-          || driver.communicationPreference === commFilter;
-
-        const score = driverScore(driver);
-        const matchesRating = ratingFilter === "all"
-          || (score !== null && (
-            (ratingFilter === "5" && score >= 85)
-            || (ratingFilter === "4" && score >= 70 && score < 85)
-            || (ratingFilter === "3" && score >= 50 && score < 70)
-            || (ratingFilter === "below3" && score < 50)
-          ));
-
-        const trips = driver.trips ?? 0;
-        const matchesTrips = tripsFilter === "all"
-          || (tripsFilter === "100plus" && trips >= 100)
-          || (tripsFilter === "50to99" && trips >= 50 && trips < 100)
-          || (tripsFilter === "10to49" && trips >= 10 && trips < 50)
-          || (tripsFilter === "below10" && trips < 10);
-
-        return matchesSearch && matchesStatus && matchesChannel && matchesRating && matchesTrips;
-      });
-    },
+  const filterParams = useMemo<NonNullable<DriversQuery["params"]>>(
+    () => ({
+      query: debouncedSearch || undefined,
+      status: statusFilter === "all" ? undefined : statusFilter as NonNullable<DriversQuery["params"]>["status"],
+      scoreBand: ratingFilter === "all" ? undefined : ratingFilter as DriverScoreBand,
+      tripBand: tripsFilter === "all" ? undefined : tripsFilter as DriverTripBand,
+      preferredChannel: commFilter === "all" ? undefined : commFilter as DriverCommunicationPreference,
+    }),
     [
       commFilter,
-      drivers,
+      debouncedSearch,
       ratingFilter,
-      searchQuery,
       statusFilter,
       tripsFilter,
     ],
+  );
+  const [
+    page,
+    setPage,
+  ] = useState(1);
+  const [
+    pageFilters,
+    setPageFilters,
+  ] = useState(filterParams);
+  if (pageFilters !== filterParams) {
+    setPageFilters(filterParams);
+    setPage(1);
+  }
+  const driversQuery = useQuery({
+    ...getDriversQueryOptions({
+      params: {
+        ...filterParams, page: pageFilters === filterParams ? page : 1, limit: FLEET_PAGE_SIZE,
+      },
+    }),
+    placeholderData: keepPreviousData,
+  });
+  const totalDrivers = driversQuery.data?.meta?.total ?? driversQuery.data?.data.length ?? 0;
+
+  const drivers = useMemo(
+    () => (driversQuery.data?.data ?? []).map(toDriverRow),
+    [driversQuery.data?.data],
   );
 
   const openAdd = () => {
@@ -346,16 +316,13 @@ export default function DriversPage() {
     || statusFilter !== "all"
     || activeFilterCount > 0;
 
-  const selectedLocalDriver = selectedDriver
-    ? localDrivers.find(d => d.id === selectedDriver.id) ?? toLocalDriver(selectedDriver)
-    : null;
-
-  const driverPage = useClientPage(filteredDrivers);
+  const selectedLocalDriver = selectedDriver ? toLocalDriver(selectedDriver) : null;
 
   const kpiTiles = [
     {
       label: "All Drivers",
-      value: stats.total,
+      value: summary?.total,
+      caption: summary ? `${summary.onJob} on a job now` : undefined,
       icon: Users,
       chip: "bg-primary/10",
       iconClass: "text-primary",
@@ -363,7 +330,7 @@ export default function DriversPage() {
     },
     {
       label: "Active",
-      value: stats.onJob,
+      value: summary?.active,
       icon: UserCheck,
       chip: "bg-success/10",
       iconClass: "text-success",
@@ -371,7 +338,7 @@ export default function DriversPage() {
     },
     {
       label: "Available",
-      value: stats.available,
+      value: summary?.available,
       icon: Clock,
       chip: "bg-warning/10",
       iconClass: "text-warning",
@@ -379,7 +346,7 @@ export default function DriversPage() {
     },
     {
       label: "Offline",
-      value: stats.offline,
+      value: summary?.offline,
       icon: UserX,
       chip: "bg-muted",
       iconClass: "text-muted-foreground",
@@ -387,7 +354,7 @@ export default function DriversPage() {
     },
     {
       label: "Suspended",
-      value: stats.suspended,
+      value: summary?.suspended,
       icon: Ban,
       chip: "bg-destructive/10",
       iconClass: "text-destructive",
@@ -402,10 +369,9 @@ export default function DriversPage() {
   );
 
   const renderRow = (driver: DriverRow) => {
-    const remainingDays = daysUntil(driver.licenseExpiryDate);
-    const licenseWarning = remainingDays !== null && remainingDays <= 30;
+    const licenseWarning = driver.licenseState === "expiring" || driver.licenseState === "expired";
     const score = driverScore(driver);
-    const band = score === null ? null : getPerformanceBand(score);
+    const band = SCORE_BANDS[driverScoreBand(driver)];
     return (
       <TableRow
         key={driver.id}
@@ -486,20 +452,27 @@ export default function DriversPage() {
           </div>
         </TableCell>
         <TableCell>
-          {driver.status
-            ? (
-                <div className={`${STATUS_BADGE_CLASS} ${statusColors[driver.status]}`}>
-                  {driver.status.replace(
-                    "_",
-                    " ",
-                  )}
-                </div>
-              )
-            : <span className="text-sm text-muted-foreground">-</span>}
+          <div className="flex items-center gap-1.5">
+            {driver.status
+              ? (
+                  <div className={`${STATUS_BADGE_CLASS} ${statusColors[driver.status]}`}>
+                    {driver.status.replace(
+                      "_",
+                      " ",
+                    )}
+                  </div>
+                )
+              : <span className="text-sm text-muted-foreground">-</span>}
+            {driver.onJob && (
+              <div className={`${STATUS_BADGE_CLASS} bg-primary/10 text-primary border-primary/30`}>
+                on job
+              </div>
+            )}
+          </div>
         </TableCell>
         <TableCell>
-          {score === null || !band
-            ? <span className="text-sm text-muted-foreground">-</span>
+          {score === null
+            ? <span className="text-sm text-muted-foreground">Unscored</span>
             : (
                 <div className="min-w-[120px] space-y-1">
                   <div className="flex items-center justify-between gap-2">
@@ -515,7 +488,7 @@ export default function DriversPage() {
                 </div>
               )}
         </TableCell>
-        <TableCell>{driver.trips ?? "-"}</TableCell>
+        <TableCell>{driver.completedTrips ?? "-"}</TableCell>
         <TableCell>
           <span className="text-sm text-foreground">{groupNameByDriver.get(driver.id) ?? "-"}</span>
         </TableCell>
@@ -626,7 +599,7 @@ export default function DriversPage() {
         </TableRow>
       );
     }
-    if (filteredDrivers.length === 0) {
+    if (drivers.length === 0) {
       return (
         <TableRow className="hover:bg-muted/50 border-border/50">
           <TableCell
@@ -638,7 +611,7 @@ export default function DriversPage() {
         </TableRow>
       );
     }
-    return driverPage.pageRows.map(renderRow);
+    return drivers.map(renderRow);
   };
 
   return (
@@ -681,15 +654,29 @@ export default function DriversPage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm text-muted-foreground">{tile.label}</p>
-                    {kpiPending
+                    {driversSummaryQuery.isLoading
                       ? <Skeleton className="mt-1 h-7 w-12" />
-                      : <p className={`text-xl font-bold mt-1${tile.valueClass} truncate`}>{tile.value}</p>}
+                      : <p className={`text-xl font-bold mt-1${tile.valueClass} truncate`}>{tile.value ?? "-"}</p>}
+                    {tile.caption && <p className="text-xs text-muted-foreground">{tile.caption}</p>}
                   </div>
                 </div>
               </div>
             </div>
           ))}
         </div>
+        {driversSummaryQuery.isError && (
+          <p className="text-sm text-muted-foreground">
+            Driver counts could not be loaded.
+            {" "}
+            <Button
+              variant="link"
+              className="h-auto p-0"
+              onClick={() => void driversSummaryQuery.refetch()}
+            >
+              Try again
+            </Button>
+          </p>
+        )}
 
         <div className={`${TILE_CLASS} bg-card/50 border-border/50`}>
           <div className="flex flex-col p-6 pb-4 space-y-4">
@@ -698,13 +685,14 @@ export default function DriversPage() {
                 <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
                   <Users className="h-5 w-5 text-primary" />
                   Drivers
-                  {driversQuery.isLoading ? <Skeleton className="h-4 w-8" /> : ` (${filteredDrivers.length})`}
+                  {driversQuery.isLoading ? <Skeleton className="h-4 w-8" /> : ` (${totalDrivers})`}
                 </h3>
                 <p className="text-sm text-muted-foreground">Roster of drivers with licence, status and performance details.</p>
               </div>
               <ExportButton
                 filename="drivers"
-                rows={filteredDrivers}
+                rows={drivers}
+                loadRows={async () => (await queryClient.fetchQuery(getAllDriversQueryOptions({ params: filterParams }))).map(toDriverRow)}
                 disabled={driversQuery.isLoading}
                 columns={[
                   {
@@ -726,10 +714,10 @@ export default function DriversPage() {
                     header: "Status", accessor: row => row.status ?? "",
                   },
                   {
-                    header: "Performance Score", accessor: row => formatScore(driverScore(row)),
+                    header: "Behaviour Score (30 days)", accessor: row => formatScore(driverScore(row)),
                   },
                   {
-                    header: "Trips", accessor: row => row.trips ?? "",
+                    header: "Completed Trips", accessor: row => row.completedTrips ?? "",
                   },
                   {
                     header: "Group", accessor: row => groupNameByDriver.get(row.id) ?? "",
@@ -811,7 +799,7 @@ export default function DriversPage() {
                         htmlFor="drv-flt-rating"
                         className="cursor-pointer text-xs"
                       >
-                        Performance score
+                        Behaviour score (30 days)
                       </Label>
                     </div>
                     <Select
@@ -823,10 +811,14 @@ export default function DriversPage() {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="all">All Scores</SelectItem>
-                        <SelectItem value="5">85% and above</SelectItem>
-                        <SelectItem value="4">70% – 84%</SelectItem>
-                        <SelectItem value="3">50% – 69%</SelectItem>
-                        <SelectItem value="below3">Below 50%</SelectItem>
+                        {SCORE_BAND_OPTIONS.map(option => (
+                          <SelectItem
+                            key={option.value}
+                            value={option.value}
+                          >
+                            {option.label}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
@@ -857,10 +849,14 @@ export default function DriversPage() {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="all">All Trip Counts</SelectItem>
-                        <SelectItem value="100plus">100+ trips</SelectItem>
-                        <SelectItem value="50to99">50 – 99 trips</SelectItem>
-                        <SelectItem value="10to49">10 – 49 trips</SelectItem>
-                        <SelectItem value="below10">Below 10 trips</SelectItem>
+                        {TRIP_BAND_OPTIONS.map(option => (
+                          <SelectItem
+                            key={option.value}
+                            value={option.value}
+                          >
+                            {option.label}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
@@ -923,8 +919,8 @@ export default function DriversPage() {
                   <TableHead>Email</TableHead>
                   <TableHead>License</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>Performance Score</TableHead>
-                  <TableHead>Trips</TableHead>
+                  <TableHead>Behaviour Score (30 days)</TableHead>
+                  <TableHead>Completed Trips</TableHead>
                   <TableHead>Group</TableHead>
                   <TableHead>Date Added</TableHead>
                   <TableHead className="w-[60px]" />
@@ -932,13 +928,13 @@ export default function DriversPage() {
               </TableHeader>
               <TableBody>{renderBody()}</TableBody>
             </Table>
-            {driverPage.total > driverPage.pageSize && (
+            {totalDrivers > FLEET_PAGE_SIZE && (
               <div className="px-6 pb-4">
                 <FleetTablePager
-                  page={driverPage.page}
-                  pageSize={driverPage.pageSize}
-                  total={driverPage.total}
-                  onPageChange={driverPage.setPage}
+                  page={page}
+                  pageSize={FLEET_PAGE_SIZE}
+                  total={totalDrivers}
+                  onPageChange={setPage}
                 />
               </div>
             )}
