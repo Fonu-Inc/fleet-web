@@ -25,6 +25,25 @@ function routeLabel(vehicle: FleetOverviewOperationalVehicle): string {
   return vehicle.jobReference ? `Job ${vehicle.jobReference}` : "No active job";
 }
 
+const JOB_STATUS_PILL: Record<string, string> = {
+  "assigned": "Assigned",
+  "accepted": "Assigned",
+  "en-route": "En route",
+  "en_route": "En route",
+  "arrived": "Arrived",
+  "arrived_pickup": "Arrived",
+  "arrived_dropoff": "Arrived",
+  "loaded": "Loaded",
+  "in_progress": "In progress",
+};
+
+/** The job's own state, or "Driving" for a vehicle tracking shows moving with no job. */
+function operationPill(vehicle: FleetOverviewOperationalVehicle) {
+  if (vehicle.source === "tracking")
+    return "Driving";
+  return (vehicle.jobStatus && JOB_STATUS_PILL[vehicle.jobStatus]) || "On a job";
+}
+
 /** Active vehicles with the driver and route they are currently running. */
 export function VehiclesInOperationCard({
   vehicles,
@@ -48,7 +67,7 @@ export function VehiclesInOperationCard({
       tint="bg-success/10 text-success"
       title="Vehicles in Operation"
       count={isLoading || isError ? undefined : vehicles.length}
-      description={individual ? "Vehicles currently on the road" : "On route or currently on a job"}
+      description={individual ? "Vehicles driving right now" : "On a job or driving right now"}
       actionLabel="View All Vehicles"
       actionHref="/fleet"
       status={{
@@ -69,8 +88,8 @@ export function VehiclesInOperationCard({
             key={vehicle.vehicleId}
             visual={<RowIcon icon={Truck} />}
             title={label.plate === "-" ? vehicle.plateNumber : label.name}
-            subtitle={`${vehicle.plateNumber} · ${vehicle.driverName ?? "Unassigned"} · ${routeLabel(vehicle)}`}
-            right={<RowPill className="border-success/30 text-success">Active</RowPill>}
+            subtitle={`${vehicle.plateNumber} · ${vehicle.driverName ?? "Unassigned"} · ${vehicle.source === "tracking" ? "Driving, no job" : routeLabel(vehicle)}`}
+            right={<RowPill className="border-success/30 text-success">{operationPill(vehicle)}</RowPill>}
           />
         );
       })}
@@ -111,16 +130,21 @@ function workshopStatus(r: MaintenanceRecord | null): WorkshopStatus {
   return "scheduled";
 }
 
+const plural = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
+
+/** "in 3 days" / "due today" / "2 days overdue" for a booked service; "4 days in workshop" once it has started. */
 function daysLabel(r: MaintenanceRecord) {
   if (!r.scheduledDate)
     return null;
-  const days = Math.abs(differenceInCalendarDays(
-    new Date(),
+  const ahead = differenceInCalendarDays(
     new Date(r.scheduledDate),
-  ));
-  if (days === 0)
-    return "today";
-  return `${days} day${days === 1 ? "" : "s"}`;
+    new Date(),
+  );
+  if (r.status === "in_progress")
+    return ahead < 0 ? `${plural(-ahead)} in workshop` : "in workshop since today";
+  if (ahead === 0)
+    return "due today";
+  return ahead > 0 ? `in ${plural(ahead)}` : `${plural(-ahead)} overdue`;
 }
 
 export type WorkshopVehicle = {
@@ -150,7 +174,7 @@ export function VehiclesInMaintenanceCard({
       title="Vehicles in Maintenance"
       count={isLoading || isError ? undefined : vehicles.length}
       description="Vehicles currently at a workshop"
-      actionLabel="View All Vehicles"
+      actionLabel="View Maintenance"
       actionHref="/fleet/maintenance"
       status={{
         isLoading, isError, onRetry, isEmpty: vehicles.length === 0, emptyText: "No vehicles in maintenance.",
@@ -170,11 +194,10 @@ export function VehiclesInMaintenanceCard({
             key={vehicleId}
             visual={<RowIcon icon={Wrench} />}
             title={vehicle.plate === "-" ? plate : vehicle.name}
-            // ponytail: maintenance records have no workshop field; the technician stands in for it.
             subtitle={[
               plate,
               r?.description || r?.maintenanceType,
-              r?.technician,
+              r?.workshop || r?.technician,
               r && daysLabel(r),
             ].filter(Boolean).join(" · ")}
             right={<RowPill className={pill.className}>{pill.label}</RowPill>}

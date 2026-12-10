@@ -36,29 +36,11 @@ import { EmptyState } from "./EmptyState";
 
 /* ── Fleet utilization ─────────────────────────────────────────── */
 
-const DEFAULT_UTILIZATION = [
-  {
-    region: "Lagos", utilization: 86,
-  },
-  {
-    region: "Abuja", utilization: 72,
-  },
-  {
-    region: "Port Harcourt", utilization: 64,
-  },
-  {
-    region: "Kano", utilization: 58,
-  },
-  {
-    region: "Ibadan", utilization: 45,
-  },
-];
-
 export function FleetUtilizationCard({
-  data = DEFAULT_UTILIZATION,
+  data,
   vehiclesHref,
 }: {
-  data?: {
+  data: {
     region: string; utilization: number;
   }[];
   vehiclesHref: string;
@@ -159,43 +141,40 @@ export type OverviewJob = {
   delivery_address?: string | null;
   amount_ngn?: number | null;
   created_at?: string | null;
+  /** Planned pickup start; the card falls back to created_at, labelled "Created". */
+  pickup_start?: string | null;
 };
 
+const IN_PROGRESS_JOB_STATUSES = new Set([
+  "en-route",
+  "en_route",
+  "arrived",
+  "arrived_pickup",
+  "arrived_dropoff",
+  "loaded",
+  "in_progress",
+]);
+
 function statusVariant(status: string): "default" | "secondary" | "outline" | "destructive" {
-  switch (status) {
-    case "completed":
-      return "default";
-    case "in_progress":
-    case "arrived_pickup":
-    case "arrived_dropoff":
-      return "secondary";
-    case "cancelled":
-      return "destructive";
-    default:
-      return "outline";
-  }
+  const s = (status || "").toLowerCase();
+  if (s === "delivered" || s === "completed")
+    return "default";
+  if (IN_PROGRESS_JOB_STATUSES.has(s))
+    return "secondary";
+  if (s === "cancelled")
+    return "destructive";
+  return "outline";
 }
 
-/** The design app's job status wording (`LYs`): new jobs read "unassigned", arrivals "in progress". */
+/** Dispatch statuses (created, assigned, en-route, arrived, loaded, delivered, cancelled) in the design app's wording. */
 function jobStatusLabel(status: string) {
   const s = (status || "").toLowerCase();
-  if (!s || [
-    "created",
-    "pending",
-    "draft",
-    "new",
-  ].includes(s)) {
+  if (!s || s === "created")
     return "unassigned";
-  }
-  if ([
-    "arrived_pickup",
-    "arrived_dropoff",
-    "en_route",
-  ].includes(s)) {
+  if (IN_PROGRESS_JOB_STATUSES.has(s))
     return "in progress";
-  }
   return s.replace(
-    /_/g,
+    /[_-]/g,
     " ",
   );
 }
@@ -236,7 +215,12 @@ function vehicleStatusLabel(status: string) {
   ].includes(s)) {
     return "Inactive";
   }
-  return "Available";
+  if (s === "decommissioned")
+    return "Decommissioned";
+  return s ? s.charAt(0).toUpperCase() + s.slice(1).replace(
+    /_/g,
+    " ",
+  ) : "-";
 }
 
 /** The design app's driver availability (`R4e`). */
@@ -316,9 +300,12 @@ function OverviewCardHeader({
 export function JobsOverviewCard({
   jobs,
   jobsHref,
+  unavailable = false,
 }: {
   jobs: OverviewJob[];
   jobsHref: string;
+  /** Dispatch could not be read, so an empty list would be false. */
+  unavailable?: boolean;
 }) {
   return (
     <SleekCard>
@@ -331,12 +318,12 @@ export function JobsOverviewCard({
         className="p-6 pb-4 flex flex-row items-start justify-between gap-3 space-y-0"
       />
       <div className="p-6 pt-0">
-        {jobs.length === 0
+        {unavailable || jobs.length === 0
           ? (
               <EmptyState
                 icon={Package}
-                title="No jobs yet"
-                description="Jobs created will appear here."
+                title={unavailable ? "Jobs couldn't be loaded" : "No jobs yet"}
+                description={unavailable ? "Dispatch didn't respond. Refresh the page to try again." : "Jobs created will appear here."}
               />
             )
           : (
@@ -367,10 +354,10 @@ export function JobsOverviewCard({
                       <p className="pl-6 text-xs text-muted-foreground">{`Job ID: ${job.reference || "-"}`}</p>
                     </div>
                     <div className="text-right shrink-0 ml-4">
-                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Start Date</p>
+                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{job.pickup_start ? "Start Date" : "Created"}</p>
                       <p className="font-medium text-sm">
                         {formatDayMonthTime12(
-                          job.created_at,
+                          job.pickup_start || job.created_at,
                           "-",
                         )}
                       </p>
@@ -551,29 +538,16 @@ export type OverviewAlert = {
   time: string;
 };
 
-const DEFAULT_ALERTS: OverviewAlert[] = [
-  {
-    id: "1", title: "Harsh braking detected", description: "LAG-441-XT · Apapa Expressway", severity: "warning", time: "12 min ago",
-  },
-  {
-    id: "2", title: "Geofence exit: Apapa Depot", description: "LAG-118-KJ left the zone", severity: "critical", time: "38 min ago",
-  },
-  {
-    id: "3", title: "Low fuel level (18%)", description: "ABJ-902-LM · Abuja Terminal", severity: "warning", time: "1 hr ago",
-  },
-  {
-    id: "4", title: "Device offline", description: "IMEI 8613...4471 · no heartbeat", severity: "critical", time: "2 hrs ago",
-  },
-  {
-    id: "5", title: "Overspeeding 96 km/h", description: "PHC-330-QR · Port Harcourt", severity: "info", time: "4 hrs ago",
-  },
-];
-
 export function RecentAlertsCard({
-  alerts = DEFAULT_ALERTS,
+  alerts,
+  total,
+  thresholdHours,
   alertsHref,
 }: {
-  alerts?: OverviewAlert[];
+  alerts: OverviewAlert[];
+  /** All alerts in the window, not just the rows shown. */
+  total: number;
+  thresholdHours: number;
   alertsHref: string;
 }) {
   return (
@@ -585,9 +559,7 @@ export function RecentAlertsCard({
             Recent Alerts
           </CardTitle>
           <CardDescription>
-            {alerts.length}
-            {" "}
-            alerts in the last 24 hours
+            {`${total} alert${total === 1 ? "" : "s"} in the last ${thresholdHours} hour${thresholdHours === 1 ? "" : "s"}`}
           </CardDescription>
         </div>
         <Button
@@ -701,26 +673,11 @@ export type OverviewChat = {
   unread: number;
 };
 
-const DEFAULT_CHATS: OverviewChat[] = [
-  {
-    id: "c1", name: "Emeka Okafor", channel: "WhatsApp", preview: "Arrived at the Ikeja drop-off, offloading now.", time: "4 min ago", unread: 2,
-  },
-  {
-    id: "c2", name: "Aisha Bello", channel: "SMS", preview: "Traffic on Third Mainland, ETA pushed by 30 mins.", time: "38 min ago", unread: 0,
-  },
-  {
-    id: "c3", name: "Sahara Haulage Ltd", channel: "WhatsApp", preview: "Please confirm the Kaduna pickup window.", time: "2 hrs ago", unread: 1,
-  },
-  {
-    id: "c4", name: "Chinedu Obi", channel: "SMS", preview: "Fuel receipt uploaded for JOB-2406.", time: "yesterday", unread: 0,
-  },
-];
-
 export function RecentChatsCard({
-  chats = DEFAULT_CHATS,
+  chats,
   inboxHref = "/inbox",
 }: {
-  chats?: OverviewChat[];
+  chats: OverviewChat[];
   inboxHref?: string;
 }) {
   return (

@@ -13,8 +13,9 @@ import {
 const ROW_LIMIT = 5;
 
 function dueLabel(nextDueDate: string | null, overdue: boolean) {
+  // With no date, a profile is due or overdue on its odometer reading.
   if (!nextDueDate)
-    return overdue ? "Overdue" : "Due soon";
+    return overdue ? "Overdue by odometer" : "Due by odometer";
   const days = differenceInCalendarDays(
     new Date(nextDueDate),
     new Date(),
@@ -31,7 +32,10 @@ function dueLabel(nextDueDate: string | null, overdue: boolean) {
   return `In ${days} day${days === 1 ? "" : "s"}`;
 }
 
-/** Maintenance Due (due + upcoming profiles) or Maintenance Overdue (overdue records and profiles). */
+/**
+ * Maintenance Due (scheduled records and profiles due within 14 days or 500 km) or
+ * Maintenance Overdue (overdue records and profiles).
+ */
 export function MaintenanceListCard({
   variant,
   profiles,
@@ -62,7 +66,7 @@ export function MaintenanceListCard({
       tint={overdue ? "bg-destructive/10 text-destructive" : "bg-warning/10 text-warning"}
       title={overdue ? "Maintenance Overdue" : "Maintenance Due"}
       count={isLoading || isError ? undefined : total}
-      description={overdue ? "Services past their due date" : "Upcoming scheduled services"}
+      description={overdue ? "Services past their due date" : "Services due in the next 14 days"}
       actionLabel="View Maintenance Records"
       actionHref="/fleet/maintenance"
       status={{
