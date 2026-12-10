@@ -28,6 +28,7 @@ import {
   ADDRESS_NOT_SELECTED,
   isAddressVerified,
   MAX_ADDRESS_LENGTH,
+  savedAddressVerification,
 } from "@/features/apply/utils/addressVerification";
 
 export const IDENTIFICATION_TYPES = [
@@ -377,8 +378,8 @@ export function applicationToDetails(app: OnboardingApplication): BusinessDetail
     ).join(" "),
     lastName: parts.length > 1 ? parts[parts.length - 1] : "",
     streetAddress: app.organization.streetAddress,
-    // A saved address was typed before lookups existed or elsewhere: it is verified again.
-    addressVerification: null,
+    // Saved addresses were checked before saving: going back or reloading must not ask again.
+    addressVerification: savedAddressVerification(app.organization.streetAddress),
     city: app.organization.city,
     state: app.organization.state as BusinessDetailsValues["state"],
     rcNumber: app.registry.rcNumber ?? "",

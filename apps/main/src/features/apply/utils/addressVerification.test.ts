@@ -6,6 +6,7 @@ import {
   mapPlaceToRegion,
   regionMismatch,
   regionToPrefill,
+  savedAddressVerification,
 } from "@/features/apply/utils/addressVerification";
 import { installationSchema } from "@/features/apply/utils/applySchemas";
 
@@ -215,6 +216,27 @@ describe(
         });
         const messages = !result.success ? result.error.issues.map(issue => issue.message) : [];
         expect(messages).not.toContain(ADDRESS_NOT_SELECTED);
+      },
+    );
+  },
+);
+
+describe(
+  "savedAddressVerification",
+  () => {
+    it(
+      "keeps a saved address valid after going back or reloading, until it's edited",
+      () => {
+        const saved = savedAddressVerification(" 22 Road, Festac, Lagos, 102102, Nigeria ");
+        expect(isAddressVerified(
+          "22 Road, Festac, Lagos, 102102, Nigeria",
+          saved,
+        )).toBe(true);
+        expect(isAddressVerified(
+          "23 Road, Festac, Lagos, 102102, Nigeria",
+          saved,
+        )).toBe(false);
+        expect(savedAddressVerification("")).toBeNull();
       },
     );
   },

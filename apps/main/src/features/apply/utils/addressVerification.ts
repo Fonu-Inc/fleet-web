@@ -5,9 +5,13 @@ import {
 
 export const ADDRESS_NOT_SELECTED = "Select your address from the suggestions";
 
-/** Where the address text came from: picked from a lookup result, or confirmed by hand while the lookup was down. */
+/**
+ * Where the address text came from: picked from a lookup result, confirmed by hand while the
+ * lookup was down, or already saved on the application (so going back or reloading never
+ * asks for it again).
+ */
 export type AddressVerification = {
-  status: "selected" | "confirmed";
+  status: "selected" | "confirmed" | "saved";
   address: string;
   lat?: number;
   lng?: number;
@@ -144,4 +148,15 @@ export function regionMismatch(
   if (currentState && verification.city && current.city && current.city !== verification.city)
     return `This address is in ${verification.city}, but the city is set to ${current.city}.`;
   return null;
+}
+
+/** A saved address passed this check before it was stored: it stays valid until it's edited. */
+export function savedAddressVerification(address?: string | null): AddressVerification | null {
+  const text = address?.trim();
+  return text
+    ? {
+        status: "saved",
+        address: text,
+      }
+    : null;
 }
