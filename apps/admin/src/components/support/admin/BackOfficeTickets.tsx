@@ -83,7 +83,14 @@ function withOf(ticket: SystemSupportTicket) {
   return ticket.assignedTo ? ticket.assigneeName || "Support staff" : "General queue";
 }
 const channelOf = ticketChannel;
-const statusOf = (ticket: SystemSupportTicket) => statusConfig[ticket.status as TicketStatus] ?? statusConfig.open;
+// The back office reads a ticket waiting on the customer as "Awaiting Response".
+function statusOf(ticket: SystemSupportTicket) {
+  return ticket.status === "waiting_on_tenant"
+    ? {
+        ...statusConfig.waiting_on_tenant, label: "Awaiting Response",
+      }
+    : statusConfig[ticket.status as TicketStatus] ?? statusConfig.open;
+}
 const priorityOf = (ticket: SystemSupportTicket) => priorityConfig[ticket.priority as TicketPriority] ?? priorityConfig.medium;
 
 /**
@@ -260,7 +267,7 @@ export function BackOfficeTickets({ isCsp }: { isCsp: boolean }) {
                     <SelectItem value="all">All Statuses</SelectItem>
                     <SelectItem value="open">Open</SelectItem>
                     <SelectItem value="in_progress">In Progress</SelectItem>
-                    <SelectItem value="waiting_on_tenant">Awaiting Tenant</SelectItem>
+                    <SelectItem value="waiting_on_tenant">Awaiting Response</SelectItem>
                     <SelectItem value="escalated">Escalated</SelectItem>
                     <SelectItem value="resolved">Resolved</SelectItem>
                     <SelectItem value="closed">Closed</SelectItem>

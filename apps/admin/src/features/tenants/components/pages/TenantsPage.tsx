@@ -179,7 +179,11 @@ export default function TenantsPage() {
   // The list endpoint returns every tenant, so search, filters and sorting run
   // client-side over it, as the reference does.
   const tenantsQuery = useQuery(getSystemTenantsQueryOptions());
-  const summaryQuery = useQuery(getSystemTenantsSummaryQueryOptions());
+  // The summary counts every tenant, so a persona counts its own list instead.
+  const summaryQuery = useQuery({
+    ...getSystemTenantsSummaryQueryOptions(),
+    enabled: !access.restricted,
+  });
   // Month-on-month growth for the Total Tenants card: cumulative count at the
   // end of this month vs last.
   const growthQuery = useQuery(getSystemTenantGrowthQueryOptions(2));
@@ -312,6 +316,8 @@ export default function TenantsPage() {
     : summaryPayload
       ? summaryPayload.totalTenants - summaryPayload.activeTenants - summaryPayload.suspendedTenants - summaryPayload.terminatedTenants
       : "-";
+
+  const statsLoading = access.restricted ? tenantsQuery.isPending : summaryQuery.isPending;
 
   const handleReinstate = async (tenant: SystemTenant) => {
     try {
@@ -545,34 +551,34 @@ export default function TenantsPage() {
               icon={Building2}
               change={tenantGrowthPercent}
               changeLabel="this month"
-              loading={summaryQuery.isPending}
+              loading={statsLoading}
             />
             <KpiTile
               label="Active Tenants"
               value={activeTenants}
               icon={CheckCircle}
               tone="success"
-              loading={summaryQuery.isPending}
+              loading={statsLoading}
             />
             <KpiTile
               label="Suspended Tenants"
               value={suspendedTenants}
               icon={Ban}
               tone="warning"
-              loading={summaryQuery.isPending}
+              loading={statsLoading}
             />
             <KpiTile
               label="Terminated Tenants"
               value={terminatedTenants}
               icon={AlertTriangle}
               tone="warning"
-              loading={summaryQuery.isPending}
+              loading={statsLoading}
             />
             <KpiTile
               label="Inactive Tenants"
               value={inactiveTenants}
               icon={Clock}
-              loading={summaryQuery.isPending}
+              loading={statsLoading}
             />
           </div>
           <div className="rounded-2xl surface-sleek text-card-foreground">
