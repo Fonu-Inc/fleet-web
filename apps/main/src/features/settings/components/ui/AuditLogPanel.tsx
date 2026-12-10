@@ -42,6 +42,7 @@ type AuditLogEntry = {
   action: string;
   category: string;
   entity: string;
+  entityId: string;
   details: string;
   timestamp: string;
 };
@@ -81,17 +82,20 @@ const COLUMN_COUNT = 7;
 
 const PAGE_SIZE = 10;
 const EXPORT_BATCH = 100;
+/** The server writes at most this many rows into a report, newest first. */
+const REPORT_MAX_ROWS = 5000;
 
 function toEntry(log: AuditEvent, names: Map<string, string>): AuditLogEntry {
   return {
     id: log.id,
-    user: names.get(log.actorId) ?? log.actorName ?? log.actorEmail ?? (log.actorId || "-"),
+    user: names.get(log.actorId) || log.actorName || log.actorEmail || (log.actorId ? "Unknown user" : "System"),
     role: log.actorRole ? getRoleLabel(log.actorRole) : "-",
     roleKey: log.actorRole,
     verb: log.verb,
     action: log.action,
     category: log.entityType ? titleCase(log.entityType) : "-",
-    entity: log.entityId || "-",
+    entity: log.entityLabel || log.entityId || "-",
+    entityId: log.entityLabel ? log.entityId : "",
     details: log.summary || "-",
     timestamp: log.occurredAt,
   };
@@ -230,7 +234,14 @@ export function AuditLogPanel() {
       a.download = "audit-report.csv";
       a.click();
       URL.revokeObjectURL(url);
-      toast.success(`Report generated for ${(result?.total ?? 0).toLocaleString()} events`);
+      const total = result?.total ?? 0;
+      const rows = Math.min(
+        total,
+        REPORT_MAX_ROWS,
+      );
+      toast.success(total > REPORT_MAX_ROWS
+        ? `Report generated for the newest ${rows.toLocaleString()} of ${total.toLocaleString()} events`
+        : `Report generated for ${rows.toLocaleString()} events`);
     }
     catch {
       toast.error("Couldn't generate the report. Try again.");
@@ -315,13 +326,16 @@ export function AuditLogPanel() {
                     header: "Role", accessor: "role",
                   },
                   {
-                    header: "Action", accessor: e => e.verb ?? e.action,
+                    header: "Action", accessor: e => titleCase(e.verb ?? e.action),
                   },
                   {
                     header: "Category", accessor: "category",
                   },
                   {
                     header: "Entity", accessor: "entity",
+                  },
+                  {
+                    header: "Record ID", accessor: e => e.entityId || e.entity,
                   },
                   {
                     header: "Details", accessor: "details",
@@ -437,11 +451,14 @@ export function AuditLogPanel() {
                               </TableCell>
                               <TableCell>
                                 <div className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 shadow-sm hover:bg-primary/90 ${e.verb ? actionColors[e.verb] : DEFAULT_ACTION_COLOR}`}>
-                                  {e.verb ?? e.action}
+                                  {titleCase(e.verb ?? e.action)}
                                 </div>
                               </TableCell>
                               <TableCell>{e.category}</TableCell>
-                              <TableCell>{e.entity}</TableCell>
+                              <TableCell>
+                                <p>{e.entity}</p>
+                                {e.entityId && <p className="text-xs text-muted-foreground">{e.entityId}</p>}
+                              </TableCell>
                               <TableCell className="text-sm text-muted-foreground max-w-md truncate">{e.details}</TableCell>
                               <TableCell className="text-sm text-muted-foreground whitespace-nowrap">{formatTimestamp(e.timestamp)}</TableCell>
                             </TableRow>

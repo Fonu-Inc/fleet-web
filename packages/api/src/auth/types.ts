@@ -980,7 +980,11 @@ export type AuditEventsQuery = { params?: AuditEventsFilters & { page?: number, 
 
 export type AuditReportQuery = { params?: AuditEventsFilters & { timezone?: string } }
 
-export type AuditEvent = ActivityLog & { verb: AuditVerb | null }
+export type AuditEvent = ActivityLog & {
+  verb: AuditVerb | null
+  /** A readable name for the record from the event's metadata, or null. */
+  entityLabel?: string | null
+}
 
 export type AuditEventsResponse = ServerResponse<{
   items: AuditEvent[]
