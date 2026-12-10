@@ -5,6 +5,9 @@ import type { JobFormSubmitData } from "@/components/jobs/JobFormDialog";
 import {
   ANY_VEHICLE_TYPE, CARGO_CATEGORIES, EQUIPMENT_OPTIONS, NON_WEIGHT_UNITS, SPECIAL_HANDLING,
 } from "@/components/jobs/jobFormOptions";
+import {
+  cargoMeasures, isPackageUnit,
+} from "@/features/jobs/utils/jobCargo";
 
 /** What the wizard's "include details" panel holds for one location. */
 export type WizardLocationDetails = {
@@ -227,7 +230,11 @@ export function buildCargoPayload(data: JobFormSubmitData): JobCargoPayload {
   const metadata = data.metadata ?? {};
   return {
     category: trimmed(typeof metadata.cargoCategory === "string" ? metadata.cargoCategory : undefined),
-    packages_count: data.packagesCount || undefined,
+    packages_count: cargoMeasures(
+      data.cargoWeight,
+      data.cargoUnit,
+      data.packagesCount,
+    ).packages_count,
     unit: trimmed(data.cargoUnit),
     value_ngn: data.cargoValue || undefined,
     dimensions: dimensionsPayload(metadata.dimensions),
@@ -303,7 +310,7 @@ export function readJobPrefill(job: DispatchJob): JobFormPrefill {
     startDate: job.time_window?.pickup_start,
     cargoCategory: !category || known ? category : OTHER,
     cargoCategoryOther: category && !known ? category : "",
-    packagesCount: job.packages_count || undefined,
+    packagesCount: isPackageUnit(job.cargo_unit) ? undefined : job.packages_count || undefined,
     cargoUnit: unit,
     cargoValue: job.cargo_value_ngn || undefined,
     vehicleType: job.required_vehicle_type || ANY_VEHICLE_TYPE,

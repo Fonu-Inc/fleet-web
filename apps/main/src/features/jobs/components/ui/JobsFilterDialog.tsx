@@ -163,7 +163,7 @@ export function JobsFilterDialog({
             "weightRange",
           )}
           {rangeSection(
-            "Amount",
+            "Amount (₦)",
             "amountEnabled",
             "amountRange",
           )}

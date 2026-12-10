@@ -19,6 +19,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from "@/components/shadcn/dialog";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { isPackageUnit } from "@/features/jobs/utils/jobCargo";
 import {
   formatFileSize, saveBase64File,
 } from "@/features/jobs/utils/jobFiles";
@@ -38,8 +39,6 @@ type JobDetailsDialogProps = {
   onReassignVehicle?: () => void;
   /** Opens the job in the edit form; shown until the job is completed or cancelled. */
   onEdit?: () => void;
-  /** When true, the actions read "Recommend" instead of "Assign". */
-  recommendOnly?: boolean;
 };
 
 /** Official WhatsApp logo SVG */
@@ -116,6 +115,19 @@ function schedule(start?: string, end?: string) {
   )} · ${range}`;
 }
 
+/** The date and time window typed in the form for one location, or null when none was. */
+function stopWindow(stop?: DispatchStop) {
+  const times = [
+    stop?.time_from,
+    stop?.time_to,
+  ].filter(Boolean).join(" – ");
+  const text = [
+    stop?.date,
+    times,
+  ].filter(Boolean).join(" · ");
+  return text || null;
+}
+
 function initials(name: string) {
   return name.split(" ").map(n => n[0]).join("").slice(
     0,
@@ -174,7 +186,6 @@ export function JobDetailsDialog({
   onReassignDriver,
   onReassignVehicle,
   onEdit,
-  recommendOnly = false,
 }: JobDetailsDialogProps) {
   const { format: formatCurrency } = useCurrency();
   const jobQuery = useJob(
@@ -245,7 +256,8 @@ export function JobDetailsDialog({
       label: "Delivery Contact", stop: job.dropoff, start: tw.dropoff_start, end: tw.dropoff_end,
     },
   ];
-  const visibleContacts = contacts.filter(c => c.stop?.contact_name || c.stop?.contact_phone || c.stop?.company_name);
+  const visibleContacts = contacts.filter(c => c.stop?.contact_name || c.stop?.contact_phone || c.stop?.company_name
+    || stopWindow(c.stop) || c.stop?.notes);
   const attachments = job.pod_attachments ?? [];
   const files = job.attachments ?? [];
 
@@ -427,7 +439,7 @@ export function JobDetailsDialog({
                         </Button>
                       </div>
                       {assignButton(
-                        recommendOnly ? "Recommend Another Driver" : "Reassign Driver",
+                        "Reassign Driver",
                         onReassignDriver,
                       )}
                     </div>
@@ -438,7 +450,7 @@ export function JobDetailsDialog({
                         {driverQuery.isLoading ? "Loading…" : "Not assigned"}
                       </p>
                       {assignButton(
-                        recommendOnly ? "Recommend Driver" : "Assign Driver",
+                        "Assign Driver",
                         onReassignDriver,
                       )}
                     </div>
@@ -476,7 +488,7 @@ export function JobDetailsDialog({
                         {vehicle.status}
                       </Badge>
                       {assignButton(
-                        recommendOnly ? "Recommend Another Vehicle" : "Reassign Vehicle",
+                        "Reassign Vehicle",
                         onReassignVehicle,
                       )}
                     </div>
@@ -487,7 +499,7 @@ export function JobDetailsDialog({
                         {vehicleQuery.isLoading ? "Loading…" : "Not assigned"}
                       </p>
                       {assignButton(
-                        recommendOnly ? "Recommend Vehicle" : "Assign Vehicle",
+                        "Assign Vehicle",
                         onReassignVehicle,
                       )}
                     </div>
@@ -516,11 +528,7 @@ export function JobDetailsDialog({
               />
               <Field
                 label="Packages"
-                value={job.packages_count ? `${job.packages_count}${job.cargo_unit && ![
-                  "kg",
-                  "tons",
-                  "lbs",
-                ].includes(job.cargo_unit) ? ` (${job.cargo_unit})` : ""}` : "-"}
+                value={job.packages_count ? `${job.packages_count}${isPackageUnit(job.cargo_unit) ? ` (${job.cargo_unit})` : ""}` : "-"}
               />
               <Field
                 label="Declared Value"
@@ -536,7 +544,7 @@ export function JobDetailsDialog({
               />
               <Field
                 label="Job Amount"
-                value={formatCurrency(job.amount_ngn || 0)}
+                value={job.amount_ngn ? formatCurrency(job.amount_ngn) : "-"}
               />
               <Field
                 label="Deadline"
@@ -574,7 +582,7 @@ export function JobDetailsDialog({
               />
               <Field
                 label="Delivery Schedule"
-                value={schedule(
+                value={stopWindow(job.dropoff) ?? schedule(
                   tw.dropoff_start,
                   tw.dropoff_end,
                 )}
@@ -734,21 +742,13 @@ export function JobDetailsDialog({
                     {c.stop?.contact_phone && (
                       <p className="text-xs">{c.stop.contact_phone}</p>
                     )}
-                    {(c.stop?.date || c.stop?.time_from || c.stop?.time_to) && !(c.start || c.end) && (
+                    {stopWindow(c.stop) && (
                       <p className="flex items-center gap-1 text-xs text-muted-foreground">
                         <Calendar className="h-3 w-3 shrink-0" />
-                        <span>
-                          {[
-                            c.stop?.date,
-                            [
-                              c.stop?.time_from,
-                              c.stop?.time_to,
-                            ].filter(Boolean).join(" – "),
-                          ].filter(Boolean).join(" · ")}
-                        </span>
+                        <span>{stopWindow(c.stop)}</span>
                       </p>
                     )}
-                    {(c.start || c.end) && (
+                    {!stopWindow(c.stop) && (c.start || c.end) && (
                       <>
                         <p className="flex items-center gap-1 text-xs text-muted-foreground">
                           <Calendar className="h-3 w-3 shrink-0" />

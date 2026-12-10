@@ -19,7 +19,7 @@ import {
   useUpdateJobScheduling,
 } from "@truckmoov/api/dispatch";
 import {
-  useDrivers, useFleetGroups, useVehicles,
+  useFleetGroups, useVehicles,
 } from "@truckmoov/api/fleet";
 import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
 import { format } from "date-fns";
@@ -93,6 +93,9 @@ import { AssignResourceDialog } from "@/features/jobs/components/ui/AssignResour
 import { CancelJobDialog } from "@/features/jobs/components/ui/CancelJobDialog";
 import { JobDetailsDialog } from "@/features/jobs/components/ui/JobDetailsDialog";
 import { JobsFilterDialog } from "@/features/jobs/components/ui/JobsFilterDialog";
+import {
+  cargoMeasures, quantityFromJob,
+} from "@/features/jobs/utils/jobCargo";
 import {
   buildCargoPayload, buildStopsPayload, readFileAsBase64, readJobPrefill, requiredVehicleType, timeWindowPayload,
 } from "@/features/jobs/utils/jobPayload";
@@ -183,9 +186,11 @@ function formatCreatedDate(iso?: string | null) {
   );
 }
 
+// Every address the truck calls at, pickup and delivery included, the way the
+// create form's "N stops" badge counts them.
 function stopsLabel(job: DispatchJob) {
-  const n = job.stops?.length ?? 0;
-  return n > 0 ? `${n} stop${n === 1 ? "" : "s"}` : null;
+  const n = 2 + (job.stops?.length ?? 0);
+  return `${n} stops`;
 }
 
 const KPI_TONE = {
@@ -238,15 +243,6 @@ function useDebouncedValue<T>(value: T, delayMs = 400) {
   return debouncedValue;
 }
 
-// The API takes kg (`cargoWeight` / `load_weight_kg`); the form lets the user pick a unit.
-// ponytail: cbm/pallets/boxes aren't weights; sent as-is.
-const KG_PER_UNIT: Record<string, number> = {
-  kg: 1, tons: 1000, lbs: 0.453592,
-};
-function toKg(weight: number, unit?: string) {
-  return Math.round(weight * (KG_PER_UNIT[unit ?? "kg"] ?? 1));
-}
-
 function toNumber(value: unknown, fallback = 0) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
@@ -267,10 +263,10 @@ function mapToLegacyJob(job: DispatchJob, driverName?: string) {
       address: job.dropoff?.address || "", lat: toNumber(job.dropoff?.latitude), lng: toNumber(job.dropoff?.longitude),
     },
     cargo: {
-      type: job.cargo_type || "", weight: job.load_weight_kg ?? 0, description: job.cargo_description || "",
+      type: job.cargo_type || "", weight: quantityFromJob(job), description: job.cargo_description || "",
     },
     amount: job.amount_ngn || 0,
-    deadline: new Date(job.deadline || job.time_window?.dropoff_end || Date.now()),
+    deadline: job.deadline || job.time_window?.dropoff_end || undefined,
     createdAt: new Date(job.created_at || Date.now()),
     driverId: job.assigned_driver_id,
     driverName,
@@ -287,9 +283,6 @@ function mapToLegacyJob(job: DispatchJob, driverName?: string) {
 export default function JobsPage() {
   const role = useAuthStore(s => s.user?.role);
   const isAggregatorAdmin = role === "AGGREGATOR_ADMIN";
-  // The design app labels the enterprise admin's assign actions "Recommend …".
-  // Wording only: AssignResourceDialog still assigns the driver/vehicle directly.
-  const recommendOnly = role === "ENTERPRISE_ADMIN";
   const navEntry = matchNavEntry("/jobs");
   const pageTitle = navEntry ? resolveLabel(
     navEntry,
@@ -381,8 +374,7 @@ export default function JobsPage() {
     },
     { refetchInterval: JOBS_REFRESH_MS },
   );
-  const jobsSummaryQuery = useJobsSummary();
-  const driversQuery = useDrivers();
+  const jobsSummaryQuery = useJobsSummary({ refetchInterval: JOBS_REFRESH_MS });
   const vehiclesQuery = useVehicles();
   // Enterprise accounts see each vehicle's fleet under its plate, as the design app does; owner operators don't.
   const showFleet = role === "ENTERPRISE_ADMIN";
@@ -404,14 +396,6 @@ export default function JobsPage() {
   );
   const jobsTotal = jobsQuery.data?.meta?.total ?? jobs.length;
 
-  // The job only carries assigned_* ids — names and plates come from the fleet lists.
-  const driverById = useMemo(
-    () => new Map((driversQuery.data?.data ?? []).map(d => [
-      d.id,
-      d,
-    ])),
-    [driversQuery.data?.data],
-  );
   const vehicleById = useMemo(
     () => new Map((vehiclesQuery.data?.data ?? []).map(v => [
       v.id,
@@ -484,6 +468,11 @@ export default function JobsPage() {
     const {
       pickup, dropoff, stops,
     } = buildStopsPayload(data);
+    const measures = cargoMeasures(
+      data.cargoWeight,
+      data.cargoUnit,
+      data.packagesCount,
+    );
     createJobMutation.mutate(
       {
         data: {
@@ -497,10 +486,8 @@ export default function JobsPage() {
           cargoDescription: data.cargoDescription,
           cargo: buildCargoPayload(data),
           required_vehicle_type: requiredVehicleType(data),
-          load_weight_kg: toKg(
-            data.cargoWeight,
-            data.cargoUnit,
-          ),
+          load_weight_kg: measures.load_weight_kg,
+          load_volume_m3: measures.load_volume_m3,
           amount: data.amount,
           deadline: new Date(data.deadline).toISOString(),
           time_window: timeWindowPayload(data),
@@ -535,6 +522,11 @@ export default function JobsPage() {
     const {
       pickup, dropoff, stops,
     } = buildStopsPayload(data);
+    const measures = cargoMeasures(
+      data.cargoWeight,
+      data.cargoUnit,
+      data.packagesCount,
+    );
     try {
       await updateJobDetailsMutation.mutateAsync({
         jobId,
@@ -546,10 +538,8 @@ export default function JobsPage() {
           cargo_description: data.cargoDescription,
           cargo: buildCargoPayload(data),
           required_vehicle_type: requiredVehicleType(data) ?? "",
-          load_weight_kg: toKg(
-            data.cargoWeight,
-            data.cargoUnit,
-          ),
+          load_weight_kg: measures.load_weight_kg,
+          load_volume_m3: measures.load_volume_m3,
           amount: data.amount,
           deadline: new Date(data.deadline).toISOString(),
         },
@@ -603,7 +593,7 @@ export default function JobsPage() {
   const isJobActionPending = deleteJobMutation.isPending;
 
   // POST /dispatch/jobs/{id}/assign takes either side alone; the server keeps the other.
-  const handleAssignResource = (kind: AssignResourceKind, resourceId: string) => {
+  const handleAssignResource = (kind: AssignResourceKind, resourceId: string, phone?: string) => {
     if (!selectedJob?.id)
       return;
     assignJobMutation.mutate(
@@ -611,19 +601,17 @@ export default function JobsPage() {
         jobId: selectedJob.id,
         data: kind === "driver"
           ? {
-              driver_id: resourceId, driver_phone: driverById.get(resourceId)?.phone,
+              driver_id: resourceId, driver_phone: phone,
             }
           : { vehicle_id: resourceId },
       },
       {
         onSuccess: () => {
           const what = kind === "driver" ? "Driver" : "Vehicle";
-          toast.success(recommendOnly ? `${what} recommended for job` : `${what} assigned to job`);
+          toast.success(`${what} assigned to job`);
           setMatchingKind(null);
-          // Names/plates in the table come from the fleet lists, so refresh those with the jobs.
           jobsQuery.refetch();
           jobsSummaryQuery.refetch();
-          driversQuery.refetch();
           vehiclesQuery.refetch();
         },
         onError: error => toast.error(error.message),
@@ -647,7 +635,7 @@ export default function JobsPage() {
     setMatchingKind(kind);
   };
 
-  const assignLabel = recommendOnly ? "Recommend" : "Assign";
+  const assignLabel = "Assign";
 
   // Ref menu: View Details always; Edit Job until completed or cancelled;
   // Cancel Job only while unassigned/assigned; Delete Job Record once completed.
@@ -698,7 +686,7 @@ export default function JobsPage() {
     );
   };
 
-  // An unassigned side shows the assign/recommend button, as in the design app
+  // An unassigned side shows the assign button, as in the design app
   // (aggregators only watch jobs, and finished jobs in Job History can't be
   // assigned, so both get a dash).
   const renderAssignButton = (job: DispatchJob, kind: AssignResourceKind) => {
@@ -721,13 +709,11 @@ export default function JobsPage() {
     );
   };
 
-  const driverNameFor = (job: DispatchJob) => {
-    const driver = job.assigned_driver_id ? driverById.get(job.assigned_driver_id) : undefined;
-    return driver?.name ?? job.assigned_driver_name ?? null;
-  };
+  const driverNameFor = (job: DispatchJob) => job.assigned_driver_id ? job.assigned_driver_name ?? null : null;
   const vehiclePlateFor = (job: DispatchJob) => {
-    const vehicle = job.assigned_vehicle_id ? vehicleById.get(job.assigned_vehicle_id) : undefined;
-    return vehicle?.plateNumber ?? job.assigned_vehicle_reg ?? null;
+    if (!job.assigned_vehicle_id)
+      return null;
+    return job.assigned_vehicle_reg ?? vehicleById.get(job.assigned_vehicle_id)?.plateNumber ?? null;
   };
 
   const exportColumns = [
@@ -771,7 +757,7 @@ export default function JobsPage() {
 
   const hasActiveFilters = Boolean(debouncedSearchQuery) || statusFilter !== "all" || activeFilterCount > 0;
 
-  const selectedDriverName = selectedJob?.assigned_driver_id ? driverById.get(selectedJob.assigned_driver_id)?.name : undefined;
+  const selectedDriverName = selectedJob ? driverNameFor(selectedJob) ?? undefined : undefined;
   const formJob = selectedJobDetailsQuery.data?.data ?? selectedJob;
 
   return (
@@ -1107,7 +1093,6 @@ export default function JobsPage() {
         open={isDetailsOpen}
         onOpenChange={setIsDetailsOpen}
         job={selectedJob}
-        recommendOnly={recommendOnly}
         onEdit={isAggregatorAdmin
           ? undefined
           : () => {
@@ -1136,11 +1121,11 @@ export default function JobsPage() {
         }}
         kind={matchingKind ?? "driver"}
         job={selectedJob}
-        onAssign={id => handleAssignResource(
+        onAssign={(id, phone) => handleAssignResource(
           matchingKind ?? "driver",
           id,
+          phone,
         )}
-        recommendOnly={recommendOnly}
       />
 
       <CancelJobDialog

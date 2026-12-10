@@ -186,7 +186,7 @@ describe(
       () => {
         const cargo = buildCargoPayload(formData(
           {
-            packagesCount: 4, cargoValue: 250000, cargoUnit: "pallets",
+            cargoWeight: 4, cargoValue: 250000, cargoUnit: "pallets",
           },
           {
             cargoCategory: "Electronics",
@@ -285,7 +285,7 @@ describe(
 
         expect(prefill).toMatchObject({
           cargoCategory: "Electronics",
-          packagesCount: 4,
+          packagesCount: undefined,
           cargoUnit: "pallets",
           cargoValue: 250000,
           vehicleType: "Flatbed",

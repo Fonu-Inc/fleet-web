@@ -13,11 +13,13 @@ const NEXT_STEP: Record<string, StepStatus | undefined> = {
 
 /** Plain wording for what the driver is doing at each step. */
 export const STEP_LABEL: Record<string, string> = {
+  "created": "Unassigned",
   "assigned": "Assigned",
   "en-route": "On the way to pickup",
   "arrived": "Arrived at pickup",
   "loaded": "Loaded and moving",
   "delivered": "Delivered",
+  "cancelled": "Cancelled",
 };
 
 export const STEP_ACTION: Record<StepStatus, string> = {

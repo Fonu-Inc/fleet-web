@@ -64,7 +64,11 @@ import {
 import { Separator } from "@/components/shadcn/separator";
 import { Switch } from "@/components/shadcn/switch";
 import { Textarea } from "@/components/shadcn/textarea";
+import { useCurrency } from "@/contexts/CurrencyContext";
 import { useRoadRoutes } from "@/features/jobs/hooks/useRoadRoutes";
+import {
+  isPackageUnit, quantityLabel,
+} from "@/features/jobs/utils/jobCargo";
 import {
   bestStopOrder, routeCost,
 } from "@/features/jobs/utils/stopOrder";
@@ -109,13 +113,12 @@ const jobSchema = z.object({
   deliveryLat: z.coerce.number().min(-90).max(90),
   deliveryLng: z.coerce.number().min(-180).max(180),
   cargoType: z.string().max(100).optional(),
-  cargoWeight: z.coerce.number().min(
-    0.1,
-    "Weight must be positive",
-  ),
+  cargoWeight: z.coerce.number().positive("Enter a quantity above 0"),
   cargoDescription: z.string().max(500).optional(),
-  // ponytail: the design has no pricing field; amount is kept only so an edit does not wipe a saved one.
-  amount: z.coerce.number().min(0).optional(),
+  amount: z.coerce.number().min(
+    1,
+    "Enter the job amount",
+  ),
   startDate: z.string().min(
     1,
     "Start date required",
@@ -221,7 +224,20 @@ export type JobFormSubmitData = JobFormData & {
 };
 
 /** The job as the wizard shows it: the legacy shape plus what the old shape cannot hold. */
-export type JobFormJob = Job & {
+/** The arrival time, with the date when it is not today. */
+function etaText(eta: Date) {
+  const time = formatTimeInTimezone(eta);
+  return eta.toDateString() === new Date().toDateString()
+    ? time
+    : `${formatWithPattern(
+      eta,
+      "MMM d",
+    )}, ${time}`;
+}
+
+export type JobFormJob = Omit<Job, "deadline"> & {
+  /** Unset when the saved job has no deadline, so the field opens empty. */
+  deadline?: Date | string;
   priority?: JobFormData["priority"];
   prefill?: JobFormPrefill;
 };
@@ -294,6 +310,7 @@ export function JobFormDialog({
   open, onOpenChange, job, onSubmit, isSubmitting = false,
 }: JobFormDialogProps) {
   const isEditing = !!job;
+  const { format: formatCurrency } = useCurrency();
   const [
     step,
     setStep,
@@ -615,13 +632,19 @@ export function JobFormDialog({
       const road = roadRoutes.selectedRoute;
       if (road) {
         return {
-          km: road.distanceKm, minutes: road.durationMinutes, eta: new Date(start + road.durationMinutes * 60_000),
+          km: road.distanceKm,
+          minutes: road.durationMinutes,
+          eta: new Date(start + road.durationMinutes * 60_000),
+          straightLine: false,
         };
       }
-      return roadRoutes.error ? estimateRoute(
+      const straight = roadRoutes.error ? estimateRoute(
         routePoints,
         start,
       ) : null;
+      return straight ? {
+        ...straight, straightLine: true,
+      } : null;
     },
     [
       roadRoutes.selectedRoute,
@@ -856,6 +879,7 @@ export function JobFormDialog({
     else if (step === 2) {
       const ok = await form.trigger([
         "priority",
+        "amount",
         "cargoWeight",
         "startDate",
         "deadline",
@@ -948,7 +972,11 @@ export function JobFormDialog({
     // the stop groups above for their contact details) sends them in the same order.
     metadata.stopOrder = visiting.map(stop => keyedStops.indexOf(stop));
     onSubmit({
-      ...data, stops: flatStops, metadata, attachmentFiles: attachments,
+      ...data,
+      cargoType: typeof metadata.cargoCategory === "string" ? metadata.cargoCategory : data.cargoType,
+      stops: flatStops,
+      metadata,
+      attachmentFiles: attachments,
     });
   };
 
@@ -1269,8 +1297,11 @@ export function JobFormDialog({
                           <span className="text-muted-foreground">
                             ETA
                             {" "}
-                            <span className="font-medium text-foreground">{formatTimeInTimezone(routeEstimate.eta)}</span>
+                            <span className="font-medium text-foreground">{etaText(routeEstimate.eta)}</span>
                           </span>
+                          {routeEstimate.straightLine && (
+                            <span className="text-muted-foreground">(straight-line estimate)</span>
+                          )}
                         </div>
                       )}
                       {routePoints.length >= 2 && (
@@ -1442,6 +1473,26 @@ export function JobFormDialog({
                         </FormItem>
                       )}
                     />
+                    <FormField
+                      control={form.control}
+                      name="amount"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Amount (₦)</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="number"
+                              min="0"
+                              step="1"
+                              placeholder="What the job is billed at"
+                              {...field}
+                              value={field.value || ""}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
                   </div>
                 </div>
 
@@ -1520,29 +1571,31 @@ export function JobFormDialog({
                       Cargo Measurements
                     </p>
                     <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                      <FormField
-                        control={form.control}
-                        name="packagesCount"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Packages</FormLabel>
-                            <FormControl>
-                              <Input
-                                type="number"
-                                step="1"
-                                {...field}
-                                value={field.value ?? 0}
-                              />
-                            </FormControl>
-                          </FormItem>
-                        )}
-                      />
+                      {!isPackageUnit(values.cargoUnit) && (
+                        <FormField
+                          control={form.control}
+                          name="packagesCount"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Packages</FormLabel>
+                              <FormControl>
+                                <Input
+                                  type="number"
+                                  step="1"
+                                  {...field}
+                                  value={field.value ?? 0}
+                                />
+                              </FormControl>
+                            </FormItem>
+                          )}
+                        />
+                      )}
                       <FormField
                         control={form.control}
                         name="cargoWeight"
                         render={({ field }) => (
                           <FormItem className="md:col-span-2">
-                            <FormLabel>Total Weight</FormLabel>
+                            <FormLabel>{quantityLabel(values.cargoUnit)}</FormLabel>
                             <FormControl>
                               <Input
                                 type="number"
@@ -1578,6 +1631,25 @@ export function JobFormDialog({
                                 ))}
                               </SelectContent>
                             </Select>
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="cargoValue"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Declared Value (₦)</FormLabel>
+                            <FormControl>
+                              <Input
+                                type="number"
+                                min="0"
+                                step="1"
+                                {...field}
+                                value={field.value ?? ""}
+                              />
+                            </FormControl>
+                            <FormMessage />
                           </FormItem>
                         )}
                       />
@@ -1825,8 +1897,11 @@ export function JobFormDialog({
                           <span className="text-muted-foreground">
                             ETA
                             {" "}
-                            {formatTimeInTimezone(routeEstimate.eta)}
+                            {etaText(routeEstimate.eta)}
                           </span>
+                          {routeEstimate.straightLine && (
+                            <span className="text-muted-foreground">(straight-line estimate)</span>
+                          )}
                         </div>
                       )}
                       <Badge
@@ -1892,13 +1967,26 @@ export function JobFormDialog({
                       : values.cargoCategory}
                   />
                   <SummaryCard
-                    label="Weight"
-                    value={`${values.cargoWeight} ${values.cargoUnit || ""}`}
+                    label={quantityLabel(values.cargoUnit).replace(
+                      "Total ",
+                      "",
+                    )}
+                    value={`${values.cargoWeight} ${values.cargoUnit || "kg"}`}
                   />
                   <SummaryCard
-                    label="Packages"
-                    value={values.packagesCount ? String(values.packagesCount) : undefined}
+                    label="Amount"
+                    value={values.amount ? formatCurrency(Number(values.amount)) : undefined}
                   />
+                  <SummaryCard
+                    label="Declared value"
+                    value={values.cargoValue ? formatCurrency(Number(values.cargoValue)) : undefined}
+                  />
+                  {!isPackageUnit(values.cargoUnit) && (
+                    <SummaryCard
+                      label="Packages"
+                      value={values.packagesCount ? String(values.packagesCount) : undefined}
+                    />
+                  )}
                   <SummaryCard
                     label="Vehicle type"
                     value={values.vehicleType}
