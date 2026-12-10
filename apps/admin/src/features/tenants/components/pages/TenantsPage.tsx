@@ -27,6 +27,7 @@ import {
   XCircle,
 } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -97,9 +98,8 @@ const tenantFilterFields: FilterField[] = [
     ],
   },
   {
-    // The design keys this on the subscription cycle, not prepaid / postpaid.
     key: "billingCycle",
-    label: "Billing Model",
+    label: "Billing Cycle",
     type: "select",
     options: [
       {
@@ -206,7 +206,21 @@ export default function TenantsPage() {
     ],
   );
   const isLoadingDbTenants = tenantsQuery.isLoading;
-  const refetchDbTenants = tenantsQuery.refetch;
+  const refetchTenantsList = tenantsQuery.refetch;
+  const refetchSummary = summaryQuery.refetch;
+  const refetchGrowth = growthQuery.refetch;
+  const refetchDbTenants = useCallback(
+    () => {
+      void refetchSummary();
+      void refetchGrowth();
+      return refetchTenantsList();
+    },
+    [
+      refetchTenantsList,
+      refetchSummary,
+      refetchGrowth,
+    ],
+  );
 
   const [
     selectedDbTenant,
@@ -294,7 +308,12 @@ export default function TenantsPage() {
   const activeTenants = access.restricted ? countStatus("active") : summaryPayload?.activeTenants ?? "-";
   const suspendedTenants = access.restricted ? countStatus("suspended") : summaryPayload?.suspendedTenants ?? "-";
   const terminatedTenants = access.restricted ? countStatus("terminated") : summaryPayload?.terminatedTenants ?? "-";
-  const inactiveTenants = access.restricted ? countStatus("inactive") : summaryPayload?.inactiveTenants ?? "-";
+  // The table folds pending and any other non-lifecycle status into Inactive, so the tile does too.
+  const inactiveTenants = access.restricted
+    ? countStatus("inactive")
+    : summaryPayload
+      ? summaryPayload.totalTenants - summaryPayload.activeTenants - summaryPayload.suspendedTenants - summaryPayload.terminatedTenants
+      : "-";
 
   const handleReinstate = async (tenant: SystemTenant) => {
     try {
@@ -350,9 +369,8 @@ export default function TenantsPage() {
       },
     },
     {
-      id: "billingModel",
-      header: "Billing Model",
-      // The design's Billing Model column is the subscription cycle (Monthly / Annual).
+      id: "billingCycle",
+      header: "Billing Cycle",
       accessorFn: t => t.billingCycle ?? "",
       cell: ({ row: { original: tenant } }) => {
         if (!tenant.billingCycle)

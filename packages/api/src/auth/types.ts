@@ -5432,6 +5432,11 @@ export type SystemTenantVehicleRow = {
   make: string | null
   model: string | null
   status: string
+  vin: string | null
+  year: number | null
+  vehicleType: string | null
+  capacity: number | null
+  capacityUnit: string | null
 }
 export type SystemTenantDriverRow = {
   driverId: string
@@ -5447,6 +5452,8 @@ export type SystemTenantDeviceRow = {
   imei: string | null
   status: string
   assignedVehicleId: string | null
+  firmwareVersion: string | null
+  protocol: string | null
 }
 export type SystemTenantSimRow = {
   simId: string
@@ -5473,6 +5480,8 @@ export type SystemTenantResourcesPayload = {
 
 export type SystemTenantDocument = {
   documentId: string
+  /** Open it through getSystemOnboardingApplicationDocumentLink. */
+  applicationId: string
   documentType: string
   documentName: string
   fileSize: number
@@ -5485,12 +5494,15 @@ export type SystemTenantDocumentsResponse = ServerResponse<{
   items: SystemTenantDocument[]
 }>
 
+export type AuditSeverityLevel = 'info' | 'low' | 'medium' | 'high' | 'critical'
 export type SystemTenantAuditLogEntry = {
   id: string
   action: string
   summary: string | null
   actorName: string | null
   actorEmail: string | null
+  /** Recorded with the entry; null on entries written before severity was recorded. */
+  severity: AuditSeverityLevel | null
   occurredAt: string
 }
 export type SystemTenantAuditLogResponse = ServerResponse<{

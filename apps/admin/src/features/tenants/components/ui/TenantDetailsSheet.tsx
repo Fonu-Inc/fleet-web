@@ -1,4 +1,5 @@
 import type {
+  AuditSeverityLevel,
   SystemTenant,
   SystemTenantContactDetail,
   SystemTenantDeviceRow,
@@ -15,6 +16,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import {
+  getSystemOnboardingApplicationDocumentLinkQueryOptions,
   getSystemTenantAuditLogQueryOptions,
   getSystemTenantDocumentsQueryOptions,
   getSystemTenantQueryOptions,
@@ -110,7 +112,7 @@ type AuditRow = {
   id: string;
   event_type: string;
   description: string | null;
-  severity: "info" | "warning" | "error";
+  severity: AuditSeverityLevel | null;
   created_at: string;
   user_name: string | null;
 };
@@ -287,19 +289,32 @@ export function TenantDetailsSheet({
   const drivers = (driversTab.payload?.available ? driversTab.payload.items : []) as SystemTenantDriverRow[];
   const devices = (devicesTab.payload?.available ? devicesTab.payload.items : []) as SystemTenantDeviceRow[];
 
-  // ponytail: the tenant audit entries carry no severity — every live row reads "info".
   const liveAudit: AuditRow[] = (auditQuery.data?.data?.items ?? []).map(log => ({
     id: log.id,
     event_type: log.action,
     description: log.summary,
-    severity: "info",
+    severity: log.severity ?? null,
     created_at: log.occurredAt,
     user_name: log.actorName || log.actorEmail,
   }));
   const events = liveAudit;
 
-  // ponytail: tenant documents have no download link in packages/api yet.
-  const documentUnavailable = () => toast.info("This document can't be opened from here yet.");
+  const openDocument = async (document: SystemTenantDocument, download: boolean) => {
+    try {
+      const { data } = await queryClient.fetchQuery(getSystemOnboardingApplicationDocumentLinkQueryOptions(
+        document.applicationId,
+        document.documentId,
+      ));
+      window.open(
+        download ? data.downloadUrl : data.url,
+        "_blank",
+        "noopener,noreferrer",
+      );
+    }
+    catch {
+      toast.error("Could not open this document. Try again.");
+    }
+  };
 
   return (
     <Shell
@@ -557,7 +572,6 @@ export function TenantDetailsSheet({
                                 variant="outline"
                                 onClick={() => setRecordDetail({
                                   title: `Vehicle ${v.registrationNumber || ""}`.trim(),
-                                  // ponytail: VIN, year, vehicle type and load capacity aren't on the tenant resource row yet.
                                   rows: [
                                     [
                                       "Registration",
@@ -565,7 +579,7 @@ export function TenantDetailsSheet({
                                     ],
                                     [
                                       "VIN",
-                                      null,
+                                      v.vin,
                                     ],
                                     [
                                       "Make",
@@ -577,15 +591,15 @@ export function TenantDetailsSheet({
                                     ],
                                     [
                                       "Year",
-                                      null,
+                                      v.year,
                                     ],
                                     [
                                       "Vehicle type",
-                                      null,
+                                      v.vehicleType,
                                     ],
                                     [
                                       "Load capacity",
-                                      null,
+                                      v.capacity == null ? null : `${v.capacity} ${v.capacityUnit ?? ""}`.trim(),
                                     ],
                                     [
                                       "Status",
@@ -651,7 +665,6 @@ export function TenantDetailsSheet({
                                   variant="outline"
                                   onClick={() => setRecordDetail({
                                     title: `Device ${d.imei || ""}`.trim(),
-                                    // ponytail: firmware and protocol aren't on the tenant resource row yet.
                                     rows: [
                                       [
                                         "IMEI",
@@ -667,11 +680,11 @@ export function TenantDetailsSheet({
                                       ],
                                       [
                                         "Firmware",
-                                        null,
+                                        d.firmwareVersion,
                                       ],
                                       [
                                         "Protocol",
-                                        null,
+                                        d.protocol,
                                       ],
                                       [
                                         "Status",
@@ -763,7 +776,10 @@ export function TenantDetailsSheet({
                                       <Button
                                         variant="outline"
                                         size="sm"
-                                        onClick={documentUnavailable}
+                                        onClick={() => void openDocument(
+                                          d,
+                                          false,
+                                        )}
                                       >
                                         <Eye className="mr-2 h-4 w-4" />
                                         View
@@ -771,7 +787,10 @@ export function TenantDetailsSheet({
                                       <Button
                                         variant="outline"
                                         size="sm"
-                                        onClick={documentUnavailable}
+                                        onClick={() => void openDocument(
+                                          d,
+                                          true,
+                                        )}
                                       >
                                         <Download className="mr-2 h-4 w-4" />
                                         Download
@@ -933,20 +952,13 @@ export function TenantDetailsSheet({
   );
 }
 
-const SEVERITY_OPTIONS = [
-  {
-    value: "info",
-    label: "Info",
-  },
-  {
-    value: "warning",
-    label: "Warning",
-  },
-  {
-    value: "error",
-    label: "Error",
-  },
-];
+const SEVERITY_LABEL: Record<AuditSeverityLevel, string> = {
+  info: "Info",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  critical: "Critical",
+};
 
 function AuditLogTab({
   events,
@@ -971,13 +983,20 @@ function AuditLogTab({
       value: type,
       label: type,
     }));
+  // Only severities present in the loaded rows, so no option matches nothing.
+  const severityOptions = (Object.keys(SEVERITY_LABEL) as AuditSeverityLevel[])
+    .filter(level => events.some(log => log.severity === level))
+    .map(level => ({
+      value: level,
+      label: SEVERITY_LABEL[level],
+    }));
   const filteredEvents = events.filter((log) => {
     if (search) {
       const haystack = `${log.event_type || ""} ${log.description || ""} ${log.user_name || ""}`.toLowerCase();
       if (!haystack.includes(search.toLowerCase()))
         return false;
     }
-    if (filters.severity?.enabled && (filters.severity.value || "all") !== (log.severity || "info"))
+    if (filters.severity?.enabled && filters.severity.value && filters.severity.value !== log.severity)
       return false;
     if (filters.eventType?.enabled && (filters.eventType.value || "all") !== (log.event_type || "Event"))
       return false;
@@ -1029,7 +1048,7 @@ function AuditLogTab({
                     key: "severity",
                     label: "Severity",
                     type: "select",
-                    options: SEVERITY_OPTIONS,
+                    options: severityOptions,
                   },
                   {
                     key: "date",
@@ -1075,9 +1094,9 @@ function AuditLogTab({
                               <TableCell>
                                 <Badge
                                   variant="outline"
-                                  className={`text-xs capitalize ${log.severity === "warning" ? "text-warning" : log.severity === "error" ? "text-destructive" : "text-muted-foreground"}`}
+                                  className={`text-xs ${log.severity === "medium" ? "text-warning" : log.severity === "high" || log.severity === "critical" ? "text-destructive" : "text-muted-foreground"}`}
                                 >
-                                  {log.severity || "info"}
+                                  {log.severity ? SEVERITY_LABEL[log.severity] : "-"}
                                 </Badge>
                               </TableCell>
                               <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
