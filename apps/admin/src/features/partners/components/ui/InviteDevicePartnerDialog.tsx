@@ -1,4 +1,7 @@
-import { Send } from "lucide-react";
+import type { DevicePartner } from "@truckmoov/api/auth/device-partner";
+import {
+  Save, Send,
+} from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/shadcn/button";
 import {
@@ -9,9 +12,9 @@ import {
 } from "@/features/partners/components/forms/InviteDevicePartnerForm";
 
 export function InviteDevicePartnerDialog({
-  open, onOpenChange,
+  open, onOpenChange, partner,
 }: {
-  open: boolean; onOpenChange: (o: boolean) => void;
+  open: boolean; onOpenChange: (o: boolean) => void; partner?: DevicePartner;
 }) {
   const [
     pending,
@@ -24,10 +27,12 @@ export function InviteDevicePartnerDialog({
     >
       <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Invite Device Partner</DialogTitle>
-          <DialogDescription>Enter the device partner's details to send an invitation.</DialogDescription>
+          <DialogTitle>{partner ? "Edit Device Partner" : "Invite Device Partner"}</DialogTitle>
+          <DialogDescription>{partner ? `Update ${partner.companyName}'s details.` : "Enter the device partner's details to send an invitation."}</DialogDescription>
         </DialogHeader>
         <InviteDevicePartnerForm
+          key={partner?.id ?? "new"}
+          partner={partner}
           onDone={() => onOpenChange(false)}
           onPendingChange={setPending}
         />
@@ -37,8 +42,8 @@ export function InviteDevicePartnerDialog({
             form={INVITE_DEVICE_PARTNER_FORM_ID}
             loading={pending}
           >
-            <Send className="mr-1.5 h-4 w-4" />
-            Send Invitation
+            {partner ? <Save className="mr-1.5 h-4 w-4" /> : <Send className="mr-1.5 h-4 w-4" />}
+            {partner ? "Save Changes" : "Send Invitation"}
           </Button>
         </DialogFooter>
       </DialogContent>

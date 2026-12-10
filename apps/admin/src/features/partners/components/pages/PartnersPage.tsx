@@ -1,20 +1,25 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import type { DevicePartner } from "@truckmoov/api/auth/device-partner";
+import type {
+  AdminDevicePartnersQuery, DevicePartner, DevicePartnerStatus, KycStatus,
+} from "@truckmoov/api/auth/device-partner";
 import type {
   FilterField, FilterValues,
 } from "@/components/shadcn/table-toolbar";
 import { useQuery } from "@tanstack/react-query";
 import {
-  adminDevicePartnersQueryOptions, useReactivateDevicePartner, useSuspendDevicePartner,
+  adminDevicePartnersQueryOptions, adminPartnerRequests, useReactivateDevicePartner, useSuspendDevicePartner, useTerminateDevicePartner,
 } from "@truckmoov/api/auth/device-partner";
 import {
-  formatDayMonthYearTimeInTimezone, toDateParam,
+  endOfDay, formatDayMonthYearTimeInTimezone, startOfDay,
 } from "@truckmoov/app-core/utils/time-utils";
 import {
   Ban, CircleX, Cpu, Eye, Mail, MoreHorizontal, Pencil, Plus, RotateCcw, ShieldOff, UserCheck, Users,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/shadcn/alert-dialog";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import {
@@ -27,35 +32,38 @@ import {
 import { ExportButton } from "@/components/shadcn/export-button";
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
 import { usePreferences } from "@/contexts/PreferencesContext";
+import { useDebouncedValue } from "@/features/communications/useDebouncedValue";
 import { InviteDevicePartnerDialog } from "@/features/partners/components/ui/InviteDevicePartnerDialog";
 import { PartnerDetailsDialog } from "@/features/partners/components/ui/PartnerDetailsDialog";
 import { PartnerStatusBadge } from "@/features/partners/components/ui/PartnerStatusBadge";
-import { PARTNER_STATUS_LABEL } from "@/features/partners/utils/partnerStatus";
+import {
+  PARTNER_KYC_LABEL, PARTNER_STATUS_LABEL,
+} from "@/features/partners/utils/partnerStatus";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
 import { statusToneClass } from "@/shared/utils/statusTone";
 
-// shortcut: one server page at the API's 100-row cap, filtered here like fleetflow; page through the API once partners outgrow it.
-const LIST_QUERY = { limit: 100 };
+const PAGE_SIZE = 10;
+const EXPORT_PAGE = 100;
+const STATUSES: DevicePartnerStatus[] = [
+  "invited",
+  "active",
+  "suspended",
+  "terminated",
+];
 
 const FILTER_FIELDS: FilterField[] = [
   {
-    key: "kyc", label: "KYC status", type: "select", options: [
-      {
-        value: "Complete", label: "Complete",
-      },
-      {
-        value: "Incomplete", label: "Incomplete",
-      },
-    ],
+    key: "kyc", label: "KYC status", type: "select", options: (Object.keys(PARTNER_KYC_LABEL) as KycStatus[]).map(v => ({
+      value: v, label: PARTNER_KYC_LABEL[v],
+    })),
   },
   {
     key: "dateAdded", label: "Date added", type: "daterange",
   },
 ];
 
-/** KYC verifies itself on submit, so anything short of verified is still incomplete. */
-const kycLabel = (p: DevicePartner) => (p.kycStatus === "verified" ? "Complete" : "Incomplete");
+const kycLabel = (p: DevicePartner) => PARTNER_KYC_LABEL[p.kycStatus] ?? "-";
 
 /**
  * Fleetflow's Platform Partners page, Device Partners tab. The Channel Partners
@@ -65,9 +73,7 @@ export default function PartnersPage() {
   const { timezone } = usePreferences();
   const suspend = useSuspendDevicePartner();
   const reactivate = useReactivateDevicePartner();
-  const query = useQuery(adminDevicePartnersQueryOptions(LIST_QUERY));
-  const rows = query.data?.items ?? [];
-  const summary = query.data?.summary;
+  const terminate = useTerminateDevicePartner();
   const [
     q,
     setQ,
@@ -88,26 +94,67 @@ export default function PartnersPage() {
     viewId,
     setViewId,
   ] = useState<string | null>(null);
+  const [
+    editing,
+    setEditing,
+  ] = useState<DevicePartner | null>(null);
+  const [
+    terminating,
+    setTerminating,
+  ] = useState<DevicePartner | null>(null);
+  const [
+    page,
+    setPage,
+  ] = useState(1);
 
-  const kyc = filters.kyc?.enabled ? filters.kyc.value : undefined;
+  const search = useDebouncedValue(
+    q.trim(),
+    300,
+  );
+  const kyc = filters.kyc?.enabled ? filters.kyc.value as KycStatus : undefined;
   const range = filters.dateAdded?.enabled ? filters.dateAdded : undefined;
+  const listQuery: AdminDevicePartnersQuery = {
+    search: search || undefined,
+    status: status === "all" ? undefined : status as DevicePartnerStatus,
+    kycStatus: kyc,
+    dateFrom: range?.dateFrom ? startOfDay(`${range.dateFrom}T12:00:00`)?.toISOString() : undefined,
+    dateTo: range?.dateTo ? endOfDay(`${range.dateTo}T12:00:00`)?.toISOString() : undefined,
+  };
+  const query = useQuery(adminDevicePartnersQueryOptions({
+    ...listQuery, page, limit: PAGE_SIZE,
+  }));
+  const shown = query.data?.items ?? [];
+  const summary = query.data?.summary;
+  const loadAll = async () => {
+    const all: DevicePartner[] = [];
+    for (let p = 1; ; p++) {
+      const res = await adminPartnerRequests.list({
+        ...listQuery, page: p, limit: EXPORT_PAGE,
+      });
+      all.push(...res.items);
+      if (!res.items.length || all.length >= res.total)
+        return all;
+    }
+  };
   const stamp = (iso: string) => formatDayMonthYearTimeInTimezone(
     iso,
     timezone,
   );
-  const shown = rows.filter((r) => {
-    const day = toDateParam(r.createdAt);
-    return (status === "all" || r.status === status)
-      && (!kyc || kycLabel(r) === kyc)
-      && (!range?.dateFrom || day >= range.dateFrom)
-      && (!range?.dateTo || day <= range.dateTo)
-      && `${r.companyName} ${r.contactName} ${r.email}`.toLowerCase().includes(q.toLowerCase());
-  });
-  const view = rows.find(r => r.id === viewId) ?? null;
+  const view = shown.find(r => r.id === viewId) ?? null;
   const changeStatus = (r: DevicePartner, next: "active" | "suspended") => (next === "suspended" ? suspend : reactivate).mutate(
     r.id,
     {
       onSuccess: () => toast.success(next === "suspended" ? "Partner suspended." : "Partner reactivated."),
+      onError: error => toast.error(error.message),
+    },
+  );
+  const confirmTerminate = () => terminating && terminate.mutate(
+    terminating.id,
+    {
+      onSuccess: () => {
+        toast.success("Partner terminated.");
+        setTerminating(null);
+      },
       onError: error => toast.error(error.message),
     },
   );
@@ -191,8 +238,10 @@ export default function PartnersPage() {
               {" "}
               View Details
             </DropdownMenuItem>
-            {/* ponytail: no admin endpoint to edit a device partner's details (PATCH /auth/system/device-partners/:id). */}
-            <DropdownMenuItem disabled>
+            <DropdownMenuItem
+              disabled={r.status === "terminated"}
+              onClick={() => setEditing(r)}
+            >
               <Pencil className="mr-2 h-4 w-4" />
               {" "}
               Edit Details
@@ -222,10 +271,10 @@ export default function PartnersPage() {
                 Suspend Device Partner
               </DropdownMenuItem>
             )}
-            {/* ponytail: no endpoint to terminate a device partner (POST /auth/system/device-partners/:id/terminate). */}
             <DropdownMenuItem
-              disabled
+              disabled={r.status === "terminated"}
               className="text-destructive"
+              onClick={() => setTerminating(r)}
             >
               <CircleX className="mr-2 h-4 w-4" />
               {" "}
@@ -249,7 +298,7 @@ export default function PartnersPage() {
           </Button>
         )}
       />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <KpiTile
           label="Total Device Partners"
           value={summary?.total ?? 0}
@@ -276,6 +325,12 @@ export default function PartnersPage() {
           tone="warning"
           loading={!summary}
         />
+        <KpiTile
+          label="Terminated Partners"
+          value={summary?.terminated ?? 0}
+          icon={CircleX}
+          loading={!summary}
+        />
       </div>
       <Card className="rounded-2xl">
         <CardHeader className="space-y-3">
@@ -286,6 +341,7 @@ export default function PartnersPage() {
             </div>
             <ExportButton
               rows={shown}
+              loadRows={loadAll}
               filename="device-partners"
               label="Export"
               columns={[
@@ -315,27 +371,26 @@ export default function PartnersPage() {
           </div>
           <TableToolbar
             search={q}
-            onSearchChange={setQ}
+            onSearchChange={(v) => {
+              setQ(v);
+              setPage(1);
+            }}
             searchPlaceholder="Search by company, contact or email…"
             status={status}
-            onStatusChange={setStatus}
-            // ponytail: the API has no "terminated" partner status yet, so that option matches no rows.
-            statusOptions={[
-              ...([
-                "invited",
-                "active",
-                "suspended",
-              ] as const).map(v => ({
-                value: v, label: PARTNER_STATUS_LABEL[v],
-              })),
-              {
-                value: "terminated", label: "Terminated",
-              },
-            ]}
+            onStatusChange={(v) => {
+              setStatus(v);
+              setPage(1);
+            }}
+            statusOptions={STATUSES.map(v => ({
+              value: v, label: PARTNER_STATUS_LABEL[v],
+            }))}
             filterEntity="device partners"
             filterFields={FILTER_FIELDS}
             filterValues={filters}
-            onFiltersApply={setFilters}
+            onFiltersApply={(v) => {
+              setFilters(v);
+              setPage(1);
+            }}
           />
         </CardHeader>
         <CardContent className="overflow-x-auto">
@@ -347,6 +402,12 @@ export default function PartnersPage() {
             errorMessage="Couldn't load device partners."
             onRetry={() => void query.refetch()}
             hasActiveFilters={!!q || status !== "all" || !!kyc || !!range}
+            pagination={{
+              page,
+              pageSize: PAGE_SIZE,
+              total: query.data?.total ?? 0,
+              onPageChange: setPage,
+            }}
             emptyState="No device partners yet. Invite one to get started."
             filteredEmptyState="No device partners match these filters."
           />
@@ -356,10 +417,43 @@ export default function PartnersPage() {
         open={inviteOpen}
         onOpenChange={setInviteOpen}
       />
+      <InviteDevicePartnerDialog
+        open={!!editing}
+        partner={editing ?? undefined}
+        onOpenChange={o => !o && setEditing(null)}
+      />
       <PartnerDetailsDialog
         partner={view}
         onOpenChange={o => !o && setViewId(null)}
       />
+      <AlertDialog
+        open={!!terminating}
+        onOpenChange={o => !o && setTerminating(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Terminate Device Partner</AlertDialogTitle>
+            <AlertDialogDescription>
+              {terminating?.companyName}
+              {" "}
+              will be signed out and can no longer sign in, supply devices or receive installation jobs for its installers. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(event) => {
+                event.preventDefault();
+                confirmTerminate();
+              }}
+              disabled={terminate.isPending}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Terminate Partner
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

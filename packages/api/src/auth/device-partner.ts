@@ -17,7 +17,7 @@ import type {
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
-export type DevicePartnerStatus = "invited" | "active" | "suspended";
+export type DevicePartnerStatus = "invited" | "active" | "suspended" | "terminated";
 export type KycStatus = SystemInstallerKycStatus;
 export type PartnerModelStatus = "waiting" | "approved" | "rejected";
 export type PartnerUnitState = "pending" | "available" | "held" | "deployed" | "unavailable" | "rejected";
@@ -294,8 +294,12 @@ export type CreatePartnerTicketInput = {
 };
 
 export type AdminDevicePartnersPage = Paged<DevicePartner> & {
-  summary: { total: number; active: number; invited: number; suspended: number };
+  summary: { total: number; active: number; invited: number; suspended: number; terminated: number };
 };
+export type AdminDevicePartnersQuery = {
+  search?: string; status?: DevicePartnerStatus; kycStatus?: KycStatus; dateFrom?: string; dateTo?: string; page?: number; limit?: number;
+};
+export type DevicePartnerDetailsInput = { fullName: string; companyName: string; email: string; phoneNumber: string };
 export type AdminKycPage = Paged<AdminKycSubmission> & {
   summary: { total: number; verifying: number; manual_review: number; verified: number; rejected: number; failed: number };
 };
@@ -405,11 +409,13 @@ export const partnerRequests = {
 };
 
 export const adminPartnerRequests = {
-  list: (q?: { search?: string; status?: DevicePartnerStatus; page?: number; limit?: number }) => get<AdminDevicePartnersPage>(A, q),
+  list: (q?: AdminDevicePartnersQuery) => get<AdminDevicePartnersPage>(A, q),
   get: (partnerId: string) => get<DevicePartner & { kyc: AdminKycView; logoUrl: string | null }>(`${A}/${id(partnerId)}`),
   kyc: ({ statuses, ...q }: AdminKycQuery = {}) => get<AdminKycPage>(`${A}/kyc`, { ...q, status: statuses?.join(",") || undefined }),
-  invite: (body: { fullName: string; companyName: string; email: string; phoneNumber: string }) => post<DevicePartner>(A, body),
+  invite: (body: DevicePartnerDetailsInput) => post<DevicePartner>(A, body),
+  update: ({ id: partnerId, data }: { id: string; data: Partial<DevicePartnerDetailsInput> }) => patch<DevicePartner>(`${A}/${id(partnerId)}`, data),
   suspend: (partnerId: string) => post<DevicePartner>(`${A}/${id(partnerId)}/suspend`),
+  terminate: (partnerId: string) => post<DevicePartner>(`${A}/${id(partnerId)}/terminate`),
   reactivate: (partnerId: string) => post<DevicePartner>(`${A}/${id(partnerId)}/reactivate`),
   resendInvite: (partnerId: string) => post<DevicePartner>(`${A}/${id(partnerId)}/resend-invite`),
   kycDocumentLink: ({ partnerId, type }: { partnerId: string; type: string }) => get<{ url: string }>(`${A}/${id(partnerId)}/kyc/documents/${id(type)}`),
@@ -499,8 +505,8 @@ export const partnerInstallationsQueryOptions = (q?: PartnerInstallationsQuery) 
 export const partnerInstallationQueryOptions = (orderId: string) =>
   queryOptions({ queryKey: K.installation(orderId), queryFn: () => partnerRequests.installation(orderId), enabled: !!orderId });
 
-export const adminDevicePartnersQueryOptions = (q?: Parameters<typeof adminPartnerRequests.list>[0]) =>
-  queryOptions({ queryKey: K.adminList(q), queryFn: () => adminPartnerRequests.list(q) });
+export const adminDevicePartnersQueryOptions = (q?: AdminDevicePartnersQuery) =>
+  queryOptions({ queryKey: K.adminList(q), queryFn: () => adminPartnerRequests.list(q), placeholderData: keepPreviousData });
 export const adminDevicePartnerQueryOptions = (partnerId: string) =>
   queryOptions({ queryKey: K.adminPartner(partnerId), queryFn: () => adminPartnerRequests.get(partnerId), enabled: !!partnerId });
 export const adminKycQueryOptions = (q?: AdminKycQuery) =>
@@ -555,7 +561,9 @@ export const useReplyPartnerTicket = partnerMutation(partnerRequests.replyTicket
 export const useAttachPartnerTicketFiles = partnerMutation(partnerRequests.attachTicketFiles);
 
 export const useInviteDevicePartner = adminMutation(adminPartnerRequests.invite);
+export const useUpdateDevicePartner = adminMutation(adminPartnerRequests.update);
 export const useSuspendDevicePartner = adminMutation(adminPartnerRequests.suspend);
+export const useTerminateDevicePartner = adminMutation(adminPartnerRequests.terminate);
 export const useReactivateDevicePartner = adminMutation(adminPartnerRequests.reactivate);
 export const useResendDevicePartnerInvite = adminMutation(adminPartnerRequests.resendInvite);
 export const useDecideDevicePartnerKyc = adminMutation(adminPartnerRequests.decideKyc);

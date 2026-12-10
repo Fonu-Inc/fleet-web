@@ -1,5 +1,8 @@
+import type { DevicePartner } from "@truckmoov/api/auth/device-partner";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useInviteDevicePartner } from "@truckmoov/api/auth/device-partner";
+import {
+  useInviteDevicePartner, useUpdateDevicePartner,
+} from "@truckmoov/api/auth/device-partner";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import * as z from "zod";
@@ -53,34 +56,58 @@ const FIELDS: {
 
 export const INVITE_DEVICE_PARTNER_FORM_ID = "invite-device-partner-form";
 
+/** Invites a partner, or edits `partner` when given. The email is its sign-in identity, so it locks once the invite is accepted. */
 export function InviteDevicePartnerForm({
-  onDone, onPendingChange,
+  partner, onDone, onPendingChange,
 }: {
+  partner?: DevicePartner;
   onDone: () => void;
   onPendingChange?: (pending: boolean) => void;
 }) {
   const invite = useInviteDevicePartner();
+  const update = useUpdateDevicePartner();
   const form = useForm<InviteValues>({
     resolver: zodResolver(inviteSchema),
-    defaultValues: DEFAULTS,
+    defaultValues: partner
+      ? {
+          contact: partner.contactName, company: partner.companyName, email: partner.email, phone: partner.phoneNumber,
+        }
+      : DEFAULTS,
   });
+  const emailLocked = !!partner && partner.status !== "invited";
 
   const onSubmit = (values: InviteValues) => {
     onPendingChange?.(true);
-    invite.mutate(
-      {
-        fullName: values.contact, companyName: values.company, email: values.email, phoneNumber: values.phone,
+    const data = {
+      fullName: values.contact, companyName: values.company, email: values.email, phoneNumber: values.phone,
+    };
+    const callbacks = {
+      onSuccess: () => {
+        toast.success(partner ? (data.email === partner.email ? "Partner details saved." : "Partner details saved and a new invitation sent.") : "Invitation sent.");
+        form.reset(DEFAULTS);
+        onDone();
       },
-      {
-        onSuccess: () => {
-          toast.success("Invitation sent.");
-          form.reset(DEFAULTS);
-          onDone();
+      onError: (error: { message: string }) => {
+        toast.error(error.message);
+      },
+      onSettled: () => onPendingChange?.(false),
+    };
+    if (partner) {
+      update.mutate(
+        {
+          id: partner.id, data: emailLocked ? {
+            ...data, email: undefined,
+          } : data,
         },
-        onError: error => toast.error(error.message),
-        onSettled: () => onPendingChange?.(false),
-      },
-    );
+        callbacks,
+      );
+    }
+    else {
+      invite.mutate(
+        data,
+        callbacks,
+      );
+    }
   };
 
   return (
@@ -105,9 +132,18 @@ export function InviteDevicePartnerForm({
                   (Required)
                 </FormLabel>
                 <FormControl>
-                  <Input {...field} />
+                  <Input
+                    {...field}
+                    disabled={name === "email" && emailLocked}
+                  />
                 </FormControl>
-                {name === "email" && <FormDescription className="text-xs">The invitation link will be sent to this email address.</FormDescription>}
+                {name === "email" && (
+                  <FormDescription className="text-xs">
+                    {emailLocked
+                      ? "The partner signs in with this email, so it can't be changed after the invitation is accepted."
+                      : "The invitation link will be sent to this email address."}
+                  </FormDescription>
+                )}
                 <FormMessage />
               </FormItem>
             )}
