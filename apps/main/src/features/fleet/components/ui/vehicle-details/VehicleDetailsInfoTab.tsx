@@ -1,15 +1,52 @@
-import type { Vehicle } from "@truckmoov/api/fleet";
+import type {
+  ComplianceDocument, Vehicle,
+} from "@truckmoov/api/fleet";
+import { useComplianceDocs } from "@truckmoov/api/fleet";
+import { formatBytes } from "@truckmoov/app-core/utils/general-utils";
 import {
-  Download, Eye, FileText,
+  Download, Eye, FileText, Loader2,
 } from "lucide-react";
 import { Button } from "@/components/shadcn/button";
 import { CARD_CLASS } from "@/features/fleet/components/ui/violations/violationsUi";
+import { cn } from "@/lib/utils";
 
-const SUBMITTED_BADGE_CLASS = "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 shadow-none border-muted-foreground/20 bg-muted-foreground/10 text-muted-foreground hover:bg-muted-foreground/10 dark:border-muted-foreground/20 dark:bg-muted-foreground/10 dark:text-muted-foreground";
+const BADGE_CLASS = "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize shadow-none";
+
+const STATUS_CLASS: Record<ComplianceDocument["status"], string> = {
+  valid: "bg-success/20 text-success border-success/30",
+  expiring: "bg-warning/20 text-warning border-warning/30",
+  expired: "bg-destructive/20 text-destructive border-destructive/30",
+};
+
+const LICENCE_TYPES = new Set([
+  "vehicle_license",
+  "vehicle_licence",
+]);
+
+function isVehicleLicence(doc: ComplianceDocument) {
+  return LICENCE_TYPES.has(doc.documentType.trim().toLowerCase().replace(
+    /[^a-z]+/g,
+    "_",
+  ));
+}
+
+/** The licence in force: the one that expires last. */
+function currentLicence(docs: ComplianceDocument[]) {
+  return docs
+    .filter(isVehicleLicence)
+    .sort((a, b) => (b.expiryDate ?? "").localeCompare(a.expiryDate ?? ""))[0] ?? null;
+}
+
+function fileExtension(url: string | null) {
+  const match = url?.split("?")[0].match(/\.([a-z0-9]+)$/i);
+  return match ? match[1].toUpperCase() : null;
+}
 
 /** Vehicle Info tab: the vehicle's records and its licence document. */
 export function VehicleDetailsInfoTab({ vehicle }: { vehicle: Vehicle }) {
   const plate = vehicle.registrationNumber || vehicle.plateNumber;
+  const documentsQuery = useComplianceDocs({ vehicleId: vehicle.id });
+  const licence = currentLicence(documentsQuery.data?.data ?? []);
   const rows: [string, string | number | null | undefined][] = [
     [
       "Vehicle Registration Number",
@@ -31,42 +68,57 @@ export function VehicleDetailsInfoTab({ vehicle }: { vehicle: Vehicle }) {
       "Year",
       vehicle.year,
     ],
-    // ponytail: Vehicle has no engineNumber field.
     [
       "Engine No",
-      null,
+      vehicle.engineNumber,
     ],
     [
       "Chassis No",
       vehicle.vin,
     ],
-    // ponytail: Vehicle has no color field.
     [
       "Color",
-      null,
+      vehicle.color,
     ],
-    // ponytail: Vehicle has no engineCapacity field.
     [
       "Engine Capacity",
-      null,
+      vehicle.engineCapacityCc == null ? null : `${vehicle.engineCapacityCc.toLocaleString()} cc`,
     ],
-    // ponytail: Vehicle has no odometer reading.
     [
       "ODO Meter Readings",
-      null,
+      vehicle.odometerKm == null ? null : `${vehicle.odometerKm.toLocaleString()} km`,
     ],
-    // ponytail: Vehicle has no purchaseType (new / used) field.
     [
       "Type of Purchase",
-      null,
+      vehicle.purchaseType === "new" ? "New" : vehicle.purchaseType === "used" ? "Used" : null,
     ],
   ];
+  const extension = licence ? fileExtension(licence.fileUrl) : null;
+  const openFile = () => {
+    if (licence?.fileUrl) {
+      window.open(
+        licence.fileUrl,
+        "_blank",
+        "noopener",
+      );
+    }
+  };
+  const downloadFile = () => {
+    if (!licence?.fileUrl)
+      return;
+    const link = document.createElement("a");
+    link.href = licence.fileUrl;
+    link.download = licence.documentName;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.click();
+  };
 
   return (
     <div className={CARD_CLASS}>
       <div className="flex flex-col space-y-1.5 p-6 pb-3">
         <h3 className="tracking-tight text-foreground font-display text-sm font-medium">Vehicle Information</h3>
-        <p className="text-sm text-muted-foreground mt-1.5">Vehicle records, fleet membership, and operational details.</p>
+        <p className="text-sm text-muted-foreground mt-1.5">Registration, make, model and identification details.</p>
       </div>
       <div className="p-6 pt-0 space-y-3">
         {rows.map(([
@@ -81,9 +133,6 @@ export function VehicleDetailsInfoTab({ vehicle }: { vehicle: Vehicle }) {
             <span className="text-right break-all font-mono">{value === null || value === undefined || value === "" ? "-" : value}</span>
           </div>
         ))}
-        {/* ponytail: mock licence document mirroring the design. There is no
-            vehicle document endpoint yet (upload, status, file URL); wire the
-            file name, size, status and both buttons to it when it exists. */}
         <div className="pt-2">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4">
             <div className="flex min-w-0 items-center gap-3">
@@ -91,31 +140,55 @@ export function VehicleDetailsInfoTab({ vehicle }: { vehicle: Vehicle }) {
                 <FileText className="h-5 w-5 text-primary" />
               </div>
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{`${plate}-vehicle-license.svg`}</p>
-                <p className="text-xs text-muted-foreground">Vehicle License Document · SVG · 2 KB</p>
+                {documentsQuery.isLoading
+                  ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                  : documentsQuery.isError
+                    ? <p className="text-sm text-muted-foreground">Could not load the licence document.</p>
+                    : licence
+                      ? (
+                          <>
+                            <p className="truncate text-sm font-medium">{licence.documentName}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {[
+                                "Vehicle License Document",
+                                extension,
+                                licence.fileSize == null ? null : formatBytes(licence.fileSize),
+                              ].filter(Boolean).join(" · ")}
+                            </p>
+                          </>
+                        )
+                      : <p className="text-sm text-muted-foreground">No vehicle licence uploaded</p>}
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <div className={SUBMITTED_BADGE_CLASS}>Submitted</div>
-              {/* ponytail: needs a vehicle document file URL to view. */}
-              <Button
-                variant="outline"
-                size="sm"
-                disabled
-              >
-                <Eye className="mr-2 h-4 w-4" />
-                View Vehicle License
-              </Button>
-              {/* ponytail: needs a vehicle document download endpoint. */}
-              <Button
-                variant="outline"
-                size="sm"
-                disabled
-              >
-                <Download className="mr-2 h-4 w-4" />
-                Download
-              </Button>
-            </div>
+            {licence && (
+              <div className="flex items-center gap-2">
+                <div className={cn(
+                  BADGE_CLASS,
+                  STATUS_CLASS[licence.status],
+                )}
+                >
+                  {licence.status}
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!licence.fileUrl}
+                  onClick={openFile}
+                >
+                  <Eye className="mr-2 h-4 w-4" />
+                  View Vehicle License
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!licence.fileUrl}
+                  onClick={downloadFile}
+                >
+                  <Download className="mr-2 h-4 w-4" />
+                  Download
+                </Button>
+              </div>
+            )}
           </div>
         </div>
       </div>

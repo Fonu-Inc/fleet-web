@@ -1,7 +1,5 @@
 import type { FleetDevice } from "@truckmoov/api/fleet";
-import {
-  formatCompactRelative, minutesBetween, nowIso,
-} from "@truckmoov/app-core/utils/time-utils";
+import { formatCompactRelative } from "@truckmoov/app-core/utils/time-utils";
 import {
   Cpu, Eye, Loader2,
 } from "lucide-react";
@@ -10,26 +8,27 @@ import { Button } from "@/components/shadcn/button";
 import { CARD_CLASS } from "@/features/fleet/components/ui/violations/violationsUi";
 import { cn } from "@/lib/utils";
 
-type DeviceState = "online" | "offline" | "suspended";
+type DeviceState = "online" | "offline" | "never reported" | "suspended" | "decommissioned";
 
-const BADGE_CLASS = "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 border-transparent shadow-sm";
+const BADGE_CLASS = "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 border-transparent shadow-sm";
 
 const STATE_CLASS: Record<DeviceState, string> = {
-  online: "text-primary-foreground bg-success hover:bg-success",
-  offline: "text-muted-foreground bg-muted hover:bg-muted",
-  suspended: "text-primary-foreground bg-warning hover:bg-warning",
+  "online": "text-primary-foreground bg-success hover:bg-success",
+  "offline": "text-muted-foreground bg-muted hover:bg-muted",
+  "never reported": "text-muted-foreground bg-muted hover:bg-muted",
+  "suspended": "text-primary-foreground bg-warning hover:bg-warning",
+  "decommissioned": "text-destructive bg-destructive/10 hover:bg-destructive/10",
 };
 
-// ponytail: FleetDevice has no online flag, so "online" is a heartbeat in the
-// last 10 minutes, the rule the Devices page uses.
+/** The server's heartbeat against the tracking status timeout, so this matches the Devices page. */
 function deviceState(device: FleetDevice): DeviceState {
   if (device.lifecycleStatus === "suspended")
     return "suspended";
-  const age = minutesBetween(
-    device.lastSeen,
-    nowIso(),
-  );
-  return age !== null && age < 10 ? "online" : "offline";
+  if (device.lifecycleStatus === "decommissioned")
+    return "decommissioned";
+  if (device.heartbeat === "online")
+    return "online";
+  return device.heartbeat === "never_reported" ? "never reported" : "offline";
 }
 
 /** Devices tab: the trackers attached to this vehicle. */
@@ -51,7 +50,7 @@ export function VehicleDetailsDevicesTab({
           <Cpu className="h-4 w-4 text-primary" />
           Devices Attached to this Vehicle
         </h3>
-        <p className="text-sm text-muted-foreground mt-1.5">Vehicle records, fleet membership, and operational details.</p>
+        <p className="text-sm text-muted-foreground mt-1.5">Trackers fitted to this vehicle and when they last reported.</p>
       </div>
       <div className="p-6 pt-0 space-y-3">
         {isLoading && (

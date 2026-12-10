@@ -84,7 +84,7 @@ const columns: ColumnDef<MaintenanceRecord>[] = [
     header: "Service Category",
     enableSorting: false,
     meta: { className: "font-medium" },
-    cell: ({ row }) => row.original.description || "-",
+    cell: ({ row }) => row.original.serviceCategory || "-",
   },
   {
     id: "type",
@@ -177,6 +177,7 @@ export function VehicleDetailsMaintenanceTab({
   const filtered = records.filter(r => (status === "all" || r.status === status)
     && (priority === "all" || r.priority === priority)
     && (!q || [
+      r.serviceCategory ?? "",
       r.description ?? "",
       r.maintenanceType,
     ].some(f => f.toLowerCase().includes(q))));
@@ -193,7 +194,7 @@ export function VehicleDetailsMaintenanceTab({
       "Date Completed",
     ],
     filtered.map(r => [
-      r.description || "-",
+      r.serviceCategory || "-",
       capitalize(r.maintenanceType || "-"),
       capitalize(r.priority),
       capitalize(statusLabel(r.status)),
