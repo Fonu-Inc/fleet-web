@@ -52,7 +52,7 @@ const PRIORITY_RANK: Record<string, number> = {
 const TICKET_STATUS_LABEL: Record<string, string> = {
   open: "Open",
   in_progress: "In Progress",
-  waiting_on_tenant: "Awaiting Response",
+  waiting_on_tenant: "Awaiting Tenant",
   escalated: "Escalated",
   resolved: "Resolved",
   closed: "Closed",
@@ -315,7 +315,7 @@ function CustomerSupportDashboard({
             tone="warning"
           />
           <KpiTile
-            label="Awaiting Response"
+            label="Awaiting Tenant"
             value={counts.awaitingResponse}
             icon={Hourglass}
             tone="warning"

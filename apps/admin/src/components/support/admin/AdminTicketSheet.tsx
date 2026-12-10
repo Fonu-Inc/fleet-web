@@ -48,6 +48,7 @@ import {
 } from "@/components/shadcn/tabs";
 import { Textarea } from "@/components/shadcn/textarea";
 import { TicketConversationDialog } from "./TicketConversationDialog";
+import { ticketChannel } from "./ticketTable";
 import { toSheetTicket } from "./toSheetTicket";
 
 export type TicketStatus = "open" | "in_progress" | "waiting_on_tenant" | "escalated" | "resolved" | "closed";
@@ -64,6 +65,11 @@ export type SupportTicket = {
   priority: string;
   contextType: string;
   channel?: string;
+  otherChannel?: string;
+  reporterType?: "tenant_user" | "installer" | "staff";
+  /** The customer an installer or staff ticket is about. */
+  relatedTenantId?: string;
+  assigneeName?: string;
   escalatedTo?: EscalationType | string;
   escalatedReferenceId?: string;
   escalationNotes?: string;
@@ -137,7 +143,7 @@ const statusOptions: {
   },
   {
     value: "waiting_on_tenant",
-    label: "Awaiting Response",
+    label: "Awaiting Tenant",
   },
   {
     value: "escalated",
@@ -175,23 +181,6 @@ function shortId(id: string) {
     0,
     8,
   );
-}
-
-function channelFromContext(value: string) {
-  switch (value) {
-    case "device":
-      return "Device";
-    case "sim":
-      return "SIM";
-    case "vehicle":
-      return "Vehicle";
-    case "whatsapp":
-      return "WhatsApp";
-    case "billing":
-      return "Billing";
-    default:
-      return "Web";
-  }
 }
 
 /** The design's "Created" stamp, e.g. "Dec 10, 2026, 5:08 PM". */
@@ -431,7 +420,7 @@ export function AdminTicketSheet({
                   </div>
                   <div className="space-y-2">
                     <FieldLabel>Channel</FieldLabel>
-                    <p className="font-semibold">{channelFromContext(ticket.contextType)}</p>
+                    <p className="font-semibold">{ticketChannel(ticket)}</p>
                   </div>
                   <div className="space-y-2">
                     <FieldLabel>Reporter</FieldLabel>
@@ -506,7 +495,7 @@ export function AdminTicketSheet({
                   <div>
                     <FieldLabel>Assignee</FieldLabel>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      {ticket.assignedTo ? (ticket.assignedTo === myId ? "You" : shortId(ticket.assignedTo)) : "Unassigned"}
+                      {ticket.assignedTo ? (ticket.assignedTo === myId ? "You" : ticket.assigneeName || "Support staff") : "Unassigned"}
                     </p>
                   </div>
                   {ticket.assignedTo !== myId && (

@@ -1749,7 +1749,7 @@ export type CreateTicketMessagePayload = {
 }
 
 // Tenant categories (from /auth/support-tickets/options) plus the admin-only enquiry type seen in byCategory.
-export type SystemSupportTicketCategory = SupportTicketCategory | 'enterprise_enquiry'
+export type SystemSupportTicketCategory = SupportTicketCategory | 'enterprise_enquiry' | InstallerIssueType
 
 export type SystemSupportTicketStatus =
   | 'open'

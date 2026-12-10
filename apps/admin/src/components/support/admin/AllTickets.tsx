@@ -62,12 +62,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/shadcn/table";
+import { customerTenantId } from "@/shared/hooks/useBackOfficeScope";
 import { AdminTicketSheet } from "./AdminTicketSheet";
 import {
-  channelFromContext,
   formatCategory,
   priorityConfig,
   statusConfig,
+  ticketChannel,
 } from "./ticketTable";
 import { toSheetTicket } from "./toSheetTicket";
 import { useSupportTenantDirectory } from "./useSupportTenantDirectory";
@@ -75,16 +76,19 @@ import { useSupportTenantDirectory } from "./useSupportTenantDirectory";
 /** The design renders `new Date(createdAt).toLocaleString()`; this is its en-US shape, pinned. */
 const DATE_RAISED_PATTERN = "M/d/yyyy, h:mm:ss a";
 
-/**
- * Who the ticket is with (the design's "With" column): the general queue until a
- * support partner picks it up.
- */
+/** Who the ticket is with (the design's "With" column): the general queue until staff pick it up. */
 function withLabel(ticket: SupportTicket) {
   if (!ticket.assignedTo)
     return "General queue";
-  const name = ticket.contextSnapshot?.assignedPartnerName;
-  return typeof name === "string" && name ? name : "Assigned support partner";
+  return ticket.assigneeName || "Support staff";
 }
+
+const customerOf = customerTenantId;
+
+const REPORTER_MARKER: Record<string, string> = {
+  installer: "Installer",
+  staff: "Staff",
+};
 
 // Not in fleetflow (its Filter button opens nothing) — the popover's category
 // field drives the live `category` query param.
@@ -120,6 +124,21 @@ const categoryOptions: {
   },
   {
     value: "other", label: "Other",
+  },
+  {
+    value: "device_hardware", label: "Device & Hardware",
+  },
+  {
+    value: "configuration_setup", label: "Configuration & Setup",
+  },
+  {
+    value: "job_scheduling", label: "Job & Scheduling",
+  },
+  {
+    value: "site_access_safety", label: "Site Access & Safety",
+  },
+  {
+    value: "account_tools", label: "My Account & Tools",
   },
 ];
 
@@ -241,7 +260,7 @@ export function AllTickets() {
   );
 
   const tenantLabel = (ticket: SupportTicket) =>
-    tenantName(ticket.tenantId) || `Tenant ${shortId(ticket.tenantId)}`;
+    tenantName(customerOf(ticket)) || `Tenant ${shortId(customerOf(ticket))}`;
 
   async function handleExport() {
     setIsExporting(true);
@@ -270,17 +289,17 @@ export function AllTickets() {
   }
 
   // Counts come from the summary endpoint, so they cover every ticket rather than
-  // the filtered page. "Open" is fleetflow's "anything not resolved/closed".
+  // the filtered page. "Open" is status open, the same set the Open filter returns.
   const summary = summaryQuery.data?.data;
-  const openCount = (summary?.open ?? 0) + (summary?.inProgress ?? 0) + (summary?.waitingOnTenant ?? 0) + (summary?.escalated ?? 0);
+  const unresolvedCount = (summary?.open ?? 0) + (summary?.inProgress ?? 0) + (summary?.waitingOnTenant ?? 0) + (summary?.escalated ?? 0);
   const closedCount = (summary?.resolved ?? 0) + (summary?.closed ?? 0);
 
   const kpis = [
     {
-      label: "Total Tickets", value: openCount + closedCount, icon: TicketIcon, accent: "text-foreground",
+      label: "Total Tickets", value: unresolvedCount + closedCount, icon: TicketIcon, accent: "text-foreground",
     },
     {
-      label: "Open", value: openCount, icon: CircleDot, accent: "text-chart-5",
+      label: "Open", value: summary?.open ?? 0, icon: CircleDot, accent: "text-chart-5",
     },
     {
       label: "In Progress", value: summary?.inProgress ?? 0, icon: Loader2, accent: "text-primary",
@@ -325,7 +344,7 @@ export function AllTickets() {
               <div>
                 <CardTitle>All Tickets</CardTitle>
                 <CardDescription>
-                  Tickets logged by tenants across the platform.
+                  Tickets logged by tenants and installers, and raised by staff about a customer.
                 </CardDescription>
               </div>
               {/* Fleetflow's ExportButton, wired to the server CSV export so it covers every matching row. */}
@@ -366,7 +385,7 @@ export function AllTickets() {
                     <SelectItem value="all">All Statuses</SelectItem>
                     <SelectItem value="open">Open</SelectItem>
                     <SelectItem value="in_progress">In Progress</SelectItem>
-                    <SelectItem value="waiting_on_tenant">Awaiting Response</SelectItem>
+                    <SelectItem value="waiting_on_tenant">Awaiting Tenant</SelectItem>
                     <SelectItem value="escalated">Escalated</SelectItem>
                     <SelectItem value="resolved">Resolved</SelectItem>
                     <SelectItem value="closed">Closed</SelectItem>
@@ -541,13 +560,21 @@ export function AllTickets() {
                               >
                                 <TableCell className="font-medium max-w-[220px] truncate">{ticket.subject}</TableCell>
                                 <TableCell className="text-sm max-w-[180px] truncate">{tenantLabel(ticket)}</TableCell>
-                                <TableCell className="text-sm whitespace-nowrap">{tenantType(ticket.tenantId)}</TableCell>
+                                <TableCell className="text-sm whitespace-nowrap">{tenantType(customerOf(ticket))}</TableCell>
                                 <TableCell>
                                   <div className="flex items-center gap-2 min-w-0">
                                     <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
                                       {initials || "?"}
                                     </div>
                                     <span className="text-sm truncate">{reporter}</span>
+                                    {ticket.reporterType && REPORTER_MARKER[ticket.reporterType] && (
+                                      <Badge
+                                        variant="outline"
+                                        className="shrink-0 text-[10px] font-normal"
+                                      >
+                                        {REPORTER_MARKER[ticket.reporterType]}
+                                      </Badge>
+                                    )}
                                   </div>
                                 </TableCell>
                                 <TableCell
@@ -556,8 +583,7 @@ export function AllTickets() {
                                 >
                                   {withLabel(ticket)}
                                 </TableCell>
-                                {/* The API records the intake channel; fall back to fleetflow's context mapping. */}
-                                <TableCell className="text-sm">{ticket.channel ? formatCategory(ticket.channel) : channelFromContext(ticket.contextType)}</TableCell>
+                                <TableCell className="text-sm">{ticketChannel(ticket)}</TableCell>
                                 <TableCell className="text-sm">{formatCategory(ticket.category)}</TableCell>
                                 <TableCell>
                                   <Badge variant={status.variant}>{status.label}</Badge>
