@@ -1,13 +1,13 @@
 import type {
   Geofence, GeofencePayload,
 } from "@truckmoov/api/fleet";
+import { useQuery } from "@tanstack/react-query";
 import {
-
+  getGeofencesQueryOptions,
+  getVehiclesQueryOptions,
   useArchiveGeofence,
   useCreateGeofence,
-  useGeofences,
   useUpdateGeofence,
-  useVehicles,
 } from "@truckmoov/api/fleet";
 import {
   isInsideNigeria,
@@ -162,12 +162,19 @@ const defaultEditForm: EditFormState = {
 export function GeofenceManagementDialog({
   open, onOpenChange, preselectedVehicleId,
 }: GeofenceManagementDialogProps) {
+  // The dialog stays mounted while closed; it loads nothing until it opens.
   const {
     data: geofenceResponse, isLoading,
-  } = useGeofences({ params: { status: "ACTIVE" } });
+  } = useQuery({
+    ...getGeofencesQueryOptions({ params: { status: "ACTIVE" } }),
+    enabled: open,
+  });
   const {
     data: vehicleResponse, isLoading: vehiclesLoading,
-  } = useVehicles();
+  } = useQuery({
+    ...getVehiclesQueryOptions(),
+    enabled: open,
+  });
   const createGeofence = useCreateGeofence();
   const updateGeofence = useUpdateGeofence();
   const archiveGeofence = useArchiveGeofence();
