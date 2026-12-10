@@ -1,7 +1,6 @@
 import type {
-  FleetViolation, ViolationSubject,
+  ViolationsQuery, ViolationSubject,
 } from "@truckmoov/api/fleet";
-import type { ViolationVehicle } from "@/features/fleet/components/ui/violations/VehicleViolationsTab";
 import type { SeverityFilter } from "@/features/fleet/components/ui/violations/ViolationsSeverityFilter";
 import {
   Download, Eye, Search,
@@ -15,28 +14,25 @@ import { ViolationQuotaCell } from "@/features/fleet/components/ui/violations/Vi
 import { ViolationsSeverityFilter } from "@/features/fleet/components/ui/violations/ViolationsSeverityFilter";
 import { ViolationsTableState } from "@/features/fleet/components/ui/violations/ViolationsTableState";
 import {
-  CARD_CLASS, downloadViolationsCsv, EXPORT_BUTTON_CLASS, formatViolationDate, GHOST_ROW_BUTTON_CLASS, INPUT_CLASS, PILL_SHADOW_CLASS, quotaText, SEARCH_ICON_CLASS, SEVERITY_CLASS, TABLE_CLASS, TBODY_CLASS, TD_CLASS, TH_CLASS, TH_RIGHT_CLASS, THEAD_CLASS, TR_CLASS,
+  CARD_CLASS, downloadViolationsCsv, EXPORT_BUTTON_CLASS, formatViolationDate, GHOST_ROW_BUTTON_CLASS, INPUT_CLASS, PILL_SHADOW_CLASS, quotaLabel, SEARCH_ICON_CLASS, SEVERITY_CLASS, TABLE_CLASS, TBODY_CLASS, TD_CLASS, TH_CLASS, TH_RIGHT_CLASS, THEAD_CLASS, TR_CLASS,
 } from "@/features/fleet/components/ui/violations/violationsUi";
 
 /** Driver Violations sub-tab — one row per driver from the violations summary; View Details opens that driver's dialog. */
 export function DriverViolationsTab({
   subjects,
-  items,
-  driverName,
+  periodQuery,
+  periodLabel,
   isLoading,
   isError,
   onRetry,
-  vehiclePlate,
-  vehicle,
 }: {
   subjects: ViolationSubject[];
-  items: FleetViolation[];
-  driverName: (id: string | null) => string;
+  /** The page's period, applied to the dialog's events too. */
+  periodQuery: ViolationsQuery;
+  periodLabel: string;
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
-  vehiclePlate: (id: string | null) => string;
-  vehicle: (id: string) => ViolationVehicle;
 }) {
   const [
     selectedId,
@@ -51,24 +47,18 @@ export function DriverViolationsTab({
     setSeverity,
   ] = useState<SeverityFilter>("all");
 
+  // Drivers with at least one violation of the chosen severity; their totals stay all severities.
   const rows = useMemo(
-    () => {
-      const withSeverity = severity === "all"
-        ? null
-        : new Set(items.filter(i => i.severity === severity).map(i => i.driverId));
-      return subjects
-        .filter(s => !withSeverity || withSeverity.has(s.subjectId))
-        .map(s => ({
-          ...s,
-          name: driverName(s.subjectId),
-          mostFrequent: driverViolationTypeLabel(s.mostFrequent),
-        }));
-    },
+    () => subjects
+      .filter(s => severity === "all" || s.bySeverity[severity] > 0)
+      .map(s => ({
+        ...s,
+        name: s.name || "-",
+        mostFrequent: driverViolationTypeLabel(s.mostFrequent),
+      })),
     [
       subjects,
-      items,
       severity,
-      driverName,
     ],
   );
 
@@ -90,7 +80,7 @@ export function DriverViolationsTab({
       r.total,
       r.critical,
       r.mostFrequent,
-      quotaText(r.quota),
+      quotaLabel(r.quota),
       r.lastAt ? formatViolationDate(r.lastAt) : "-",
     ]),
   );
@@ -101,7 +91,11 @@ export function DriverViolationsTab({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display">Driver Violations</h3>
-            <p className="text-sm text-muted-foreground">One row per driver: recorded violations, scores and quotas.</p>
+            <p className="text-sm text-muted-foreground">
+              {severity === "all"
+                ? `One row per driver: recorded violations and quotas · ${periodLabel}`
+                : `Drivers with at least one ${severity} violation · ${periodLabel}`}
+            </p>
           </div>
           <button
             type="button"
@@ -188,10 +182,8 @@ export function DriverViolationsTab({
       </div>
       <DriverViolationDetailsDialog
         row={rows.find(r => r.subjectId === selectedId) ?? null}
-        items={items}
-        driverName={driverName}
-        vehiclePlate={vehiclePlate}
-        vehicle={vehicle}
+        periodQuery={periodQuery}
+        periodLabel={periodLabel}
         onClose={() => setSelectedId(null)}
       />
     </div>

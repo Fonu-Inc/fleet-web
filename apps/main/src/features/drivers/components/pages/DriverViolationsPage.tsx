@@ -1,19 +1,21 @@
+import type { ViolationsPeriod } from "@/features/fleet/components/ui/violations/violationsUi";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
-import {
-  useDrivers, useVehicles, useViolations,
-} from "@truckmoov/api/fleet";
+import { useViolations } from "@truckmoov/api/fleet";
 import {
   Repeat, ShieldAlert, TriangleAlert, Users,
 } from "lucide-react";
 import {
-  useCallback, useMemo, useState,
+  useMemo, useState,
 } from "react";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { DriverViolationsTab } from "@/features/drivers/components/ui/violations/DriverViolationsTab";
 import { driverViolationTypeLabel } from "@/features/drivers/components/ui/violations/driverViolationsUi";
 import { ViolationEventsTab } from "@/features/fleet/components/ui/violations/ViolationEventsTab";
 import { ViolationRulesTab } from "@/features/fleet/components/ui/violations/ViolationRulesTab";
-import { CARD_CLASS } from "@/features/fleet/components/ui/violations/violationsUi";
+import { ViolationsPeriodSelect } from "@/features/fleet/components/ui/violations/ViolationsPeriodSelect";
+import {
+  CARD_CLASS, violationsPeriodLabel, violationsPeriodQuery,
+} from "@/features/fleet/components/ui/violations/violationsUi";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
 
 const TAB_TRIGGER_CLASS = "inline-flex items-center justify-center whitespace-nowrap rounded-lg px-3.5 py-1.5 text-sm font-medium ring-offset-background transition-all duration-150 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm data-[state=active]:border-b-2 data-[state=active]:border-primary hover:text-foreground/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50";
@@ -57,65 +59,31 @@ function Kpi({
 
 /** `/drivers/violations` — the design app's driver Violations tab. */
 export default function DriverViolationsPage() {
-  const violationsQuery = useViolations({ entity: "drivers" });
-  const vehiclesQuery = useVehicles();
-  const driversQuery = useDrivers();
   const [
     tab,
     setTab,
   ] = useState("rules");
   const [
-    eventsSearch,
-    setEventsSearch,
-  ] = useState("");
+    period,
+    setPeriod,
+  ] = useState<ViolationsPeriod>("last30days");
+  const periodQuery = useMemo(
+    () => ({
+      entity: "drivers" as const,
+      ...violationsPeriodQuery(period),
+    }),
+    [period],
+  );
+  // Counts and per-driver rows only; the events tab pages its own rows.
+  const violationsQuery = useViolations({
+    ...periodQuery,
+    limit: 1,
+  });
 
   const summary = violationsQuery.data?.data;
   const subjects = useMemo(
     () => summary?.subjects ?? [],
     [summary?.subjects],
-  );
-  const items = useMemo(
-    () => summary?.items ?? [],
-    [summary?.items],
-  );
-
-  const vehiclesById = useMemo(
-    () => new Map((vehiclesQuery.data?.data ?? []).map(v => [
-      v.id,
-      v,
-    ])),
-    [vehiclesQuery.data?.data],
-  );
-  const driversById = useMemo(
-    () => new Map((driversQuery.data?.data ?? []).map(d => [
-      d.id,
-      d.name,
-    ])),
-    [driversQuery.data?.data],
-  );
-
-  const vehicle = useCallback(
-    (id: string) => {
-      const v = vehiclesById.get(id);
-      return {
-        name: v
-          ? [
-              v.make,
-              v.model,
-            ].filter(Boolean).join(" ") || "-"
-          : "-",
-        plate: v?.plateNumber || v?.registrationNumber || id,
-      };
-    },
-    [vehiclesById],
-  );
-  const vehiclePlate = useCallback(
-    (id: string | null) => (id ? vehicle(id).plate : "-"),
-    [vehicle],
-  );
-  const driverName = useCallback(
-    (id: string | null) => (id && driversById.get(id)) || "-",
-    [driversById],
   );
 
   const loading = violationsQuery.isLoading;
@@ -130,6 +98,12 @@ export default function DriverViolationsPage() {
       <PageHeader
         title="Driver Violations"
         description="Recorded driving incidents, affected Drivers, and their current status."
+        actions={(
+          <ViolationsPeriodSelect
+            value={period}
+            onChange={setPeriod}
+          />
+        )}
       />
       <div className={`${TAB_CONTENT_CLASS} mt-0`}>
         <div className="space-y-6">
@@ -196,10 +170,8 @@ export default function DriverViolationsPage() {
             >
               <DriverViolationsTab
                 subjects={subjects}
-                items={items}
-                driverName={driverName}
-                vehiclePlate={vehiclePlate}
-                vehicle={vehicle}
+                periodQuery={periodQuery}
+                periodLabel={violationsPeriodLabel(period)}
                 {...queryState}
               />
             </TabsPrimitive.Content>
@@ -208,14 +180,9 @@ export default function DriverViolationsPage() {
               className={`${TAB_CONTENT_CLASS} mt-4`}
             >
               <ViolationEventsTab
-                items={items}
-                driverName={driverName}
-                vehiclePlate={vehiclePlate}
-                vehicle={vehicle}
+                query={periodQuery}
                 typeLabel={driverViolationTypeLabel}
-                search={eventsSearch}
-                onSearchChange={setEventsSearch}
-                {...queryState}
+                description={`Individual incidents that met an active violation rule · ${violationsPeriodLabel(period)}`}
               />
             </TabsPrimitive.Content>
           </TabsPrimitive.Root>

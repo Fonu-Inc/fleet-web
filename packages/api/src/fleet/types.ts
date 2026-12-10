@@ -2811,6 +2811,8 @@ export type ViolationSubject = {
   total: number
   critical: number
   bySeverity: ViolationSeverityCounts
+  /** Distinct vehicles among the subject's violations. */
+  vehiclesInvolved: number
   mostFrequent: ViolationType
   lastAt: string
   /** Use of the quota of the rule they last broke. */

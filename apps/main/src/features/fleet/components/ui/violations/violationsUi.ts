@@ -1,8 +1,9 @@
 import type {
-  DriverBehaviorSeverity, ViolationQuotaPeriod, ViolationSubject, ViolationType,
+  DriverBehaviorSeverity, FleetViolation, ViolationListItem, ViolationQuotaPeriod, ViolationsQuery, ViolationStatus, ViolationSubject, ViolationType,
 } from "@truckmoov/api/fleet";
+import type { ReportPeriod } from "@truckmoov/app-core/utils/time-utils";
 import {
-  formatWithPattern, toDateParam,
+  formatWithPattern, REPORT_PERIOD_OPTIONS, reportPeriodBounds, toDateParam,
 } from "@truckmoov/app-core/utils/time-utils";
 
 // Class strings copied verbatim from the design app's Violations tab.
@@ -54,14 +55,54 @@ export const VIOLATION_TYPES: ViolationType[] = [
   "restricted_hours",
 ];
 
-export const quotaText = (q: ViolationSubject["quota"]) => (q ? `${q.used} of ${q.quota}` : "-");
-
 /** "10 / month" */
 export const QUOTA_PERIOD_UNIT: Record<ViolationQuotaPeriod, string> = {
   daily: "day",
   weekly: "week",
   monthly: "month",
 };
+
+/** "3 of 5 / month" */
+export const quotaText = (q: ViolationSubject["quota"]) => (q ? `${q.used} of ${q.quota} / ${QUOTA_PERIOD_UNIT[q.period] ?? q.period}` : "-");
+/** "3 of 5 / month · Overspeeding" */
+export const quotaLabel = (q: ViolationSubject["quota"]) => (q ? `${quotaText(q)} · ${q.ruleName}` : "-");
+
+/** The violations pages' period select: the backend's default 30 days, then the report periods. */
+export type ViolationsPeriod = "last30days" | ReportPeriod;
+export const VIOLATIONS_PERIOD_OPTIONS: {
+  value: ViolationsPeriod; label: string;
+}[] = [
+  {
+    value: "last30days", label: "Last 30 Days",
+  },
+  ...REPORT_PERIOD_OPTIONS.filter(p => p.value !== "overall"),
+];
+export function violationsPeriodQuery(period: ViolationsPeriod): Pick<ViolationsQuery, "periodDays" | "from" | "to"> {
+  return period === "last30days" ? { periodDays: 30 } : reportPeriodBounds(period);
+}
+export function violationsPeriodLabel(period: ViolationsPeriod) {
+  return VIOLATIONS_PERIOD_OPTIONS.find(p => p.value === period)?.label ?? "";
+}
+
+export const VIOLATION_STATUS_LABEL: Record<ViolationStatus, string> = {
+  open: "Open",
+  under_review: "Under Review",
+  resolved: "Resolved",
+};
+export const VIOLATION_STATUS_CLASS: Record<ViolationStatus, string> = {
+  open: "bg-destructive/10 text-destructive border-destructive/30",
+  under_review: "bg-warning/10 text-warning border-warning/30",
+  resolved: "bg-success/10 text-success border-success/30",
+};
+
+/** The stored place name, else the coordinates. */
+export function violationLocation(e: FleetViolation | ViolationListItem) {
+  if ("placeName" in e && e.placeName)
+    return e.placeName;
+  return e.latitude != null && e.longitude != null
+    ? `${e.latitude.toFixed(4)}, ${e.longitude.toFixed(4)}`
+    : "-";
+}
 
 /** Behaviour-event type → the design app's violation-type wording. */
 export function violationTypeLabel(type: string) {

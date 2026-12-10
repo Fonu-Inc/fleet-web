@@ -1,5 +1,5 @@
 import type {
-  FleetViolation, ViolationSubject,
+  ViolationsQuery, ViolationSubject,
 } from "@truckmoov/api/fleet";
 import type { SeverityFilter } from "@/features/fleet/components/ui/violations/ViolationsSeverityFilter";
 import {
@@ -16,7 +16,7 @@ import { ViolationQuotaCell } from "@/features/fleet/components/ui/violations/Vi
 import { ViolationsSeverityFilter } from "@/features/fleet/components/ui/violations/ViolationsSeverityFilter";
 import { ViolationsTableState } from "@/features/fleet/components/ui/violations/ViolationsTableState";
 import {
-  CARD_CLASS, downloadViolationsCsv, EXPORT_BUTTON_CLASS, formatViolationDate, GHOST_ROW_BUTTON_CLASS, INPUT_CLASS, PILL_SHADOW_CLASS, quotaText, SEARCH_ICON_CLASS, SEVERITY_CLASS, TABLE_CLASS, TBODY_CLASS, TD_CLASS, TH_CLASS, TH_RIGHT_CLASS, THEAD_CLASS, TR_CLASS, violationTypeLabel,
+  CARD_CLASS, downloadViolationsCsv, EXPORT_BUTTON_CLASS, formatViolationDate, GHOST_ROW_BUTTON_CLASS, INPUT_CLASS, PILL_SHADOW_CLASS, quotaLabel, SEARCH_ICON_CLASS, SEVERITY_CLASS, TABLE_CLASS, TBODY_CLASS, TD_CLASS, TH_CLASS, TH_RIGHT_CLASS, THEAD_CLASS, TR_CLASS, violationTypeLabel,
 } from "@/features/fleet/components/ui/violations/violationsUi";
 
 /** Literal class names so Tailwind keeps them. */
@@ -37,38 +37,27 @@ const KPI_TONE: Record<string, {
   },
 };
 
-export type ViolationVehicle = {
-  name: string; plate: string;
-};
-
 /** Vehicle Violations sub-tab — one row per vehicle from the violations summary; View Details opens that vehicle's events dialog. */
 export function VehicleViolationsTab({
   subjects,
-  items,
-  vehicle,
+  periodQuery,
+  periodLabel,
   isLoading,
   isError,
   onRetry,
-  driverName,
-  vehiclePlate,
 }: {
   subjects: ViolationSubject[];
-  items: FleetViolation[];
-  vehicle: (id: string) => ViolationVehicle;
+  /** The page's period, applied to the dialog's events too. */
+  periodQuery: ViolationsQuery;
+  periodLabel: string;
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
-  driverName: (id: string | null) => string;
-  vehiclePlate: (id: string | null) => string;
 }) {
   const [
     selectedId,
     setSelectedId,
   ] = useState<string | null>(null);
-  const [
-    eventsSearch,
-    setEventsSearch,
-  ] = useState("");
   const [
     search,
     setSearch,
@@ -78,35 +67,23 @@ export function VehicleViolationsTab({
     setSeverity,
   ] = useState<SeverityFilter>("all");
 
+  // Vehicles with at least one violation of the chosen severity; their totals stay all severities.
   const rows = useMemo(
-    () => {
-      const withSeverity = severity === "all"
-        ? null
-        : new Set(items.filter(i => i.severity === severity).map(i => i.vehicleId));
-      return subjects
-        .filter(s => !withSeverity || withSeverity.has(s.subjectId))
-        .map(s => ({
-          ...s,
-          ...vehicle(s.subjectId),
-          mostFrequent: violationTypeLabel(s.mostFrequent),
-        }));
-    },
+    () => subjects
+      .filter(s => severity === "all" || s.bySeverity[severity] > 0)
+      .map(s => ({
+        ...s,
+        name: s.name || "-",
+        plate: s.plate || "-",
+        mostFrequent: violationTypeLabel(s.mostFrequent),
+      })),
     [
       subjects,
-      items,
       severity,
-      vehicle,
     ],
   );
 
   const selected = selectedId ? rows.find(r => r.subjectId === selectedId) ?? null : null;
-  const selectedItems = useMemo(
-    () => (selectedId ? items.filter(i => i.vehicleId === selectedId) : []),
-    [
-      items,
-      selectedId,
-    ],
-  );
 
   const q = search.trim().toLowerCase();
   const filtered = q
@@ -130,7 +107,7 @@ export function VehicleViolationsTab({
       r.total,
       r.critical,
       r.mostFrequent,
-      quotaText(r.quota),
+      quotaLabel(r.quota),
       r.lastAt ? formatViolationDate(r.lastAt) : "-",
     ]),
   );
@@ -141,7 +118,11 @@ export function VehicleViolationsTab({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display">Vehicle Violations</h3>
-            <p className="text-sm text-muted-foreground">One row per vehicle: recorded violations, scores and quotas.</p>
+            <p className="text-sm text-muted-foreground">
+              {severity === "all"
+                ? `One row per vehicle: recorded violations and quotas · ${periodLabel}`
+                : `Vehicles with at least one ${severity} violation · ${periodLabel}`}
+            </p>
           </div>
           <button
             type="button"
@@ -217,10 +198,7 @@ export function VehicleViolationsTab({
                     <button
                       type="button"
                       className={GHOST_ROW_BUTTON_CLASS}
-                      onClick={() => {
-                        setEventsSearch("");
-                        setSelectedId(r.subjectId);
-                      }}
+                      onClick={() => setSelectedId(r.subjectId)}
                     >
                       <Eye className="h-4 w-4 mr-1" />
                       View Details
@@ -241,7 +219,7 @@ export function VehicleViolationsTab({
             <>
               <DialogHeader>
                 <DialogTitle>{selected.name}</DialogTitle>
-                <DialogDescription>{`${selected.plate} · All violations recorded for this vehicle.`}</DialogDescription>
+                <DialogDescription>{`${selected.plate} · All violations recorded for this vehicle · ${periodLabel}`}</DialogDescription>
               </DialogHeader>
               <div className="space-y-5 text-sm min-w-0">
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -256,7 +234,7 @@ export function VehicleViolationsTab({
                       label: "Most Frequent", value: selected.mostFrequent, Icon: Repeat, tone: "warning",
                     },
                     {
-                      label: "Quota Used", value: quotaText(selected.quota), Icon: SlidersHorizontal, tone: "success",
+                      label: "Quota Used", value: quotaLabel(selected.quota), Icon: SlidersHorizontal, tone: "success",
                     },
                   ].map(({
                     label, value, Icon, tone,
@@ -277,16 +255,12 @@ export function VehicleViolationsTab({
                 </div>
                 <div className="min-w-0">
                   <ViolationEventsTab
-                    scoped
-                    items={selectedItems}
-                    driverName={driverName}
-                    vehiclePlate={vehiclePlate}
-                    vehicle={vehicle}
-                    search={eventsSearch}
-                    onSearchChange={setEventsSearch}
-                    isLoading={isLoading}
-                    isError={isError}
-                    onRetry={onRetry}
+                    scope="vehicle"
+                    query={{
+                      ...periodQuery,
+                      vehicleId: selected.subjectId,
+                    }}
+                    description="Every violation this vehicle has been involved in, with the driver at the time."
                   />
                 </div>
               </div>
