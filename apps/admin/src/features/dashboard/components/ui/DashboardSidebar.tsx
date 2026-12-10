@@ -40,8 +40,8 @@ import {
   filterByPermission, getBackOfficeEntries, getEntriesForRole, isNavGroup,
 } from "@/features/dashboard/utils/sidebarNav";
 import { cn } from "@/lib/utils";
+import { useBackOfficePersona } from "@/shared/hooks/useBackOfficePersona";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
-import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
 import { personaLabel } from "@/shared/utils/backOffice";
 import { useAuthStore } from "@/stores/authStore";
 
@@ -340,7 +340,7 @@ function SidebarBody({
  */
 function DashboardSidebarBase() {
   const role = useAuthStore(s => s.user?.role);
-  const persona = useBackOfficeStore(s => s.persona);
+  const persona = useBackOfficePersona();
   const logout = useAuthStore(s => s.logout);
   const collapsed = useSidebarStore(s => s.collapsed);
   const mobileOpen = useSidebarStore(s => s.mobileOpen);

@@ -90,7 +90,7 @@ import {
 } from "@/features/tenants/utils/onboarding";
 import { formatCurrency } from "@/lib/currency";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
-import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
+import { useBackOfficePersona } from "@/shared/hooks/useBackOfficePersona";
 import { backOfficeAccess } from "@/shared/utils/backOffice";
 
 type DialogKind = Exclude<Decision, "pending">;
@@ -191,7 +191,7 @@ export default function OnboardingApplicationPage() {
   const detailQuery = useQuery(getSystemOnboardingApplicationQueryOptions(id));
   const actions = useOnboardingApplicationActions();
   const app = detailQuery.data?.data;
-  const access = backOfficeAccess(useBackOfficeStore(s => s.persona));
+  const access = backOfficeAccess(useBackOfficePersona());
   const [
     dialog,
     setDialog,

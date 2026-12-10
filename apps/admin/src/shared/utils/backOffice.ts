@@ -1,14 +1,9 @@
 /**
- * Back-office demo personas: Order Management and Customer Support Partner.
+ * Back-office personas: Order Management and Customer Support Partner.
  *
- * As in the design app, a persona is a restricted view of a Platform Admin
- * session, picked from Quick Demo Access on the sign-in page. It is not a
- * backend role.
- *
- * ponytail: the backend has no Order Manager or Customer Support Partner role,
- * no support-partner directory and no tenant-to-partner assignment. The persona
- * lives in sessionStorage and the support-partner data in a browser-local store
- * (`shared/stores/supportPartnerStore.ts`). Replace both when the API has them.
+ * A user holding the ORDER_MANAGER or CUSTOMER_SUPPORT_PARTNER role always gets
+ * that persona, and the API scopes their data. A Platform Admin can also preview
+ * a persona from Quick Demo Access; that choice lives in sessionStorage.
  */
 
 export type BackOfficePersona = "order_management" | "customer_support_partner";
@@ -34,48 +29,31 @@ export const BACK_OFFICE_PERSONAS: {
   },
 ];
 
-/**
- * The two back-office roles Settings → Team adds to its role dropdown (the design's
- * `irs`). Inviting one adds the person to the browser-local staff list; no email
- * is sent.
- */
+/** The two back-office staff roles Settings → Team invites, and the persona each signs in to. */
 export const BACK_OFFICE_STAFF_ROLES: {
-  value: BackOfficePersona;
+  value: "ORDER_MANAGER" | "CUSTOMER_SUPPORT_PARTNER";
+  persona: BackOfficePersona;
   label: string;
   description: string;
 }[] = [
   {
-    value: "order_management",
+    value: "ORDER_MANAGER",
+    persona: "order_management",
     label: "Order management",
     description: "Reviews enterprise applications and manages customer accounts and support partner assignments.",
   },
   {
-    value: "customer_support_partner",
+    value: "CUSTOMER_SUPPORT_PARTNER",
+    persona: "customer_support_partner",
     label: "Customer Support Partner",
     description: "Looks after assigned enterprise customers and raises support tickets.",
   },
 ];
 
-export function isBackOfficeStaffRole(role: string): role is BackOfficePersona {
-  return BACK_OFFICE_STAFF_ROLES.some(r => r.value === role);
+/** The persona a backend role always signs in to, or null for platform staff. */
+export function personaOfRole(role: string | null | undefined): BackOfficePersona | null {
+  return BACK_OFFICE_STAFF_ROLES.find(r => r.value === role)?.persona ?? null;
 }
-
-/** The demo support partner the Customer Support Partner persona signs in as. */
-export const CSP_DEMO_PARTNER_ID = "csp-demo-1";
-
-/** Name and email shown in the header for each persona (the design's demo users). */
-export const BACK_OFFICE_IDENTITY: Record<BackOfficePersona, {
-  name: string; email: string;
-}> = {
-  customer_support_partner: {
-    name: "Kemi Lawal",
-    email: "kemi.lawal@fleetpro.ng",
-  },
-  order_management: {
-    name: "Order Management",
-    email: "orders@fleetpro.ng",
-  },
-};
 
 export function personaLabel(persona: BackOfficePersona): string {
   return persona === "customer_support_partner" ? "Customer Support Partner" : "Order Management";

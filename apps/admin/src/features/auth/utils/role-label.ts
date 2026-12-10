@@ -5,6 +5,8 @@ export const ROLE_LABELS: Partial<Record<UserRole, string>> = {
   SUPER_ADMIN: "Super Admin",
   SYSTEM_ADMIN: "System Admin",
   PLATFORM_ADMIN: "Platform Admin",
+  ORDER_MANAGER: "Order Management",
+  CUSTOMER_SUPPORT_PARTNER: "Customer Support Partner",
 };
 
 /**

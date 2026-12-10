@@ -20,8 +20,8 @@ import {
   SHORTCUTS,
   useGlobalShortcuts,
 } from "@/hooks/useKeyboardShortcuts";
+import { useBackOfficePersona } from "@/shared/hooks/useBackOfficePersona";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
-import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
 import { NotificationCenter } from "./NotificationCenter";
 import { UserProfileDropdown } from "./UserProfileDropdown";
 
@@ -57,7 +57,7 @@ export function DashboardHeader({ onRefresh }: DashboardHeaderProps = {}) {
   const openMobile = useSidebarStore(s => s.openMobile);
   const isMobile = useIsMobile();
   // The back-office personas' top bar has no notification bell (design app).
-  const persona = useBackOfficeStore(s => s.persona);
+  const persona = useBackOfficePersona();
 
   useGlobalShortcuts({
     onSearch: () => {

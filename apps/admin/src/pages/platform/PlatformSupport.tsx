@@ -10,7 +10,7 @@ import { BackOfficeTickets } from "@/components/support/admin/BackOfficeTickets"
 import { EscalatedTickets } from "@/components/support/admin/EscalatedTickets";
 import { SupportDashboard } from "@/components/support/admin/SupportDashboard";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
-import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
+import { useBackOfficePersona } from "@/shared/hooks/useBackOfficePersona";
 import { backOfficeAccess } from "@/shared/utils/backOffice";
 
 const TAB_HEADINGS: Record<string, {
@@ -32,7 +32,7 @@ const TAB_HEADINGS: Record<string, {
 
 /** `/support` — off-nav, so no automatic heading: the per-tab heading renders under the bar. */
 export default function PlatformSupport() {
-  const access = backOfficeAccess(useBackOfficeStore(s => s.persona));
+  const access = backOfficeAccess(useBackOfficePersona());
   const [
     activeTab,
     setActiveTab,

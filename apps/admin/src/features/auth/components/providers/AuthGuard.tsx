@@ -6,7 +6,7 @@ import {
 import {
   EMAIL_LINK_ROUTES, PUBLIC_ROUTES,
 } from "@/features/auth/utils/publicRoutes";
-import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
+import { useBackOfficePersona } from "@/shared/hooks/useBackOfficePersona";
 import {
   BACK_OFFICE_HOME, isBackOfficePathAllowed,
 } from "@/shared/utils/backOffice";
@@ -23,7 +23,7 @@ export function AuthGuard({ children }: { children: ReactNode }) {
   const {
     isAuthenticated, isAuthReady,
   } = useAuthStore();
-  const persona = useBackOfficeStore(s => s.persona);
+  const persona = useBackOfficePersona();
 
   // Session bootstrap is still in flight — render nothing rather than
   // flashing a redirect we may be about to reverse.

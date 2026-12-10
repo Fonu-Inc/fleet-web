@@ -394,8 +394,6 @@ export function BackOfficeTickets({ isCsp }: { isCsp: boolean }) {
         </Card>
       </div>
 
-      {/* The reference opens this read-only dialog for its own sample tickets only and
-          nothing for live ones; here every row opens it, so View Details always works. */}
       <Dialog
         open={!!selected}
         onOpenChange={(open) => {

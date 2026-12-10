@@ -45,7 +45,7 @@ import {
   toDecision,
 } from "@/features/tenants/utils/onboarding";
 import { inDateWindow } from "@/features/tenants/utils/tenants";
-import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
+import { useBackOfficePersona } from "@/shared/hooks/useBackOfficePersona";
 import { backOfficeAccess } from "@/shared/utils/backOffice";
 
 // ponytail: the list pages server-side and its max limit isn't documented. The reference
@@ -69,7 +69,7 @@ export function TenantOnboardingPanel() {
     setFilters,
   ] = useState<FilterValues>({});
 
-  const access = backOfficeAccess(useBackOfficeStore(s => s.persona));
+  const access = backOfficeAccess(useBackOfficePersona());
   const summaryQuery = useQuery(getSystemOnboardingApplicationsSummaryQueryOptions());
   const listQuery = useQuery(getSystemOnboardingApplicationsQueryOptions({
     params: {

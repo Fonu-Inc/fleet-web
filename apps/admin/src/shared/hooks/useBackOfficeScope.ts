@@ -1,21 +1,17 @@
 import type {
   SystemSupportTicket, SystemTenant,
 } from "@truckmoov/api/auth";
+import type { BackOfficeAccess } from "@/shared/utils/backOffice";
 import { useQuery } from "@tanstack/react-query";
 import {
+  getSupportPartnersQueryOptions,
   getSystemSupportTicketsQueryOptions,
   getSystemTenantsQueryOptions,
 } from "@truckmoov/api/auth";
-import {
-  useEffect, useMemo,
-} from "react";
-import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
-import {
-  sampleSupportTickets, useSupportPartnerStore,
-} from "@/shared/stores/supportPartnerStore";
-import {
-  backOfficeAccess, CSP_DEMO_PARTNER_ID,
-} from "@/shared/utils/backOffice";
+import { useMemo } from "react";
+import { useBackOfficePersona } from "@/shared/hooks/useBackOfficePersona";
+import { backOfficeAccess } from "@/shared/utils/backOffice";
+import { useAuthStore } from "@/stores/authStore";
 
 const NO_TENANTS: SystemTenant[] = [];
 const NO_TICKETS: SystemSupportTicket[] = [];
@@ -42,53 +38,65 @@ export function isEnterpriseTenant(tenant: TenantTypes): boolean {
   ].includes(t));
 }
 
+/** The customer a ticket is about: installer and staff tickets carry it as relatedTenantId. */
+export function customerTenantId(ticket: Pick<SystemSupportTicket, "tenantId" | "reporterType" | "relatedTenantId">): string {
+  return ticket.reporterType && ticket.reporterType !== "tenant_user" ? ticket.relatedTenantId ?? ticket.tenantId : ticket.tenantId;
+}
+
+/**
+ * The support partner whose customers the Customer Support Partner view shows:
+ * the signed-in partner, or for a Platform Admin previewing the persona, the
+ * first active partner in the directory.
+ */
+export function useSupportPartnerIdentity(access: BackOfficeAccess) {
+  const user = useAuthStore(s => s.user);
+  const signedIn = user?.role === "CUSTOMER_SUPPORT_PARTNER";
+  const directory = useQuery({
+    ...getSupportPartnersQueryOptions(),
+    enabled: access.isCsp && !signedIn,
+  });
+  if (signedIn) {
+    return {
+      id: user.id, name: null as string | null, email: user.email,
+    };
+  }
+  const preview = directory.data?.data.items.find(p => p.accountStatus === "enabled");
+  return {
+    id: preview?.id ?? null, name: preview?.name ?? null, email: preview?.email ?? null,
+  };
+}
+
 /**
  * The tenants the active persona looks after (the design's `nRe`): every tenant
- * for the full Platform Admin, Enterprise tenants only for a persona, and only
- * the tenants assigned to them for the Customer Support Partner.
+ * for the full Platform Admin, Enterprise tenants for Order Management, and only
+ * the tenants assigned to the partner for the Customer Support Partner. The API
+ * already scopes a back-office account's list; the filter also covers a preview.
  */
 export function useBackOfficeTenants() {
-  const persona = useBackOfficeStore(s => s.persona);
+  const persona = useBackOfficePersona();
   const access = backOfficeAccess(persona);
-  const assignments = useSupportPartnerStore(s => s.assignments);
-  const seed = useSupportPartnerStore(s => s.seed);
+  const partner = useSupportPartnerIdentity(access);
   const query = useQuery(getSystemTenantsQueryOptions());
   const tenants = query.data?.data?.tenants ?? NO_TENANTS;
-
-  // ponytail: the demo starts with the first enterprise tenants assigned, as the design's does.
-  useEffect(
-    () => {
-      if (query.data) {
-        seed(tenants
-          .filter(isEnterpriseTenant)
-          .sort((a, b) => Number(b.status === "active") - Number(a.status === "active"))
-          .map(t => t.id));
-      }
-    },
-    [
-      query.data,
-      tenants,
-      seed,
-    ],
-  );
 
   const scoped = useMemo(
     () => {
       if (!access.restricted)
         return tenants;
       return tenants.filter(t => isEnterpriseTenant(t)
-        && (!access.isCsp || assignments[t.id] === CSP_DEMO_PARTNER_ID));
+        && (!access.isCsp || (!!partner.id && t.supportPartner?.id === partner.id)));
     },
     [
       tenants,
       access.restricted,
       access.isCsp,
-      assignments,
+      partner.id,
     ],
   );
 
   return {
     access,
+    partner,
     tenants: scoped,
     isLoading: query.isLoading,
     error: query.error,
@@ -96,57 +104,40 @@ export function useBackOfficeTenants() {
   };
 }
 
-/**
- * The Customer Support Partner's tickets: real tickets of their tenants, the
- * design's sample tickets on the seeded tenants, and tickets raised from the
- * portal, newest first (the design's `kqe`).
- */
+/** The persona's tickets: live tickets about their tenants, newest first, labelled with the customer. */
 export function useBackOfficeTickets() {
   const scope = useBackOfficeTenants();
-  const assignments = useSupportPartnerStore(s => s.assignments);
-  const partners = useSupportPartnerStore(s => s.partners);
-  const seededTenants = useSupportPartnerStore(s => s.seededTenants);
-  const raised = useSupportPartnerStore(s => s.tickets);
   const ticketsQuery = useQuery(getSystemSupportTicketsQueryOptions());
   const live = ticketsQuery.data?.data.tickets ?? NO_TICKETS;
 
   const tickets = useMemo(
     () => {
-      const names = Object.fromEntries(scope.tenants.map(t => [
+      const byId = new Map(scope.tenants.map(t => [
         t.id,
-        t.name,
+        t,
       ]));
-      const mine = new Set(scope.tenants.map(t => t.id));
-      const withTenant = (ticket: SystemSupportTicket): SystemSupportTicket => ({
-        ...ticket,
-        assignedTo: ticket.assignedTo ?? assignments[ticket.tenantId] ?? null,
-        contextSnapshot: {
-          tenantName: names[ticket.tenantId],
-          tenantType: "Enterprise",
-          assignedPartnerName: partners.find(p => p.id === assignments[ticket.tenantId])?.fullName,
-          ...ticket.contextSnapshot,
-        },
-      });
-      return [
-        ...raised,
-        ...sampleSupportTickets(
-          seededTenants,
-          names,
-          assignments,
-          partners,
-        ),
-        ...live,
-      ]
-        .filter(t => mine.has(t.tenantId))
-        .map(withTenant)
+      return live
+        .flatMap((ticket) => {
+          const tenant = byId.get(customerTenantId(ticket));
+          if (!tenant)
+            return [];
+          return [
+            {
+              ...ticket,
+              tenantId: tenant.id,
+              contextSnapshot: {
+                ...ticket.contextSnapshot,
+                tenantName: tenant.name,
+                tenantType: "Enterprise",
+                assignedPartnerName: tenant.supportPartner?.name,
+              },
+            },
+          ];
+        })
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     },
     [
       scope.tenants,
-      raised,
-      seededTenants,
-      assignments,
-      partners,
       live,
     ],
   );

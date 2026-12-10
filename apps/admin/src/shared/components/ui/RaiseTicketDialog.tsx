@@ -1,4 +1,4 @@
-import type { SystemSupportTicket } from "@truckmoov/api/auth";
+import { useRaiseStaffSupportTicket } from "@truckmoov/api/auth";
 import {
   FileText, Image as ImageIcon, Ticket, UploadCloud, X,
 } from "lucide-react";
@@ -25,12 +25,9 @@ import {
   SelectValue,
 } from "@/components/shadcn/select";
 import { Textarea } from "@/components/shadcn/textarea";
+import { errorMessage } from "@/features/tenants/utils/onboarding";
 import { useProfileName } from "@/shared/hooks/useProfileName";
-import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
-import { useSupportPartnerStore } from "@/shared/stores/supportPartnerStore";
-import {
-  BACK_OFFICE_IDENTITY, backOfficeAccess, CSP_DEMO_PARTNER_ID,
-} from "@/shared/utils/backOffice";
+import { useAuthStore } from "@/stores/authStore";
 
 /** The design's channel (`Gje`) and category (`Mes`) lists for customer tickets. */
 const CHANNELS = [
@@ -44,13 +41,13 @@ const CHANNELS = [
     value: "vehicle", label: "Vehicle",
   },
   {
-    value: "whatsapp", label: "Messaging (WhatsApp / SMS)",
+    value: "messaging", label: "Messaging (WhatsApp / SMS)",
   },
   {
     value: "billing", label: "Billing & Wallet",
   },
   {
-    value: "none", label: "Other",
+    value: "other", label: "Other",
   },
 ];
 
@@ -77,15 +74,13 @@ const CATEGORIES = [
 
 const FILE_ACCEPT = "image/*,.pdf,.doc,.docx,.txt,.csv,.xlsx,.xls";
 const MAX_FILE_MB = 10;
-const MAX_FILES = 8;
+const MAX_FILES = 5;
 
 /**
  * "Raise a ticket" for one of the Customer Support Partner's tenants (the
- * design's customer-targeted ticket dialog).
- *
- * ponytail: the API has no customer-targeted ticket creation for staff, so the
- * ticket is kept in the browser-local support store, as the design does.
- * Attachments are recorded by name and size only.
+ * design's customer-targeted ticket dialog). The API files it under the
+ * platform queue, about this customer, and refuses customers outside the
+ * signed-in partner's scope.
  */
 export function RaiseTicketDialog({
   customer, onOpenChange,
@@ -95,11 +90,8 @@ export function RaiseTicketDialog({
   } | null;
   onOpenChange: (open: boolean) => void;
 }) {
-  const persona = useBackOfficeStore(s => s.persona);
-  const access = backOfficeAccess(persona);
-  const assignments = useSupportPartnerStore(s => s.assignments);
-  const partners = useSupportPartnerStore(s => s.partners);
-  const addTicket = useSupportPartnerStore(s => s.addTicket);
+  const raise = useRaiseStaffSupportTicket();
+  const reporterName = useProfileName() || useAuthStore.getState().user?.email || "You";
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [
     title,
@@ -137,8 +129,6 @@ export function RaiseTicketDialog({
     error,
     setError,
   ] = useState("");
-  const profileName = useProfileName();
-  const reporterName = persona ? BACK_OFFICE_IDENTITY[persona].name : profileName || "Platform Admin";
 
   const reset = () => {
     setTitle("");
@@ -183,51 +173,33 @@ export function RaiseTicketDialog({
       toast.error("Title and message are required");
       return;
     }
-    if (channel === "none" && !otherChannel.trim()) {
+    if (channel === "other" && !otherChannel.trim()) {
       toast.error("Please specify the other channel");
       return;
     }
     setError("");
-    if (access.isCsp && assignments[customer.id] !== CSP_DEMO_PARTNER_ID) {
-      setError("This customer is no longer assigned to you.");
-      return;
-    }
-    const now = new Date().toISOString();
-    const assignedTo = assignments[customer.id] ?? null;
-    const ticket: SystemSupportTicket = {
-      id: `csp-ticket-${crypto.randomUUID()}`,
-      tenantId: customer.id,
-      subject: title.trim(),
-      description: message.trim(),
-      category,
-      priority,
-      contextType: channel,
-      otherChannel: channel === "none" ? otherChannel.trim() : null,
-      status: "open",
-      reporterName,
-      escalatedAt: null,
-      resolvedAt: null,
-      closedAt: null,
-      createdAt: now,
-      updatedAt: now,
-      createdBy: reporterName,
-      assignedTo,
-      contextSnapshot: {
-        tenantName: customer.name,
-        tenantType: "Enterprise",
-        reporterName,
-        assignedPartnerName: partners.find(p => p.id === assignedTo)?.fullName,
-        sample: true,
-        attachments: attachments.map(file => ({
-          name: file.name,
-          size: file.size,
-          type: file.type,
-        })),
+    raise.mutate(
+      {
+        tenantId: customer.id,
+        subject: title.trim(),
+        description: message.trim(),
+        category,
+        priority,
+        channel,
+        otherChannel: channel === "other" ? otherChannel.trim() : undefined,
+        files: attachments,
       },
-    };
-    addTicket(ticket);
-    toast.success(`Ticket raised for ${customer.name}.`);
-    close();
+      {
+        onSuccess: () => {
+          toast.success(`Ticket raised for ${customer.name}.`);
+          close();
+        },
+        onError: e => setError(errorMessage(
+          e,
+          "Couldn't raise this ticket. Please try again.",
+        )),
+      },
+    );
   };
 
   return (
@@ -330,7 +302,7 @@ export function RaiseTicketDialog({
                   ))}
                 </SelectContent>
               </Select>
-              {channel === "none" && (
+              {channel === "other" && (
                 <Input
                   placeholder="Specify other channel..."
                   value={otherChannel}
@@ -465,6 +437,7 @@ export function RaiseTicketDialog({
           </Button>
           <Button
             onClick={handleSubmit}
+            disabled={raise.isPending}
             size="sm"
           >
             <Ticket className="h-4 w-4 mr-2" />
