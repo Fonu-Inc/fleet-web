@@ -114,7 +114,7 @@ export function NotificationPreferencesPanel() {
     setRecipientEmail(savedRecipient);
     setRecipientPhone(savedPhone);
   }
-  const channelReady: Record<PlatformAlertChannel, boolean> = {
+  const channelReady: Partial<Record<PlatformAlertChannel, boolean>> = {
     email: Boolean(savedRecipient),
     sms: Boolean(savedPhone),
     in_app: true,
