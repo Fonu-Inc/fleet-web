@@ -17,6 +17,7 @@ import {
   AlertDialogTitle,
 } from "@/components/shadcn/alert-dialog";
 import { Button } from "@/components/shadcn/button";
+import { PaginationBar } from "@/components/shadcn/data-table";
 import {
   Dialog,
   DialogContent,
@@ -29,6 +30,8 @@ import { Input } from "@/components/shadcn/input";
 import { errorMessage } from "@/features/tenants/utils/onboarding";
 import { useBackOfficePersona } from "@/shared/hooks/useBackOfficePersona";
 import { backOfficeAccess } from "@/shared/utils/backOffice";
+
+const PARTNERS_PER_PAGE = 5;
 
 type Customer = {
   id: string;
@@ -65,6 +68,10 @@ export function AssignSupportPartnerDialog({
     error,
     setError,
   ] = useState("");
+  const [
+    page,
+    setPage,
+  ] = useState(1);
 
   // Reset the picker each time it opens for a customer (state adjusted during render).
   const openedFor = open ? customer?.id ?? "" : null;
@@ -76,6 +83,7 @@ export function AssignSupportPartnerDialog({
     setShownFor(openedFor);
     if (openedFor !== null) {
       setSearch("");
+      setPage(1);
       setSelected(customer?.supportPartner?.id ?? "");
       setError("");
     }
@@ -101,7 +109,11 @@ export function AssignSupportPartnerDialog({
     );
   };
 
-  const visible = partners.filter(p => `${p.name} ${p.email}`.toLowerCase().includes(search.toLowerCase()));
+  const matching = partners.filter(p => `${p.name} ${p.email}`.toLowerCase().includes(search.toLowerCase()));
+  const visible = matching.slice(
+    (page - 1) * PARTNERS_PER_PAGE,
+    page * PARTNERS_PER_PAGE,
+  );
 
   return (
     <Dialog
@@ -121,7 +133,10 @@ export function AssignSupportPartnerDialog({
             aria-label="Search support partners"
             className="pl-9"
             value={search}
-            onChange={e => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             placeholder="Search by name or email"
           />
         </div>
@@ -133,7 +148,7 @@ export function AssignSupportPartnerDialog({
             <p>{error}</p>
           </div>
         )}
-        <div className="max-h-[40vh] overflow-y-auto space-y-2">
+        <div className="space-y-2">
           {visible.map(partner => (
             <Button
               key={partner.id}
@@ -160,12 +175,22 @@ export function AssignSupportPartnerDialog({
               )}
             </p>
           )}
-          {!directory.isLoading && !directory.error && visible.length === 0 && (
+          {!directory.isLoading && !directory.error && matching.length === 0 && (
             <p className="py-6 text-center text-sm text-muted-foreground">
               {partners.length === 0 ? "No support partners yet. Invite one from Settings." : "No support partners match your search."}
             </p>
           )}
         </div>
+        {matching.length > PARTNERS_PER_PAGE && (
+          <PaginationBar
+            pagination={{
+              page,
+              pageSize: PARTNERS_PER_PAGE,
+              total: matching.length,
+              onPageChange: setPage,
+            }}
+          />
+        )}
         <DialogFooter>
           <Button
             variant="outline"

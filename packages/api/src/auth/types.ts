@@ -976,6 +976,7 @@ export type InviteUserPayload = {
   data: {
     email: string
     role: UserRole
+    fullName?: string
   }
 }
 

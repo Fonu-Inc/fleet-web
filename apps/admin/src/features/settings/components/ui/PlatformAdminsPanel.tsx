@@ -92,8 +92,8 @@ function getAdminDisplayName(admin: AdminUser): string {
  *
  * Live: the team list with each member's staff role (`GET /auth/system/admins`),
  * invite with a predefined staff role, delete, and per-person permissions
- * (saved as their personal role). The Full Name in the invite is not stored by
- * the API. Order management and Customer Support Partner staff are real
+ * (saved as their personal role). The invite's Full Name is the name the
+ * invitee activates under. Order management and Customer Support Partner staff are real
  * accounts invited the same way.
  */
 export function PlatformAdminsPanel() {
@@ -210,7 +210,7 @@ export function PlatformAdminsPanel() {
     createInvite.mutate(
       {
         data: {
-          email, role: inviteRole,
+          email, role: inviteRole, fullName: inviteName.trim(),
         },
       },
       {

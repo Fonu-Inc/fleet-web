@@ -99,13 +99,10 @@ type DialogKind = Exclude<Decision, "pending" | "not_submitted">;
 /** Fleetflow's applicationFormSections, filled from the live application. */
 function applicationFormSections(app: SystemOnboardingApplicationDetail) {
   const address = app.address || "-";
-  // ponytail: the application has one address line — no separate city / state for
-  // "Business location" / "State" yet.
-  const location = "-";
   if (app.applicantType === "owner_operator") {
     return [
       {
-        title: "Owner-Operator details",
+        title: "Owner-operator details",
         rows: [
           [
             "Full name",
@@ -127,17 +124,13 @@ function applicationFormSections(app: SystemOnboardingApplicationDetail) {
             "Business address",
             address,
           ],
-          [
-            "State",
-            location,
-          ],
         ] as Array<[string, string]>,
       },
     ];
   }
   return [
     {
-      title: "Enterprise details",
+      title: "Company details",
       rows: [
         [
           "Company name",
@@ -162,10 +155,6 @@ function applicationFormSections(app: SystemOnboardingApplicationDetail) {
         [
           "Business address",
           address,
-        ],
-        [
-          "Business location",
-          location,
         ],
         [
           "Telecom Master",
@@ -422,7 +411,8 @@ export default function OnboardingApplicationPage() {
             </div>
           )}
         />
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={decision === "rejected" ? "destructive" : "outline"}>{decisionLabel(decision)}</Badge>
           {returning && (
             <Badge
               variant="secondary"
@@ -431,13 +421,17 @@ export default function OnboardingApplicationPage() {
               Returning customer
             </Badge>
           )}
-          <Badge variant={decision === "rejected" ? "destructive" : "outline"}>{decisionLabel(decision)}</Badge>
-          <p className="text-xs text-muted-foreground">
-            {`Submitted ${formatWithPattern(
-              app.submittedAt ?? app.createdAt,
-              "dd MMM yyyy, HH:mm",
-            )}`}
-          </p>
+          <span className="text-xs text-muted-foreground">
+            {app.submittedAt
+              ? `Submitted ${formatWithPattern(
+                app.submittedAt,
+                "dd MMM yyyy, HH:mm",
+              )}`
+              : `Started ${formatWithPattern(
+                app.createdAt,
+                "dd MMM yyyy, HH:mm",
+              )} · not yet submitted`}
+          </span>
         </div>
         {app.stage === "provisioning" && (
           <p className="text-sm text-muted-foreground">
@@ -462,72 +456,150 @@ export default function OnboardingApplicationPage() {
             )}
           />
         ))}
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold">Business Details</h2>
-          <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid gap-5 lg:grid-cols-3">
+          <div className="min-w-0 space-y-5 lg:col-span-2">
             {applicationFormSections(app).map(group => (
-              <div
-                key={group.title}
-                className="border-b border-border pb-4"
-              >
-                <h3 className="mb-3 font-medium">{group.title}</h3>
-                <dl className="space-y-3">
-                  {group.rows.map(([
+              <Card key={group.title}>
+                <CardHeader>
+                  <CardTitle>{group.title}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                    {group.rows.map(([
+                      label,
+                      value,
+                    ]) => (
+                      <div
+                        key={label}
+                        className="min-w-0"
+                      >
+                        <dt className="text-xs text-muted-foreground">{label}</dt>
+                        <dd className="mt-1 break-words text-sm font-medium">{value || "-"}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </CardContent>
+              </Card>
+            ))}
+            <Card>
+              <CardHeader>
+                <CardTitle>Fleet requirements</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <FleetRequirementsReview
+                  vehicles={app.vehicles}
+                  deviceRequests={app.deviceRequests}
+                />
+              </CardContent>
+            </Card>
+            <SubmittedDocumentsCard
+              app={app}
+              onView={viewDocument}
+            />
+            {decision === "approved" && !access.restricted && <TenantHardwareAllocation application={app} />}
+          </div>
+          <div className="min-w-0 space-y-5">
+            <Card>
+              <CardHeader>
+                <CardTitle>Application</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <dl className="space-y-3 text-sm">
+                  {([
+                    [
+                      "Status",
+                      decisionLabel(decision),
+                    ],
+                    [
+                      "Type",
+                      organizationTypeOf(app.applicantType),
+                    ],
+                    [
+                      "Started",
+                      formatWithPattern(
+                        app.createdAt,
+                        "dd MMM yyyy, HH:mm",
+                      ),
+                    ],
+                    [
+                      "Submitted",
+                      app.submittedAt
+                        ? formatWithPattern(
+                            app.submittedAt,
+                            "dd MMM yyyy, HH:mm",
+                          )
+                        : "Not yet submitted",
+                    ],
+                    ...(app.reviewedAt
+                      ? [
+                          [
+                            "Decided",
+                            formatWithPattern(
+                              app.reviewedAt,
+                              "dd MMM yyyy, HH:mm",
+                            ),
+                          ],
+                        ]
+                      : []),
+                    [
+                      "Vehicles",
+                      String(app.vehicles.length),
+                    ],
+                    [
+                      "Devices requested",
+                      String(app.deviceRequests.reduce(
+                        (n, request) => n + request.quantity,
+                        0,
+                      )),
+                    ],
+                    [
+                      "Documents",
+                      String(app.documents.length),
+                    ],
+                  ] as Array<[string, string]>).map(([
                     label,
                     value,
                   ]) => (
                     <div
                       key={label}
-                      className="grid grid-cols-2 gap-3 text-sm"
+                      className="flex items-baseline justify-between gap-3"
                     >
                       <dt className="text-muted-foreground">{label}</dt>
-                      <dd className="break-words font-medium">{value}</dd>
+                      <dd className="text-right font-medium">{value}</dd>
                     </div>
                   ))}
                 </dl>
-              </div>
-            ))}
+              </CardContent>
+            </Card>
+            {app.decisionReason && decision !== "pending" && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>{decision === "rejected" ? "Rejection reason" : "Information requested"}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-sm text-muted-foreground">{app.decisionReason}</p>
+                </CardContent>
+              </Card>
+            )}
+            {reviewNotes.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Review notes</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {reviewNotes.map(note => (
+                    <p
+                      key={note}
+                      className="text-sm text-muted-foreground"
+                    >
+                      {note}
+                    </p>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
           </div>
-        </section>
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold">Fleet Requirements</h2>
-          <FleetRequirementsReview
-            vehicles={app.vehicles}
-            deviceRequests={app.deviceRequests}
-          />
-        </section>
-        <SubmittedDocumentsCard
-          app={app}
-          onView={viewDocument}
-        />
-        {app.decisionReason && decision !== "pending" && (
-          <section className="border-l-2 border-border pl-4">
-            <h2 className="font-medium">{decision === "rejected" ? "Rejection Reason" : "Information Requested"}</h2>
-            <p className="mt-1 text-sm text-muted-foreground">{app.decisionReason}</p>
-          </section>
-        )}
-        {reviewNotes.length > 0 && (
-          <section>
-            <h2 className="mb-2 font-medium">Review Notes</h2>
-            {reviewNotes.map(note => (
-              <p
-                key={note}
-                className="mb-2 text-sm text-muted-foreground"
-              >
-                {note}
-              </p>
-            ))}
-          </section>
-        )}
-        {decision === "approved" && !access.restricted && <TenantHardwareAllocation application={app} />}
-        {app.reviewedAt && (
-          <p className="text-xs text-muted-foreground">
-            {`Decision recorded ${formatWithPattern(
-              app.reviewedAt,
-              "dd MMM yyyy, HH:mm",
-            )}`}
-          </p>
-        )}
+        </div>
       </div>
       <Dialog
         open={!!dialog}

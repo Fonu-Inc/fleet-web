@@ -198,6 +198,14 @@ export default function UsersSettingsPage() {
     setInviteEmailError,
   ] = useState<string | null>(null);
   const [
+    inviteName,
+    setInviteName,
+  ] = useState("");
+  const [
+    inviteNameError,
+    setInviteNameError,
+  ] = useState<string | null>(null);
+  const [
     inviteRole,
     setInviteRole,
   ] = useState(defaultInviteRole);
@@ -397,6 +405,11 @@ export default function UsersSettingsPage() {
   const isRemovingUser = deleteUserMutation.isPending || revokeInviteMutation.isPending;
 
   const handleInviteUser = async () => {
+    const fullName = inviteName.trim();
+    if (fullName.length < 2) {
+      setInviteNameError("Enter the full name.");
+      return;
+    }
     const parsed = inviteEmailSchema.safeParse(inviteEmail);
     if (!parsed.success) {
       setInviteEmailError(parsed.error.issues[0].message);
@@ -407,12 +420,14 @@ export default function UsersSettingsPage() {
         data: {
           email: parsed.data,
           role: inviteRole,
+          fullName,
         },
       },
       {
         onSuccess: () => {
           toast.success("Invitation sent");
           setInviteEmail("");
+          setInviteName("");
           setIsInviteDialogOpen(false);
         },
         onError: error => toast.error(error.message),
@@ -648,6 +663,34 @@ export default function UsersSettingsPage() {
                 <DialogDescription>Send an invitation to join your organization</DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-4">
+                <div className="space-y-2">
+                  <Label
+                    htmlFor="inviteName"
+                    required
+                    className={inviteNameError ? "text-destructive" : undefined}
+                  >
+                    Full Name
+                  </Label>
+                  <Input
+                    id="inviteName"
+                    placeholder="Jane Doe"
+                    value={inviteName}
+                    onChange={(e) => {
+                      setInviteName(e.target.value);
+                      setInviteNameError(null);
+                    }}
+                    aria-invalid={Boolean(inviteNameError)}
+                    aria-describedby={inviteNameError ? "inviteName-error" : undefined}
+                  />
+                  {inviteNameError && (
+                    <p
+                      id="inviteName-error"
+                      className="text-sm font-medium text-destructive"
+                    >
+                      {inviteNameError}
+                    </p>
+                  )}
+                </div>
                 <div className="space-y-2">
                   <Label
                     htmlFor="inviteEmail"

@@ -63,6 +63,15 @@ export function AuthGuard({ children }: { children: ReactNode }) {
         />
       );
     }
+    // A return path left by a back-office session lands platform staff on their own dashboard.
+    if (!persona && location.pathname === BACK_OFFICE_HOME) {
+      return (
+        <Navigate
+          to="/"
+          replace
+        />
+      );
+    }
     if (!isBackOfficePathAllowed(
       persona,
       location.pathname,

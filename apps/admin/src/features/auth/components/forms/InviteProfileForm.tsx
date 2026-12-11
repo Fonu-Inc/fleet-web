@@ -1,5 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRegisterInvited } from "@truckmoov/api/auth";
+import {
+  useRegisterInvited, useValidateInvite,
+} from "@truckmoov/api/auth";
 import { PasswordFieldControl } from "@truckmoov/reusables/components/app/PasswordFieldControl";
 import {
   Mail, User,
@@ -19,13 +21,13 @@ import {
 } from "@/components/shadcn/form";
 import { Input } from "@/components/shadcn/input";
 import {
-  confirmPasswordSchema, fullNameSchema, newPasswordSchema, passwordMismatch,
+  confirmPasswordSchema, newPasswordSchema, passwordMismatch,
 } from "@/features/auth/utils/schemas";
 import { useAuthStore } from "@/stores/authStore";
 
 const invitePasswordSchema = z
   .object({
-    fullName: fullNameSchema,
+    fullName: z.string(),
     newPassword: newPasswordSchema,
     confirmPassword: confirmPasswordSchema,
   })
@@ -51,6 +53,10 @@ export function InviteProfileForm({
   const registerInvited = useRegisterInvited();
   const signedInUser = useAuthStore(state => state.user);
   const logout = useAuthStore(state => state.logout);
+  // The name the inviter gave; the server uses it and ignores a typed one.
+  const invite = useValidateInvite(inviteToken);
+  const knownName = invite.data?.data.fullName ?? null;
+  const inviteChecked = !invite.isPending;
 
   const form = useForm<InvitePasswordFormValues>({
     resolver: zodResolver(invitePasswordSchema),
@@ -62,6 +68,13 @@ export function InviteProfileForm({
   });
 
   function onSubmit(values: InvitePasswordFormValues) {
+    if (!knownName && values.fullName.trim().length < 2) {
+      form.setError(
+        "fullName",
+        { message: "Enter your full name." },
+      );
+      return;
+    }
     // Accepting creates a different account; the old session must not outlive it in this browser.
     if (signedInUser)
       logout();
@@ -69,7 +82,7 @@ export function InviteProfileForm({
       {
         data: {
           inviteToken,
-          fullName: values.fullName.trim(),
+          fullName: knownName ? undefined : values.fullName.trim(),
           password: values.newPassword,
         },
       },
@@ -112,27 +125,36 @@ export function InviteProfileForm({
           <span className="truncate">{email}</span>
         </div>
 
-        <FormField
-          control={form.control}
-          name="fullName"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel required>Full name</FormLabel>
-              <div className="relative">
-                <User className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <FormControl>
-                  <Input
-                    placeholder="Jane Doe"
-                    autoComplete="name"
-                    className="pl-10"
-                    {...field}
-                  />
-                </FormControl>
-              </div>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+        {knownName && (
+          <div className="flex items-center gap-2 rounded-lg border border-border/50 bg-muted/40 px-3 py-2 text-sm">
+            <User className="h-4 w-4 shrink-0 text-primary" />
+            <span className="truncate">{knownName}</span>
+          </div>
+        )}
+
+        {inviteChecked && !knownName && (
+          <FormField
+            control={form.control}
+            name="fullName"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel required>Full name</FormLabel>
+                <div className="relative">
+                  <User className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <FormControl>
+                    <Input
+                      placeholder="Jane Doe"
+                      autoComplete="name"
+                      className="pl-10"
+                      {...field}
+                    />
+                  </FormControl>
+                </div>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
 
         <FormField
           control={form.control}
@@ -179,6 +201,7 @@ export function InviteProfileForm({
           form={INVITE_PASSWORD_FORM_ID}
           className="w-full"
           loading={registerInvited.isPending}
+          disabled={!inviteChecked}
         >
           Activate account
         </Button>
