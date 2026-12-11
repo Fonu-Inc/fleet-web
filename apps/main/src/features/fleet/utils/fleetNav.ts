@@ -68,7 +68,8 @@ export const FLEET_TABS: FleetTab[] = [
     to: "/fleet/compliance", label: "Compliance", icon: Shield, end: true, hiddenFor: ["FINANCE_VIEWER"],
   },
   {
-    to: "/fleet/financials", label: "Financials", icon: TrendingUp, end: false,
+    // The PoC has no Financials for owner operators.
+    to: "/fleet/financials", label: "Financials", icon: TrendingUp, end: false, hiddenFor: ["OWNER_OPERATOR"], hiddenInOwnerOperatorAccounts: true,
   },
   {
     // Kept for FINANCE_VIEWER, whose default fleet tab it is.

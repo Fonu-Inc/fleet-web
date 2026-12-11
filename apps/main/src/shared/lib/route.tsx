@@ -504,6 +504,7 @@ export const router = createBrowserRouter([
               },
               {
                 path: "financials",
+                loader: toVehiclesIfHidden("/fleet/financials"),
                 lazy: async () => ({ Component: (await import("@/features/fleet/components/layout/FleetFinancialsLayout")).FleetFinancialsLayout }),
                 children: [
                   {
