@@ -4,19 +4,16 @@ import type {
 import type { CheckboxFilterValue } from "@/features/fleet/utils/checkboxFilter";
 import type { VehicleFormValues } from "@/features/fleet/utils/vehicleForm";
 import {
-  useDeleteVehicle, useUpdateFleetGroup, useUpdateVehicle,
+  useUpdateFleetGroup, useUpdateVehicle,
 } from "@truckmoov/api/fleet";
 import { formatDayMonthYear24h } from "@truckmoov/app-core/utils/time-utils";
 import {
-  CalendarDays, CheckCircle2, Edit, Eye, Layers, MoreHorizontal, Plus, PowerOff, Search, ShieldAlert, Trash2, Truck, Wrench,
+  CalendarDays, CheckCircle2, Edit, Eye, Layers, MoreHorizontal, Plus, PowerOff, Search, ShieldAlert, Truck, Wrench,
 } from "lucide-react";
 import {
   useMemo, useState,
 } from "react";
 import { toast } from "sonner";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from "@/components/shadcn/alert-dialog";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import { Checkbox } from "@/components/shadcn/checkbox";
@@ -99,10 +96,6 @@ export function FleetDetailsDialog({
     setEditVehicle,
   ] = useState<Vehicle | null>(null);
   const [
-    deleteId,
-    setDeleteId,
-  ] = useState<string | null>(null);
-  const [
     addOpen,
     setAddOpen,
   ] = useState(false);
@@ -116,7 +109,6 @@ export function FleetDetailsDialog({
   ] = useState("");
   const updateFleet = useUpdateFleetGroup();
   const updateVehicle = useUpdateVehicle();
-  const deleteVehicle = useDeleteVehicle();
 
   const assignedVehicles = useMemo(
     () => vehicles.filter(v => fleet?.vehicleIds.includes(v.id)),
@@ -233,19 +225,6 @@ export function FleetDetailsDialog({
           setEditVehicle(null);
         },
         onError,
-      },
-    );
-  };
-
-  const handleDelete = () => {
-    if (!deleteId)
-      return;
-    deleteVehicle.mutate(
-      { id: deleteId },
-      {
-        onSuccess: () => toast.success("Vehicle deleted"),
-        onError,
-        onSettled: () => setDeleteId(null),
       },
     );
   };
@@ -513,13 +492,6 @@ export function FleetDetailsDialog({
                                     <Edit className="mr-2 h-4 w-4" />
                                     Edit
                                   </DropdownMenuItem>
-                                  <DropdownMenuItem
-                                    className="text-destructive focus:text-destructive"
-                                    onClick={() => setDeleteId(v.id)}
-                                  >
-                                    <Trash2 className="mr-2 h-4 w-4" />
-                                    Delete
-                                  </DropdownMenuItem>
                                 </>
                               )}
                             </DropdownMenuContent>
@@ -651,27 +623,6 @@ export function FleetDetailsDialog({
         </DialogContent>
       </Dialog>
 
-      <AlertDialog
-        open={!!deleteId}
-        onOpenChange={o => !o && setDeleteId(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete vehicle?</AlertDialogTitle>
-            <AlertDialogDescription>This action cannot be undone. This will permanently remove the vehicle from your fleet.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={deleteVehicle.isPending}
-              onClick={handleDelete}
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   );
 }

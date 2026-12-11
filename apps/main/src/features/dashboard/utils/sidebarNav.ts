@@ -10,6 +10,7 @@ import {
   Inbox,
   LayoutDashboard,
   Leaf,
+  Lightbulb,
   LineChart,
   MapPin,
   Package,
@@ -122,6 +123,12 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
       "FINANCE_VIEWER",
       "OWNER_OPERATOR",
     ],
+  },
+
+  {
+    // The owner's own driving across their vehicles: one person, so no driver list or ranking.
+    label: "Driver Insights", href: "/driver-insights", icon: Lightbulb, manualTitle: true,
+    hasPermission: ["OWNER_OPERATOR"],
   },
 
   // ─── Drivers ───────────────────────────────────────────────────

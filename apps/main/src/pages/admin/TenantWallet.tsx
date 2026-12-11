@@ -57,11 +57,15 @@ import {
   SelectValue,
 } from "@/components/shadcn/select";
 import { Separator } from "@/components/shadcn/separator";
+import {
+  Tabs, TabsContent, TabsList, TabsTrigger,
+} from "@/components/shadcn/tabs";
 import { AutoTopupSettings } from "@/components/wallet/AutoTopupSettings";
 import { PostpaidUsageDashboard } from "@/components/wallet/PostpaidUsageDashboard";
 import { SpendingLimitSettings } from "@/components/wallet/SpendingLimitSettings";
 import { UsageAnalyticsChart } from "@/components/wallet/UsageAnalyticsChart";
 import { useAuthStore } from "@/features/auth/stores/authStore";
+import { CurrentPlanCard } from "@/features/billing/components/ui/CurrentPlanCard";
 import {
   MOBILE_MONEY_PROVIDER,
   MTN_NUMBER_ERROR,
@@ -290,6 +294,13 @@ function toTransaction(entry: DataBundleLedgerEntry): Transaction {
     created_at: entry.createdAt,
   };
 }
+
+// Voice and AI are not live yet, so nothing is charged for them.
+const COMING_SOON_CHANNELS = new Set([
+  "call",
+  "voice",
+  "ai",
+]);
 
 function toRate(rate: ServerRate): Rate {
   return {
@@ -785,490 +796,524 @@ export default function TenantWallet() {
           <RefreshCw className="h-8 w-8 animate-spin text-muted-foreground" />
         </div>
       ) : (
-        <div className="space-y-6">
-          {/* Balance & Quick Stats */}
-          <div className="grid gap-4 md:grid-cols-4">
-            <Card className="md:col-span-2 bg-gradient-to-br from-primary/10 via-primary/5 to-background border-primary/20">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium flex items-center gap-2">
-                  <Wallet className="h-4 w-4" />
-                  Current Balance
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-end justify-between">
-                  <div>
-                    <p className={`text-4xl font-bold ${(walletInfo?.balance || 0) < 0 ? "text-destructive" : ""}`}>
-                      ₦
-                      {(walletInfo?.balance || 0).toLocaleString()}
-                    </p>
-                    {walletInfo?.credit_enabled && (
-                      <p className="text-sm text-muted-foreground mt-1">
-                        Credit limit: ₦
-                        {walletInfo.credit_limit.toLocaleString()}
+        <Tabs
+          defaultValue="overview"
+          className="space-y-6"
+        >
+          <TabsList>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="transactions">Transaction History</TabsTrigger>
+            <TabsTrigger value="licence">Licence</TabsTrigger>
+          </TabsList>
+          <TabsContent
+            value="overview"
+            className="space-y-6"
+          >
+            {/* Balance & Quick Stats */}
+            <div className="grid gap-4 md:grid-cols-4">
+              <Card className="md:col-span-2 bg-gradient-to-br from-primary/10 via-primary/5 to-background border-primary/20">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-medium flex items-center gap-2">
+                    <Wallet className="h-4 w-4" />
+                    Current Balance
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex items-end justify-between">
+                    <div>
+                      <p className={`text-4xl font-bold ${(walletInfo?.balance || 0) < 0 ? "text-destructive" : ""}`}>
+                        ₦
+                        {(walletInfo?.balance || 0).toLocaleString()}
                       </p>
-                    )}
+                      {walletInfo?.credit_enabled && (
+                        <p className="text-sm text-muted-foreground mt-1">
+                          Credit limit: ₦
+                          {walletInfo.credit_limit.toLocaleString()}
+                        </p>
+                      )}
+                    </div>
+                    <Button onClick={() => setTopupDialogOpen(true)}>
+                      <Plus className="h-4 w-4 mr-2" />
+                      Top Up
+                    </Button>
                   </div>
-                  <Button onClick={() => setTopupDialogOpen(true)}>
-                    <Plus className="h-4 w-4 mr-2" />
-                    Top Up
-                  </Button>
-                </div>
-                {walletInfo && walletInfo.balance < walletInfo.low_balance_threshold && (
-                  <div className="mt-4 flex items-center gap-2 text-warning bg-warning/10 rounded-lg px-3 py-2">
-                    <AlertTriangle className="h-4 w-4" />
-                    <span className="text-sm">Low balance - top up to continue sending messages</span>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+                  {walletInfo && walletInfo.balance < walletInfo.low_balance_threshold && (
+                    <div className="mt-4 flex items-center gap-2 text-warning bg-warning/10 rounded-lg px-3 py-2">
+                      <AlertTriangle className="h-4 w-4" />
+                      <span className="text-sm">Low balance - top up to continue sending messages</span>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
 
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">This Month Spent</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold">
-                  ₦
-                  {totalSpentThisMonth.toLocaleString()}
-                </p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {monthDebitsQuery.data?.data.total ?? 0}
-                  {" "}
-                  transactions
-                </p>
-              </CardContent>
-            </Card>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-medium">This Month Spent</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold">
+                    ₦
+                    {totalSpentThisMonth.toLocaleString()}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {monthDebitsQuery.data?.data.total ?? 0}
+                    {" "}
+                    transactions
+                  </p>
+                </CardContent>
+              </Card>
 
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">Top Ups This Month</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold text-success">
-                  ₦
-                  {monthTopups
-                    .reduce(
-                      (sum, tx) => sum + tx.amount,
-                      0,
-                    )
-                    .toLocaleString()}
-                </p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {monthTopupsQuery.data?.data.total ?? 0}
-                  {" "}
-                  top-ups
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Usage Analytics Charts */}
-          <UsageAnalyticsChart transactions={transactions} />
-
-          {/* Usage Breakdown & Rates */}
-          <div className="grid gap-4 md:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <div className="flex flex-nowrap items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <CardTitle className="flex items-center gap-2 text-sm sm:text-base truncate">
-                      <TrendingUp className="h-4 w-4 text-primary shrink-0" />
-                      <span className="truncate">Usage Breakdown</span>
-                    </CardTitle>
-                    <CardDescription className="text-xs truncate">
-                      Channel usage for the
-                      {" "}
-                      {usageRangeLabel}
-                    </CardDescription>
-                  </div>
-                  <Select
-                    value={usageRange}
-                    onValueChange={v => setUsageRange(v as UsageRange)}
-                  >
-                    <SelectTrigger className="h-7 w-[120px] shrink-0 text-[11px] px-2">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {USAGE_RANGE_OPTIONS.map(opt => (
-                        <SelectItem
-                          key={opt.value}
-                          value={opt.value}
-                          className="text-xs"
-                        >
-                          {opt.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {usageByType.length === 0
-                    ? (
-                        <p className="text-muted-foreground text-center py-4">No usage for the selected range</p>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-medium">Top Ups This Month</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold text-success">
+                    ₦
+                    {monthTopups
+                      .reduce(
+                        (sum, tx) => sum + tx.amount,
+                        0,
                       )
-                    : (
-                        usageByType.map(({
-                          channel, amount, percentage,
-                        }) => {
-                          const type = BREAKDOWN_CHANNEL[channel] ?? channel;
-                          return (
-                            <div
-                              key={channel}
-                              className="flex items-center justify-between p-3 bg-muted/50 rounded-lg"
-                            >
-                              <div className="flex items-center gap-3">
-                                <div className={`p-2 rounded-lg ${type === "call" ? "bg-info/10 text-info" : "bg-success/10 text-success"}`}>
-                                  {channel === "data_bundle" ? <Smartphone className="h-4 w-4" /> : getTypeIcon(type)}
+                      .toLocaleString()}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {monthTopupsQuery.data?.data.total ?? 0}
+                    {" "}
+                    top-ups
+                  </p>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Usage Analytics Charts */}
+            <UsageAnalyticsChart transactions={transactions} />
+
+            {/* Usage Breakdown & Rates */}
+            <div className="grid gap-4 md:grid-cols-2">
+              <Card>
+                <CardHeader>
+                  <div className="flex flex-nowrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <CardTitle className="flex items-center gap-2 text-sm sm:text-base truncate">
+                        <TrendingUp className="h-4 w-4 text-primary shrink-0" />
+                        <span className="truncate">Usage Breakdown</span>
+                      </CardTitle>
+                      <CardDescription className="text-xs truncate">
+                        Channel usage for the
+                        {" "}
+                        {usageRangeLabel}
+                      </CardDescription>
+                    </div>
+                    <Select
+                      value={usageRange}
+                      onValueChange={v => setUsageRange(v as UsageRange)}
+                    >
+                      <SelectTrigger className="h-7 w-[120px] shrink-0 text-[11px] px-2">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {USAGE_RANGE_OPTIONS.map(opt => (
+                          <SelectItem
+                            key={opt.value}
+                            value={opt.value}
+                            className="text-xs"
+                          >
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    {usageByType.length === 0
+                      ? (
+                          <p className="text-muted-foreground text-center py-4">No usage for the selected range</p>
+                        )
+                      : (
+                          usageByType.map(({
+                            channel, amount, percentage,
+                          }) => {
+                            const type = BREAKDOWN_CHANNEL[channel] ?? channel;
+                            return (
+                              <div
+                                key={channel}
+                                className="flex items-center justify-between p-3 bg-muted/50 rounded-lg"
+                              >
+                                <div className="flex items-center gap-3">
+                                  <div className={`p-2 rounded-lg ${type === "call" ? "bg-info/10 text-info" : "bg-success/10 text-success"}`}>
+                                    {channel === "data_bundle" ? <Smartphone className="h-4 w-4" /> : getTypeIcon(type)}
+                                  </div>
+                                  <div>
+                                    <p className="font-medium capitalize">{type}</p>
+                                    <p className="text-sm text-muted-foreground">
+                                      {percentage}
+                                      % of spend
+                                    </p>
+                                  </div>
                                 </div>
-                                <div>
-                                  <p className="font-medium capitalize">{type}</p>
-                                  <p className="text-sm text-muted-foreground">
-                                    {percentage}
-                                    % of spend
+                                <p className="font-semibold">
+                                  ₦
+                                  {amount.toLocaleString()}
+                                </p>
+                              </div>
+                            );
+                          })
+                        )}
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <div className="flex flex-nowrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <CardTitle className="flex items-center gap-2 text-sm truncate">
+                        <CreditCard className="h-5 w-5 text-primary shrink-0" />
+                        Current Rates
+                      </CardTitle>
+                      <CardDescription className="text-xs truncate">Charges per unit for each channel</CardDescription>
+                    </div>
+                    <Select
+                      value={rateFilter}
+                      onValueChange={setRateFilter}
+                    >
+                      <SelectTrigger className="h-7 w-[130px] text-[11px] shrink-0">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All channels</SelectItem>
+                        {rates.map(r => (
+                          <SelectItem
+                            key={r.communication_type}
+                            value={r.communication_type}
+                            className="capitalize"
+                          >
+                            {r.communication_type.replace(
+                              /_/g,
+                              " ",
+                            )}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {rates.length === 0 && (
+                      <p className="text-muted-foreground text-center py-4">No rates configured</p>
+                    )}
+                    {rates
+                      .filter(r => rateFilter === "all" || r.communication_type === rateFilter)
+                      .map(rate => (
+                        <div
+                          key={rate.communication_type}
+                          className="flex items-center justify-between p-3 border rounded-lg"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className={`p-2 rounded-lg ${
+                              rate.communication_type === "call"
+                                ? "bg-info/10 text-info"
+                                : rate.communication_type === "sms"
+                                  ? "bg-success/10 text-success"
+                                  : "bg-success/10 text-success"
+                            }`}
+                            >
+                              {getTypeIcon(rate.communication_type)}
+                            </div>
+                            <span className="font-medium capitalize">{rate.communication_type}</span>
+                          </div>
+                          {COMING_SOON_CHANNELS.has(rate.communication_type)
+                            ? (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] uppercase"
+                                >
+                                  Coming soon
+                                </Badge>
+                              )
+                            : (
+                                <div className="text-right">
+                                  <p className="font-bold">
+                                    ₦
+                                    {rate.rate_ngn}
+                                  </p>
+                                  <p className="text-xs text-muted-foreground">
+                                    {rate.rate_unit === "per_minute" ? "per minute" : "per message"}
                                   </p>
                                 </div>
-                              </div>
-                              <p className="font-semibold">
-                                ₦
-                                {amount.toLocaleString()}
-                              </p>
-                            </div>
-                          );
-                        })
-                      )}
-                </div>
-              </CardContent>
-            </Card>
+                              )}
+                        </div>
+                      ))}
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
 
+            {/* Auto Top-Up & Spending Limit Settings */}
+            <div className="grid gap-4 md:grid-cols-2">
+              <AutoTopupSettings
+                tenantId={tenantId}
+                onSettingsUpdated={fetchData}
+              />
+              <SpendingLimitSettings
+                tenantId={tenantId}
+                onUpdate={fetchData}
+              />
+            </div>
+
+            {/* Postpaid Usage Section */}
+            <Separator className="my-6" />
+            <h3 className="text-lg font-semibold text-foreground mb-4">Postpaid Usage</h3>
+            <PostpaidUsageDashboard tenantId={tenantId} />
+          </TabsContent>
+
+          <TabsContent
+            value="licence"
+            className="space-y-6"
+          >
+            <CurrentPlanCard />
+            <SubscriptionInvoicesCard />
+          </TabsContent>
+
+          <TabsContent
+            value="transactions"
+            className="space-y-6"
+          >
+            {/* Transaction History */}
             <Card>
               <CardHeader>
-                <div className="flex flex-nowrap items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <CardTitle className="flex items-center gap-2 text-sm truncate">
-                      <CreditCard className="h-5 w-5 text-primary shrink-0" />
-                      Current Rates
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle className="flex items-center gap-2">
+                      <History className="h-5 w-5 text-primary" />
+                      Transaction History
                     </CardTitle>
-                    <CardDescription className="text-xs truncate">Charges per unit for each channel</CardDescription>
+                    <CardDescription>Latest 100 entries. Export as CSV for the full history.</CardDescription>
                   </div>
-                  <Select
-                    value={rateFilter}
-                    onValueChange={setRateFilter}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                      >
+                        <Download className="h-4 w-4 mr-2" />
+                        Export Data
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={exportToCSV}>
+                        <FileText className="h-4 w-4 mr-2" />
+                        Export as CSV
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={exportToPDF}>
+                        <FileText className="h-4 w-4 mr-2" />
+                        Export as PDF
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+                <div className="flex items-center gap-2 mt-4">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      placeholder="Search transactions..."
+                      value={txSearch}
+                      onChange={e => setTxSearch(e.target.value)}
+                      className="pl-9"
+                    />
+                  </div>
+                  <Popover
+                    open={filterPopoverOpen}
+                    onOpenChange={(o) => {
+                      if (o)
+                        syncDraftsFromApplied();
+                      setFilterPopoverOpen(o);
+                    }}
                   >
-                    <SelectTrigger className="h-7 w-[130px] text-[11px] shrink-0">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All channels</SelectItem>
-                      {rates.map(r => (
-                        <SelectItem
-                          key={r.communication_type}
-                          value={r.communication_type}
-                          className="capitalize"
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                      >
+                        <Filter className="h-4 w-4 mr-2" />
+                        Filter
+                        {activeFilterCount > 0 && (
+                          <Badge
+                            variant="secondary"
+                            className="ml-2 h-5 px-1.5"
+                          >
+                            {activeFilterCount}
+                          </Badge>
+                        )}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent
+                      align="end"
+                      className="w-80 space-y-4 max-h-[70vh] overflow-y-auto"
+                    >
+                      <h4 className="text-xs font-medium text-foreground px-0.5">Only show transactions by...</h4>
+
+                      {/* Type */}
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2">
+                          <Checkbox
+                            id="flt-tx-type"
+                            checked={draftTypeEnabled}
+                            onCheckedChange={c => setDraftTypeEnabled(c === true)}
+                          />
+                          <Label
+                            htmlFor="flt-tx-type"
+                            className="text-sm cursor-pointer"
+                          >
+                            Type
+                          </Label>
+                        </div>
+                        <Select
+                          value={draftType}
+                          onValueChange={setDraftType}
+                          disabled={!draftTypeEnabled}
                         >
-                          {r.communication_type.replace(
-                            /_/g,
-                            " ",
-                          )}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                          <SelectTrigger><SelectValue placeholder="Any type" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">Any type</SelectItem>
+                            <SelectItem value="topup">Top-up</SelectItem>
+                            <SelectItem value="credit">Credit</SelectItem>
+                            <SelectItem value="debit">Debit</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      {/* Channel */}
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2">
+                          <Checkbox
+                            id="flt-tx-ch"
+                            checked={draftChannelEnabled}
+                            onCheckedChange={c => setDraftChannelEnabled(c === true)}
+                          />
+                          <Label
+                            htmlFor="flt-tx-ch"
+                            className="text-sm cursor-pointer"
+                          >
+                            Channel
+                          </Label>
+                        </div>
+                        <Select
+                          value={draftChannel}
+                          onValueChange={setDraftChannel}
+                          disabled={!draftChannelEnabled}
+                        >
+                          <SelectTrigger><SelectValue placeholder="Any channel" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">Any channel</SelectItem>
+                            <SelectItem value="call">Call</SelectItem>
+                            <SelectItem value="sms">SMS</SelectItem>
+                            <SelectItem value="whatsapp">WhatsApp</SelectItem>
+                            <SelectItem value="email">Email</SelectItem>
+                            <SelectItem value="other">Other</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      {/* Amount */}
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2">
+                          <Checkbox
+                            id="flt-tx-amt"
+                            checked={draftAmountEnabled}
+                            onCheckedChange={c => setDraftAmountEnabled(c === true)}
+                          />
+                          <Label
+                            htmlFor="flt-tx-amt"
+                            className="text-sm cursor-pointer"
+                          >
+                            Amount (₦)
+                          </Label>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <Input
+                            type="number"
+                            placeholder="From"
+                            disabled={!draftAmountEnabled}
+                            value={draftAmountFrom}
+                            onChange={e => setDraftAmountFrom(e.target.value)}
+                          />
+                          <Input
+                            type="number"
+                            placeholder="To"
+                            disabled={!draftAmountEnabled}
+                            value={draftAmountTo}
+                            onChange={e => setDraftAmountTo(e.target.value)}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Date */}
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2">
+                          <Checkbox
+                            id="flt-tx-date"
+                            checked={draftDateEnabled}
+                            onCheckedChange={c => setDraftDateEnabled(c === true)}
+                          />
+                          <Label
+                            htmlFor="flt-tx-date"
+                            className="text-sm cursor-pointer"
+                          >
+                            Date
+                          </Label>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <Input
+                            type="date"
+                            disabled={!draftDateEnabled}
+                            value={draftDateFrom}
+                            onChange={e => setDraftDateFrom(e.target.value)}
+                          />
+                          <Input
+                            type="date"
+                            disabled={!draftDateEnabled}
+                            value={draftDateTo}
+                            onChange={e => setDraftDateTo(e.target.value)}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex gap-2 pt-2 border-t border-border">
+                        <Button
+                          onClick={handleApplyFilters}
+                          className="flex-1"
+                        >
+                          Apply
+                        </Button>
+                        <Button
+                          variant="outline"
+                          onClick={handleShowAllFilters}
+                          className="flex-1"
+                        >
+                          Show All
+                        </Button>
+                      </div>
+                    </PopoverContent>
+                  </Popover>
                 </div>
               </CardHeader>
               <CardContent>
-                <div className="space-y-3">
-                  {rates.length === 0 && (
-                    <p className="text-muted-foreground text-center py-4">No rates configured</p>
-                  )}
-                  {rates
-                    .filter(r => rateFilter === "all" || r.communication_type === rateFilter)
-                    .map(rate => (
-                      <div
-                        key={rate.communication_type}
-                        className="flex items-center justify-between p-3 border rounded-lg"
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className={`p-2 rounded-lg ${
-                            rate.communication_type === "call"
-                              ? "bg-info/10 text-info"
-                              : rate.communication_type === "sms"
-                                ? "bg-success/10 text-success"
-                                : "bg-success/10 text-success"
-                          }`}
-                          >
-                            {getTypeIcon(rate.communication_type)}
-                          </div>
-                          <span className="font-medium capitalize">{rate.communication_type}</span>
-                        </div>
-                        <div className="text-right">
-                          <p className="font-bold">
-                            ₦
-                            {rate.rate_ngn}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {rate.rate_unit === "per_minute" ? "per minute" : "per message"}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-                </div>
+                <DataTable
+                  columns={transactionColumns(getTypeIcon)}
+                  data={filteredTransactions}
+                  hasActiveFilters={transactions.length > 0}
+                  emptyState="No transactions yet"
+                  filteredEmptyState="No transactions match your filters"
+                />
               </CardContent>
             </Card>
-          </div>
-
-          {/* Auto Top-Up & Spending Limit Settings */}
-          <div className="grid gap-4 md:grid-cols-2">
-            <AutoTopupSettings
-              tenantId={tenantId}
-              onSettingsUpdated={fetchData}
-            />
-            <SpendingLimitSettings
-              tenantId={tenantId}
-              onUpdate={fetchData}
-            />
-          </div>
-
-          {/* Postpaid Usage Section */}
-          <Separator className="my-6" />
-          <h3 className="text-lg font-semibold text-foreground mb-4">Postpaid Usage</h3>
-          <PostpaidUsageDashboard tenantId={tenantId} />
-
-          {/* Subscription Invoices & Receipts */}
-          <SubscriptionInvoicesCard />
-
-          {/* Transaction History */}
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="flex items-center gap-2">
-                    <History className="h-5 w-5 text-primary" />
-                    Transaction History
-                  </CardTitle>
-                  <CardDescription>Latest 100 entries. Export as CSV for the full history.</CardDescription>
-                </div>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                    >
-                      <Download className="h-4 w-4 mr-2" />
-                      Export Data
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={exportToCSV}>
-                      <FileText className="h-4 w-4 mr-2" />
-                      Export as CSV
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={exportToPDF}>
-                      <FileText className="h-4 w-4 mr-2" />
-                      Export as PDF
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-              <div className="flex items-center gap-2 mt-4">
-                <div className="relative flex-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Search transactions..."
-                    value={txSearch}
-                    onChange={e => setTxSearch(e.target.value)}
-                    className="pl-9"
-                  />
-                </div>
-                <Popover
-                  open={filterPopoverOpen}
-                  onOpenChange={(o) => {
-                    if (o)
-                      syncDraftsFromApplied();
-                    setFilterPopoverOpen(o);
-                  }}
-                >
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                    >
-                      <Filter className="h-4 w-4 mr-2" />
-                      Filter
-                      {activeFilterCount > 0 && (
-                        <Badge
-                          variant="secondary"
-                          className="ml-2 h-5 px-1.5"
-                        >
-                          {activeFilterCount}
-                        </Badge>
-                      )}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent
-                    align="end"
-                    className="w-80 space-y-4 max-h-[70vh] overflow-y-auto"
-                  >
-                    <h4 className="text-xs font-medium text-foreground px-0.5">Only show transactions by...</h4>
-
-                    {/* Type */}
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <Checkbox
-                          id="flt-tx-type"
-                          checked={draftTypeEnabled}
-                          onCheckedChange={c => setDraftTypeEnabled(c === true)}
-                        />
-                        <Label
-                          htmlFor="flt-tx-type"
-                          className="text-sm cursor-pointer"
-                        >
-                          Type
-                        </Label>
-                      </div>
-                      <Select
-                        value={draftType}
-                        onValueChange={setDraftType}
-                        disabled={!draftTypeEnabled}
-                      >
-                        <SelectTrigger><SelectValue placeholder="Any type" /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">Any type</SelectItem>
-                          <SelectItem value="topup">Top-up</SelectItem>
-                          <SelectItem value="credit">Credit</SelectItem>
-                          <SelectItem value="debit">Debit</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    {/* Channel */}
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <Checkbox
-                          id="flt-tx-ch"
-                          checked={draftChannelEnabled}
-                          onCheckedChange={c => setDraftChannelEnabled(c === true)}
-                        />
-                        <Label
-                          htmlFor="flt-tx-ch"
-                          className="text-sm cursor-pointer"
-                        >
-                          Channel
-                        </Label>
-                      </div>
-                      <Select
-                        value={draftChannel}
-                        onValueChange={setDraftChannel}
-                        disabled={!draftChannelEnabled}
-                      >
-                        <SelectTrigger><SelectValue placeholder="Any channel" /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">Any channel</SelectItem>
-                          <SelectItem value="call">Call</SelectItem>
-                          <SelectItem value="sms">SMS</SelectItem>
-                          <SelectItem value="whatsapp">WhatsApp</SelectItem>
-                          <SelectItem value="email">Email</SelectItem>
-                          <SelectItem value="other">Other</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    {/* Amount */}
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <Checkbox
-                          id="flt-tx-amt"
-                          checked={draftAmountEnabled}
-                          onCheckedChange={c => setDraftAmountEnabled(c === true)}
-                        />
-                        <Label
-                          htmlFor="flt-tx-amt"
-                          className="text-sm cursor-pointer"
-                        >
-                          Amount (₦)
-                        </Label>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <Input
-                          type="number"
-                          placeholder="From"
-                          disabled={!draftAmountEnabled}
-                          value={draftAmountFrom}
-                          onChange={e => setDraftAmountFrom(e.target.value)}
-                        />
-                        <Input
-                          type="number"
-                          placeholder="To"
-                          disabled={!draftAmountEnabled}
-                          value={draftAmountTo}
-                          onChange={e => setDraftAmountTo(e.target.value)}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Date */}
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <Checkbox
-                          id="flt-tx-date"
-                          checked={draftDateEnabled}
-                          onCheckedChange={c => setDraftDateEnabled(c === true)}
-                        />
-                        <Label
-                          htmlFor="flt-tx-date"
-                          className="text-sm cursor-pointer"
-                        >
-                          Date
-                        </Label>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <Input
-                          type="date"
-                          disabled={!draftDateEnabled}
-                          value={draftDateFrom}
-                          onChange={e => setDraftDateFrom(e.target.value)}
-                        />
-                        <Input
-                          type="date"
-                          disabled={!draftDateEnabled}
-                          value={draftDateTo}
-                          onChange={e => setDraftDateTo(e.target.value)}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex gap-2 pt-2 border-t border-border">
-                      <Button
-                        onClick={handleApplyFilters}
-                        className="flex-1"
-                      >
-                        Apply
-                      </Button>
-                      <Button
-                        variant="outline"
-                        onClick={handleShowAllFilters}
-                        className="flex-1"
-                      >
-                        Show All
-                      </Button>
-                    </div>
-                  </PopoverContent>
-                </Popover>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <DataTable
-                columns={transactionColumns(getTypeIcon)}
-                data={filteredTransactions}
-                hasActiveFilters={transactions.length > 0}
-                emptyState="No transactions yet"
-                filteredEmptyState="No transactions match your filters"
-              />
-            </CardContent>
-          </Card>
-        </div>
+          </TabsContent>
+        </Tabs>
       )}
 
       {/* Top-up Dialog */}
@@ -1384,7 +1429,7 @@ export default function TenantWallet() {
                 : (
                     <CreditCard className="h-4 w-4 mr-2" />
                   )}
-              Pay with MoMo
+              Continue to payment
             </Button>
           </DialogFooter>
         </DialogContent>

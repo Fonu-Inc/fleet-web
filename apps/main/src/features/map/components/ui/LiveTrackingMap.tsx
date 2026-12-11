@@ -69,7 +69,7 @@ function vehicleLabel(v: TrackingVehicle) {
 }
 
 // Fleetflow's FleetMap popup, minus the network/battery row we have no data for.
-function vehiclePopup(v: TrackingVehicle) {
+function vehiclePopup(v: TrackingVehicle, individual: boolean) {
   const model = [
     v.make,
     v.model,
@@ -107,8 +107,8 @@ function vehiclePopup(v: TrackingVehicle) {
         </div>
         <span style="font-size:11px;padding:2px 8px;background:${bg};color:${fg};border-radius:9999px;white-space:nowrap;">${STATUS_LABEL[v.status]}</span>
       </div>
-      <div style="font-size:13px;color:#334155;margin-bottom:10px;"><strong>Driver:</strong> ${esc(v.driverName || "Unassigned")}</div>
-      ${job
+      ${individual ? "" : `<div style="font-size:13px;color:#334155;margin-bottom:10px;"><strong>Driver:</strong> ${esc(v.driverName || "Unassigned")}</div>`}
+      ${job && !individual
         ? `<div style="display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:12px;color:#475569;">
             <div style="color:#94a3b8;">Job</div><div style="font-weight:600;color:#3b82f6;">${esc(job.reference)}</div>
             <div style="color:#94a3b8;">Start</div><div style="font-weight:500;">${esc(job.pickupAddress || "-")}</div>
@@ -154,6 +154,8 @@ export type MapAlertPin = {
 
 type Props = {
   vehicles: TrackingVehicle[];
+  /** Owner-operator account: popups leave out driver and job. */
+  individual?: boolean;
   geofences: Geofence[];
   showGeofences: boolean;
   tileStyle: "map" | "satellite";
@@ -171,7 +173,7 @@ type Props = {
  * first paint that has positions — never per frame, so it doesn't fight the user.
  */
 export function LiveTrackingMap({
-  vehicles, geofences, showGeofences, tileStyle, routes, alertPins, selectedVehicleId, followVehicleId, onVehicleSelect, onMapReady,
+  vehicles, individual = false, geofences, showGeofences, tileStyle, routes, alertPins, selectedVehicleId, followVehicleId, onVehicleSelect, onMapReady,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -255,7 +257,10 @@ export function LiveTrackingMap({
           v.vehicleId === selectedVehicleId,
         );
         const label = esc(vehicleLabel(v));
-        const popup = vehiclePopup(v);
+        const popup = vehiclePopup(
+          v,
+          individual,
+        );
         const zIndexOffset = v.vehicleId === selectedVehicleId ? 1000 : 0;
         const existing = markers.get(v.vehicleId);
         if (existing) {
@@ -319,6 +324,7 @@ export function LiveTrackingMap({
     [
       vehicles,
       selectedVehicleId,
+      individual,
     ],
   );
 

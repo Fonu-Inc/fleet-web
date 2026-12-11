@@ -15,6 +15,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/shadcn/table";
 import { CurrentPlanCard } from "@/features/billing/components/ui/CurrentPlanCard";
+import { SubscriptionLifecycleCard } from "@/features/billing/components/ui/SubscriptionLifecycleCard";
 import { useDebouncedValue } from "@/features/data-bundle/utils/dataBundle";
 import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager";
 import { cn } from "@/lib/utils";
@@ -372,6 +373,7 @@ export function BillingOverviewTab() {
   return (
     <div className="space-y-6">
       <CurrentPlanCard />
+      <SubscriptionLifecycleCard />
       <BillingCharts />
       <BillingActivity />
     </div>

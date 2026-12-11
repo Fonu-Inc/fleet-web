@@ -1,15 +1,16 @@
 import type {
   DispatchJob, DispatchStop,
 } from "@truckmoov/api/dispatch";
+import { useMutation } from "@tanstack/react-query";
 import {
-  useDownloadJobAttachment, useJob,
+  getDriverTripLink, useDownloadJobAttachment, useJob,
 } from "@truckmoov/api/dispatch";
 import {
   useDriver, useVehicle,
 } from "@truckmoov/api/fleet";
 import { format } from "date-fns";
 import {
-  ArrowDown, Calendar, Clock, Download, FileText, Loader2, MapPin, MessageSquare, Package, Pencil, Phone, Route as RouteIcon, Truck, User,
+  ArrowDown, Calendar, Clock, Download, FileText, Link2, Loader2, MapPin, MessageSquare, Package, Pencil, Phone, Route as RouteIcon, Truck, User,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -198,6 +199,16 @@ export function JobDetailsDialog({
     cancelTarget,
     setCancelTarget,
   ] = useState<DispatchJob | null>(null);
+  const tripLink = useMutation({
+    mutationFn: async () => {
+      const token = await getDriverTripLink({ jobId: job?.id ?? "" });
+      const url = `${globalThis.location.origin}/trip/${token}`;
+      await navigator.clipboard.writeText(url);
+      return url;
+    },
+    onSuccess: () => toast.success("Trip link copied. Send it to the driver; they start and update the trip from it."),
+    onError: (error: Error) => toast.error(error.message),
+  });
   const driverQuery = useDriver(open ? job?.assigned_driver_id ?? "" : "");
   const vehicleQuery = useVehicle(open ? job?.assigned_vehicle_id ?? "" : "");
 
@@ -291,7 +302,7 @@ export function JobDetailsDialog({
       open={open}
       onOpenChange={onOpenChange}
     >
-      <DialogContent className="max-w-2xl max-h-[88vh] overflow-y-auto bg-card border-border">
+      <DialogContent className="w-[95vw] max-w-5xl max-h-[90vh] overflow-y-auto bg-card border-border">
         <DialogHeader>
           <DialogTitle className="sr-only">
             {`Job Details, ${job.reference}`}
@@ -369,437 +380,454 @@ export function JobDetailsDialog({
             </div>
           </section>
 
-          {/* ── 2 · Assignment ── */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="rounded-2xl border border-border/60 bg-background/40 p-4 space-y-2">
-              <div className="flex items-center gap-2">
-                <User className="h-4 w-4 text-primary" />
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-primary">Driver</h3>
-              </div>
-              {driver
-                ? (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-2">
-                        <div className="h-8 w-8 shrink-0 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-xs font-medium text-primary-foreground">
-                          {initials(driver.name)}
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="min-w-0 space-y-4 lg:order-1 order-2">
+              {/* ── 3 · Job Details ── */}
+              <SectionCard
+                title="Job Details"
+                icon={Package}
+              >
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <Field
+                    label="Cargo Type"
+                    value={job.cargo_type || "-"}
+                  />
+                  <Field
+                    label="Cargo Category"
+                    value={job.cargo_category || "-"}
+                  />
+                  <Field
+                    label="Packages"
+                    value={job.packages_count ? `${job.packages_count}${isPackageUnit(job.cargo_unit) ? ` (${job.cargo_unit})` : ""}` : "-"}
+                  />
+                  <Field
+                    label="Declared Value"
+                    value={job.cargo_value_ngn ? formatCurrency(job.cargo_value_ngn) : "-"}
+                  />
+                  <Field
+                    label="Dimensions"
+                    value={dimensionsText(job.dimensions) ?? "-"}
+                  />
+                  <Field
+                    label="Cargo Weight"
+                    value={weightText(job.load_weight_kg)}
+                  />
+                  <Field
+                    label="Job Amount"
+                    value={job.amount_ngn ? formatCurrency(job.amount_ngn) : "-"}
+                  />
+                  <Field
+                    label="Deadline"
+                    value={fmt(
+                      job.deadline,
+                      "MMM dd, HH:mm",
+                    ) ?? "-"}
+                  />
+                  <Field
+                    label="Priority"
+                    value={job.priority
+                      ? (
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "text-[10px] uppercase",
+                              PRIORITY_BADGE[job.priority] ?? PRIORITY_BADGE.normal,
+                            )}
+                          >
+                            {job.priority.toUpperCase()}
+                          </Badge>
+                        )
+                      : "-"}
+                  />
+                  <Field
+                    label="Vehicle Type"
+                    value={<span className="capitalize">{job.required_vehicle_type || "-"}</span>}
+                  />
+                  <Field
+                    label="Pickup Schedule"
+                    value={schedule(
+                      tw.pickup_start,
+                      tw.pickup_end,
+                    )}
+                  />
+                  <Field
+                    label="Delivery Schedule"
+                    value={stopWindow(job.dropoff) ?? schedule(
+                      tw.dropoff_start,
+                      tw.dropoff_end,
+                    )}
+                  />
+                  <Field
+                    label="Intermediate Stops"
+                    value={stops.length ? String(stops.length) : "None"}
+                  />
+                  {job.load_volume_m3
+                    ? (
+                        <Field
+                          label="Volume"
+                          value={`${job.load_volume_m3} m³`}
+                        />
+                      )
+                    : null}
+                  <div className="col-span-2 sm:col-span-2">
+                    <Field
+                      label="Special Handling"
+                      value={<Chips values={job.special_handling} />}
+                    />
+                  </div>
+                  <div className="col-span-2 sm:col-span-2">
+                    <Field
+                      label="Equipment Needed"
+                      value={<Chips values={job.equipment} />}
+                    />
+                  </div>
+                  {job.delivered_at && (
+                    <Field
+                      label="Delivered"
+                      value={fmt(
+                        job.delivered_at,
+                        "MMM dd, HH:mm",
+                      )}
+                    />
+                  )}
+                  <div className="col-span-2 sm:col-span-4">
+                    <Field
+                      label="Description"
+                      value={job.cargo_description || "No description"}
+                    />
+                  </div>
+                </div>
+
+                {files.length > 0 && (
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">
+                      Files
+                    </p>
+                    <ul className="space-y-1.5">
+                      {files.map(file => (
+                        <li
+                          key={file.id}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-border/50 bg-muted/20 px-3 py-2"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+                            <div className="min-w-0">
+                              <p className="text-sm truncate">{file.name}</p>
+                              <p className="text-[11px] text-muted-foreground">{formatFileSize(file.size_bytes)}</p>
+                            </div>
+                          </div>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-xs shrink-0"
+                            disabled={downloadAttachment.isPending}
+                            onClick={() => file.id && downloadFile(file.id)}
+                          >
+                            {downloadAttachment.isPending && downloadAttachment.variables?.attachmentId === file.id
+                              ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                              : <Download className="mr-1.5 h-3.5 w-3.5" />}
+                            Download
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {attachments.length > 0 && (
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">
+                      Attachments
+                    </p>
+                    <ul className="space-y-1.5">
+                      {attachments.map((f, i) => (
+                        <li
+                          key={f.id ?? i}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-border/50 bg-muted/20 px-3 py-2"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+                            <div className="min-w-0">
+                              <p className="text-sm truncate capitalize">{f.kind || "Attachment"}</p>
+                              {f.uploaded_at && (
+                                <p className="text-[11px] text-muted-foreground">
+                                  {fmt(
+                                    f.uploaded_at,
+                                    "MMM dd, HH:mm",
+                                  )}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          {f.url
+                            ? (
+                                <Button
+                                  asChild
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-7 text-xs shrink-0"
+                                >
+                                  <a
+                                    href={f.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                  >
+                                    Open
+                                  </a>
+                                </Button>
+                              )
+                            : (
+                                <span className="text-[11px] text-muted-foreground shrink-0">
+                                  Preview unavailable
+                                </span>
+                              )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </SectionCard>
+
+              {/* ── 4 · Contact Information ── */}
+              {visibleContacts.length > 0 && (
+                <SectionCard
+                  title="Contact Information"
+                  icon={Phone}
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {visibleContacts.map(c => (
+                      <div
+                        key={`${c.label}-${c.stop?.address}`}
+                        className="rounded-xl border border-border/50 bg-muted/20 p-3 space-y-1"
+                      >
+                        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                          {c.label}
+                        </p>
+                        {c.stop?.contact_name && (
+                          <p className="text-sm font-medium">{c.stop.contact_name}</p>
+                        )}
+                        {c.stop?.company_name && (
+                          <p className="text-xs text-muted-foreground">{c.stop.company_name}</p>
+                        )}
+                        {c.stop?.contact_phone && (
+                          <p className="text-xs">{c.stop.contact_phone}</p>
+                        )}
+                        {stopWindow(c.stop) && (
+                          <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                            <Calendar className="h-3 w-3 shrink-0" />
+                            <span>{stopWindow(c.stop)}</span>
+                          </p>
+                        )}
+                        {!stopWindow(c.stop) && (c.start || c.end) && (
+                          <>
+                            <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                              <Calendar className="h-3 w-3 shrink-0" />
+                              <span>
+                                {fmt(
+                                  c.start ?? c.end,
+                                  "yyyy-MM-dd",
+                                )}
+                              </span>
+                            </p>
+                            <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                              <Clock className="h-3 w-3 shrink-0" />
+                              <span>
+                                Preferred Time Range:
+                                {" "}
+                                {fmt(
+                                  c.start,
+                                  "HH:mm",
+                                ) ?? "-"}
+                                {" "}
+                                –
+                                {" "}
+                                {fmt(
+                                  c.end,
+                                  "HH:mm",
+                                ) ?? "-"}
+                              </span>
+                            </p>
+                          </>
+                        )}
+                        {c.stop?.address && (
+                          <p className="flex items-start gap-1 text-xs text-muted-foreground">
+                            <MapPin className="h-3 w-3 mt-0.5 shrink-0" />
+                            <span className="break-words">{c.stop.address}</span>
+                          </p>
+                        )}
+                        {c.stop?.notes && (
+                          <div className="pt-1">
+                            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                              Instructions
+                            </p>
+                            <p className="text-xs break-words">{c.stop.notes}</p>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </SectionCard>
+              )}
+
+              <JobTimeline job={job} />
+            </div>
+            <aside className="space-y-4 lg:order-2 order-1 lg:sticky lg:top-0 lg:self-start">
+              {/* ── 2 · Assignment ── */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
+                <div className="rounded-2xl border border-border/60 bg-background/40 p-4 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <User className="h-4 w-4 text-primary" />
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-primary">Driver</h3>
+                  </div>
+                  {driver
+                    ? (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-2">
+                            <div className="h-8 w-8 shrink-0 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-xs font-medium text-primary-foreground">
+                              {initials(driver.name)}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium truncate">{driver.name}</p>
+                              <p className="font-mono text-[11px] text-muted-foreground truncate">
+                                {driver.id.slice(
+                                  0,
+                                  8,
+                                )}
+                              </p>
+                            </div>
+                          </div>
+                          <p className="text-xs text-muted-foreground">{driver.phone}</p>
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] capitalize"
+                          >
+                            {driver.status}
+                          </Badge>
+                          <div className="flex items-center gap-1 pt-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7"
+                              title="WhatsApp"
+                              onClick={() => call(
+                                "wa",
+                                driver.contactChannels?.whatsappNumber ?? driver.phone,
+                              )}
+                            >
+                              <WhatsAppIcon className="h-4 w-4 text-[#25D366]" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7"
+                              title="SMS"
+                              onClick={() => call(
+                                "sms",
+                                driver.contactChannels?.smsNumber ?? driver.phone,
+                              )}
+                            >
+                              <MessageSquare className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7"
+                              title="Call"
+                              onClick={() => call(
+                                "tel",
+                                driver.contactChannels?.voiceNumber ?? driver.phone,
+                              )}
+                            >
+                              <Phone className="h-4 w-4" />
+                            </Button>
+                          </div>
+                          {canReassign && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              className="w-full mt-1"
+                              disabled={tripLink.isPending}
+                              onClick={() => tripLink.mutate()}
+                            >
+                              {tripLink.isPending ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5 mr-1.5" />}
+                              Copy driver trip link
+                            </Button>
+                          )}
+                          {assignButton(
+                            "Reassign Driver",
+                            onReassignDriver,
+                          )}
                         </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium truncate">{driver.name}</p>
-                          <p className="font-mono text-[11px] text-muted-foreground truncate">
-                            {driver.id.slice(
+                      )
+                    : (
+                        <div className="space-y-2">
+                          <p className="text-sm text-muted-foreground">
+                            {driverQuery.isLoading ? "Loading…" : "Not assigned"}
+                          </p>
+                          {assignButton(
+                            "Assign Driver",
+                            onReassignDriver,
+                          )}
+                        </div>
+                      )}
+                </div>
+
+                <div className="rounded-2xl border border-border/60 bg-background/40 p-4 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Truck className="h-4 w-4 text-primary" />
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-primary">Vehicle</h3>
+                  </div>
+                  {vehicle
+                    ? (
+                        <div className="space-y-1.5">
+                          <p className="text-sm font-medium">{vehicle.plateNumber}</p>
+                          <p className="text-xs text-muted-foreground capitalize">
+                            {[
+                              vehicle.type,
+                              [
+                                vehicle.make,
+                                vehicle.model,
+                              ].filter(Boolean).join(" "),
+                            ].filter(Boolean).join(" · ")}
+                          </p>
+                          <p className="font-mono text-[11px] text-muted-foreground">
+                            {vehicle.id.slice(
                               0,
                               8,
                             )}
                           </p>
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] capitalize"
+                          >
+                            {vehicle.status}
+                          </Badge>
+                          {assignButton(
+                            "Reassign Vehicle",
+                            onReassignVehicle,
+                          )}
                         </div>
-                      </div>
-                      <p className="text-xs text-muted-foreground">{driver.phone}</p>
-                      <Badge
-                        variant="outline"
-                        className="text-[10px] capitalize"
-                      >
-                        {driver.status}
-                      </Badge>
-                      <div className="flex items-center gap-1 pt-1">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7"
-                          title="WhatsApp"
-                          onClick={() => call(
-                            "wa",
-                            driver.contactChannels?.whatsappNumber ?? driver.phone,
+                      )
+                    : (
+                        <div className="space-y-2">
+                          <p className="text-sm text-muted-foreground">
+                            {vehicleQuery.isLoading ? "Loading…" : "Not assigned"}
+                          </p>
+                          {assignButton(
+                            "Assign Vehicle",
+                            onReassignVehicle,
                           )}
-                        >
-                          <WhatsAppIcon className="h-4 w-4 text-[#25D366]" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7"
-                          title="SMS"
-                          onClick={() => call(
-                            "sms",
-                            driver.contactChannels?.smsNumber ?? driver.phone,
-                          )}
-                        >
-                          <MessageSquare className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7"
-                          title="Call"
-                          onClick={() => call(
-                            "tel",
-                            driver.contactChannels?.voiceNumber ?? driver.phone,
-                          )}
-                        >
-                          <Phone className="h-4 w-4" />
-                        </Button>
-                      </div>
-                      {assignButton(
-                        "Reassign Driver",
-                        onReassignDriver,
+                        </div>
                       )}
-                    </div>
-                  )
-                : (
-                    <div className="space-y-2">
-                      <p className="text-sm text-muted-foreground">
-                        {driverQuery.isLoading ? "Loading…" : "Not assigned"}
-                      </p>
-                      {assignButton(
-                        "Assign Driver",
-                        onReassignDriver,
-                      )}
-                    </div>
-                  )}
-            </div>
-
-            <div className="rounded-2xl border border-border/60 bg-background/40 p-4 space-y-2">
-              <div className="flex items-center gap-2">
-                <Truck className="h-4 w-4 text-primary" />
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-primary">Vehicle</h3>
+                </div>
               </div>
-              {vehicle
-                ? (
-                    <div className="space-y-1.5">
-                      <p className="text-sm font-medium">{vehicle.plateNumber}</p>
-                      <p className="text-xs text-muted-foreground capitalize">
-                        {[
-                          vehicle.type,
-                          [
-                            vehicle.make,
-                            vehicle.model,
-                          ].filter(Boolean).join(" "),
-                        ].filter(Boolean).join(" · ")}
-                      </p>
-                      <p className="font-mono text-[11px] text-muted-foreground">
-                        {vehicle.id.slice(
-                          0,
-                          8,
-                        )}
-                      </p>
-                      <Badge
-                        variant="outline"
-                        className="text-[10px] capitalize"
-                      >
-                        {vehicle.status}
-                      </Badge>
-                      {assignButton(
-                        "Reassign Vehicle",
-                        onReassignVehicle,
-                      )}
-                    </div>
-                  )
-                : (
-                    <div className="space-y-2">
-                      <p className="text-sm text-muted-foreground">
-                        {vehicleQuery.isLoading ? "Loading…" : "Not assigned"}
-                      </p>
-                      {assignButton(
-                        "Assign Vehicle",
-                        onReassignVehicle,
-                      )}
-                    </div>
-                  )}
-            </div>
+
+              <JobProgressPanel
+                job={job}
+                onCancel={() => setCancelTarget(job)}
+              />
+            </aside>
           </div>
-
-          <JobProgressPanel
-            job={job}
-            onCancel={() => setCancelTarget(job)}
-          />
-
-          {/* ── 3 · Job Details ── */}
-          <SectionCard
-            title="Job Details"
-            icon={Package}
-          >
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <Field
-                label="Cargo Type"
-                value={job.cargo_type || "-"}
-              />
-              <Field
-                label="Cargo Category"
-                value={job.cargo_category || "-"}
-              />
-              <Field
-                label="Packages"
-                value={job.packages_count ? `${job.packages_count}${isPackageUnit(job.cargo_unit) ? ` (${job.cargo_unit})` : ""}` : "-"}
-              />
-              <Field
-                label="Declared Value"
-                value={job.cargo_value_ngn ? formatCurrency(job.cargo_value_ngn) : "-"}
-              />
-              <Field
-                label="Dimensions"
-                value={dimensionsText(job.dimensions) ?? "-"}
-              />
-              <Field
-                label="Cargo Weight"
-                value={weightText(job.load_weight_kg)}
-              />
-              <Field
-                label="Job Amount"
-                value={job.amount_ngn ? formatCurrency(job.amount_ngn) : "-"}
-              />
-              <Field
-                label="Deadline"
-                value={fmt(
-                  job.deadline,
-                  "MMM dd, HH:mm",
-                ) ?? "-"}
-              />
-              <Field
-                label="Priority"
-                value={job.priority
-                  ? (
-                      <Badge
-                        variant="outline"
-                        className={cn(
-                          "text-[10px] uppercase",
-                          PRIORITY_BADGE[job.priority] ?? PRIORITY_BADGE.normal,
-                        )}
-                      >
-                        {job.priority.toUpperCase()}
-                      </Badge>
-                    )
-                  : "-"}
-              />
-              <Field
-                label="Vehicle Type"
-                value={<span className="capitalize">{job.required_vehicle_type || "-"}</span>}
-              />
-              <Field
-                label="Pickup Schedule"
-                value={schedule(
-                  tw.pickup_start,
-                  tw.pickup_end,
-                )}
-              />
-              <Field
-                label="Delivery Schedule"
-                value={stopWindow(job.dropoff) ?? schedule(
-                  tw.dropoff_start,
-                  tw.dropoff_end,
-                )}
-              />
-              <Field
-                label="Intermediate Stops"
-                value={stops.length ? String(stops.length) : "None"}
-              />
-              {job.load_volume_m3
-                ? (
-                    <Field
-                      label="Volume"
-                      value={`${job.load_volume_m3} m³`}
-                    />
-                  )
-                : null}
-              <div className="col-span-2 sm:col-span-2">
-                <Field
-                  label="Special Handling"
-                  value={<Chips values={job.special_handling} />}
-                />
-              </div>
-              <div className="col-span-2 sm:col-span-2">
-                <Field
-                  label="Equipment Needed"
-                  value={<Chips values={job.equipment} />}
-                />
-              </div>
-              {job.delivered_at && (
-                <Field
-                  label="Delivered"
-                  value={fmt(
-                    job.delivered_at,
-                    "MMM dd, HH:mm",
-                  )}
-                />
-              )}
-              <div className="col-span-2 sm:col-span-4">
-                <Field
-                  label="Description"
-                  value={job.cargo_description || "No description"}
-                />
-              </div>
-            </div>
-
-            {files.length > 0 && (
-              <div>
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">
-                  Files
-                </p>
-                <ul className="space-y-1.5">
-                  {files.map(file => (
-                    <li
-                      key={file.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-border/50 bg-muted/20 px-3 py-2"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
-                        <div className="min-w-0">
-                          <p className="text-sm truncate">{file.name}</p>
-                          <p className="text-[11px] text-muted-foreground">{formatFileSize(file.size_bytes)}</p>
-                        </div>
-                      </div>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-7 text-xs shrink-0"
-                        disabled={downloadAttachment.isPending}
-                        onClick={() => file.id && downloadFile(file.id)}
-                      >
-                        {downloadAttachment.isPending && downloadAttachment.variables?.attachmentId === file.id
-                          ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                          : <Download className="mr-1.5 h-3.5 w-3.5" />}
-                        Download
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {attachments.length > 0 && (
-              <div>
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">
-                  Attachments
-                </p>
-                <ul className="space-y-1.5">
-                  {attachments.map((f, i) => (
-                    <li
-                      key={f.id ?? i}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-border/50 bg-muted/20 px-3 py-2"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
-                        <div className="min-w-0">
-                          <p className="text-sm truncate capitalize">{f.kind || "Attachment"}</p>
-                          {f.uploaded_at && (
-                            <p className="text-[11px] text-muted-foreground">
-                              {fmt(
-                                f.uploaded_at,
-                                "MMM dd, HH:mm",
-                              )}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      {f.url
-                        ? (
-                            <Button
-                              asChild
-                              variant="outline"
-                              size="sm"
-                              className="h-7 text-xs shrink-0"
-                            >
-                              <a
-                                href={f.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              >
-                                Open
-                              </a>
-                            </Button>
-                          )
-                        : (
-                            <span className="text-[11px] text-muted-foreground shrink-0">
-                              Preview unavailable
-                            </span>
-                          )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </SectionCard>
-
-          {/* ── 4 · Contact Information ── */}
-          {visibleContacts.length > 0 && (
-            <SectionCard
-              title="Contact Information"
-              icon={Phone}
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {visibleContacts.map(c => (
-                  <div
-                    key={`${c.label}-${c.stop?.address}`}
-                    className="rounded-xl border border-border/50 bg-muted/20 p-3 space-y-1"
-                  >
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                      {c.label}
-                    </p>
-                    {c.stop?.contact_name && (
-                      <p className="text-sm font-medium">{c.stop.contact_name}</p>
-                    )}
-                    {c.stop?.company_name && (
-                      <p className="text-xs text-muted-foreground">{c.stop.company_name}</p>
-                    )}
-                    {c.stop?.contact_phone && (
-                      <p className="text-xs">{c.stop.contact_phone}</p>
-                    )}
-                    {stopWindow(c.stop) && (
-                      <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                        <Calendar className="h-3 w-3 shrink-0" />
-                        <span>{stopWindow(c.stop)}</span>
-                      </p>
-                    )}
-                    {!stopWindow(c.stop) && (c.start || c.end) && (
-                      <>
-                        <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                          <Calendar className="h-3 w-3 shrink-0" />
-                          <span>
-                            {fmt(
-                              c.start ?? c.end,
-                              "yyyy-MM-dd",
-                            )}
-                          </span>
-                        </p>
-                        <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                          <Clock className="h-3 w-3 shrink-0" />
-                          <span>
-                            Preferred Time Range:
-                            {" "}
-                            {fmt(
-                              c.start,
-                              "HH:mm",
-                            ) ?? "-"}
-                            {" "}
-                            –
-                            {" "}
-                            {fmt(
-                              c.end,
-                              "HH:mm",
-                            ) ?? "-"}
-                          </span>
-                        </p>
-                      </>
-                    )}
-                    {c.stop?.address && (
-                      <p className="flex items-start gap-1 text-xs text-muted-foreground">
-                        <MapPin className="h-3 w-3 mt-0.5 shrink-0" />
-                        <span className="break-words">{c.stop.address}</span>
-                      </p>
-                    )}
-                    {c.stop?.notes && (
-                      <div className="pt-1">
-                        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                          Instructions
-                        </p>
-                        <p className="text-xs break-words">{c.stop.notes}</p>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </SectionCard>
-          )}
-
-          <JobTimeline job={job} />
         </div>
       </DialogContent>
       <CancelJobDialog

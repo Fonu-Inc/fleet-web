@@ -4008,3 +4008,6 @@ export function useSubmitInstallationFeedback() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: INSTALLATION_STATUS_KEY }),
   })
 }
+
+export { acceptTenantPriceChange, getTenantAutoRenew, getTenantPriceChanges, setTenantAutoRenew } from './requests'
+export type { TenantAutoRenew, TenantPriceChange } from './types'

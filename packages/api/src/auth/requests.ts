@@ -3192,3 +3192,23 @@ export async function submitInstallationFeedback(body: import('./types').SubmitI
   const { data } = await axiosInstance.post<import('./types').InstallationFeedbackResponse>('/auth/installation/feedback', body)
   return data
 }
+
+export async function getTenantAutoRenew() {
+  const { data } = await axiosInstance.get<import('./types').TenantAutoRenewResponse>('/auth/billing/auto-renew')
+  return data
+}
+
+export async function setTenantAutoRenew(body: import('./types').TenantAutoRenew) {
+  const { data } = await axiosInstance.put<import('./types').TenantAutoRenewResponse>('/auth/billing/auto-renew', body)
+  return data
+}
+
+export async function getTenantPriceChanges() {
+  const { data } = await axiosInstance.get<import('./types').TenantPriceChangesResponse>('/auth/billing/price-changes')
+  return data
+}
+
+export async function acceptTenantPriceChange({ id, signerName }: { id: string; signerName: string }) {
+  const { data } = await axiosInstance.post<import('./types').TenantPriceChangeResponse>(`/auth/billing/price-changes/${id}/accept`, { signerName })
+  return data
+}

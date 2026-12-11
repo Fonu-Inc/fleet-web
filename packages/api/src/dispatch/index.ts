@@ -286,4 +286,5 @@ export function useOptimizeRoute() {
   return useMutation({ mutationFn: optimizeRoute })
 }
 
-export { getAllJobs } from './requests'
+export { advanceDriverTrip, getAllJobs, getDriverTrip, getDriverTripLink } from './requests'
+export type { DriverTrip, DriverTripStop } from './requests'

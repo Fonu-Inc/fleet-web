@@ -5,6 +5,7 @@ import {
   formatMinutes,
   highlights,
   mergeHistories,
+  personalInsights,
   summarize,
   summaryLines,
   trendSeries,
@@ -207,6 +208,34 @@ describe(
         );
         expect(summaryLines(s)).toEqual(["No trips were recorded today."]);
         expect(highlights(s)).toEqual([]);
+      },
+    );
+  },
+);
+
+describe(
+  "personal insights",
+  () => {
+    it(
+      "words an owner-operator's week as their own",
+      () => {
+        const day = {
+          date: "2026-12-07", distanceKm: 24, drivingMinutes: 60, idleMinutes: 20, trips: 6, nightTrips: 2, harshBraking: 0, harshAcceleration: 0, harshCornering: 0, overspeeding: 0,
+        };
+        const p = personalInsights(summarize(
+          [day],
+          "week",
+          NOW,
+        ));
+        expect(p.sentences).toEqual([
+          "You covered 24 km across 6 trips this week.",
+          "You drove for 1 h 00 min and spent 20 min stationary with the engine on.",
+        ]);
+        expect(p.advice.map(a => `${a.id}:${a.tone}`)).toEqual([
+          "personal-idle:improve",
+          "personal-short-trips:improve",
+          "personal-night:improve",
+        ]);
       },
     );
   },

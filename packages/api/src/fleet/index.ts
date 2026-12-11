@@ -22,7 +22,6 @@ import {
   updateMaintenanceProfile,
   deleteMaintenanceRecord,
   deleteMaintenanceReminderSchedule,
-  deleteVehicle,
   downloadDeviceImportTemplate,
   downloadDriverImportTemplate,
   downloadVehicleImportTemplate,
@@ -64,6 +63,7 @@ import {
   getDriverBehaviorById,
   getDriverBehaviorEvents,
   getDriverBehaviorRanking,
+  getFleetInsights,
   getDriverBehaviorSummary,
   getDriverConsent,
   getDriverDetail,
@@ -298,6 +298,7 @@ export const FLEET_QUERY_KEY = {
   driverDetail: (id: string) => ['fleet', 'driver', id, 'detail'],
   driverBehaviorSummary: (periodDays?: number) => ['fleet', 'driversBehavior', 'summary', periodDays],
   driverBehaviorRanking: ['fleet', 'driversBehavior', 'ranking'],
+  insights: (kind: string) => ['fleet', 'insights', kind] as const,
   driverBehaviorEvents: (payload?: DriverBehaviorEventsQuery) => ['fleet', 'driversBehavior', 'events', payload],
   driverGeofenceAlerts: (periodDays?: number) => ['fleet', 'driversBehavior', 'geofenceAlerts', periodDays],
   driverBehaviorById: (id: string, periodDays?: number) => ['fleet', 'driver', id, 'behavior', periodDays],
@@ -1177,6 +1178,9 @@ export function useDriverImportColumns() { return useQuery(getDriverImportColumn
 export function useDriverConsent(id: string) { return useQuery(getDriverConsentQueryOptions(id)) }
 export function useDriverDetail(id: string) { return useQuery(getDriverDetailQueryOptions(id)) }
 export function useDriverBehaviorSummary(periodDays?: number) { return useQuery(getDriverBehaviorSummaryQueryOptions(periodDays)) }
+export function useFleetInsights(kind: 'drivers' | 'vehicles') {
+  return useQuery({ queryKey: FLEET_QUERY_KEY.insights(kind), queryFn: () => getFleetInsights(kind), staleTime: 5 * 60_000 })
+}
 export function useDriverBehaviorRanking() { return useQuery(getDriverBehaviorRankingQueryOptions()) }
 export function useDriverBehaviorEvents(payload?: DriverBehaviorEventsQuery) { return useQuery(getDriverBehaviorEventsQueryOptions(payload)) }
 export function useDriverGeofenceAlerts(periodDays?: number) { return useQuery(getDriverGeofenceAlertsQueryOptions(periodDays)) }
@@ -1504,16 +1508,6 @@ export function useUpdateVehicle() {
       replaceCachedRow(FLEET_QUERY_KEY.vehiclesRoot, res?.data)
       invalidateVehicles()
       void queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.vehicle(id) })
-    },
-  })
-}
-
-export function useDeleteVehicle() {
-  return useMutation({
-    mutationFn: deleteVehicle,
-    onSuccess: (_, { id }) => {
-      patchCachedRows<{ id: string }>(FLEET_QUERY_KEY.vehiclesRoot, rows => rows.filter(r => r.id !== id))
-      invalidateVehicles()
     },
   })
 }
@@ -2287,4 +2281,4 @@ export function useInstallerDeviceVerification({ enabled, refetchInterval }: { e
   })
 }
 
-export { reviewDeviceSetupStock } from "./requests"
+export { recommendVehicles, reviewDeviceSetupStock } from "./requests"

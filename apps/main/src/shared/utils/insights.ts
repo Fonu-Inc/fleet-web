@@ -564,6 +564,56 @@ export function highlights(s: InsightSummary, kind: InsightKind = "vehicle"): In
   return items;
 }
 
+/** An owner-operator's own summary sentences and advice, worded for one person and independent of jobs. */
+export function personalInsights(s: InsightSummary) {
+  const {
+    current: c, distanceChangePct, period,
+  } = s;
+  const when = PERIOD_PHRASE[period];
+  const engine = c.drivingMinutes + c.idleMinutes;
+  const idlePct = engine > 0 ? Math.round(c.idleMinutes / engine * 100) : null;
+  const avgTripKm = c.trips > 0 ? c.distanceKm / c.trips : null;
+  const nightPct = c.trips > 0 ? Math.round(c.nightTrips / c.trips * 100) : null;
+  const sentences = c.trips > 0
+    ? [
+        `You covered ${formatKm(c.distanceKm)} across ${plural(
+          c.trips,
+          "trip",
+        )} ${when}.`,
+        `You drove for ${formatMinutes(c.drivingMinutes)} and spent ${formatMinutes(c.idleMinutes)} stationary with the engine on.`,
+      ]
+    : [`No personal trips were recorded ${when}.`];
+  if (distanceChangePct != null)
+    sentences.push(`Your distance is ${Math.abs(distanceChangePct)}% ${distanceChangePct >= 0 ? "higher" : "lower"} than the same span of the previous period.`);
+  const advice: InsightItem[] = [];
+  if (idlePct != null && c.trips > 0) {
+    advice.push(idlePct >= 15
+      ? {
+          id: "personal-idle", tone: "improve", title: "Reduce time spent idling", detail: `${idlePct}% of your engine time was spent stationary. Switch off during long stops when safe to save fuel.`,
+        }
+      : {
+          id: "personal-idle", tone: "positive", title: "Little time spent idling", detail: `${idlePct}% of your engine time was spent stationary ${when}.`,
+        });
+  }
+  if (avgTripKm != null) {
+    advice.push(avgTripKm < 5
+      ? {
+          id: "personal-short-trips", tone: "improve", title: "Combine short trips into one run", detail: `Your trips averaged ${Math.round(avgTripKm * 10) / 10} km ${when}. Short runs use more fuel per kilometre and drain the battery; group nearby errands together.`,
+        }
+      : {
+          id: "personal-short-trips", tone: "positive", title: "Keep planning trips this way", detail: `Your trips averaged ${Math.round(avgTripKm)} km ${when}, long enough for the engine to warm up fully.`,
+        });
+  }
+  if (nightPct != null && c.trips >= 5 && nightPct >= 30) {
+    advice.push({
+      id: "personal-night", tone: "improve", title: "Check your lights before driving at night", detail: `${nightPct}% of your trips were at night ${when}. Make sure headlights, brake lights and reflectors are working.`,
+    });
+  }
+  return {
+    sentences, advice,
+  };
+}
+
 /** The table's Focus column: the first thing to improve, else the first good habit. */
 export function focusOf(items: InsightItem[]) {
   return items.find(i => i.tone === "improve")?.title ?? items.find(i => i.tone === "positive")?.title ?? "—";

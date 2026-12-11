@@ -824,6 +824,10 @@ export type RecommendDriversQuery = {
 
 export type RecommendVehiclesQuery = {
   params?: {
+    /** 1-based; with it the answer is one page of the ranking, plus meta. */
+    page?: number
+    /** Matches plate, make or model. */
+    query?: string
     requiredWeightKg?: number
     requiredVolumeM3?: number
     vehicleType?: VehicleType

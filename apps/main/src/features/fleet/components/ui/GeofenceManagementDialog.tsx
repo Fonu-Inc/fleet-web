@@ -444,7 +444,7 @@ export function GeofenceManagementDialog({
         open={open}
         onOpenChange={onOpenChange}
       >
-        <DialogContent className="max-w-4xl max-h-[90vh] p-0 overflow-hidden">
+        <DialogContent className="w-[95vw] max-w-6xl max-h-[92vh] p-0 overflow-hidden">
           <DialogHeader className="p-6 pb-0">
             <DialogTitle className="flex items-center gap-2">
               <Shield className="h-5 w-5 text-primary" />
@@ -455,7 +455,7 @@ export function GeofenceManagementDialog({
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex h-[600px]">
+          <div className="flex h-[min(780px,calc(92vh-90px))]">
             {/* Zone List Sidebar */}
             <div className="w-80 border-r border-border bg-muted/20 flex flex-col">
               <div className="p-4 border-b border-border">
@@ -629,7 +629,7 @@ export function GeofenceManagementDialog({
                     </div>
                   </div>
 
-                  <ScrollArea className="h-[calc(600px-57px)]">
+                  <ScrollArea className="h-[calc(min(780px,calc(92vh-90px))-57px)]">
                     <Tabs
                       defaultValue="general"
                       className="p-4"

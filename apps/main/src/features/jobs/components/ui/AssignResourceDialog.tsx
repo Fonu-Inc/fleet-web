@@ -2,16 +2,18 @@ import type { DispatchJob } from "@truckmoov/api/dispatch";
 import type {
   RecommendDriversQuery, RecommendedDriver, RecommendedVehicle,
 } from "@truckmoov/api/fleet";
-import { useQuery } from "@tanstack/react-query";
+import {
+  useInfiniteQuery, useQuery,
+} from "@tanstack/react-query";
 import {
   getRecommendDriversQueryOptions,
-  getRecommendVehiclesQueryOptions,
+  recommendVehicles,
 } from "@truckmoov/api/fleet";
 import {
   Gauge, Loader2, Package, Search, Truck, User,
 } from "lucide-react";
 import {
-  useEffect, useMemo, useState,
+  useEffect, useMemo, useRef, useState,
 } from "react";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
@@ -43,6 +45,8 @@ const UNAVAILABLE_BADGE = "bg-destructive/10 text-destructive border-destructive
 
 // Fleet ranks every driver or vehicle; this is its ceiling, so the whole fleet comes back.
 const RANK_ALL = 500;
+// Vehicles arrive a page at a time, best fit first, as the list scrolls.
+const VEHICLE_PAGE = 20;
 
 // What fleet needs to judge fit and availability for this job.
 function rankParams(job: DispatchJob | null): NonNullable<RecommendDriversQuery["params"]> {
@@ -95,16 +99,71 @@ export function AssignResourceDialog({
     ...getRecommendDriversQueryOptions({ params }),
     enabled: open && kind === "driver",
   });
-  const vehicleRanksQuery = useQuery({
-    ...getRecommendVehiclesQueryOptions({ params }),
+  const [
+    vehicleSearch,
+    setVehicleSearch,
+  ] = useState("");
+  useEffect(
+    () => {
+      const timer = setTimeout(
+        () => setVehicleSearch(query.trim()),
+        300,
+      );
+      return () => clearTimeout(timer);
+    },
+    [query],
+  );
+  const vehicleRanksQuery = useInfiniteQuery({
+    queryKey: [
+      "fleet",
+      "recommendVehiclesPaged",
+      params,
+      vehicleSearch,
+    ],
+    queryFn: ({ pageParam }) => recommendVehicles({
+      params: {
+        ...params,
+        limit: VEHICLE_PAGE,
+        page: pageParam,
+        query: vehicleSearch || undefined,
+      },
+    }),
+    initialPageParam: 1,
+    getNextPageParam: (last, pages) => {
+      const meta = (last as { meta?: { totalPages?: number } }).meta;
+      return meta?.totalPages && pages.length < meta.totalPages ? pages.length + 1 : undefined;
+    },
     enabled: open && kind === "vehicle",
   });
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const {
+    hasNextPage, isFetchingNextPage, fetchNextPage,
+  } = vehicleRanksQuery;
+  useEffect(
+    () => {
+      const sentinel = loadMoreRef.current;
+      if (!sentinel || !hasNextPage)
+        return;
+      const observer = new IntersectionObserver((entries) => {
+        if (entries[0]?.isIntersecting && !isFetchingNextPage)
+          void fetchNextPage();
+      });
+      observer.observe(sentinel);
+      return () => observer.disconnect();
+    },
+    [
+      hasNextPage,
+      isFetchingNextPage,
+      fetchNextPage,
+    ],
+  );
 
   const driverRows = useMemo(
     () => driverRanksQuery.data?.data ?? [],
     [driverRanksQuery.data?.data],
   );
-  const vehicleRows = vehicleRanksQuery.data?.data ?? [];
+  const vehicleRows = vehicleRanksQuery.data?.pages.flatMap(page => page.data ?? []) ?? [];
+  const vehicleTotal = (vehicleRanksQuery.data?.pages[0] as { meta?: { total?: number } } | undefined)?.meta?.total;
 
   const ranksQuery = kind === "driver" ? driverRanksQuery : vehicleRanksQuery;
   const isListLoading = ranksQuery.isLoading;
@@ -113,9 +172,7 @@ export function AssignResourceDialog({
   const listDrivers = driverRows.filter(
     rank => rank.driverName.toLowerCase().includes(q) || rank.phone?.toLowerCase().includes(q),
   );
-  const listVehicles = vehicleRows.filter(
-    rank => rank.plateNumber.toLowerCase().includes(q) || `${rank.make ?? ""} ${rank.model ?? ""}`.toLowerCase().includes(q),
-  );
+  const listVehicles = vehicleRows;
   const availableCount = kind === "driver"
     ? listDrivers.filter(r => r.available).length
     : listVehicles.filter(r => r.available).length;
@@ -279,9 +336,19 @@ export function AssignResourceDialog({
         </p>
       );
     }
-    return kind === "driver"
-      ? listDrivers.map(d => renderDriverRow(d))
-      : listVehicles.map(v => renderVehicleRow(v));
+    if (kind === "driver")
+      return listDrivers.map(d => renderDriverRow(d));
+    return (
+      <>
+        {listVehicles.map(v => renderVehicleRow(v))}
+        <div ref={loadMoreRef} />
+        {vehicleRanksQuery.isFetchingNextPage && (
+          <div className="flex justify-center py-3">
+            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          </div>
+        )}
+      </>
+    );
   };
 
   return (
@@ -320,9 +387,9 @@ export function AssignResourceDialog({
 
         <div className="flex items-center justify-between gap-2 border-t border-border/60 p-4">
           <span className="text-xs text-muted-foreground">
-            {availableCount}
-            {" "}
-            available
+            {kind === "vehicle" && vehicleTotal !== undefined
+              ? `${availableCount} available of ${listVehicles.length} shown, ${vehicleTotal} matching`
+              : `${availableCount} available`}
           </span>
           <div className="flex items-center gap-2">
             <Button

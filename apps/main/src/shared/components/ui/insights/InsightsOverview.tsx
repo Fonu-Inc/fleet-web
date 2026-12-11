@@ -41,6 +41,7 @@ import {
   PERIOD_DAYS,
   PERIOD_PHRASE,
   periodNoun,
+  personalInsights,
   ratingOf,
   SCORE_HABITS,
   SCORE_NAME,
@@ -119,10 +120,20 @@ export function InsightsOverview({
   );
   const phrase = PERIOD_PHRASE[period];
   const noun = periodNoun(period);
-  const items = highlights(
-    summary,
-    kind,
-  );
+  const personal = individual ? personalInsights(summary) : null;
+  // The personal idle and night advice replaces the generic wording of the same checks.
+  const items = personal
+    ? [
+        ...highlights(
+          summary,
+          kind,
+        ).filter(i => i.id !== "idle" && i.id !== "night"),
+        ...personal.advice,
+      ]
+    : highlights(
+        summary,
+        kind,
+      );
   const patterns = usagePatterns(
     history,
     summary,
@@ -363,10 +374,10 @@ export function InsightsOverview({
           contentClassName="space-y-4"
         >
           <ul className="space-y-2 text-sm text-foreground">
-            {summaryLines(
+            {(personal?.sentences ?? summaryLines(
               summary,
               kind,
-            ).map(line => <li key={line}>{line}</li>)}
+            )).map(line => <li key={line}>{line}</li>)}
           </ul>
           <dl className="grid grid-cols-2 gap-3 border-t border-border/60 pt-4 text-sm">
             <div>

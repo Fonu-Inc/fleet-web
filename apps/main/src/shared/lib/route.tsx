@@ -122,6 +122,14 @@ function fleetTabRoles(to: string): UserRole[] {
   return (getRolesForHref("/fleet") ?? []).filter(r => !tab.hiddenFor?.includes(r) && (!tab.onlyFor || tab.onlyFor.includes(r)));
 }
 
+/** Old links to a fleet tab the role lacks (Fleets for owner-operators, Fuel for customers) open Vehicles. */
+function toVehiclesIfHidden(to: string) {
+  return () => {
+    const role = useAuthStore.getState().user?.role;
+    return role && !fleetTabRoles(to).includes(role) ? redirect("/fleet") : null;
+  };
+}
+
 /**
  * SettingsLayout, wrapped in the sidebar's /settings role list so URL-typing
  * `/settings/*` from a role that isn't in that list (DISPATCHER, FINANCE_VIEWER)
@@ -303,6 +311,11 @@ export const router = createBrowserRouter([
       },
 
       // Customer-facing live tracking link — no auth, no app chrome (OPEN_ROUTE_PREFIXES).
+      // The assigned driver's trip link — no auth, no app chrome (OPEN_ROUTE_PREFIXES).
+      {
+        path: "/trip/:token",
+        lazy: async () => ({ Component: (await import("@/features/jobs/components/pages/DriverTripPage")).default }),
+      },
       {
         path: "/track/:token",
         lazy: async () => ({ Component: (await import("@/features/tracking/components/pages/PublicTrackPage")).default }),
@@ -439,6 +452,7 @@ export const router = createBrowserRouter([
               },
               {
                 path: "fleets",
+                loader: toVehiclesIfHidden("/fleet/fleets"),
                 lazy: guardedBy(
                   fleetTabRoles("/fleet/fleets"),
                   () => import("@/features/fleet/components/pages/FleetsPage"),
@@ -473,6 +487,7 @@ export const router = createBrowserRouter([
               },
               {
                 path: "fuel",
+                loader: toVehiclesIfHidden("/fleet/fuel"),
                 lazy: async () => ({ Component: (await import("@/features/fleet/components/ui/FuelTab")).FuelTab }),
               },
               {
@@ -565,9 +580,8 @@ export const router = createBrowserRouter([
           },
           {
             path: "/driver-insights",
-            // Off the sidebar until the API serves daily driving history: the page can only say "No insights yet".
-            lazy: guardedBy(
-              ["OWNER_OPERATOR"],
+            lazy: guarded(
+              "/driver-insights",
               () => import("@/features/drivers/components/pages/MyDriverInsightsPage"),
             ),
           },

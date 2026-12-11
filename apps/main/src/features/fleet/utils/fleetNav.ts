@@ -29,6 +29,12 @@ const ANALYTICS_HIDDEN_FOR: UserRole[] = [
   "OWNER_OPERATOR",
 ];
 
+/** Customer accounts (Enterprise and Owner-Operator). */
+const CUSTOMER_ROLES: UserRole[] = [
+  "ENTERPRISE_ADMIN",
+  "OWNER_OPERATOR",
+];
+
 // Order and icons follow the design app's tab bar: Vehicles, Fleets, Trips,
 // Violations, Vehicle Insights, Maintenance, Fuel, Compliance, Financials.
 export const FLEET_TABS: FleetTab[] = [
@@ -36,7 +42,11 @@ export const FLEET_TABS: FleetTab[] = [
     to: "/fleet", label: "Vehicles", icon: Truck, end: true, hiddenFor: ["FINANCE_VIEWER"],
   },
   {
-    to: "/fleet/fleets", label: "Fleets", icon: Boxes, end: true, hiddenFor: ["FINANCE_VIEWER"],
+    // Owner-operators are individuals: no fleet groups.
+    to: "/fleet/fleets", label: "Fleets", icon: Boxes, end: true, hiddenFor: [
+      "FINANCE_VIEWER",
+      "OWNER_OPERATOR",
+    ], hiddenInOwnerOperatorAccounts: true,
   },
   {
     to: "/fleet/schedules", label: "Trips", icon: Route, end: true, hiddenFor: ["FINANCE_VIEWER"],
@@ -51,8 +61,8 @@ export const FLEET_TABS: FleetTab[] = [
     to: "/fleet/maintenance", label: "Maintenance", icon: Wrench, end: true,
   },
   {
-    // Hidden for Owner-Operators as in the design app; fuel is manual records only (TD-1).
-    to: "/fleet/fuel", label: "Fuel", icon: Fuel, end: true, hiddenFor: ["OWNER_OPERATOR"], hiddenInOwnerOperatorAccounts: true,
+    // The design app has no Fuel screen on the customer side; fuel is manual records only (TD-1).
+    to: "/fleet/fuel", label: "Fuel", icon: Fuel, end: true, hiddenFor: CUSTOMER_ROLES, hiddenInOwnerOperatorAccounts: true,
   },
   {
     to: "/fleet/compliance", label: "Compliance", icon: Shield, end: true, hiddenFor: ["FINANCE_VIEWER"],

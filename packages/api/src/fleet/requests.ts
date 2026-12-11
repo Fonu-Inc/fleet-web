@@ -302,11 +302,6 @@ export async function updateVehicle({ id, data }: UpdateVehiclePayload) {
   return res
 }
 
-export async function deleteVehicle({ id }: { id: string }) {
-  const { data } = await axiosInstance.delete<VehicleResponse>(`/fleet/vehicles/${id}`)
-  return data
-}
-
 export async function importVehicles({ file, idempotencyKey }: ImportVehiclesPayload) {
   const form = new FormData()
   form.append('file', file)
@@ -808,6 +803,26 @@ export async function getDriverDetail({ id }: { id: string }) {
 
 export async function getDriverBehaviorSummary(params?: { period_days?: number }) {
   const { data } = await axiosInstance.get<DriverBehaviorSummaryResponse>('/fleet/drivers/behavior/summary', { params })
+  return data
+}
+
+export type InsightDayApi = {
+  date: string
+  distanceKm: number
+  drivingMinutes: number
+  idleMinutes: number
+  trips: number
+  nightTrips: number
+  harshBraking: number
+  harshAcceleration: number
+  harshCornering: number
+  overspeeding: number
+}
+
+export type InsightSubjectApi = { id: string, name: string, history: InsightDayApi[] | null }
+
+export async function getFleetInsights(kind: 'drivers' | 'vehicles', days = 92) {
+  const { data } = await axiosInstance.get<{ status: boolean, data: InsightSubjectApi[] }>(`/fleet/${kind}/insights`, { params: { days } })
   return data
 }
 

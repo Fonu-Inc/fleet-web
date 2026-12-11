@@ -5774,3 +5774,21 @@ export type InstallationPickup = {
 export type InstallationFeedback = { rating: number; comment: string | null; submittedAt: string }
 export type InstallationFeedbackResponse = ServerResponse<InstallationFeedback>
 export type SubmitInstallationFeedbackPayload = { rating: number; comment?: string }
+
+export type TenantAutoRenew = { autoRenew: boolean }
+export type TenantAutoRenewResponse = ServerResponse<TenantAutoRenew>
+export type TenantPriceChange = {
+  id: string
+  planCode: string
+  planName: string
+  billingCycle: 'monthly' | 'annual'
+  oldPerDeviceNgn: number
+  newPerDeviceNgn: number
+  status: 'pending' | 'accepted' | 'withdrawn'
+  deadline: string
+  demoted: boolean
+  acceptedAt: string | null
+  signerName: string | null
+}
+export type TenantPriceChangesResponse = ServerResponse<TenantPriceChange[]>
+export type TenantPriceChangeResponse = ServerResponse<TenantPriceChange>

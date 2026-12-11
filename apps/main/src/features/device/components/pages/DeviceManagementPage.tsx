@@ -12,6 +12,7 @@ import { getSimsQueryOptions } from "@truckmoov/api/auth";
 import {
   exportDevices,
   getDevicesQueryOptions,
+  getVehiclesQueryOptions,
   useDevice,
   useDevicesFilters,
   useDevicesSummary,
@@ -19,7 +20,6 @@ import {
   useSuspendDevice,
   useUpdateDevice,
   useUpdateDeviceFirmware,
-  useVehicles,
 } from "@truckmoov/api/fleet";
 import {
   formatRelative, formatWithPattern,
@@ -266,8 +266,17 @@ export default function DeviceManagement() {
   });
   const devicesSummaryQuery = useDevicesSummary();
   const devicesFiltersQuery = useDevicesFilters();
-  const { data: vehiclesResponse } = useVehicles();
   const pageDeviceIds = (devicesQuery.data?.data ?? []).map(device => device.id);
+  // Only this page's vehicles, by id, so every fitted device shows its vehicle however big the fleet.
+  const pageVehicleIds = [...new Set((devicesQuery.data?.data ?? []).map(device => device.vehicleId).filter(Boolean))].sort().join(",");
+  const { data: vehiclesResponse } = useQuery({
+    ...getVehiclesQueryOptions({
+      params: {
+        ids: pageVehicleIds, limit: 100,
+      },
+    }),
+    enabled: !!pageVehicleIds,
+  });
   const simsQuery = useQuery({
     ...getSimsQueryOptions({
       params: {
@@ -494,7 +503,11 @@ export default function DeviceManagement() {
                 </p>
               </>
             )
-          : <span className="text-muted-foreground">-</span>;
+          : (
+              <span className="text-xs text-muted-foreground">
+                {row.original.vehicleId ? "Loading…" : deviceBadge(row.original) === "decommissioned" ? "Retired" : "Awaiting installation"}
+              </span>
+            );
       },
     },
     {

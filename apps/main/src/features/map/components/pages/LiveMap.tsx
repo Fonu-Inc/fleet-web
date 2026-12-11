@@ -54,6 +54,7 @@ import { Switch } from "@/components/shadcn/switch";
 import {
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
 } from "@/components/shadcn/tooltip";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { EmptyState } from "@/features/dashboard/components/ui/EmptyState";
 import { GeofenceManagementDialog } from "@/features/fleet/components/ui/GeofenceManagementDialog";
 import {
@@ -162,6 +163,8 @@ const OFFLINE_SWEEP_MS = 30_000;
 
 export default function LiveMap() {
   const queryClient = useQueryClient();
+  // Owner-operators are individuals: no driver or job details on their vehicles.
+  const individual = useIsOwnerOperatorAccount();
   const liveQuery = useTrackingLive();
   const snapshot = liveQuery.data?.data;
   const vehicles = useMemo(
@@ -707,6 +710,7 @@ export default function LiveMap() {
         : (
             <LiveTrackingMap
               vehicles={vehicles}
+              individual={individual}
               geofences={geofences}
               showGeofences={showGeofences}
               tileStyle={mapStyle}
@@ -944,8 +948,8 @@ export default function LiveMap() {
                             {meta.label}
                           </Badge>
                         </div>
-                        <p className="text-xs text-muted-foreground mb-1.5 truncate">{vehicle.driverName || "Unassigned"}</p>
-                        {vehicle.job && (
+                        {!individual && <p className="text-xs text-muted-foreground mb-1.5 truncate">{vehicle.driverName || "Unassigned"}</p>}
+                        {!individual && vehicle.job && (
                           <div className="mb-1.5 rounded-lg bg-primary/5 border border-primary/20 px-2 py-1.5">
                             <div className="flex items-center gap-1.5 text-[11px] font-medium text-primary">
                               <Package className="h-3 w-3" />
@@ -977,7 +981,7 @@ export default function LiveMap() {
 
                         {isSelected && (
                           <div className="mt-2 pt-2 border-t border-border/30 space-y-2">
-                            {vehicle.driverId && (
+                            {!individual && vehicle.driverId && (
                               <DriverCommunicationActions
                                 driverId={vehicle.driverId}
                                 driverName={vehicle.driverName ?? ""}

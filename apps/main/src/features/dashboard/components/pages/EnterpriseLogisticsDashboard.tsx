@@ -35,6 +35,7 @@ import {
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { useAuthStore } from "@/features/auth/stores/authStore";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
+import { ComplianceAlertsCard } from "../ui/ComplianceAlertsCard";
 import { MaintenanceListCard } from "../ui/MaintenanceListCard";
 import {
   DriversOverviewCard,
@@ -411,6 +412,7 @@ export default function EnterpriseLogisticsDashboard() {
               isError={vehicles.isError}
               onRetry={() => vehicles.refetch()}
             />
+            {isOwnerOperator && <ComplianceAlertsCard />}
           </div>
         </div>
 

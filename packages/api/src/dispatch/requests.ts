@@ -123,6 +123,33 @@ export async function resendDriverInstruction({ jobId }: { jobId: string }) {
   return res
 }
 
+export type DriverTripStop = { address: string, contact_name?: string, contact_phone?: string, notes?: string }
+export type DriverTrip = {
+  reference: string
+  status: string
+  next?: string
+  pickup: DriverTripStop
+  stops?: DriverTripStop[]
+  dropoff: DriverTripStop
+  cargo?: string
+}
+
+/** A signed link the assigned driver opens to move the trip forward without an account. */
+export async function getDriverTripLink({ jobId }: { jobId: string }) {
+  const { data: res } = await axiosInstance.get<{ status: boolean, data: { token: string } }>(`/dispatch/jobs/${jobId}/driver-link`)
+  return res.data.token
+}
+
+export async function getDriverTrip(token: string) {
+  const { data: res } = await axiosInstance.get<{ status: boolean, data: DriverTrip }>(`/dispatch/driver-trips/${encodeURIComponent(token)}`)
+  return res.data
+}
+
+export async function advanceDriverTrip({ token, status }: { token: string, status: string }) {
+  const { data: res } = await axiosInstance.post<{ status: boolean, data: DriverTrip }>(`/dispatch/driver-trips/${encodeURIComponent(token)}/status`, { status })
+  return res.data
+}
+
 export async function addJobNote({ jobId, data }: AddJobNotePayload) {
   const { data: res } = await axiosInstance.post<DispatchJobResponse>(`/dispatch/jobs/${jobId}/notes`, data)
   return res
