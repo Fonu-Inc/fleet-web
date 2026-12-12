@@ -309,6 +309,9 @@ import type {
   SystemSimDataUsageResponse,
   SystemDeviceMessageRateResponse,
   SystemFeatureFlagResponse,
+  FeatureFlagHistoryResponse,
+  FeaturesResponse,
+  PublicFeaturesResponse,
   SystemFeatureFlagsResponse,
   SystemHealthResponse,
   SystemLoginPayload,
@@ -1515,6 +1518,21 @@ export async function getSystemFeatureFlags() {
 export async function updateFeatureFlag({ key, data }: UpdateFeatureFlagPayload) {
   const { data: res } = await axiosInstance.patch<SystemFeatureFlagResponse>(`/auth/system/feature-flags/${key}`, data)
   return res
+}
+
+export async function getSystemFeatureFlagsHistory(limit?: number) {
+  const { data } = await axiosInstance.get<FeatureFlagHistoryResponse>('/auth/system/feature-flags/history', { params: { limit } })
+  return data
+}
+
+export async function getFeatures() {
+  const { data } = await axiosInstance.get<FeaturesResponse>('/auth/features')
+  return data
+}
+
+export async function getPublicFeatures() {
+  const { data } = await axiosInstance.get<PublicFeaturesResponse>('/auth/public/features')
+  return data
 }
 
 // ─── System admin — settings & dashboard ─────────────────────────────────────

@@ -154,6 +154,9 @@ import {
   getSystemDeviceMessageRate,
   getSystemEscalatedSupportTickets,
   getSystemFeatureFlags,
+  getSystemFeatureFlagsHistory,
+  getFeatures,
+  getPublicFeatures,
   getSystemHealth,
   getSystemRefDataDeviceCatalog,
   getSystemRefDataTenantOnboarding,
@@ -591,6 +594,9 @@ export const AUTH_QUERY_KEY = {
   systemSimBatch: (id: string) => ['systemSimBatch', id],
 
   systemFeatureFlags: ['systemFeatureFlags'],
+  systemFeatureFlagsHistory: ['systemFeatureFlagsHistory'],
+  features: ['features'],
+  publicFeatures: ['publicFeatures'],
   systemSettings: ['systemSettings'],
   aiGovernance: ['aiGovernance'],
   aiUsage: (payload?: AIUsageQuery) => payload?.params ? ['aiUsage', payload.params] : ['aiUsage'],
@@ -2126,11 +2132,38 @@ export function getSystemSettingsQueryOptions() {
   return queryOptions({ queryKey: AUTH_QUERY_KEY.systemSettings, queryFn: getSystemSettings })
 }
 
+export function getSystemFeatureFlagsHistoryQueryOptions(limit = 50) {
+  return queryOptions({
+    queryKey: [...AUTH_QUERY_KEY.systemFeatureFlagsHistory, limit],
+    queryFn: () => getSystemFeatureFlagsHistory(limit),
+  })
+}
+
+/** Keys on for the signed-in user. Realtime `features.changed` invalidates it. */
+export function getFeaturesQueryOptions() {
+  return queryOptions({
+    queryKey: AUTH_QUERY_KEY.features,
+    queryFn: getFeatures,
+    staleTime: 5 * 60 * 1000,
+  })
+}
+
+export function getPublicFeaturesQueryOptions() {
+  return queryOptions({
+    queryKey: AUTH_QUERY_KEY.publicFeatures,
+    queryFn: getPublicFeatures,
+    staleTime: 60 * 1000,
+  })
+}
+
 export function useUpdateFeatureFlag() {
   return useMutation({
     mutationFn: updateFeatureFlag,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.systemFeatureFlags })
+      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.systemFeatureFlagsHistory })
+      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.features })
+      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.publicFeatures })
     },
   })
 }

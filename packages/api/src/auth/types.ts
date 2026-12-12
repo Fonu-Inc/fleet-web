@@ -1406,7 +1406,12 @@ export type SystemSimBatchesSummary = {
 
 export type UpdateFeatureFlagPayload = {
   key: string
-  data: Record<string, unknown>
+  data: {
+    isEnabled?: boolean
+    rolloutPercentage?: number
+    /** null = every plan. */
+    planCodes?: string[] | null
+  }
 }
 
 // ─── System admin — settings ──────────────────────────────────────────────────
@@ -3226,20 +3231,44 @@ export type SystemSimBatchesList = {
   batches: SystemSimBatch[]
 }
 
+export type FeatureRootKey = 'owner_operator' | 'enterprise'
+
 export type SystemFeatureFlag = {
   id: string
-  scope: 'platform' | 'tenant'
-  tenantId: string | null
   featureKey: string
   featureName: string
   featureDescription: string
+  /** Empty only for the two roots. */
+  parentKeys: string[]
+  /** null = every plan. */
+  planCodes: string[] | null
   isEnabled: boolean
   rolloutPercentage: number
   category: string
-  phase: string
   createdAt: string
   updatedAt: string
 }
+
+export type FeatureFlagState = Pick<SystemFeatureFlag, 'isEnabled' | 'rolloutPercentage' | 'planCodes'>
+
+export type FeatureFlagHistoryEntry = {
+  featureKey: string
+  actorId: string | null
+  actorEmail: string | null
+  before: FeatureFlagState
+  after: FeatureFlagState
+  at: string
+}
+
+/** GET /auth/features — keys switched on for the signed-in user's organisation. */
+export type FeaturesSnapshot = {
+  version: number
+  organizationType: string | null
+  features: string[]
+}
+
+/** GET /auth/public/features — root state, for sign-up and apply. */
+export type PublicFeatures = Record<FeatureRootKey, boolean>
 
 export type SystemFeatureFlagsList = {
   total: number
@@ -4023,6 +4052,9 @@ export type KycDocument = {
 export type KycDocumentsResponse = ServerResponse<{ documents: KycDocument[] }>
 export type SystemFeatureFlagsResponse = ServerResponse<SystemFeatureFlagsList>
 export type SystemFeatureFlagResponse = ServerResponse<SystemFeatureFlag>
+export type FeatureFlagHistoryResponse = ServerResponse<{ entries: FeatureFlagHistoryEntry[] }>
+export type FeaturesResponse = ServerResponse<FeaturesSnapshot>
+export type PublicFeaturesResponse = ServerResponse<PublicFeatures>
 export interface AdminInvite {
   id: string;
   email: string;

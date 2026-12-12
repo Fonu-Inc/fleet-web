@@ -1,0 +1,58 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { AUTH_QUERY_KEY, getFeaturesQueryOptions } from "@truckmoov/api/auth";
+import { useAuthStore } from "@truckmoov/api/lib/auth-store";
+import { acquireRealtimeSocket } from "@truckmoov/api/lib/realtime-socket";
+import { useCallback, useEffect, useMemo } from "react";
+
+export type FeaturesState = {
+  /** Keys on for this user; null until the first answer. */
+  features: ReadonlySet<string> | null;
+  organizationType: string | null;
+  isLoading: boolean;
+  /** Unknown (loading or failed) counts as on: the backend still refuses a switched-off feature. */
+  isEnabled: (key: string | null | undefined) => boolean;
+};
+
+export function useFeatures(): FeaturesState {
+  const signedIn = useAuthStore(s => !!s.accessToken);
+  const query = useQuery({
+    ...getFeaturesQueryOptions(),
+    enabled: signedIn,
+  });
+  const list = query.data?.data?.features;
+  const features = useMemo(() => (list ? new Set(list) : null), [list]);
+  const isEnabled = useCallback(
+    (key: string | null | undefined) => !key || !features || features.has(key),
+    [features],
+  );
+  return {
+    features,
+    organizationType: query.data?.data?.organizationType ?? null,
+    isLoading: signedIn && query.isLoading,
+    isEnabled,
+  };
+}
+
+export function useFeature(key: string): boolean {
+  return useFeatures().isEnabled(key);
+}
+
+/** Mount once in a signed-in shell: refetches features when a flag changes. */
+export function useFeaturesLiveUpdates() {
+  const queryClient = useQueryClient();
+  const signedIn = useAuthStore(s => !!s.accessToken);
+  useEffect(() => {
+    if (!signedIn)
+      return;
+    const { socket, release } = acquireRealtimeSocket();
+    const onChanged = () => {
+      void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.features });
+      void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.publicFeatures });
+    };
+    socket.on("features.changed", onChanged);
+    return () => {
+      socket.off("features.changed", onChanged);
+      release();
+    };
+  }, [queryClient, signedIn]);
+}
