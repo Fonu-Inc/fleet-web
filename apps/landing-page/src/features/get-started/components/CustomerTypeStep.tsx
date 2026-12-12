@@ -1,11 +1,15 @@
 "use client";
 
 import type { ApplicantCustomerType } from "@truckmoov/app-core/apply/applyTypes";
+import { useQuery } from "@tanstack/react-query";
+import { getPublicFeaturesQueryOptions } from "@truckmoov/api/auth";
 import { Check } from "lucide-react";
 import { useState } from "react";
 import { ApplicantTypeCard } from "@/features/get-started/components/ApplicantTypeCard";
 import { DialogFooter } from "@/features/get-started/components/DialogFooter";
 import {
+  LoadingBlock,
+  Notice,
   StepHeading,
   StepLayout,
 } from "@/features/get-started/components/StepParts";
@@ -25,7 +29,30 @@ export function CustomerTypeStep({
     selection,
     setSelection,
   ] = useState<ApplicantCustomerType | null>(value);
-  const selected = CUSTOMER_TYPES.find(type => type.id === selection);
+  const featuresQuery = useQuery(getPublicFeaturesQueryOptions());
+  const roots = featuresQuery.data?.data;
+  const types = CUSTOMER_TYPES.filter(type => roots?.[type.id] !== false);
+  const selected = types.find(type => type.id === selection);
+
+  if (featuresQuery.isLoading)
+    return <StepLayout><LoadingBlock /></StepLayout>;
+
+  if (types.length === 0) {
+    return (
+      <StepLayout footer={(
+        <DialogFooter
+          onBack={onBack}
+          backMuted
+        />
+      )}
+      >
+        <StepHeading
+          title="Sign-ups are closed right now"
+          description="We're not taking new applications at the moment. Please check back soon."
+        />
+      </StepLayout>
+    );
+  }
 
   return (
     <StepLayout
@@ -34,8 +61,8 @@ export function CustomerTypeStep({
           onBack={onBack}
           backMuted
           continueLabel="Continue"
-          continueDisabled={!selection}
-          onContinue={() => selection && onChange(selection)}
+          continueDisabled={!selected}
+          onContinue={() => selected && onChange(selected.id)}
         />
       )}
     >
@@ -43,8 +70,18 @@ export function CustomerTypeStep({
         title="What type of customer are you?"
         description="Select the option that matches how you operate. Owner Operator / Individual accounts are limited to 10 vehicles. Choose Enterprise Customer if you run more than 10."
       />
+      {types.length < CUSTOMER_TYPES.length && (
+        <Notice
+          tone="info"
+          className="mt-6"
+        >
+          {types[0].title}
+          {" "}
+          is the only account type open for sign-up right now.
+        </Notice>
+      )}
       <div className="mt-[30px] grid gap-[9px] sm:grid-cols-2">
-        {CUSTOMER_TYPES.map(type => (
+        {types.map(type => (
           <ApplicantTypeCard
             key={type.id}
             title={type.title}

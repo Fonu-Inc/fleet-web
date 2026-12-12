@@ -20,6 +20,9 @@ import {
   useVerifyOnboardingApplicationPhone,
 } from "@truckmoov/api/auth";
 import {
+  ACCOUNT_TYPE_DISABLED_MESSAGE, isAccountTypeDisabled,
+} from "@truckmoov/api/lib/http-errors";
+import {
   APPLY_STEPS,
   displayStep,
   documentsComplete,
@@ -548,7 +551,19 @@ export function GetStartedDialog({
     }
   }
 
+  /** The chosen account type was switched off meanwhile: back to the picker, which now hides it. */
+  function handleAccountTypeDisabled(error: unknown) {
+    if (!isAccountTypeDisabled(error))
+      return false;
+    void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.publicFeatures });
+    setCustomerType(null);
+    showError(ACCOUNT_TYPE_DISABLED_MESSAGE);
+    return true;
+  }
+
   function applyDetailsError(error: unknown) {
+    if (handleAccountTypeDisabled(error))
+      return;
     const err = error as ServerErrorResponse;
     if (err.claimTypes?.length === 1 && err.claimTypes[0] === "organization_name") {
       if (customerType === "owner_operator") {
@@ -765,6 +780,8 @@ export function GetStartedDialog({
       setPhase("status");
     }
     catch (error) {
+      if (handleAccountTypeDisabled(error))
+        return;
       const err = error as ServerErrorResponse;
       setSubmitError(describeClaims(err.claimTypes) ?? err.message ?? "Your application couldn't be submitted.");
     }

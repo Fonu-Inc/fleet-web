@@ -2,8 +2,8 @@ import type { ServerErrorResponse } from "@truckmoov/api/lib/types";
 import type { ApplicantCustomerType } from "@truckmoov/app-core/apply/applyTypes";
 import type { ReactNode } from "react";
 import type { BusinessDetailsValues } from "@/features/apply/utils/applySchemas";
-
 import { zodResolver } from "@hookform/resolvers/zod";
+
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AUTH_QUERY_KEY,
@@ -17,6 +17,9 @@ import {
   useVerifyOnboardingApplicationEmail,
   useVerifyOnboardingApplicationPhone,
 } from "@truckmoov/api/auth";
+import {
+  ACCOUNT_TYPE_DISABLED_MESSAGE, isAccountTypeDisabled,
+} from "@truckmoov/api/lib/http-errors";
 import {
   displayStep,
   documentsComplete,
@@ -485,7 +488,19 @@ export default function ApplyForAccount() {
     }
   }
 
+  /** The chosen account type was switched off meanwhile: back to the picker, which now hides it. */
+  function handleAccountTypeDisabled(error: unknown) {
+    if (!isAccountTypeDisabled(error))
+      return false;
+    void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.publicFeatures });
+    setCustomerType(null);
+    toast.error(ACCOUNT_TYPE_DISABLED_MESSAGE);
+    return true;
+  }
+
   function applyDetailsError(error: unknown) {
+    if (handleAccountTypeDisabled(error))
+      return;
     const err = error as ServerErrorResponse;
     if (err.claimTypes?.length === 1 && err.claimTypes[0] === "organization_name") {
       if (customerType === "owner_operator") {
@@ -705,6 +720,8 @@ export default function ApplyForAccount() {
       setPhase("status");
     }
     catch (error) {
+      if (handleAccountTypeDisabled(error))
+        return;
       const err = error as ServerErrorResponse;
       setSubmitError(describeClaims(err.claimTypes) ?? err.message ?? "Your application couldn't be submitted.");
     }

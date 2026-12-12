@@ -1,5 +1,7 @@
 import type { ApplicantCustomerType } from "@truckmoov/app-core/apply/applyTypes";
 
+import { useQuery } from "@tanstack/react-query";
+import { getPublicFeaturesQueryOptions } from "@truckmoov/api/auth";
 import {
   ArrowRight,
   Building2,
@@ -63,12 +65,29 @@ export function CustomerTypeStep({
     selection,
     setSelection,
   ] = useState<ApplicantCustomerType | null>(value);
+  const featuresQuery = useQuery(getPublicFeaturesQueryOptions());
+  const options = OPTIONS.filter(option => featuresQuery.data?.data?.[option.id] !== false);
+  const chosen = options.some(option => option.id === selection) ? selection : null;
 
   function handleContinue() {
-    if (!selection)
+    if (!chosen)
       return;
-    onChange(selection);
+    onChange(chosen);
     onNext();
+  }
+
+  if (featuresQuery.isLoading)
+    return <div className="h-64 animate-pulse rounded-2xl bg-muted/40" />;
+
+  if (options.length === 0) {
+    return (
+      <div className="space-y-2 py-10 text-center">
+        <h2 className="text-lg font-semibold text-foreground">Sign-ups are closed right now</h2>
+        <p className="text-sm text-muted-foreground">
+          We're not taking new applications at the moment. Please check back soon.
+        </p>
+      </div>
+    );
   }
 
   return (
@@ -82,8 +101,8 @@ export function CustomerTypeStep({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        {OPTIONS.map((option) => {
-          const selected = selection === option.id;
+        {options.map((option) => {
+          const selected = chosen === option.id;
 
           return (
             <button
@@ -135,7 +154,7 @@ export function CustomerTypeStep({
         <Button
           size="lg"
           className="min-w-40"
-          disabled={!selection}
+          disabled={!chosen}
           onClick={handleContinue}
         >
           Continue
