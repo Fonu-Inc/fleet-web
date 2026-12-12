@@ -15,7 +15,7 @@ export type AddressVerification = {
   address: string;
   lat?: number;
   lng?: number;
-  /** The wizard's own state / city (LGA) the geocoder result maps to, when it maps confidently. */
+  /** The wizard's own state and LGA (`city`) the geocoder result maps to, when it maps confidently. */
   state?: string;
   city?: string;
 };
@@ -146,7 +146,7 @@ export function regionMismatch(
   if (currentState && currentState !== verification.state)
     return `This address is in ${verification.state}, but the state is set to ${currentState}.`;
   if (currentState && verification.city && current.city && current.city !== verification.city)
-    return `This address is in ${verification.city}, but the city is set to ${current.city}.`;
+    return `This address is in ${verification.city} LGA, but the LGA is set to ${current.city}.`;
   return null;
 }
 

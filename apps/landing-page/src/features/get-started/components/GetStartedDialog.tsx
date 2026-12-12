@@ -303,6 +303,7 @@ export function GetStartedDialog({
   const [
     streetAddress,
     addressVerification,
+    lga,
     city,
     state,
     contactName,
@@ -312,6 +313,7 @@ export function GetStartedDialog({
     name: [
       "streetAddress",
       "addressVerification",
+      "lga",
       "city",
       "state",
       "contactName",
@@ -897,6 +899,7 @@ export function GetStartedDialog({
           defaults={{
             streetAddress,
             addressVerification,
+            lga,
             city,
             state,
             contactName: contactName || undefined,

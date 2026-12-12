@@ -12,6 +12,7 @@ import {
   getOnboardingOrderQueryOptions,
   useScheduleOnboardingInstallation,
 } from "@truckmoov/api/auth";
+import { townsFor } from "@truckmoov/app-core/address/nigeriaTowns";
 import { isInsideNigeria } from "@truckmoov/app-core/geo/nigeria";
 import {
   AlertTriangle,
@@ -38,7 +39,6 @@ import {
   FormMessage,
 } from "@/components/shadcn/form";
 import { Input } from "@/components/shadcn/input";
-import { Label } from "@/components/shadcn/label";
 import { Progress } from "@/components/shadcn/progress";
 import {
   Select,
@@ -49,6 +49,7 @@ import {
 } from "@/components/shadcn/select";
 import { Textarea } from "@/components/shadcn/textarea";
 import { AddressField } from "@/features/apply/components/ui/AddressField";
+import { TownCombobox } from "@/features/apply/components/ui/TownCombobox";
 import { useApplyDraftStore } from "@/features/apply/stores/applyDraftStore";
 import {
   installationDateLimit,
@@ -142,6 +143,7 @@ export function ScheduleInstallationStep({
     defaultValues: installation ?? {
       streetAddress: defaults.streetAddress ?? "",
       addressVerification: defaults.addressVerification ?? null,
+      lga: defaults.lga ?? "",
       city: defaults.city ?? "",
       state: defaults.state ?? "",
       date: "",
@@ -155,12 +157,10 @@ export function ScheduleInstallationStep({
   const watched = form.watch();
   const installState = normalizeState(watched.state ?? "");
   const lgaOptions = (installState && CITIES_BY_STATE[installState]) || [];
-  const cityOptions = lgaOptions;
-  // ponytail: the installation API has no LGA field yet, so this is held on screen only and not sent.
-  const [
-    lga,
-    setLga,
-  ] = useState("");
+  const townOptions = installState ? townsFor(
+    installState,
+    watched.lga,
+  ) : [];
   // The design defaults the clock to 09:00 (the morning slot, the form default).
   const [
     time,
@@ -218,6 +218,7 @@ export function ScheduleInstallationStep({
           timeSlot: values.timeSlot,
           addressLine: values.streetAddress,
           ...pickedCoordinates,
+          lga: values.lga,
           city: values.city,
           state: values.state,
           siteContactName: values.contactName,
@@ -447,7 +448,6 @@ export function ScheduleInstallationStep({
               <AddressField
                 label="Installation Address"
                 placeholder="Search the installation address, e.g. 15 Marina Road, Victoria Island"
-                onRegionPrefilled={region => region.city && setLga(region.city)}
               />
               <div className="grid gap-3 sm:grid-cols-3">
                 <FormField
@@ -460,12 +460,15 @@ export function ScheduleInstallationStep({
                         value={normalizeState(field.value ?? "") ?? ""}
                         onValueChange={(value) => {
                           field.onChange(value);
-                          // A city belongs to one state: changing the state clears it.
+                          // An LGA and a town belong to one state: changing the state clears them.
+                          form.setValue(
+                            "lga",
+                            "",
+                          );
                           form.setValue(
                             "city",
                             "",
                           );
-                          setLga("");
                         }}
                       >
                         <FormControl>
@@ -490,27 +493,33 @@ export function ScheduleInstallationStep({
                 />
                 <FormField
                   control={form.control}
-                  name="city"
+                  name="lga"
                   render={({ field }) => (
                     <FormItem className="space-y-1.5">
-                      <FormLabel>City</FormLabel>
+                      <FormLabel>LGA</FormLabel>
                       <Select
-                        value={field.value ?? ""}
+                        value={lgaOptions.includes(field.value) ? field.value : ""}
                         disabled={!installState}
-                        onValueChange={field.onChange}
+                        onValueChange={(value) => {
+                          field.onChange(value);
+                          form.setValue(
+                            "city",
+                            "",
+                          );
+                        }}
                       >
                         <FormControl>
-                          <SelectTrigger aria-label="City">
-                            <SelectValue placeholder={installState ? "Select city" : "Select a state first"} />
+                          <SelectTrigger aria-label="Local Government Area">
+                            <SelectValue placeholder={installState ? "Select LGA" : "Select a state first"} />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent className="max-h-72">
-                          {cityOptions.map(city => (
+                          {lgaOptions.map(option => (
                             <SelectItem
-                              key={city}
-                              value={city}
+                              key={option}
+                              value={option}
                             >
-                              {city}
+                              {option}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -519,31 +528,30 @@ export function ScheduleInstallationStep({
                     </FormItem>
                   )}
                 />
-                <div className="space-y-1.5">
-                  <Label htmlFor="install-lga">LGA</Label>
-                  <Select
-                    value={lga}
-                    disabled={!installState}
-                    onValueChange={setLga}
-                  >
-                    <SelectTrigger
-                      id="install-lga"
-                      aria-label="Local Government Area"
-                    >
-                      <SelectValue placeholder="Select local government area" />
-                    </SelectTrigger>
-                    <SelectContent className="max-h-72">
-                      {lgaOptions.map(option => (
-                        <SelectItem
-                          key={option}
-                          value={option}
-                        >
-                          {option}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                <FormField
+                  control={form.control}
+                  name="city"
+                  render={({
+                    field, fieldState,
+                  }) => (
+                    <FormItem className="space-y-1.5">
+                      <FormLabel>City/Town</FormLabel>
+                      <FormControl>
+                        <TownCombobox
+                          label="City or town"
+                          value={field.value ?? ""}
+                          onChange={field.onChange}
+                          onBlur={field.onBlur}
+                          options={townOptions}
+                          disabled={!watched.lga}
+                          invalid={Boolean(fieldState.error)}
+                          placeholder={watched.lga ? "Search or type your town" : "Select an LGA first"}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
               </div>
             </div>
 

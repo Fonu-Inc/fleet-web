@@ -4620,6 +4620,8 @@ export type OnboardingApplication = {
     businessEmail: string
     organizationPhone: string
     streetAddress: string
+    /** Null on applications saved before the LGA had its own field. */
+    lga?: string | null
     city: string
     state: string
   }
@@ -4670,6 +4672,9 @@ export type OnboardingApplicationDetails = {
   contactLastName?: string
   contactRole?: string
   streetAddress: string
+  /** An LGA of `state`. */
+  lga?: string
+  /** Town or area: any place name, listed or typed. */
   city: string
   state: string
   m2mPlanCode?: string
@@ -4930,6 +4935,9 @@ export type ScheduleOnboardingInstallationPayload = {
     /** Both or neither; inside Nigeria. */
     addressLatitude?: number
     addressLongitude?: number
+    /** An LGA of `state`. */
+    lga?: string
+    /** Town or area: any place name, listed or typed. */
     city: string
     /** A Nigerian state or FCT. */
     state: string

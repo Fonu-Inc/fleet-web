@@ -4,6 +4,7 @@ import type { UseFormReturn } from "react-hook-form";
 import type { BusinessDetailsValues } from "@/features/apply/utils/applySchemas";
 
 import { CITIES_BY_STATE } from "@truckmoov/api/auth";
+import { townsFor } from "@truckmoov/app-core/address/nigeriaTowns";
 import {
   indemnityNameMatches,
   indemnitySignerFor,
@@ -53,6 +54,7 @@ import { AddressField } from "@/features/apply/components/ui/AddressField";
 import { ApplicationSaveButton } from "@/features/apply/components/ui/ApplicationSaveButton";
 import { IndemnityDialog } from "@/features/apply/components/ui/IndemnityDialog";
 import { TelecomMasterSection } from "@/features/apply/components/ui/TelecomMasterSection";
+import { TownCombobox } from "@/features/apply/components/ui/TownCombobox";
 import { useApplyDraftStore } from "@/features/apply/stores/applyDraftStore";
 import {
   NIGERIAN_STATES,
@@ -155,13 +157,6 @@ export function BusinessDetailsStep({
   }
 
   function handleValid(values: BusinessDetailsValues) {
-    if (!(CITIES_BY_STATE[values.state] ?? []).includes(values.city)) {
-      form.setError(
-        "city",
-        { message: "Select your city." },
-      );
-      return;
-    }
     // A taken company email opens the design's "You already have a Fleet Pro account" dialog.
     if (emailTaken) {
       setExistingAccountOpen(true);
@@ -225,7 +220,8 @@ export function BusinessDetailsStep({
   );
 
   const selectedState = form.watch("state");
-  const cities = CITIES_BY_STATE[selectedState] ?? [];
+  const selectedLga = form.watch("lga");
+  const lgas = CITIES_BY_STATE[selectedState] ?? [];
 
   const stateField = (
     <FormField
@@ -244,7 +240,11 @@ export function BusinessDetailsStep({
             value={input.value ?? ""}
             onValueChange={(value) => {
               input.onChange(value);
-              // A city belongs to one state: changing the state clears it.
+              // An LGA and a town belong to one state: changing the state clears them.
+              form.setValue(
+                "lga",
+                "",
+              );
               form.setValue(
                 "city",
                 "",
@@ -273,40 +273,79 @@ export function BusinessDetailsStep({
     />
   );
 
-  const cityField = (
+  const lgaField = (
     <FormField
-      key="city"
+      key="lga"
       control={form.control}
-      name="city"
+      name="lga"
       render={({ field: input }) => (
         <FormItem className="space-y-1.5">
           <FormLabel
             className="text-sm"
             required
           >
-            City
+            LGA
           </FormLabel>
           <Select
-            value={cities.includes(input.value) ? input.value : ""}
+            value={lgas.includes(input.value) ? input.value : ""}
             disabled={!selectedState}
-            onValueChange={input.onChange}
+            onValueChange={(value) => {
+              input.onChange(value);
+              form.setValue(
+                "city",
+                "",
+              );
+            }}
           >
             <FormControl>
-              <SelectTrigger aria-label="City">
-                <SelectValue placeholder={selectedState ? "Select city" : "Select a state first"} />
+              <SelectTrigger aria-label="Local Government Area">
+                <SelectValue placeholder={selectedState ? "Select LGA" : "Select a state first"} />
               </SelectTrigger>
             </FormControl>
             <SelectContent className="max-h-72">
-              {cities.map(city => (
+              {lgas.map(lga => (
                 <SelectItem
-                  key={city}
-                  value={city}
+                  key={lga}
+                  value={lga}
                 >
-                  {city}
+                  {lga}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  );
+
+  const townField = (label: string, options: readonly string[], ready: boolean, waitingPlaceholder: string) => (
+    <FormField
+      key="city"
+      control={form.control}
+      name="city"
+      render={({
+        field: input, fieldState,
+      }) => (
+        <FormItem className="space-y-1.5">
+          <FormLabel
+            className="text-sm"
+            required
+          >
+            {label}
+          </FormLabel>
+          <FormControl>
+            <TownCombobox
+              label={label}
+              value={input.value ?? ""}
+              onChange={input.onChange}
+              onBlur={input.onBlur}
+              options={options}
+              disabled={!ready}
+              invalid={Boolean(fieldState.error)}
+              placeholder={ready ? "Search or type your town" : waitingPlaceholder}
+            />
+          </FormControl>
           <FormMessage />
         </FormItem>
       )}
@@ -372,7 +411,16 @@ export function BusinessDetailsStep({
                       className="sm:col-span-2"
                     />,
                     stateField,
-                    cityField,
+                    lgaField,
+                    townField(
+                      "City/Town",
+                      townsFor(
+                        selectedState,
+                        selectedLga,
+                      ),
+                      Boolean(selectedLga),
+                      "Select an LGA first",
+                    ),
                   ]
                 : [
                     field(
@@ -427,7 +475,12 @@ export function BusinessDetailsStep({
                       key="city"
                       className="sm:col-span-3"
                     >
-                      {cityField}
+                      {townField(
+                        "City",
+                        townsFor(selectedState),
+                        Boolean(selectedState),
+                        "Select a state first",
+                      )}
                     </div>,
                   ]}
             </div>

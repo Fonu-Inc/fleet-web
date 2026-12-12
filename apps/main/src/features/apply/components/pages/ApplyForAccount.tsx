@@ -891,6 +891,7 @@ export default function ApplyForAccount() {
               defaults={{
                 streetAddress: form.getValues("streetAddress"),
                 addressVerification: form.getValues("addressVerification"),
+                lga: form.getValues("lga"),
                 city: form.getValues("city"),
                 state: form.getValues("state"),
                 contactName: form.getValues("contactName") || undefined,

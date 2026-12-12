@@ -7,6 +7,7 @@ import {
   Envelope, FileText,
 } from "@phosphor-icons/react/dist/ssr";
 import { CITIES_BY_STATE } from "@truckmoov/api/auth";
+import { townsFor } from "@truckmoov/app-core/address/nigeriaTowns";
 import {
   indemnityNameMatches,
   indemnitySignerFor,
@@ -26,6 +27,7 @@ import {
 import { SubDialog } from "@/features/get-started/components/SubDialog";
 import { SubscriptionPlanSection } from "@/features/get-started/components/SubscriptionPlanSection";
 import { TelecomMasterSection } from "@/features/get-started/components/TelecomMasterSection";
+import { TownCombobox } from "@/features/get-started/components/TownCombobox";
 import { useEmailAvailability } from "@/features/get-started/hooks/useEmailAvailability";
 import {
   NIGERIAN_STATES,
@@ -131,13 +133,6 @@ export function BusinessDetailsStep({
   }
 
   function handleValid(values: BusinessDetailsValues) {
-    if (!(CITIES_BY_STATE[values.state] ?? []).includes(values.city)) {
-      form.setError(
-        "city",
-        { message: "Select your city." },
-      );
-      return;
-    }
     // A taken company email opens the design's "You already have a Fleet Pro account" dialog.
     if (emailTaken) {
       setExistingAccountOpen(true);
@@ -251,9 +246,45 @@ export function BusinessDetailsStep({
     control: form.control,
     name: "businessEmail",
   });
-  const cities = CITIES_BY_STATE[selectedState] ?? [];
+  const selectedLga = useWatch({
+    control: form.control,
+    name: "lga",
+  });
+  const lgas = CITIES_BY_STATE[selectedState] ?? [];
 
-  const selectField = (name: "state" | "city", label: string, options: readonly string[], placeholder: string, className = "col-span-2 gap-1.5 sm:col-span-1") => (
+  const townField = (label: string, options: readonly string[], ready: boolean, waitingPlaceholder: string, className = "col-span-2 gap-1.5 sm:col-span-1") => (
+    <FormField
+      control={form.control}
+      name="city"
+      render={({
+        field, fieldState,
+      }) => (
+        <FormItem className={className}>
+          <FormLabel
+            className={LABEL_CLASS}
+            required
+          >
+            {label}
+          </FormLabel>
+          <FormControl>
+            <TownCombobox
+              label={label}
+              value={field.value ?? ""}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+              options={options}
+              disabled={!ready}
+              invalid={Boolean(fieldState.error)}
+              placeholder={ready ? "Search or type your town" : waitingPlaceholder}
+            />
+          </FormControl>
+          <FormMessage className="text-xs" />
+        </FormItem>
+      )}
+    />
+  );
+
+  const selectField = (name: "state" | "lga", label: string, options: readonly string[], placeholder: string, className = "col-span-2 gap-1.5 sm:col-span-1") => (
     <FormField
       control={form.control}
       name={name}
@@ -269,17 +300,21 @@ export function BusinessDetailsStep({
             <select
               aria-label={label}
               value={field.value ?? ""}
-              disabled={name === "city" && !selectedState}
+              disabled={name === "lga" && !selectedState}
               onBlur={field.onBlur}
               onChange={(event) => {
                 field.onChange(event.target.value);
-                // A city belongs to one state: changing the state clears it.
+                // An LGA belongs to one state and a listed town to one LGA: a change clears what hangs off it.
                 if (name === "state") {
                   form.setValue(
-                    "city",
+                    "lga",
                     "",
                   );
                 }
+                form.setValue(
+                  "city",
+                  "",
+                );
               }}
               className={cn(
                 FIELD_CLASS,
@@ -374,10 +409,19 @@ export function BusinessDetailsStep({
                       "Select state",
                     )}
                     {selectField(
-                      "city",
-                      "City",
-                      cities,
-                      selectedState ? "Select city" : "Select a state first",
+                      "lga",
+                      "LGA",
+                      lgas,
+                      selectedState ? "Select LGA" : "Select a state first",
+                    )}
+                    {townField(
+                      "City/Town",
+                      townsFor(
+                        selectedState,
+                        selectedLga,
+                      ),
+                      Boolean(selectedLga),
+                      "Select an LGA first",
                     )}
                   </div>
                 </section>
@@ -444,11 +488,11 @@ export function BusinessDetailsStep({
                       "Select state",
                       HALF_CLASS,
                     )}
-                    {selectField(
-                      "city",
+                    {townField(
                       "City",
-                      cities,
-                      selectedState ? "Select city" : "Select a state first",
+                      townsFor(selectedState),
+                      Boolean(selectedState),
+                      "Select a state first",
                       HALF_CLASS,
                     )}
                   </div>

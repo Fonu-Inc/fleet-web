@@ -20,6 +20,7 @@ import type {
 import type { ApplicantCustomerType } from "@truckmoov/app-core/apply/applyTypes";
 import type { AddressVerification } from "@/features/apply/utils/addressVerification";
 
+import { CITIES_BY_STATE } from "@truckmoov/api/auth";
 import { MAX_DOCUMENT_BYTES } from "@truckmoov/app-core/apply/applyTypes";
 
 import * as z from "zod";
@@ -132,6 +133,34 @@ function refineAddressVerified(
 
 const NG_PHONE = /^(?:\+234|234|0)[789][01]\d{8}$/;
 
+/** A town or area: listed or typed, so any place name. */
+function townField(required: string) {
+  return z.string().trim().min(
+    2,
+    required,
+  ).max(
+    80,
+    "City or town is too long.",
+  ).refine(
+    v => /\p{L}/u.test(v),
+    "City or town must contain letters.",
+  );
+}
+
+/** An LGA left blank is checked by its own field rule; a filled one must belong to the state. */
+function refineLga(values: {
+  state?: string;
+  lga?: string;
+}, ctx: z.RefinementCtx) {
+  if (values.lga && !(CITIES_BY_STATE[values.state ?? ""] ?? []).includes(values.lga)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["lga"],
+      message: "Select an LGA of the chosen state.",
+    });
+  }
+}
+
 const phoneField = z
   .string()
   .trim()
@@ -215,10 +244,9 @@ const businessDetailsBase = z.object({
     "Address must contain letters.",
   ),
   addressVerification: addressVerificationField,
-  city: z.string().trim().min(
-    2,
-    "Enter your city.",
-  ),
+  /** Enterprise only: the owner-operator form has no LGA. */
+  lga: z.string().trim().default(""),
+  city: townField("Enter your city or town."),
   state: stateField,
   /**
    * Optional server-side, but automated approval cannot run without them (TRU-FE-11):
@@ -256,8 +284,18 @@ export type BusinessDetailsValues = z.infer<typeof businessDetailsBase>;
  */
 export function businessDetailsSchemaFor(customerType: "enterprise" | "owner_operator") {
   if (customerType === "enterprise") {
-    return businessDetailsBase.extend({ contactName: personNameField }).superRefine((values, ctx) => {
+    return businessDetailsBase.extend({
+      contactName: personNameField,
+      lga: z.string().trim().min(
+        1,
+        "Select your LGA.",
+      ),
+    }).superRefine((values, ctx) => {
       refineAddressVerified(
+        values,
+        ctx,
+      );
+      refineLga(
         values,
         ctx,
       );
@@ -323,6 +361,7 @@ export const EMPTY_BUSINESS_DETAILS: BusinessDetailsValues = {
   lastName: "",
   streetAddress: "",
   addressVerification: null,
+  lga: "",
   city: "",
   state: "",
   rcNumber: "",
@@ -364,6 +403,7 @@ export function detailsToPayload(
     contactMiddleName: enterprise ? undefined : optional(values.middleName),
     contactLastName: enterprise ? undefined : values.lastName.trim(),
     streetAddress: values.streetAddress.trim(),
+    lga: enterprise ? optional(values.lga) : undefined,
     city: values.city.trim(),
     state: values.state,
     m2mPlanCode: optional(m2mPlanCode),
@@ -396,6 +436,8 @@ export function applicationToDetails(app: OnboardingApplication): BusinessDetail
     streetAddress: app.organization.streetAddress,
     // Saved addresses were checked before saving: going back or reloading must not ask again.
     addressVerification: savedAddressVerification(app.organization.streetAddress),
+    // Before the LGA had its own field, the city held it.
+    lga: app.organization.lga ?? ((CITIES_BY_STATE[app.organization.state] ?? []).includes(app.organization.city) ? app.organization.city : ""),
     city: app.organization.city,
     state: app.organization.state as BusinessDetailsValues["state"],
     rcNumber: app.registry.rcNumber ?? "",
@@ -416,6 +458,7 @@ export const SERVER_FIELD_TO_FORM_FIELD: Record<string, keyof BusinessDetailsVal
   organizationPhone: "phoneNumber",
   contactFullName: "contactName",
   streetAddress: "streetAddress",
+  lga: "lga",
   city: "city",
   state: "state",
   rcNumber: "rcNumber",
@@ -681,10 +724,11 @@ export const installationSchema = z.object({
     "Address must contain letters.",
   ),
   addressVerification: addressVerificationField,
-  city: z.string().trim().min(
-    2,
-    "Enter the city.",
+  lga: z.string().trim().min(
+    1,
+    "Select the LGA.",
   ),
+  city: townField("Enter the city or town."),
   state: stateField,
   date: z.string()
     .min(
@@ -709,7 +753,16 @@ export const installationSchema = z.object({
   contactName: personNameField,
   contactPhone: phoneField,
   notes: z.string().trim().optional(),
-}).superRefine(refineAddressVerified);
+}).superRefine((values, ctx) => {
+  refineAddressVerified(
+    values,
+    ctx,
+  );
+  refineLga(
+    values,
+    ctx,
+  );
+});
 
 export type InstallationValues = z.infer<typeof installationSchema>;
 
