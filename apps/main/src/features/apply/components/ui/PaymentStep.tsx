@@ -454,8 +454,14 @@ export function PaymentStep({
         <div className="mt-4 rounded-xl border border-border/60 bg-muted/20 p-4">
           <p className="text-sm font-medium text-foreground/80">{subscriptionSummary(orderCycle)}</p>
           <div className="mt-2 flex flex-wrap items-baseline gap-x-6 gap-y-1">
-            <p className="text-lg font-semibold text-foreground">{`${formatCurrency(order.perDeviceNgn)} per device per ${cycleUnit}`}</p>
-            <p className="text-lg font-semibold text-foreground">{`${formatCurrency(order.installationPerDeviceNgn)} installation per device`}</p>
+            <p className="text-lg font-semibold text-foreground">
+              {`${formatCurrency(order.perDeviceNgn)}/${cycleUnit === "year" ? "yr" : "mo"}`}
+              <span className="ml-1.5 text-sm font-normal text-foreground/70">per device</span>
+            </p>
+            <p className="text-lg font-semibold text-foreground">
+              {formatCurrency(order.installationPerDeviceNgn)}
+              <span className="ml-1.5 text-sm font-normal text-foreground/70">installation per device</span>
+            </p>
           </div>
           <p className="mt-3 flex items-start gap-2 text-sm text-foreground/80">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
