@@ -155,7 +155,12 @@ export function DocumentsStep({
     return application.documents.find(item => item.documentType === slot.document.type);
   }
 
-  const uploadedCount = slots.filter(slot => filed(slot)).length;
+  // An ID card refused by the identity check stays on file as rejected until it is replaced.
+  const counts = (slot: Slot) => {
+    const document = filed(slot);
+    return Boolean(document) && !(slot.document.type === "identification_card" && document?.status === "rejected");
+  };
+  const uploadedCount = slots.filter(counts).length;
   const total = slots.length;
   const allPresent = total > 0 && uploadedCount === total;
 
@@ -374,6 +379,7 @@ function DocumentRow({
     setDragging,
   ] = useState(false);
   const present = Boolean(document);
+  const accepted = present && document?.status !== "rejected";
 
   return (
     <div
@@ -403,10 +409,10 @@ function DocumentRow({
           <div
             className={cn(
               "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-semibold",
-              present ? "bg-success/15 text-success" : "bg-muted text-muted-foreground",
+              accepted ? "bg-success/15 text-success" : "bg-muted text-muted-foreground",
             )}
           >
-            {present ? <CheckCircle2 className="h-4 w-4" /> : index}
+            {accepted ? <CheckCircle2 className="h-4 w-4" /> : index}
           </div>
           <div className="min-w-0">
             <p className="text-sm font-medium text-foreground">{label}</p>
@@ -467,7 +473,7 @@ function DocumentRow({
             {document?.rejectionReason && (
               <p className="mt-1 text-xs text-destructive">{document.rejectionReason}</p>
             )}
-            {error && (
+            {error && error !== document?.rejectionReason && (
               <p className="mt-1.5 flex items-center gap-1.5 text-xs text-destructive">
                 <AlertCircle className="h-3.5 w-3.5" />
                 {error}

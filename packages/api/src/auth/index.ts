@@ -3350,7 +3350,14 @@ function applicationMutation<TVars extends { id: string }, TRes extends Onboardi
 }
 
 export const useUpdateOnboardingApplication = applicationMutation(updateOnboardingApplication)
-export const useUploadOnboardingApplicationDocument = applicationMutation(uploadOnboardingApplicationDocument)
+// A refused ID card is kept on the application as rejected, so a failure reloads it too.
+export function useUploadOnboardingApplicationDocument() {
+  return useMutation({
+    mutationFn: uploadOnboardingApplicationDocument,
+    onSuccess: (res, variables) => writeOnboardingApplication(variables.id, res),
+    onError: (_error, variables) => queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.onboardingApplication(variables.id) }),
+  })
+}
 export const useDeleteOnboardingApplicationDocument = applicationMutation(deleteOnboardingApplicationDocument)
 export const useVerifyOnboardingApplicationEmail = applicationMutation(verifyOnboardingApplicationEmail)
 export const useVerifyOnboardingApplicationPhone = applicationMutation(verifyOnboardingApplicationPhone)
