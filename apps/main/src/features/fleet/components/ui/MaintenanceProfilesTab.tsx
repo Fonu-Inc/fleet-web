@@ -562,7 +562,7 @@ export function MaintenanceProfilesTab() {
                 className="pl-10 pr-10 bg-card/50 border-border/50"
               />
               {profilesQuery.isFetching && !profilesQuery.isPending && (
-                <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+                <Loader2 className="absolute right-3 inset-y-0 my-auto h-4 w-4 animate-spin text-muted-foreground" />
               )}
             </div>
             <Select

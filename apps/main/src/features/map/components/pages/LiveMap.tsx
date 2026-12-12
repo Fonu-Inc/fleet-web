@@ -896,7 +896,7 @@ export default function LiveMap() {
                     }}
                   />
                   {search && searchQuery.isFetching && (
-                    <Loader2 className="absolute right-2.5 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
+                    <Loader2 className="absolute right-2.5 inset-y-0 my-auto h-4 w-4 animate-spin text-muted-foreground" />
                   )}
                 </div>
                 <Select
