@@ -26,6 +26,7 @@ import {
 } from "react";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
+import { DeviceRequestsEditor } from "@/features/apply/components/ui/DeviceRequestsEditor";
 import { StockGateCard } from "@/features/apply/components/ui/StockGateCard";
 import { StockShortfallCard } from "@/features/apply/components/ui/StockShortfallCard";
 import { useApplyDraftStore } from "@/features/apply/stores/applyDraftStore";
@@ -138,6 +139,10 @@ export function PaymentStep({
     editingAlternatives,
     setEditingAlternatives,
   ] = useState(false);
+  const [
+    editingDevices,
+    setEditingDevices,
+  ] = useState(false);
   const order = review?.order ?? orderData?.order;
   const billingCycle = useApplyDraftStore(state => state.licence.billingCycle) ?? "monthly";
   const payable = review ? review.order.deviceCount > 0 && !review.short : orderData?.payable === true;
@@ -148,7 +153,7 @@ export function PaymentStep({
       selections={stockReview.selections}
       onSelectionsChange={stockReview.setSelections}
       onEditingChange={setEditingAlternatives}
-      onEditFleet={onEditFleet}
+      onEditFleet={() => setEditingDevices(true)}
     />
   ) : null;
   const shortfallQuery = useQuery({
@@ -397,6 +402,14 @@ export function PaymentStep({
           className="rounded-xl border border-border/60 bg-muted/30 p-4 text-sm text-foreground"
         >
           Your payment was refunded to your wallet. Pick devices again to continue.
+          {" "}
+          <button
+            type="button"
+            className="font-medium text-primary underline"
+            onClick={() => setEditingDevices(true)}
+          >
+            Pick devices again
+          </button>
         </p>
       )}
       {shortfall && (
@@ -556,6 +569,11 @@ export function PaymentStep({
         </p>
       )}
       {payError && <p className="text-sm text-destructive">{payError}</p>}
+      <DeviceRequestsEditor
+        applicationId={applicationId}
+        open={editingDevices}
+        onOpenChange={setEditingDevices}
+      />
 
     </div>
   );
