@@ -1,4 +1,5 @@
 import { ErrorBoundary } from "@truckmoov/reusables/components/ErrorBoundary";
+import { FeaturesLoadError } from "@truckmoov/reusables/components/feature/FeaturesLoadError";
 import NotFound from "@truckmoov/reusables/components/pages/NotFound";
 import {
   useFeatures, useFeaturesLiveUpdates,
@@ -39,9 +40,21 @@ export function DashboardLayout() {
   const entry = matchNavEntry(pathname);
   useFeaturesLiveUpdates();
   const {
-    isEnabled, isLoading: featuresLoading,
+    features, isEnabled, isError: featuresFailed, isFetching: featuresFetching, refetch: refetchFeatures,
   } = useFeatures();
   const featureOff = !featureKeysFor(pathname).every(isEnabled);
+  const content = !features
+    ? featuresFailed
+      ? (
+          <FeaturesLoadError
+            onRetry={refetchFeatures}
+            retrying={featuresFetching}
+          />
+        )
+      : null
+    : featureOff
+      ? <NotFound />
+      : <OnboardingRouteGate><Outlet /></OnboardingRouteGate>;
 
   return (
     <div className="min-h-screen bg-background">
@@ -80,9 +93,7 @@ export function DashboardLayout() {
         >
           {/* Keyed so a crash on one page doesn't follow you to the next. */}
           <ErrorBoundary key={pathname}>
-            {featureOff
-              ? <NotFound />
-              : featuresLoading ? null : <OnboardingRouteGate><Outlet /></OnboardingRouteGate>}
+            {content}
           </ErrorBoundary>
         </main>
       </div>

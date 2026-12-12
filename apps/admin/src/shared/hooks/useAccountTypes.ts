@@ -16,9 +16,10 @@ export function useAccountTypes() {
         /[\s-]+/g,
         "_",
       );
-      if (!roots || (key !== "enterprise" && key !== "owner_operator"))
+      if (key !== "enterprise" && key !== "owner_operator")
         return true;
-      return roots[key] !== false;
+      // Fails closed: both types stay hidden until the root state is known.
+      return roots?.[key] === true;
     },
     [roots],
   );

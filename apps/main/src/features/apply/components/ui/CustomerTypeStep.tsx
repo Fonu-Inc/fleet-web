@@ -66,7 +66,7 @@ export function CustomerTypeStep({
     setSelection,
   ] = useState<ApplicantCustomerType | null>(value);
   const featuresQuery = useQuery(getPublicFeaturesQueryOptions());
-  const options = OPTIONS.filter(option => featuresQuery.data?.data?.[option.id] !== false);
+  const options = OPTIONS.filter(option => featuresQuery.data?.data?.[option.id] === true);
   const chosen = options.some(option => option.id === selection) ? selection : null;
 
   function handleContinue() {
@@ -86,6 +86,16 @@ export function CustomerTypeStep({
         <p className="text-sm text-muted-foreground">
           We're not taking new applications at the moment. Please check back soon.
         </p>
+        {featuresQuery.isError && (
+          <Button
+            variant="outline"
+            className="mt-4"
+            disabled={featuresQuery.isFetching}
+            onClick={() => void featuresQuery.refetch()}
+          >
+            Retry
+          </Button>
+        )}
       </div>
     );
   }

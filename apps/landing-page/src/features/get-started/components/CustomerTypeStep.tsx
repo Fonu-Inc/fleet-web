@@ -31,7 +31,7 @@ export function CustomerTypeStep({
   ] = useState<ApplicantCustomerType | null>(value);
   const featuresQuery = useQuery(getPublicFeaturesQueryOptions());
   const roots = featuresQuery.data?.data;
-  const types = CUSTOMER_TYPES.filter(type => roots?.[type.id] !== false);
+  const types = CUSTOMER_TYPES.filter(type => roots?.[type.id] === true);
   const selected = types.find(type => type.id === selection);
 
   if (featuresQuery.isLoading)
@@ -43,6 +43,15 @@ export function CustomerTypeStep({
         <DialogFooter
           onBack={onBack}
           backMuted
+          {...(featuresQuery.isError
+            ? {
+                continueLabel: "Retry",
+                continueArrow: false,
+                continueLoading: featuresQuery.isFetching,
+                continueLoadingLabel: "Checking…",
+                onContinue: () => void featuresQuery.refetch(),
+              }
+            : {})}
         />
       )}
       >

@@ -9,7 +9,10 @@ export type FeaturesState = {
   features: ReadonlySet<string> | null;
   organizationType: string | null;
   isLoading: boolean;
-  /** Unknown (loading or failed) counts as on: the backend still refuses a switched-off feature. */
+  isError: boolean;
+  isFetching: boolean;
+  refetch: () => void;
+  /** Fails closed: a keyed feature is off until the list says otherwise. */
   isEnabled: (key: string | null | undefined) => boolean;
 };
 
@@ -22,13 +25,16 @@ export function useFeatures(): FeaturesState {
   const list = query.data?.data?.features;
   const features = useMemo(() => (list ? new Set(list) : null), [list]);
   const isEnabled = useCallback(
-    (key: string | null | undefined) => !key || !features || features.has(key),
+    (key: string | null | undefined) => !key || (!!features && features.has(key)),
     [features],
   );
   return {
     features,
     organizationType: query.data?.data?.organizationType ?? null,
     isLoading: signedIn && query.isLoading,
+    isError: query.isError,
+    isFetching: query.isFetching,
+    refetch: () => void query.refetch(),
     isEnabled,
   };
 }

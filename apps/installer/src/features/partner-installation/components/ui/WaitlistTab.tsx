@@ -218,7 +218,7 @@ export function WaitlistTab() {
                     value: "owner_operator" as const,
                     label: "Owner-Operator",
                   },
-                ].filter(o => accountTypes?.[o.value] !== false),
+                ].filter(o => accountTypes?.[o.value] === true),
               },
               {
                 key: "wstatus",

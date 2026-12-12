@@ -1,5 +1,8 @@
 import { ErrorBoundary } from "@truckmoov/reusables/components/ErrorBoundary";
-import { useFeaturesLiveUpdates } from "@truckmoov/reusables/hooks/useFeatures";
+import { FeaturesLoadError } from "@truckmoov/reusables/components/feature/FeaturesLoadError";
+import {
+  useFeatures, useFeaturesLiveUpdates,
+} from "@truckmoov/reusables/hooks/useFeatures";
 import {
   useMemo,
   useState,
@@ -39,6 +42,7 @@ export function DashboardLayout() {
   const navigating = useNavigation().state !== "idle";
   const entry = matchNavEntry(pathname);
   useFeaturesLiveUpdates();
+  const features = useFeatures();
   // The heading's action slot. Pages portal buttons into it via <PageActions>.
   const [
     actionsTarget,
@@ -96,10 +100,19 @@ export function DashboardLayout() {
           <ErrorBoundary>
             <PageTitleContext.Provider value={titleContext}>
               <PageActionsContext.Provider value={actionsContext}>
-                <OnboardingRouteGate>
-                  {showAutoTitle && <PageTitle />}
-                  <Outlet />
-                </OnboardingRouteGate>
+                {features.features
+                  ? (
+                      <OnboardingRouteGate>
+                        {showAutoTitle && <PageTitle />}
+                        <Outlet />
+                      </OnboardingRouteGate>
+                    )
+                  : features.isError && (
+                    <FeaturesLoadError
+                      onRetry={features.refetch}
+                      retrying={features.isFetching}
+                    />
+                  )}
               </PageActionsContext.Provider>
             </PageTitleContext.Provider>
           </ErrorBoundary>
