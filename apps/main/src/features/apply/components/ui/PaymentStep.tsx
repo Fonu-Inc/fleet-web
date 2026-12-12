@@ -157,10 +157,13 @@ export function PaymentStep({
       applicationId,
     ],
     queryFn: () => getApplicationStockShortfall(applicationId),
-    enabled: payment?.status === "paid",
+    enabled: payment?.status === "paid" || payment?.status === "refunded",
     retry: false,
   });
   const shortfall = payment?.status === "paid" ? shortfallQuery.data ?? null : null;
+  const refundedToWallet = payment?.status === "refunded"
+    && !!shortfallQuery.data?.shortfalls.length
+    && shortfallQuery.data.shortfalls.every(item => item.status === "refunded");
   const choosingShortfall = shortfall?.open === true;
 
   // Ask the provider directly in case its webhook is late, then every so often until the window ends.
@@ -388,6 +391,14 @@ export function PaymentStep({
         </p>
       </div>
 
+      {refundedToWallet && (
+        <p
+          role="status"
+          className="rounded-xl border border-border/60 bg-muted/30 p-4 text-sm text-foreground"
+        >
+          Your payment was refunded to your wallet. Pick devices again to continue.
+        </p>
+      )}
       {shortfall && (
         <StockShortfallCard
           applicationId={applicationId}
