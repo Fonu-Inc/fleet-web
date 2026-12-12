@@ -200,9 +200,10 @@ export function KycReviewDialog({
   });
   const installerQuery = useQuery({
     ...adminInstallerKycQueryOptions(submission?.id ?? ""),
-    enabled: !!submission && !isPartner,
+    enabled: submission?.type === "Installer",
   });
-  if (!submission)
+  // Only partners and installers have this KYC; an owner operator has its own dialog.
+  if (!submission || (submission.type !== "Device Partner" && submission.type !== "Installer"))
     return null;
 
   const { type } = submission;

@@ -87,6 +87,8 @@ const TAB_COPY: Record<Tab, {
   },
 };
 
+const attemptsLabel = (count: number) => `${count} ${count === 1 ? "attempt" : "attempts"}`;
+
 const SUBJECT_FILTER: Record<string, AdminKycQuery["subjectType"] | null> = {
   "Device Partner": "partner",
   "Installer": "installer",
@@ -166,7 +168,11 @@ function SubmissionTable({
           </span>
           <div>
             <p className="font-medium">{r.name}</p>
-            <p className="text-xs text-muted-foreground">{r.company ?? "-"}</p>
+            <p className="text-xs text-muted-foreground">
+              {r.ownerOperator
+                ? `${r.company ?? "-"} · ${attemptsLabel(r.ownerOperator.attemptCount)}`
+                : r.company ?? "-"}
+            </p>
           </div>
         </div>
       ),
@@ -257,6 +263,9 @@ function SubmissionTable({
               },
               {
                 header: "Date Submitted", accessor: submitted,
+              },
+              {
+                header: "ID Card Attempts", accessor: r => (r.ownerOperator ? String(r.ownerOperator.attemptCount) : "-"),
               },
               {
                 header: "Status", accessor: r => kycStatusLabel(
@@ -421,7 +430,7 @@ export default function KycReviewPage() {
         <TabsContent value="open">{table("open")}</TabsContent>
         <TabsContent value="completed">{table("completed")}</TabsContent>
       </Tabs>
-      {viewed && viewed.key === view && viewed.type === "Owner Operator"
+      {viewed && viewed.key === view && (viewed.type === "Owner Operator" || viewed.ownerOperator)
         ? (
             <OwnerOperatorKycDialog
               submission={viewed}

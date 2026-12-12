@@ -11,7 +11,7 @@ export const SUBMITTER_TYPES: KycSubmitterType[] = [
   "Owner Operator",
 ];
 
-/** One KYC on the review page: a device partner's or an installer's. */
+/** One KYC on the review page: a device partner's, an installer's, or an owner operator's ID card checks. */
 export type KycSubmission = {
   /** `${type}:${id}`, the `?view=` value, as the design spells it. */
   key: string;
@@ -50,8 +50,15 @@ export const kycStatusLabel = (status: KycStatus, failed = false) => (failed ? "
 
 export const submissionKey = (type: KycSubmitterType, id: string) => `${type}:${id}`;
 
+/** An owner-operator row is known by its ID card checks too, so it never falls into the partner dialog. */
+function submitterType(item: AdminKycSubmission): KycSubmitterType {
+  if (item.subjectType === "owner_operator" || item.ownerOperator)
+    return "Owner Operator";
+  return SUBJECT_TYPE[item.subjectType] ?? "Device Partner";
+}
+
 export function toSubmission(item: AdminKycSubmission): KycSubmission {
-  const type = SUBJECT_TYPE[item.subjectType];
+  const type = submitterType(item);
   return {
     key: submissionKey(
       type,
@@ -59,8 +66,8 @@ export function toSubmission(item: AdminKycSubmission): KycSubmission {
     ),
     id: item.subjectId,
     type,
-    name: item.name,
-    company: item.partner?.companyName ?? null,
+    name: item.name || "-",
+    company: item.partner?.companyName ?? item.ownerOperator?.applicationReference ?? null,
     email: item.email,
     phone: item.phone,
     status: item.status,
@@ -98,10 +105,11 @@ export const PARTNER_DOCUMENTS = [
 export const INSTALLER_DOCUMENTS = ["id_copy"];
 
 export const ID_TYPE_LABEL: Record<string, string> = {
-  nin: "National Identification Number (NIN)",
+  nin: "National Identity (NIN)",
   drivers_licence: "Driver's Licence",
   international_passport: "International Passport",
-  voters_card: "Voter's Card",
+  passport: "International Passport",
+  voters_card: "Permanent Voter's Card",
 };
 
 export const text = (v: unknown) => (typeof v === "string" && v.trim() ? v : "-");

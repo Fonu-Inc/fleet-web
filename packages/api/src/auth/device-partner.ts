@@ -74,13 +74,21 @@ export type OwnerOperatorIdCheckReason =
   | "name_mismatch"
   | "registry_mismatch"
   | "registry_not_found"
-  | "provider_unavailable";
+  | "provider_unavailable"
+  | "registry_unsupported";
 
-/** Why an owner operator's ID card upload failed the onboarding checks. */
-export type OwnerOperatorIdCheck = {
-  applicationId: string;
-  applicationReference: string;
+export type OwnerOperatorIdCheckStep = {
+  step: "ocr" | "name_match" | "registry";
+  verdict: "passed" | "failed" | "unavailable";
+  summary: string;
+  provider: string | null;
+};
+
+/** One ID card upload and what the checks made of it. `review`: no registry checks the type, an admin decides. */
+export type OwnerOperatorIdCheckAttempt = {
+  id: string;
   documentId: string;
+  outcome: "passed" | "failed" | "review";
   reason: OwnerOperatorIdCheckReason | null;
   reasonLabel: string | null;
   summary: string;
@@ -91,7 +99,22 @@ export type OwnerOperatorIdCheck = {
   cardName: string | null;
   registryName: string | null;
   provider: string | null;
-  steps: { step: "ocr" | "name_match" | "registry"; verdict: "passed" | "failed" | "unavailable"; summary: string; provider: string | null }[];
+  steps: OwnerOperatorIdCheckStep[];
+  /** False for uploads from before each attempt's file was kept. */
+  hasFile: boolean;
+  verifiedBy: { id: string; email: string } | null;
+  verifiedAt: string | null;
+  createdAt: string;
+};
+
+/** An owner operator's ID card checks: the latest attempt's fields, with every attempt newest first. */
+export type OwnerOperatorIdCheck = OwnerOperatorIdCheckAttempt & {
+  applicationId: string;
+  applicationReference: string;
+  /** The attempt "Mark as Verified" applies to. */
+  latestCheckId: string;
+  attemptCount: number;
+  attempts: OwnerOperatorIdCheckAttempt[];
 };
 
 /** One row of GET /auth/system/device-partners/kyc: submitted KYC only. */
@@ -461,6 +484,7 @@ export const adminPartnerRequests = {
   installerKycDocumentLink: ({ installerId, type }: { installerId: string; type: string }) =>
     get<{ url: string }>(`${A}/installers/${id(installerId)}/kyc/documents/${id(type)}`),
   verifyOwnerOperatorIdCheck: (checkId: string) => post<AdminKycSubmission>(`${A}/kyc/owner-operators/${id(checkId)}/verify`),
+  ownerOperatorIdCheckFile: (checkId: string) => get<{ url: string }>(`${A}/kyc/owner-operators/checks/${id(checkId)}/file`),
   decideInstallerKyc: ({ installerId, approve, reason }: { installerId: string; approve: boolean; reason?: string }) =>
     post<AdminKycView>(`${A}/installers/${id(installerId)}/kyc/decision`, { approve, reason }),
 };

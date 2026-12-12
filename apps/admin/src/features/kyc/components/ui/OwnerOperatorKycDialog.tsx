@@ -1,14 +1,16 @@
+import type { OwnerOperatorIdCheckAttempt } from "@truckmoov/api/auth/device-partner";
 import type { ReactNode } from "react";
 import type { KycSubmission } from "@/features/kyc/utils/kycSubmissions";
-import { useQueryClient } from "@tanstack/react-query";
-import { getSystemOnboardingApplicationDocumentLinkQueryOptions } from "@truckmoov/api/auth";
-import { useVerifyOwnerOperatorIdCheck } from "@truckmoov/api/auth/device-partner";
+import {
+  adminPartnerRequests, useVerifyOwnerOperatorIdCheck,
+} from "@truckmoov/api/auth/device-partner";
 import { formatDayMonthYearTimeInTimezone } from "@truckmoov/app-core/utils/time-utils";
 import {
-  ExternalLink, FileText, TriangleAlert,
+  CircleCheck, Clock, ExternalLink, FileText, TriangleAlert,
 } from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
+import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
@@ -18,6 +20,8 @@ import { KycStatusBadge } from "@/features/kyc/components/ui/KycStatusBadge";
 import {
   ID_TYPE_LABEL, text,
 } from "@/features/kyc/utils/kycSubmissions";
+import { cn } from "@/lib/utils";
+import { statusToneClass } from "@/shared/utils/statusTone";
 
 const STEP_LABEL = {
   ocr: "ID card read",
@@ -30,6 +34,14 @@ const VERDICT_LABEL = {
   failed: "Failed",
   unavailable: "Unavailable",
 } as const;
+
+function attemptLabel(attempt: OwnerOperatorIdCheckAttempt) {
+  if (attempt.verifiedAt)
+    return "Verified";
+  if (attempt.outcome === "passed")
+    return "Passed";
+  return attempt.outcome === "review" ? "Under Review" : "Failed";
+}
 
 function Field({
   label, children,
@@ -45,7 +57,7 @@ function Field({
   );
 }
 
-/** An owner operator's ID card upload that failed the onboarding checks. */
+/** An owner operator's ID card checks: the latest attempt to act on, and every attempt before it. */
 export function OwnerOperatorKycDialog({
   submission, onOpenChange,
 }: {
@@ -54,20 +66,20 @@ export function OwnerOperatorKycDialog({
 }) {
   const { timezone } = usePreferences();
   const verify = useVerifyOwnerOperatorIdCheck();
-  const queryClient = useQueryClient();
   const check = submission.ownerOperator;
-  const verifiedBy = submission.decidedBy?.kind === "admin" ? submission.decidedBy.email : null;
+  const when = (iso: string | null) => formatDayMonthYearTimeInTimezone(
+    iso,
+    timezone,
+    "-",
+  );
+  const verifiedBy = check?.verifiedBy?.email ?? null;
+  const decidable = !!check && (submission.failed || submission.status === "manual_review");
 
-  const openDocument = async () => {
-    if (!check)
-      return;
+  const openFile = async (attemptId: string) => {
     try {
-      const { data } = await queryClient.fetchQuery(getSystemOnboardingApplicationDocumentLinkQueryOptions(
-        check.applicationId,
-        check.documentId,
-      ));
+      const { url } = await adminPartnerRequests.ownerOperatorIdCheckFile(attemptId);
       window.open(
-        data.url,
+        url,
         "_blank",
         "noopener,noreferrer",
       );
@@ -77,8 +89,8 @@ export function OwnerOperatorKycDialog({
     }
   };
 
-  const markVerified = () => verify.mutate(
-    submission.id,
+  const markVerified = () => check && verify.mutate(
+    check.latestCheckId,
     {
       onSuccess: () => {
         toast.success(`${submission.name}'s ID card marked as verified.`);
@@ -88,15 +100,19 @@ export function OwnerOperatorKycDialog({
     },
   );
 
-  const comparedName = check?.reason === "name_mismatch"
-    ? {
-        label: "Name on the ID Card", value: check.cardName,
-      }
-    : check?.reason === "registry_mismatch"
+  const latestNote = !check
+    ? null
+    : check.outcome === "passed"
       ? {
-          label: "Name at the Registry", value: check.registryName,
+          tone: "success", title: "The latest ID card passed the automatic checks", body: check.summary,
         }
-      : null;
+      : check.outcome === "review"
+        ? {
+            tone: "warning", title: check.reasonLabel ?? "Needs a manual review", body: check.summary,
+          }
+        : {
+            tone: "warning", title: check.reasonLabel ?? "Automatic check failed", body: check.summary,
+          };
 
   return (
     <Dialog
@@ -113,11 +129,9 @@ export function OwnerOperatorKycDialog({
             <div>
               <p className="font-semibold">ID Card Check</p>
               <p className="text-xs text-muted-foreground">
-                {`Uploaded ${formatDayMonthYearTimeInTimezone(
-                  submission.submittedAt,
-                  timezone,
-                  "-",
-                )}`}
+                {check
+                  ? `Latest attempt ${when(check.createdAt)} · ${check.attemptCount} ${check.attemptCount === 1 ? "attempt" : "attempts"}`
+                  : `Uploaded ${when(submission.submittedAt)}`}
               </p>
             </div>
             <KycStatusBadge
@@ -126,27 +140,34 @@ export function OwnerOperatorKycDialog({
             />
           </div>
 
-          <div className="flex gap-3 rounded-xl border border-warning/40 bg-warning/10 p-4">
-            <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-            <div className="min-w-0 flex-1 space-y-1">
-              <p className="font-medium">{check?.reasonLabel ?? "Automatic check failed"}</p>
-              <p className="text-xs text-muted-foreground">{check?.summary ?? submission.decisionReason ?? "-"}</p>
-              {verifiedBy && (
-                <p className="text-xs text-muted-foreground">
-                  {`Marked as verified by ${verifiedBy} on ${formatDayMonthYearTimeInTimezone(
-                    submission.decidedAt,
-                    timezone,
-                    "-",
-                  )}. The applicant can continue with this ID card.`}
-                </p>
+          {latestNote && (
+            <div
+              className={cn(
+                "flex gap-3 rounded-xl border p-4",
+                latestNote.tone === "success" ? "border-success/40 bg-success/10" : "border-warning/40 bg-warning/10",
               )}
+            >
+              {latestNote.tone === "success"
+                ? <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                : check?.outcome === "review"
+                  ? <Clock className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+                  : <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />}
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="font-medium">{latestNote.title}</p>
+                <p className="text-xs text-muted-foreground">{latestNote.body}</p>
+                {verifiedBy && (
+                  <p className="text-xs text-muted-foreground">
+                    {`Marked as verified by ${verifiedBy} on ${when(check?.verifiedAt ?? null)}. The applicant can continue with this ID card.`}
+                  </p>
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
-          {submission.failed && (
+          {decidable && (
             <div className="flex flex-wrap items-center justify-end gap-2">
               <p className="mr-auto text-xs text-muted-foreground">
-                Mark it verified only after checking the ID card yourself. The applicant can then continue with it.
+                This applies to the latest attempt. Mark it verified only after checking the ID card yourself. The applicant can then continue with it.
               </p>
               <Button
                 size="sm"
@@ -161,33 +182,12 @@ export function OwnerOperatorKycDialog({
           {check && (
             <>
               <section className="space-y-3 rounded-xl border p-4">
-                <h3 className="text-sm font-semibold">Checks</h3>
-                <ul className="space-y-2 text-xs">
-                  {check.steps.map(step => (
-                    <li
-                      key={step.step}
-                      className="space-y-0.5"
-                    >
-                      <div className="flex flex-wrap justify-between gap-2">
-                        <span className="font-medium">{STEP_LABEL[step.step]}</span>
-                        <span className="font-medium">{VERDICT_LABEL[step.verdict]}</span>
-                      </div>
-                      <p className="text-muted-foreground">{step.summary}</p>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-
-              <section className="space-y-3 rounded-xl border p-4">
                 <h3 className="text-sm font-semibold">Applicant</h3>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Name on the Application">{check.applicantName}</Field>
-                  {comparedName && <Field label={comparedName.label}>{text(comparedName.value)}</Field>}
+                  <Field label="Name on the Application">{text(check.applicantName)}</Field>
                   <Field label="Identification Type">{ID_TYPE_LABEL[String(check.identificationType)] ?? "-"}</Field>
-                  <Field label="Identification Number">{text(check.identificationNumber)}</Field>
                   <Field label="Email Address">{text(submission.email)}</Field>
                   <Field label="Phone Number">{text(submission.phone)}</Field>
-                  <Field label="Provider">{text(check.provider)}</Field>
                   <Field label="Application">
                     <Link
                       to={`/tenants/onboarding/${check.applicationId}`}
@@ -201,18 +201,84 @@ export function OwnerOperatorKycDialog({
               </section>
 
               <section className="space-y-3 rounded-xl border p-4">
-                <h3 className="text-sm font-semibold">Document</h3>
-                <button
-                  type="button"
-                  onClick={() => void openDocument()}
-                  className="flex w-full items-center gap-3 rounded-lg border p-3 text-left hover:bg-secondary"
-                >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                    <FileText className="h-4 w-4" />
-                  </span>
-                  <span className="font-medium">Identification Card</span>
-                  <ExternalLink className="ml-auto h-4 w-4 text-muted-foreground" />
-                </button>
+                <h3 className="text-sm font-semibold">{`ID Card Attempts (${check.attemptCount})`}</h3>
+                <ol className="space-y-3">
+                  {check.attempts.map((attempt, index) => {
+                    const latest = attempt.id === check.latestCheckId;
+                    const label = attemptLabel(attempt);
+                    return (
+                      <li
+                        key={attempt.id}
+                        className="space-y-3 rounded-lg border p-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="font-medium">
+                              {`Attempt ${check.attempts.length - index}${latest ? " · Latest" : ""}`}
+                            </p>
+                            <p className="text-xs text-muted-foreground">{when(attempt.createdAt)}</p>
+                          </div>
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "whitespace-nowrap rounded-full",
+                              statusToneClass(label),
+                            )}
+                          >
+                            {label}
+                          </Badge>
+                        </div>
+                        {(attempt.reasonLabel || attempt.summary) && (
+                          <div className="space-y-0.5 text-xs">
+                            {attempt.reasonLabel && <p className="font-medium">{attempt.reasonLabel}</p>}
+                            <p className="text-muted-foreground">{text(attempt.summary)}</p>
+                          </div>
+                        )}
+                        {attempt.steps.length > 0 && (
+                          <ul className="space-y-1.5 text-xs">
+                            {attempt.steps.map(step => (
+                              <li
+                                key={step.step}
+                                className="space-y-0.5"
+                              >
+                                <div className="flex flex-wrap justify-between gap-2">
+                                  <span className="font-medium">{STEP_LABEL[step.step]}</span>
+                                  <span className="font-medium">{VERDICT_LABEL[step.verdict]}</span>
+                                </div>
+                                <p className="text-muted-foreground">{step.summary}</p>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        <div className="grid gap-3 text-xs sm:grid-cols-2">
+                          <Field label="Name on the ID Card">{text(attempt.cardName)}</Field>
+                          <Field label="Name at the Registry">{text(attempt.registryName)}</Field>
+                          <Field label="Identification Type">{ID_TYPE_LABEL[String(attempt.identificationType)] ?? "-"}</Field>
+                          <Field label="Identification Number">{text(attempt.identificationNumber)}</Field>
+                          <Field label="Provider">{text(attempt.provider)}</Field>
+                          {attempt.verifiedBy && (
+                            <Field label="Verified By">{`${attempt.verifiedBy.email} · ${when(attempt.verifiedAt)}`}</Field>
+                          )}
+                        </div>
+                        {attempt.hasFile || latest
+                          ? (
+                              <button
+                                type="button"
+                                onClick={() => void openFile(attempt.id)}
+                                className="flex w-full items-center gap-3 rounded-lg border p-2.5 text-left hover:bg-secondary"
+                              >
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                                  <FileText className="h-4 w-4" />
+                                </span>
+                                <span className="font-medium">View ID card</span>
+                                <ExternalLink className="ml-auto h-4 w-4 text-muted-foreground" />
+                              </button>
+                            )
+                          : <p className="text-xs text-muted-foreground">This attempt's file was replaced before files were kept.</p>}
+                      </li>
+                    );
+                  })}
+                </ol>
               </section>
             </>
           )}
