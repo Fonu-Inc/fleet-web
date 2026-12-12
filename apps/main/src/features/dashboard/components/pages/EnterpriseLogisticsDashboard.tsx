@@ -24,12 +24,12 @@ import {
   Activity, CalendarRange, Cpu, Package, Truck, Users,
 } from "lucide-react";
 import {
-  useMemo, useState,
+  useEffect, useMemo, useState,
 } from "react";
+import { toast } from "sonner";
 import { StatCard } from "@/components/dashboard/StatCard";
-import { Button } from "@/components/shadcn/button";
 import {
-  Card, CardContent, CardDescription, CardHeader, CardTitle,
+  Card, CardContent, CardHeader,
 } from "@/components/shadcn/card";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -54,6 +54,7 @@ import { ViolationsCard } from "../ui/ViolationsCard";
 
 /** One shared feed size: the endpoint is the same for every role. */
 const ACTIVITY_LIMIT = 8;
+const OVERVIEW_ERROR_TOAST = "overview-load-error";
 
 /** The violations cards list this many recent rows; their counts come from the whole period. */
 const RECENT_VIOLATIONS = 5;
@@ -151,6 +152,33 @@ export default function EnterpriseLogisticsDashboard() {
   });
 
   const overview = data?.data;
+
+  useEffect(
+    () => {
+      if (!isError) {
+        toast.dismiss(OVERVIEW_ERROR_TOAST);
+        return;
+      }
+      toast.error(
+        "Couldn't load the overview",
+        {
+          id: OVERVIEW_ERROR_TOAST,
+          duration: Number.POSITIVE_INFINITY,
+          description: "The fleet overview didn't respond.",
+          action: {
+            label: "Try again", onClick: () => void refetch(),
+          },
+        },
+      );
+    },
+    [
+      isError,
+      refetch,
+    ],
+  );
+  useEffect(() => () => {
+    toast.dismiss(OVERVIEW_ERROR_TOAST);
+  }, []);
 
   const vehicleById = useMemo(
     () => new Map((vehicles.data?.data ?? []).map((v) => {
@@ -392,7 +420,7 @@ export default function EnterpriseLogisticsDashboard() {
                     description={isOwnerOperator ? "Latest updates on your vehicles" : undefined}
                   />
                 )
-              : <EnterpriseLogisticsDashboardError onRetry={() => refetch()} />}
+              : null}
 
         <div className="space-y-6">
           {!isOwnerOperator && on.drivers && (
@@ -573,22 +601,6 @@ function ListCardSkeleton({ rows = 5 }: { rows?: number }) {
             className="h-10 w-full"
           />
         ))}
-      </CardContent>
-    </Card>
-  );
-}
-
-function EnterpriseLogisticsDashboardError({ onRetry }: { onRetry: () => void }) {
-  return (
-    <Card className="bg-card/50 border-border/50 border-l-2 border-l-destructive">
-      <CardHeader>
-        <CardTitle>Couldn't load the overview</CardTitle>
-        <CardDescription>
-          The fleet overview didn't respond. Check your connection and try again.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Button onClick={onRetry}>Try again</Button>
       </CardContent>
     </Card>
   );
