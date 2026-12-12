@@ -41,6 +41,9 @@ export const IDENTIFICATION_TYPES = [
   {
     value: "passport", label: "International passport",
   },
+  {
+    value: "voters_card", label: "Permanent Voter's Card",
+  },
 ] as const;
 
 /** 36 Nigerian states + FCT. */
@@ -227,6 +230,7 @@ const businessDetailsBase = z.object({
     "nin",
     "drivers_licence",
     "passport",
+    "voters_card",
     "",
   ]).default(""),
   identificationNumber: z.string().trim().default(""),
