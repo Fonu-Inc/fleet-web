@@ -7,6 +7,7 @@ import type { Installation } from "@/shared/utils/partnerDemoSeed";
 import {
   keepPreviousData, useQuery,
 } from "@tanstack/react-query";
+import { getPublicFeaturesQueryOptions } from "@truckmoov/api/auth";
 import {
   DEVICE_PARTNER_QUERY_KEY, partnerInstallationsQueryOptions,
 } from "@truckmoov/api/auth/device-partner";
@@ -59,6 +60,7 @@ const WAIT_STATUSES: WaitlistJobStatus[] = [
  */
 export function WaitlistTab() {
   const installers = usePartnerStore(s => s.installers);
+  const accountTypes = useQuery(getPublicFeaturesQueryOptions()).data?.data;
   const modelIds = modelIdsOf(usePartnerStore(s => s.models));
   const [
     search,
@@ -209,14 +211,14 @@ export function WaitlistTab() {
                 type: "select",
                 options: [
                   {
-                    value: "enterprise",
+                    value: "enterprise" as const,
                     label: "Enterprise",
                   },
                   {
-                    value: "owner_operator",
+                    value: "owner_operator" as const,
                     label: "Owner-Operator",
                   },
-                ],
+                ].filter(o => accountTypes?.[o.value] !== false),
               },
               {
                 key: "wstatus",
