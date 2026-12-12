@@ -41,6 +41,7 @@ import {
 } from "@/features/partners/utils/partnerStatus";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
+import { usePlatformInvites } from "@/shared/hooks/usePlatformInvites";
 import { statusToneClass } from "@/shared/utils/statusTone";
 
 const PAGE_SIZE = 10;
@@ -86,6 +87,7 @@ export default function PartnersPage() {
     filters,
     setFilters,
   ] = useState<FilterValues>({});
+  const invitesOn = usePlatformInvites("invites_partners");
   const [
     inviteOpen,
     setInviteOpen,
@@ -291,12 +293,14 @@ export default function PartnersPage() {
       <PageTitle
         title="Device Partners"
         description="Device suppliers invited to provide devices and installers on FleetPro."
-        primaryActions={(
-          <Button onClick={() => setInviteOpen(true)}>
-            <Plus className="mr-1 h-4 w-4" />
-            Invite Device Partner
-          </Button>
-        )}
+        primaryActions={invitesOn
+          ? (
+              <Button onClick={() => setInviteOpen(true)}>
+                <Plus className="mr-1 h-4 w-4" />
+                Invite Device Partner
+              </Button>
+            )
+          : undefined}
       />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <KpiTile

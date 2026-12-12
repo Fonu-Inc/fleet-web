@@ -31,7 +31,8 @@ export function SettingsLayout() {
     tab,
     role,
     ownerOperatorAccount,
-  ) && tabFeatureKeys(tab.to).every(isEnabled);
+  ) && tabFeatureKeys(tab.to).every(isEnabled)
+  && (!ownerOperatorAccount || !tab.ownerOperatorFeature || isEnabled(tab.ownerOperatorFeature));
   const visibleTabs = SETTINGS_TABS.filter(canSee).map(tab => (ownerOperatorAccount && tab.ownerOperator
     ? {
         ...tab, ...tab.ownerOperator,

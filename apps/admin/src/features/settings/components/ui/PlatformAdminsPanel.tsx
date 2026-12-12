@@ -58,6 +58,7 @@ import {
 import { RoleBadge } from "@/features/settings/components/ui/RoleBadge";
 import { UserPermissionsDialog } from "@/features/settings/components/ui/UserPermissionsDialog";
 import { useStaffAccess } from "@/features/settings/hooks/useStaffAccess";
+import { usePlatformInvites } from "@/shared/hooks/usePlatformInvites";
 import { BACK_OFFICE_STAFF_ROLES } from "@/shared/utils/backOffice";
 import { useAuthStore } from "@/stores/authStore";
 
@@ -135,6 +136,7 @@ export function PlatformAdminsPanel() {
   );
 
   const createInvite = useCreateSystemAdminInvite();
+  const invitesOn = usePlatformInvites("invites_admins");
   const deleteAdmin = useDeleteSystemAdmin();
 
   const [
@@ -262,12 +264,14 @@ export function PlatformAdminsPanel() {
                 open={isInviteDialogOpen}
                 onOpenChange={setIsInviteDialogOpen}
               >
-                <DialogTrigger asChild>
-                  <Button variant="gradient">
-                    <Plus className="h-4 w-4 mr-2" />
-                    Invite Staff
-                  </Button>
-                </DialogTrigger>
+                {invitesOn && (
+                  <DialogTrigger asChild>
+                    <Button variant="gradient">
+                      <Plus className="h-4 w-4 mr-2" />
+                      Invite Staff
+                    </Button>
+                  </DialogTrigger>
+                )}
                 <DialogContent>
                   <DialogHeader>
                     <DialogTitle>Invite Team Member</DialogTitle>

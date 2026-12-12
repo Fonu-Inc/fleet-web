@@ -27,6 +27,7 @@ import {
   debounce, getInitials,
 } from "@truckmoov/app-core/utils/general-utils";
 import { formatRelative } from "@truckmoov/app-core/utils/time-utils";
+import { useFeatures } from "@truckmoov/reusables/hooks/useFeatures";
 import {
   ChevronDown, ChevronUp, Clock, Mail, MoreHorizontal, Pencil, Plus, Shield, Trash2, UserCheck, UserX,
 } from "lucide-react";
@@ -67,6 +68,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/shadcn/table";
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { useAuthStore } from "@/features/auth/stores/authStore";
 import { getRoleLabel } from "@/features/auth/utils/role-label";
 import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager";
@@ -104,6 +106,7 @@ const TEAM_ROLES: RoleOption[] = [
  */
 const INVITE_ROLES_BY_ADMIN_ROLE: Partial<Record<UserRole, RoleOption[]>> = {
   ENTERPRISE_ADMIN: TEAM_ROLES,
+  OWNER_OPERATOR: TEAM_ROLES.filter(o => o.value !== UserRole.DISPATCHER),
   AGGREGATOR_ADMIN: [
     {
       value: UserRole.OPERATIONS_MANAGER, label: "Operations Manager - Cross-fleet coordination",
@@ -182,7 +185,10 @@ export default function UsersSettingsPage() {
   const currentRole = user?.role;
   const canManage = canManageOrganizationUsers(currentRole);
   const inviteRoleOptions = (currentRole && INVITE_ROLES_BY_ADMIN_ROLE[currentRole]) || [];
-  const canInviteUsers = canManage && inviteRoleOptions.length > 0;
+  const ownerOperatorAccount = useIsOwnerOperatorAccount();
+  const { isEnabled } = useFeatures();
+  const invitesOn = isEnabled(ownerOperatorAccount ? "invites_owner_operator" : "invites_enterprise");
+  const canInviteUsers = canManage && invitesOn && inviteRoleOptions.length > 0;
   const defaultInviteRole: UserRole = inviteRoleOptions[0]?.value ?? UserRole.FINANCE_VIEWER;
 
   const [
@@ -583,7 +589,7 @@ export default function UsersSettingsPage() {
             <Pencil className="h-4 w-4 mr-2" />
             Edit User
           </DropdownMenuItem>
-          {tenantUser.status === "invited" && (
+          {tenantUser.status === "invited" && invitesOn && (
             <DropdownMenuItem
               onClick={() => handleResendInvite(tenantUser)}
               disabled={resendInviteMutation.isPending}

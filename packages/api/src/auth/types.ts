@@ -3267,8 +3267,10 @@ export type FeaturesSnapshot = {
   features: string[]
 }
 
-/** GET /auth/public/features — root state, for sign-up and apply. */
-export type PublicFeatures = Record<FeatureRootKey, boolean>
+export type PlatformInviteKey = 'invites_partners' | 'invites_installers' | 'invites_admins'
+
+/** GET /auth/public/features — root state, for sign-up and apply, and platform invite switches. */
+export type PublicFeatures = Record<FeatureRootKey, boolean> & Partial<Record<PlatformInviteKey, boolean>>
 
 export type SystemFeatureFlagsList = {
   total: number

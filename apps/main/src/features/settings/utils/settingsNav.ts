@@ -35,6 +35,8 @@ export type SettingsTab = {
   };
   /** Off the bar and redirected inside an owner operator's account, whatever the role. */
   hiddenInOwnerOperatorAccounts?: boolean;
+  /** Inside an owner operator's account, shown only while this feature is on. */
+  ownerOperatorFeature?: string;
 };
 
 /**
@@ -78,7 +80,7 @@ export const SETTINGS_TABS: SettingsTab[] = [
   },
   {
     // Owner-operators have no team, as in the design app.
-    to: "/settings/users", label: "Users", icon: Users, hasPermissions: ["ENTERPRISE_ADMIN"], hiddenInOwnerOperatorAccounts: true, description: "Manage your team members, roles and access permissions.",
+    to: "/settings/users", label: "Users", icon: Users, hasPermissions: ORG_SETTINGS_ROLES, ownerOperatorFeature: "invites_owner_operator", description: "Manage your team members, roles and access permissions.",
   },
   {
     to: "/settings/audit-log", label: "Audit Log", icon: ScrollText, hasPermissions: ORG_SETTINGS_ROLES, description: "Review recorded account activity and changes made by your team.", ownerOperator: { description: "Review your recorded account activity and changes." },
