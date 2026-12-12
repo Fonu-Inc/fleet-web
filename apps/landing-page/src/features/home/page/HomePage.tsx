@@ -5,7 +5,6 @@ import { IndustryUseCasesSection } from "@/features/home/components/IndustryUseC
 import { IntegrationsSection } from "@/features/home/components/IntegrationsSection";
 import { OperationsIntelligenceSection } from "@/features/home/components/OperationsIntelligenceSection";
 import { ProductFeaturesSection } from "@/features/home/components/ProductFeaturesSection";
-import { SupportSection } from "@/features/home/components/SupportSection";
 import { homeFaqs } from "@/features/home/utils/homeContent";
 import { ContentSheet } from "@/shared/components/layout/ContentSheet";
 import { JsonLd } from "@/shared/seo/JsonLd";
@@ -53,7 +52,6 @@ export async function HomePage() {
         <IndustryUseCasesSection />
         <IntegrationsSection />
         <FaqSection />
-        <SupportSection />
       </ContentSheet>
       <JsonLd data={SOFTWARE_JSON_LD} />
       <JsonLd data={FAQ_JSON_LD} />
