@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import {
+  Link,
   useNavigate,
   useParams,
 } from "react-router";
@@ -72,6 +73,7 @@ import {
 } from "@/components/shadcn/select";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { Textarea } from "@/components/shadcn/textarea";
+import { applicantKycKey } from "@/features/kyc/utils/kycSubmissions";
 import { FleetRequirementsReview } from "@/features/tenants/components/ui/FleetRequirementsReview";
 import { OnboardingReasonDialog } from "@/features/tenants/components/ui/OnboardingReasonDialog";
 import { TenantHardwareAllocation } from "@/features/tenants/components/ui/TenantHardwareAllocation";
@@ -828,6 +830,20 @@ function DocumentViewerDialog({
   );
 }
 
+const KYC_STATE: Record<NonNullable<SystemOnboardingDocument["kycCheck"]>["state"], {
+  label: string; className: string;
+}> = {
+  verified: {
+    label: "Verified by KYC", className: "border-success/40 bg-success/10 text-success",
+  },
+  failed: {
+    label: "KYC failed", className: "border-destructive/40 bg-destructive/10 text-destructive",
+  },
+  manual_review: {
+    label: "In KYC review", className: "border-warning/40 bg-warning/10 text-warning",
+  },
+};
+
 function SubmittedDocumentsCard({
   app,
   onView,
@@ -899,7 +915,34 @@ function SubmittedDocumentsCard({
                   <p className="text-xs text-muted-foreground">{doc.documentName}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {doc.status !== "pending" && (
+                  {doc.kycCheck && (
+                    <>
+                      <Badge
+                        variant="outline"
+                        className={KYC_STATE[doc.kycCheck.state].className}
+                      >
+                        {KYC_STATE[doc.kycCheck.state].label}
+                      </Badge>
+                      {/* A check that passed first time has no KYC Review row to open. */}
+                      {(doc.kycCheck.state !== "verified" || doc.reviewedBy !== "system") && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          asChild
+                        >
+                          <Link to={`/kyc?view=${encodeURIComponent(applicantKycKey(
+                            app.applicantType,
+                            app.id,
+                          ))}`}
+                          >
+                            Open in KYC Review
+                            <ExternalLink className="ml-1 h-3.5 w-3.5" />
+                          </Link>
+                        </Button>
+                      )}
+                    </>
+                  )}
+                  {!doc.kycCheck && doc.status !== "pending" && (
                     <Badge
                       variant="outline"
                       className={DOCUMENT_STATUS_COLORS[doc.status]}
@@ -907,7 +950,7 @@ function SubmittedDocumentsCard({
                       {doc.status === "approved" ? "Approved" : "Rejected"}
                     </Badge>
                   )}
-                  {reviewable && doc.status !== "approved" && (
+                  {!doc.kycCheck && reviewable && doc.status !== "approved" && (
                     <Button
                       variant="ghost"
                       size="sm"
@@ -917,7 +960,7 @@ function SubmittedDocumentsCard({
                       Approve
                     </Button>
                   )}
-                  {reviewable && doc.status !== "rejected" && (
+                  {!doc.kycCheck && reviewable && doc.status !== "rejected" && (
                     <Button
                       variant="ghost"
                       size="sm"

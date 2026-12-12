@@ -5097,6 +5097,9 @@ export type SystemOnboardingDocument = {
   uploadedAt: string
   // Expires after five minutes — refetch the detail on click, never cache it.
   downloadUrl: string | null
+  vehicleId?: string | null
+  /** Set when an upload-time KYC check decides this document; it is verified on KYC Review, not approved here. */
+  kycCheck?: { kind: 'identity' | 'vehicle', checkId: string, state: 'verified' | 'failed' | 'manual_review' } | null
 }
 
 export type SystemOnboardingPaymentOutcome = 'resolved' | 'refund_needed'
