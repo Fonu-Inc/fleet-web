@@ -1,11 +1,13 @@
 import type {
   OnboardingApplication,
   OnboardingApplicationDocument,
+  OnboardingIdCheck,
   OnboardingIdentificationType,
 } from "@truckmoov/api/auth";
 import type { ServerErrorResponse } from "@truckmoov/api/lib/types";
 import type { RequiredDocument } from "@truckmoov/app-core/apply/applyTypes";
 
+import type { IdCheckRun } from "@/features/apply/components/ui/IdCheckDialog";
 import {
   useDeleteOnboardingApplicationDocument,
   useUpdateOnboardingApplication,
@@ -20,11 +22,12 @@ import {
   Upload,
   X,
 } from "lucide-react";
+
 import {
+  useCallback,
   useRef,
   useState,
 } from "react";
-
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import { Label } from "@/components/shadcn/label";
@@ -37,6 +40,7 @@ import {
   SelectValue,
 } from "@/components/shadcn/select";
 import { ApplicationSaveButton } from "@/features/apply/components/ui/ApplicationSaveButton";
+import { IdCheckDialog } from "@/features/apply/components/ui/IdCheckDialog";
 import {
   applicationToDetails,
   checkFile,
@@ -59,24 +63,35 @@ type Slot = {
   document: RequiredDocument;
 };
 
-/** The only identification cards accepted, as the design lists them; saved as `identificationType`. */
+/** Every Nigerian ID card the checks accept; saved as `identificationType`. */
 const ID_CARD_TYPES: Array<{
   value: OnboardingIdentificationType;
   label: string;
 }> = [
   {
     value: "nin",
-    label: "National Identification Card",
+    label: "National Identity (NIN slip or ID card)",
   },
   {
     value: "drivers_licence",
-    label: "Driver's License",
+    label: "Driver's Licence",
+  },
+  {
+    value: "passport",
+    label: "International Passport",
+  },
+  {
+    value: "voters_card",
+    label: "Permanent Voter's Card",
   },
 ];
 
 const ID_TYPE_FIELD_ID = "identification-card-type";
 
-const ID_TYPE_REQUIRED = "Select your identification card type first. Only a National Identification Card or Driver's License is accepted. Any other card will be rejected.";
+const ID_TYPE_REQUIRED = "Select your identification card type first. We accept a National Identity card or NIN slip, a Driver's Licence, an International Passport or a Permanent Voter's Card. The name on the card must match the name on your application word for word.";
+
+/** Filed, but the identity check left it for an admin to verify; the note says so. */
+const awaitingReview = (document?: OnboardingApplicationDocument) => document?.status === "pending" && Boolean(document.rejectionReason);
 
 function uploadError(error: unknown, pdfOnly: boolean) {
   const err = error as ServerErrorResponse;
@@ -109,12 +124,20 @@ export function DocumentsStep({
     busy,
     setBusy,
   ] = useState<Record<string, boolean>>({});
+  const [
+    idRun,
+    setIdRun,
+  ] = useState<IdCheckRun | null>(null);
+  const closeIdRun = useCallback(
+    () => setIdRun(null),
+    [],
+  );
   const updateApplication = useUpdateOnboardingApplication();
   const savedIdType = application.registry.identificationType;
   const [
     idType,
     setIdType,
-  ] = useState<string>(savedIdType === "nin" || savedIdType === "drivers_licence" ? savedIdType : "");
+  ] = useState<string>(ID_CARD_TYPES.some(type => type.value === savedIdType) ? savedIdType! : "");
 
   /** PATCH replaces the details, so the application's own are resent with the ID type. */
   async function saveIdType(value: string) {
@@ -155,10 +178,12 @@ export function DocumentsStep({
     return application.documents.find(item => item.documentType === slot.document.type);
   }
 
-  // An ID card refused by the identity check stays on file as rejected until it is replaced.
+  // An ID card refused by the identity check stays on file as rejected until it is replaced;
+  // one waiting for an admin counts once it is verified.
   const counts = (slot: Slot) => {
     const document = filed(slot);
-    return Boolean(document) && !(slot.document.type === "identification_card" && document?.status === "rejected");
+    return Boolean(document)
+      && !(slot.document.type === "identification_card" && (document?.status === "rejected" || awaitingReview(document)));
   };
   const uploadedCount = slots.filter(counts).length;
   const total = slots.length;
@@ -200,16 +225,51 @@ export function DocumentsStep({
       slot.key,
       true,
     );
-    try {
-      // Uploading the same type again replaces the previous file.
-      await upload.mutateAsync({
-        id: application.id,
-        documentType: slot.document.type,
-
-        file,
+    // Only an owner operator's ID card goes through the identity check.
+    const checksId = slot.document.type === "identification_card" && application.applicantType === "owner_operator";
+    if (checksId) {
+      setIdRun({
+        phase: "running", uploaded: 0, sentAt: null,
       });
     }
+    try {
+      // Uploading the same type again replaces the previous file.
+      const res = await upload.mutateAsync({
+        id: application.id,
+        documentType: slot.document.type,
+        file,
+        onUploadProgress: checksId
+          ? (fraction) => {
+              const sent = fraction >= 1 ? Date.now() : null;
+              setIdRun(run => (run?.phase === "running"
+                ? {
+                    phase: "running", uploaded: Math.min(
+                      1,
+                      fraction,
+                    ), sentAt: run.sentAt ?? sent,
+                  }
+                : run));
+            }
+          : undefined,
+      });
+      if (checksId) {
+        setIdRun(res.idCheck
+          ? {
+              phase: "done", check: res.idCheck,
+            }
+          : null);
+      }
+    }
     catch (error) {
+      const idCheck = (error as { idCheck?: OnboardingIdCheck }).idCheck;
+      // Without a verdict (network, size, duplicate) the row shows the error and the popup goes.
+      if (checksId) {
+        setIdRun(idCheck
+          ? {
+              phase: "done", check: idCheck,
+            }
+          : null);
+      }
       setRow(
         setErrors,
         slot.key,
@@ -318,6 +378,20 @@ export function DocumentsStep({
 
       </div>
 
+      <IdCheckDialog
+        run={idRun}
+        onClose={closeIdRun}
+        onRetry={(file) => {
+          const slot = slots.find(item => item.document.type === "identification_card");
+          if (slot) {
+            void handleFile(
+              slot,
+              file,
+            );
+          }
+        }}
+      />
+
       <div className="rounded-xl border border-border/60 bg-muted/30 p-4 text-xs text-muted-foreground">
         Please review your information before submitting your application. Once submitted, your
         application will be reviewed by the Fleet Pro team.
@@ -379,7 +453,8 @@ function DocumentRow({
     setDragging,
   ] = useState(false);
   const present = Boolean(document);
-  const accepted = present && document?.status !== "rejected";
+  const reviewing = awaitingReview(document);
+  const accepted = present && document?.status !== "rejected" && !reviewing;
 
   return (
     <div
@@ -468,10 +543,21 @@ function DocumentRow({
                     Rejected
                   </Badge>
                 )}
+                {reviewing && (
+                  <Badge className="rounded-full bg-warning/15 text-[10px] text-warning hover:bg-warning/15">
+                    Under review
+                  </Badge>
+                )}
               </p>
             )}
             {document?.rejectionReason && (
-              <p className="mt-1 text-xs text-destructive">{document.rejectionReason}</p>
+              <p className={cn(
+                "mt-1 text-xs",
+                reviewing ? "text-muted-foreground" : "text-destructive",
+              )}
+              >
+                {document.rejectionReason}
+              </p>
             )}
             {error && error !== document?.rejectionReason && (
               <p className="mt-1.5 flex items-center gap-1.5 text-xs text-destructive">

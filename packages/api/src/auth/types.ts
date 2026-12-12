@@ -4538,7 +4538,17 @@ export type OnboardingApplicationStage =
 
 export type OnboardingApplicationDocumentReviewStatus = 'pending' | 'approved' | 'rejected'
 
-export type OnboardingIdentificationType = 'nin' | 'drivers_licence' | 'passport'
+export type OnboardingIdentificationType = 'nin' | 'drivers_licence' | 'passport' | 'voters_card'
+
+export type OnboardingIdCheckVerdict = 'passed' | 'failed' | 'unavailable' | 'review' | 'not_run'
+
+/** An owner operator's ID card check, on the upload answer and on its refusal. `review`: an admin verifies it before the applicant continues. */
+export type OnboardingIdCheck = {
+  outcome: 'passed' | 'failed' | 'review'
+  reason: string | null
+  message: string
+  steps: { read: OnboardingIdCheckVerdict; name: OnboardingIdCheckVerdict; registry: OnboardingIdCheckVerdict }
+}
 
 export type OnboardingVehicleType = 'truck' | 'van' | 'bus' | 'car' | 'suv' | 'trailer' | 'motorcycle' | 'tricycle'
 
@@ -4677,7 +4687,11 @@ export type UploadOnboardingApplicationDocumentPayload = {
   /** Required for `vehicle_license`, refused on every other type. */
   vehicleId?: string
   file: File
+  /** 0 to 1 as the file is sent. */
+  onUploadProgress?: (fraction: number) => void
 }
+
+export type UploadOnboardingApplicationDocumentResponse = OnboardingApplicationResponse & { idCheck?: OnboardingIdCheck }
 
 export type DeleteOnboardingApplicationDocumentPayload = {
   id: string

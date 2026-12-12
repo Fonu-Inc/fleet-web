@@ -483,6 +483,7 @@ import type {
   UpdatePlatformIntegrationPayload,
   UpdateSubscriptionPlanEntitlementsPayload,
   UploadOnboardingApplicationDocumentPayload,
+  UploadOnboardingApplicationDocumentResponse,
   SuspendSystemDevicePayload,
   ReinstateSystemDevicePayload,
   UpdateSystemDevicePayload,
@@ -2566,16 +2567,22 @@ export async function uploadOnboardingApplicationDocument({
   documentType,
   vehicleId,
   file,
+  onUploadProgress,
 }: UploadOnboardingApplicationDocumentPayload) {
   const form = new FormData()
   form.append('document_type', documentType)
   if (vehicleId)
     form.append('vehicle_id', vehicleId)
   form.append('file', file)
-  const { data } = await onboardingInstance.post<OnboardingApplicationResponse>(
+  const { data } = await onboardingInstance.post<UploadOnboardingApplicationDocumentResponse>(
     `${ONBOARDING}/${id}/documents`,
     form,
-    { headers: { 'Content-Type': 'multipart/form-data' } },
+    {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: onUploadProgress
+        ? event => onUploadProgress(event.total ? event.loaded / event.total : (event.progress ?? 0))
+        : undefined,
+    },
   )
   return data
 }
