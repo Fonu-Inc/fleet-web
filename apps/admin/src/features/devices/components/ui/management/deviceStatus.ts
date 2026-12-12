@@ -39,6 +39,13 @@ export const statusLabels: Record<AssignedDeviceStatus, string> = {
   failed: "Failed",
 };
 
+/** Platform stock on no vehicle reads Unassigned; suspended and failed still win. */
+export function deviceStatusLabel(device: PlatformDevice): string {
+  if (device.bucket === "unassigned" && (device.assignedStatus === "inactive" || device.assignedStatus === "active"))
+    return "Unassigned";
+  return statusLabels[device.assignedStatus];
+}
+
 /** Platform-side view of a device row from the inventory list. */
 export type PlatformDevice = SystemDeviceInventoryItem;
 

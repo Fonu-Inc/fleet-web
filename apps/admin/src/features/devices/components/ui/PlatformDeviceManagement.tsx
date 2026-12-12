@@ -73,11 +73,11 @@ import { KpiTile } from "@/shared/components/ui/KpiTile";
 import { statusToneClass } from "@/shared/utils/statusTone";
 import { DeviceDetailSheet } from "./management/DeviceDetailSheet";
 import {
+  deviceStatusLabel,
   deviceStatusOptions,
   formatLastSeen,
   LAST_SEEN_DAYS,
   provisionFailureMessage,
-  statusLabels,
 } from "./management/deviceStatus";
 import { EditDeviceDialog } from "./management/EditDeviceDialog";
 
@@ -357,7 +357,7 @@ export function PlatformDeviceManagement() {
       meta: { className: "min-w-[110px]" },
       cell: ({ row }) => {
         const device = row.original;
-        const label = statusLabels[device.assignedStatus];
+        const label = deviceStatusLabel(device);
         return (
           <Badge
             variant="outline"
