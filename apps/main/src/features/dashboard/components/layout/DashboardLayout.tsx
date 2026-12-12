@@ -1,4 +1,8 @@
 import { ErrorBoundary } from "@truckmoov/reusables/components/ErrorBoundary";
+import NotFound from "@truckmoov/reusables/components/pages/NotFound";
+import {
+  useFeatures, useFeaturesLiveUpdates,
+} from "@truckmoov/reusables/hooks/useFeatures";
 import {
   Outlet, useLocation, useNavigation,
 } from "react-router";
@@ -13,6 +17,7 @@ import {
   matchNavEntry, resolveLabel,
 } from "@/features/dashboard/utils/sidebarNav";
 import { cn } from "@/lib/utils";
+import { featureKeysFor } from "@/shared/lib/featureRoutes";
 
 /**
  * The dashboard shell, mounted as a pathless layout route (see
@@ -32,6 +37,11 @@ export function DashboardLayout() {
   const { pathname } = useLocation();
   const navigating = useNavigation().state !== "idle";
   const entry = matchNavEntry(pathname);
+  useFeaturesLiveUpdates();
+  const {
+    isEnabled, isLoading: featuresLoading,
+  } = useFeatures();
+  const featureOff = !featureKeysFor(pathname).every(isEnabled);
 
   return (
     <div className="min-h-screen bg-background">
@@ -70,7 +80,9 @@ export function DashboardLayout() {
         >
           {/* Keyed so a crash on one page doesn't follow you to the next. */}
           <ErrorBoundary key={pathname}>
-            <OnboardingRouteGate><Outlet /></OnboardingRouteGate>
+            {featureOff
+              ? <NotFound />
+              : featuresLoading ? null : <OnboardingRouteGate><Outlet /></OnboardingRouteGate>}
           </ErrorBoundary>
         </main>
       </div>

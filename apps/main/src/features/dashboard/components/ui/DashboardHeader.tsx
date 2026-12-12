@@ -1,3 +1,4 @@
+import { Feature } from "@truckmoov/reusables/components/feature/Feature";
 import {
   Keyboard, PanelLeftClose, PanelLeftOpen, Search, X,
 } from "lucide-react";
@@ -186,7 +187,7 @@ export function DashboardHeader({
           </Button>
         </ShortcutTooltip>
 
-        <NotificationCenter />
+        <Feature name="alerts"><NotificationCenter /></Feature>
 
         <UserProfileDropdown />
       </div>

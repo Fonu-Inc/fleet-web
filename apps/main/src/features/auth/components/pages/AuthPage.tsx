@@ -1,10 +1,17 @@
 import { useLoginTwoFactor } from "@truckmoov/api/auth";
+import {
+  ACCOUNT_TYPE_DISABLED, ACCOUNT_TYPE_DISABLED_MESSAGE, isAccountTypeDisabled, takeSignOutReason,
+} from "@truckmoov/api/lib/http-errors";
 import { TwoFactorCodeForm } from "@truckmoov/reusables/components/auth/TwoFactorCodeForm";
+import { AlertCircle } from "lucide-react";
 import { useState } from "react";
 import {
   Link, useLocation, useNavigate,
 } from "react-router";
 
+import {
+  Alert, AlertDescription,
+} from "@/components/shadcn/alert";
 import { SignInForm } from "@/features/auth/components/forms/SignInForm";
 import { useAuthStore } from "@/features/auth/stores/authStore";
 import {
@@ -21,6 +28,10 @@ export default function AuthPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const verify = useLoginTwoFactor();
+  const [
+    accountTypeDisabled,
+    setAccountTypeDisabled,
+  ] = useState(() => takeSignOutReason() === ACCOUNT_TYPE_DISABLED);
 
   return (
     <div className="w-full max-w-sm space-y-6">
@@ -35,6 +46,13 @@ export default function AuthPage() {
         </p>
       </div>
 
+      {accountTypeDisabled && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>{ACCOUNT_TYPE_DISABLED_MESSAGE}</AlertDescription>
+        </Alert>
+      )}
+
       {challengeToken
         ? (
             <TwoFactorCodeForm
@@ -43,6 +61,12 @@ export default function AuthPage() {
                   data: {
                     challengeToken, code,
                   },
+                }).catch((error: unknown) => {
+                  if (isAccountTypeDisabled(error)) {
+                    setAccountTypeDisabled(true);
+                    setChallengeToken(null);
+                  }
+                  throw error;
                 });
                 // Resolve before syncing, same reason as SignInForm.
                 const to = await resolvePostLoginPath(
@@ -58,7 +82,12 @@ export default function AuthPage() {
               onRestart={() => setChallengeToken(null)}
             />
           )
-        : <SignInForm onChallenge={setChallengeToken} />}
+        : (
+            <SignInForm
+              onChallenge={setChallengeToken}
+              onAccountTypeDisabled={() => setAccountTypeDisabled(true)}
+            />
+          )}
 
       {challengeToken
         ? null

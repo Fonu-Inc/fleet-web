@@ -9,6 +9,7 @@ import mtnLogoDark from "@truckmoov/reusables/assets/mtn-logo-dark.svg";
 import {
   Avatar, AvatarFallback, AvatarImage,
 } from "@truckmoov/reusables/components/shadcn/avatar";
+import { useFeatures } from "@truckmoov/reusables/hooks/useFeatures";
 import {
   Building2,
   ChevronDown,
@@ -54,6 +55,7 @@ import {
 import { useSupportAccess } from "@/features/help/hooks/useSupportAccess";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
+import { featureKeysFor } from "@/shared/lib/featureRoutes";
 
 /**
  * Row classes are module constants, not per-render `cn()` calls — a sidebar is
@@ -274,6 +276,7 @@ function DashboardSidebarBase() {
   const logout = useAuthStore(s => s.logout);
   const supportAccess = useSupportAccess();
   const billingAccess = useBillingAccess();
+  const { isEnabled } = useFeatures();
   const collapsed = useSidebarStore(s => s.collapsed);
   const mobileOpen = useSidebarStore(s => s.mobileOpen);
   const closeMobile = useSidebarStore(s => s.closeMobile);
@@ -310,13 +313,29 @@ function DashboardSidebarBase() {
   });
   const showGetStarted = isInstallationPending(installation?.data);
   const navItems = useMemo(
-    () => (showGetStarted ? [
-      GET_STARTED_ENTRY,
-      ...baseItems,
-    ] : baseItems),
+    () => {
+      const on = (href: string) => featureKeysFor(href).every(isEnabled);
+      const visible = baseItems.flatMap((entry): SidebarEntry[] => {
+        if (!isNavGroup(entry))
+          return on(entry.href) ? [entry] : [];
+        const items = entry.items.filter(i => on(i.href));
+        if (!items.length)
+          return [];
+        return items.length === entry.items.length ? [entry] : [
+          {
+            ...entry, items,
+          },
+        ];
+      });
+      return showGetStarted ? [
+        GET_STARTED_ENTRY,
+        ...visible,
+      ] : visible;
+    },
     [
       showGetStarted,
       baseItems,
+      isEnabled,
     ],
   );
 
@@ -484,7 +503,7 @@ function DashboardSidebarBase() {
         {/* Footer Section (user moved to top bar) */}
         <div className="border-t border-sidebar-border p-3">
           <div className="space-y-0.5">
-            {supportAccess.canView && (
+            {supportAccess.canView && isEnabled("support") && (
               <FooterRow
                 collapsed={collapsed}
                 label="Ticketing & Support"

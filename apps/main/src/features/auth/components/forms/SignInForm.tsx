@@ -2,6 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   isTwoFactorChallenge, useLogin,
 } from "@truckmoov/api/auth";
+import { isAccountTypeDisabled } from "@truckmoov/api/lib/http-errors";
 import { PasswordFieldControl } from "@truckmoov/reusables/components/app/PasswordFieldControl";
 import {
   ArrowRight, Mail,
@@ -41,7 +42,12 @@ type SignInFormValues = z.infer<typeof signInSchema>;
 
 export const SIGN_IN_FORM_ID = "main-sign-in-form";
 
-export function SignInForm({ onChallenge }: { onChallenge: (challengeToken: string) => void }) {
+export function SignInForm({
+  onChallenge, onAccountTypeDisabled,
+}: {
+  onChallenge: (challengeToken: string) => void;
+  onAccountTypeDisabled?: () => void;
+}) {
   const navigate = useNavigate();
   const location = useLocation();
   const login = useLogin();
@@ -88,6 +94,10 @@ export function SignInForm({ onChallenge }: { onChallenge: (challengeToken: stri
           );
         },
         onError: (error) => {
+          if (isAccountTypeDisabled(error)) {
+            onAccountTypeDisabled?.();
+            return;
+          }
           toast.error(error.message);
         },
       },

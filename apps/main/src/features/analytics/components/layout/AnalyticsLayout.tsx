@@ -1,3 +1,4 @@
+import { useFeatures } from "@truckmoov/reusables/hooks/useFeatures";
 import {
   Navigate, NavLink, Outlet, useLocation,
 } from "react-router";
@@ -7,6 +8,7 @@ import {
 import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { useAuthStore } from "@/features/auth/stores/authStore";
 import { cn } from "@/lib/utils";
+import { tabFeatureKeys } from "@/shared/lib/featureRoutes";
 
 /**
  * The analytics shell, mounted as a pathful layout route at `/analytics` (see
@@ -20,19 +22,17 @@ export function AnalyticsLayout() {
   const role = useAuthStore(s => s.user?.role);
   const ownerOperatorAccount = useIsOwnerOperatorAccount();
   const { pathname } = useLocation();
-  const visibleTabs = ANALYTICS_TABS.filter(tab => canSeeTab(
+  const { isEnabled } = useFeatures();
+  const canSee = (tab: (typeof ANALYTICS_TABS)[number]) => canSeeTab(
     tab,
     role,
     ownerOperatorAccount,
-  ));
+  ) && tabFeatureKeys(tab.to).every(isEnabled);
+  const visibleTabs = ANALYTICS_TABS.filter(canSee);
   // A direct link to a tab this account can't see (including the `/analytics`
   // index, Profit & Loss) lands on the first one it can.
   const currentTab = ANALYTICS_TABS.find(tab => tab.to === pathname);
-  if (currentTab && !canSeeTab(
-    currentTab,
-    role,
-    ownerOperatorAccount,
-  ) && visibleTabs.length > 0) {
+  if (currentTab && !canSee(currentTab) && visibleTabs.length > 0) {
     return (
       <Navigate
         to={visibleTabs[0].to}

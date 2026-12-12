@@ -12,6 +12,7 @@ import {
   useUpdateVehicle,
   useVehiclesSummary,
 } from "@truckmoov/api/fleet";
+import { useFeature } from "@truckmoov/reusables/hooks/useFeatures";
 import {
   Download,
   Edit,
@@ -111,10 +112,11 @@ export default function VehiclesPage() {
   // ponytail: single-role check inline; extract to a helper if a third role or fourth page needs it
   const role = useAuthStore(s => s.user?.role);
   // The Fuel column goes wherever the Fuel tab does (customer accounts).
+  const fuelOn = useFeature("fuel");
   const showFuel = getFleetTabsForRole(
     role,
     useIsOwnerOperatorAccount(),
-  ).some(t => t.to === "/fleet/fuel");
+  ).some(t => t.to === "/fleet/fuel") && fuelOn;
   const isAggregatorAdmin = role === "AGGREGATOR_ADMIN";
   const navigate = useNavigate();
   const [
