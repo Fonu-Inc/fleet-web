@@ -1,13 +1,14 @@
 import type {
-  AdminKycSubmission, KycCheck, KycDecidedBy, KycStatus, KycSubjectType,
+  AdminKycSubmission, KycCheck, KycDecidedBy, KycStatus, KycSubjectType, OwnerOperatorIdCheck,
 } from "@truckmoov/api/auth/device-partner";
 
 /** Who sent the KYC. Channel partners have no API yet, so no row carries that type today. */
-export type KycSubmitterType = "Device Partner" | "Channel Partner" | "Installer";
+export type KycSubmitterType = "Device Partner" | "Channel Partner" | "Installer" | "Owner Operator";
 export const SUBMITTER_TYPES: KycSubmitterType[] = [
   "Device Partner",
   "Channel Partner",
   "Installer",
+  "Owner Operator",
 ];
 
 /** One KYC on the review page: a device partner's or an installer's. */
@@ -28,11 +29,14 @@ export type KycSubmission = {
   decidedBy: KycDecidedBy;
   decisionReason: string | null;
   checks: KycCheck[];
+  /** Owner operators: why their ID card upload failed the onboarding checks. */
+  ownerOperator: OwnerOperatorIdCheck | null;
 };
 
 export const SUBJECT_TYPE: Record<KycSubjectType, KycSubmitterType> = {
   partner: "Device Partner",
   installer: "Installer",
+  owner_operator: "Owner Operator",
 };
 
 export const KYC_STATUS_LABEL: Partial<Record<KycStatus, string>> = {
@@ -66,6 +70,7 @@ export function toSubmission(item: AdminKycSubmission): KycSubmission {
     decidedBy: item.decidedBy,
     decisionReason: item.decisionReason,
     checks: item.checks,
+    ownerOperator: item.ownerOperator ?? null,
   };
 }
 

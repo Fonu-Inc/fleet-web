@@ -65,7 +65,34 @@ export type AdminKycView = KycView & {
   decidedAt: string | null;
 };
 
-export type KycSubjectType = "partner" | "installer";
+export type KycSubjectType = "partner" | "installer" | "owner_operator";
+
+export type OwnerOperatorIdCheckReason =
+  | "reader_not_configured"
+  | "reader_unavailable"
+  | "unreadable"
+  | "name_mismatch"
+  | "registry_mismatch"
+  | "registry_not_found"
+  | "provider_unavailable";
+
+/** Why an owner operator's ID card upload failed the onboarding checks. */
+export type OwnerOperatorIdCheck = {
+  applicationId: string;
+  applicationReference: string;
+  documentId: string;
+  reason: OwnerOperatorIdCheckReason | null;
+  reasonLabel: string | null;
+  summary: string;
+  identificationType: string | null;
+  /** Masked to the last four. */
+  identificationNumber: string | null;
+  applicantName: string;
+  cardName: string | null;
+  registryName: string | null;
+  provider: string | null;
+  steps: { step: "ocr" | "name_match" | "registry"; verdict: "passed" | "failed" | "unavailable"; summary: string; provider: string | null }[];
+};
 
 /** One row of GET /auth/system/device-partners/kyc: submitted KYC only. */
 export type AdminKycSubmission = {
@@ -84,6 +111,8 @@ export type AdminKycSubmission = {
   decidedBy: KycDecidedBy;
   decisionReason: string | null;
   checks: KycCheck[];
+  /** Owner-operator rows only. */
+  ownerOperator?: OwnerOperatorIdCheck;
 };
 
 export type AdminKycQuery = {
@@ -431,6 +460,7 @@ export const adminPartnerRequests = {
   installerKyc: (installerId: string) => get<AdminKycView>(`${A}/installers/${id(installerId)}/kyc`),
   installerKycDocumentLink: ({ installerId, type }: { installerId: string; type: string }) =>
     get<{ url: string }>(`${A}/installers/${id(installerId)}/kyc/documents/${id(type)}`),
+  verifyOwnerOperatorIdCheck: (checkId: string) => post<AdminKycSubmission>(`${A}/kyc/owner-operators/${id(checkId)}/verify`),
   decideInstallerKyc: ({ installerId, approve, reason }: { installerId: string; approve: boolean; reason?: string }) =>
     post<AdminKycView>(`${A}/installers/${id(installerId)}/kyc/decision`, { approve, reason }),
 };
@@ -572,3 +602,4 @@ export const useRejectPartnerModel = adminMutation(adminPartnerRequests.rejectMo
 export const useApprovePartnerRestocks = adminMutation(adminPartnerRequests.approveRestocks);
 export const useRejectPartnerRestocks = adminMutation(adminPartnerRequests.rejectRestocks);
 export const useDecideInstallerKyc = adminMutation(adminPartnerRequests.decideInstallerKyc);
+export const useVerifyOwnerOperatorIdCheck = adminMutation(adminPartnerRequests.verifyOwnerOperatorIdCheck);

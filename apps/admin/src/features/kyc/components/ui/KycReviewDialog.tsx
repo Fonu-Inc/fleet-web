@@ -358,6 +358,26 @@ export function KycReviewDialog({
             </>
           )}
 
+          {!decidable && (submission.decisionReason || checks.length > 0) && (
+            <section className="space-y-2 rounded-xl border p-4">
+              <h3 className="text-sm font-semibold">Decision</h3>
+              {submission.decisionReason && <p className="text-xs text-muted-foreground">{submission.decisionReason}</p>}
+              {checks.length > 0 && (
+                <ul className="space-y-1 text-xs">
+                  {checks.map(c => (
+                    <li
+                      key={c.check}
+                      className="flex flex-wrap justify-between gap-2"
+                    >
+                      <span>{c.label}</span>
+                      <span className="font-medium">{c.verdict}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
           {detail.isLoading && <Skeleton className="h-48 w-full rounded-xl" />}
           {detail.isError && (
             <div className="flex items-center gap-2 rounded-xl border p-4 text-muted-foreground">

@@ -28,6 +28,7 @@ import { usePreferences } from "@/contexts/PreferencesContext";
 import { useDebouncedValue } from "@/features/communications/useDebouncedValue";
 import { KycReviewDialog } from "@/features/kyc/components/ui/KycReviewDialog";
 import { KycStatusBadge } from "@/features/kyc/components/ui/KycStatusBadge";
+import { OwnerOperatorKycDialog } from "@/features/kyc/components/ui/OwnerOperatorKycDialog";
 import {
   useKycSubmissions, useKycSummary,
 } from "@/features/kyc/hooks/useKycSubmissions";
@@ -89,6 +90,7 @@ const TAB_COPY: Record<Tab, {
 const SUBJECT_FILTER: Record<string, AdminKycQuery["subjectType"] | null> = {
   "Device Partner": "partner",
   "Installer": "installer",
+  "Owner Operator": "owner_operator",
   // Channel partners have no KYC API yet, so that choice lists nothing.
   "Channel Partner": null,
 };
@@ -419,10 +421,19 @@ export default function KycReviewPage() {
         <TabsContent value="open">{table("open")}</TabsContent>
         <TabsContent value="completed">{table("completed")}</TabsContent>
       </Tabs>
-      <KycReviewDialog
-        submission={viewed && viewed.key === view ? viewed : null}
-        onOpenChange={o => !o && setParams({ view: null })}
-      />
+      {viewed && viewed.key === view && viewed.type === "Owner Operator"
+        ? (
+            <OwnerOperatorKycDialog
+              submission={viewed}
+              onOpenChange={o => !o && setParams({ view: null })}
+            />
+          )
+        : (
+            <KycReviewDialog
+              submission={viewed && viewed.key === view ? viewed : null}
+              onOpenChange={o => !o && setParams({ view: null })}
+            />
+          )}
     </div>
   );
 }
