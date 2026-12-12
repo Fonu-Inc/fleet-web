@@ -822,11 +822,15 @@ export default function ApplyForAccount() {
       )}
 
       <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-        Application for Account Creation
+        {phase === "payment"
+          ? (step === 7 ? "Book your installation" : "Complete your payment")
+          : phase === "status" ? "Your application" : "Application for Account Creation"}
       </h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Complete the steps below to submit your application for a Fleet Pro account.
-      </p>
+      {phase === "form" && (
+        <p className="mt-2 text-sm text-foreground/80">
+          Complete the steps below to submit your application for a Fleet Pro account.
+        </p>
+      )}
 
       {customerType && <ApplyStepRailHorizontal current={visibleStep} />}
 

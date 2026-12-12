@@ -51,10 +51,10 @@ export function ApplyStepRailVertical({
   );
 }
 
-/** The horizontal rail rendered above the step card on the content side. */
+/** The horizontal rail above the step card; below lg only, where the side panel with the vertical rail is hidden. */
 export function ApplyStepRailHorizontal({ current }: { current: number }) {
   return (
-    <ol className="mt-8 grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-3">
+    <ol className="mt-8 grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-3 lg:hidden">
       {APPLY_STEPS.map((step, index) => {
         const number = index + 1;
         const done = number < current;
@@ -69,7 +69,7 @@ export function ApplyStepRailHorizontal({ current }: { current: number }) {
               <div
                 className={cn(
                   "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-colors",
-                  done && "bg-success text-success-foreground",
+                  done && "bg-primary text-primary-foreground",
                   active && "bg-primary text-primary-foreground ring-4 ring-primary/15",
                   !done && !active && "bg-muted text-muted-foreground",
                 )}
@@ -82,7 +82,7 @@ export function ApplyStepRailHorizontal({ current }: { current: number }) {
               <span
                 className={cn(
                   "text-[10px] font-medium leading-tight sm:text-xs",
-                  active ? "text-foreground" : "text-muted-foreground",
+                  active ? "text-foreground" : "text-foreground/70",
                 )}
               >
                 {step.label}
