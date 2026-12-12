@@ -131,16 +131,18 @@ export default function JobsPage() {
           <TabsTrigger
             value="installations"
             className="gap-2"
+            aria-label="Installations"
           >
             <CalendarClock className="h-4 w-4" />
-            Installations
+            <span className="hidden sm:inline">Installations</span>
           </TabsTrigger>
           <TabsTrigger
             value="offers"
             className="gap-2"
+            aria-label={offerCount > 0 ? `Installation Offers (${offerCount})` : "Installation Offers"}
           >
             <Inbox className="h-4 w-4" />
-            Installation Offers
+            <span className="hidden sm:inline">Installation Offers</span>
             {offerCount > 0 && (
               <span className="rounded-full bg-primary/15 px-1.5 text-xs font-semibold text-primary">{offerCount}</span>
             )}

@@ -55,7 +55,7 @@ export function MessageRow({
         colSpan={colSpan}
         className="py-12 text-center text-sm text-muted-foreground"
       >
-        {children}
+        <div className="sticky left-0 max-w-[calc(100vw-5rem)] whitespace-normal">{children}</div>
       </TableCell>
     </TableRow>
   );

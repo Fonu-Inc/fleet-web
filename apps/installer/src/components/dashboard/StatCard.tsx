@@ -33,11 +33,11 @@ export function StatCard({
 
   return (
     <div className={cn(
-      "kpi-modern relative overflow-hidden rounded-2xl p-5",
+      "kpi-modern relative overflow-hidden rounded-2xl p-4 sm:p-5",
       className,
     )}
     >
-      <div className="flex items-start gap-4">
+      <div className="flex flex-col items-start gap-3 sm:flex-row sm:gap-4">
         <div className={cn(
           "kpi-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
           iconStyles[variant],
@@ -49,7 +49,7 @@ export function StatCard({
           />
         </div>
         <div className="min-w-0 flex-1 space-y-1.5">
-          <p className="text-xs font-medium text-muted-foreground">{title}</p>
+          <p className="text-xs font-medium leading-tight text-muted-foreground">{title}</p>
           {loading
             ? <Skeleton className="h-7 w-20" />
             : <p className="truncate font-display text-xl font-semibold tabular-nums text-foreground">{value}</p>}

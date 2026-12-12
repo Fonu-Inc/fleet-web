@@ -177,7 +177,7 @@ export function TableToolbar({
               )}
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-80 p-4 space-y-4 max-h-[70vh] overflow-y-auto" align="end">
+          <PopoverContent className="w-80 max-w-[calc(100vw-2rem)] p-4 space-y-4 max-h-[70vh] overflow-y-auto" align="end" collisionPadding={16}>
             {showStructured ? (
               <>
                 <h4 className="text-xs font-medium text-foreground px-0.5">
