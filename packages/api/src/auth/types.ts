@@ -4623,7 +4623,8 @@ export type OnboardingApplication = {
     city: string
     state: string
   }
-  contact: { fullName: string, role: string | null }
+  /** The name parts are set for owner operators who applied with them; older applications only have fullName. */
+  contact: { fullName: string, role: string | null, firstName?: string | null, middleName?: string | null, lastName?: string | null }
   m2mPlanCode: string | null
   billingCycle: OnboardingBillingCycle
   telecomMaster?: { numberType: OnboardingTelecomMasterNumberType | null, msisdn: string | null }
@@ -4663,6 +4664,10 @@ export type OnboardingApplicationDetails = {
   businessEmail: string
   organizationPhone: string
   contactFullName: string
+  /** Owner operators: the name by role; contactFullName must be "First Middle Last" of them. */
+  contactFirstName?: string
+  contactMiddleName?: string
+  contactLastName?: string
   contactRole?: string
   streetAddress: string
   city: string

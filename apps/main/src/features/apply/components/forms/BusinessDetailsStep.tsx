@@ -5,6 +5,10 @@ import type { BusinessDetailsValues } from "@/features/apply/utils/applySchemas"
 
 import { CITIES_BY_STATE } from "@truckmoov/api/auth";
 import {
+  indemnityNameMatches,
+  indemnitySignerFor,
+} from "@truckmoov/app-core/apply/companyName";
+import {
   ArrowLeft,
   ExternalLink,
   FileSignature,
@@ -16,8 +20,8 @@ import {
   useEffect,
   useState,
 } from "react";
-import { useNavigate } from "react-router";
 
+import { useNavigate } from "react-router";
 import { Button } from "@/components/shadcn/button";
 import { Checkbox } from "@/components/shadcn/checkbox";
 import {
@@ -51,8 +55,8 @@ import { IndemnityDialog } from "@/features/apply/components/ui/IndemnityDialog"
 import { TelecomMasterSection } from "@/features/apply/components/ui/TelecomMasterSection";
 import { useApplyDraftStore } from "@/features/apply/stores/applyDraftStore";
 import {
-  companyNameMatches,
   NIGERIAN_STATES,
+  toContactFullName,
 } from "@/features/apply/utils/applySchemas";
 import { useEmailAvailability } from "@/features/apply/utils/useEmailAvailability";
 import { cn } from "@/lib/utils";
@@ -137,6 +141,19 @@ export function BusinessDetailsStep({
     [emailConflict],
   );
 
+  function signerOf(values: Pick<BusinessDetailsValues, "organizationName" | "contactName" | "firstName" | "middleName" | "lastName">) {
+    return indemnitySignerFor(
+      customerType,
+      {
+        organizationName: values.organizationName,
+        contactFullName: toContactFullName(
+          values,
+          customerType,
+        ),
+      },
+    );
+  }
+
   function handleValid(values: BusinessDetailsValues) {
     if (!(CITIES_BY_STATE[values.state] ?? []).includes(values.city)) {
       form.setError(
@@ -159,11 +176,13 @@ export function BusinessDetailsStep({
       return;
     }
     // A signature not yet uploaded is checked against the name being saved with it.
-    if (pendingSignature && !companyNameMatches(
+    if (pendingSignature && !indemnityNameMatches(
       pendingSignature.name,
-      values.organizationName,
+      signerOf(values),
     )) {
-      setSectionError("The name on your indemnity signature no longer matches your company name. Sign the form again.");
+      setSectionError(isEnterprise
+        ? "The name on your indemnity signature no longer matches your company name. Sign the form again."
+        : "The name on your indemnity signature no longer matches your full name. Sign the form again.");
       return;
     }
     setSectionError(null);
@@ -312,13 +331,17 @@ export function BusinessDetailsStep({
           {/* ─── Business Details ─────────────────────────────────────────── */}
           <section className="space-y-5 border-b border-border/60 pb-8">
             <div>
-              <h3 className="text-base font-semibold text-foreground">Business Details</h3>
+              <h3 className="text-base font-semibold text-foreground">{isEnterprise ? "Business Details" : "Personal Details"}</h3>
               <p className="mt-1 text-sm text-muted-foreground">
                 Provide the primary details for this application.
               </p>
             </div>
 
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className={cn(
+              "grid gap-5",
+              isEnterprise ? "sm:grid-cols-2" : "sm:grid-cols-6",
+            )}
+            >
               {isEnterprise
                 ? [
                     field(
@@ -356,41 +379,56 @@ export function BusinessDetailsStep({
                       "firstName",
                       "First Name",
                       "John",
+                      { className: "sm:col-span-2" },
                     ),
                     field(
                       "middleName",
-                      "Middle Name",
-                      "As on your ID, if it has one",
-                      { optional: true },
+                      "Middle Name (Optional)",
+                      "Chukwuma",
+                      {
+                        optional: true,
+                        className: "sm:col-span-2",
+                      },
                     ),
                     field(
                       "lastName",
                       "Last Name",
                       "Adeyemi",
-                    ),
-                    field(
-                      "organizationName",
-                      "Organization Name",
-                      "Lagos Express Logistics Ltd",
+                      { className: "sm:col-span-2" },
                     ),
                     field(
                       "businessEmail",
-                      "Company Email Address",
-                      "you@company.com",
-                      { type: "email" },
+                      "Email Address",
+                      "you@example.com",
+                      {
+                        type: "email",
+                        className: "sm:col-span-3",
+                      },
                     ),
                     field(
                       "phoneNumber",
-                      "Company Phone Number",
+                      "Phone Number",
                       "+234 901 234 5678",
+                      { className: "sm:col-span-3" },
                     ),
                     <AddressField
                       key="streetAddress"
-                      label="Business Address"
-                      placeholder="Search your business address"
+                      label="Address"
+                      placeholder="123 Apapa-Oshodi Expressway"
+                      className="sm:col-span-6"
                     />,
-                    stateField,
-                    cityField,
+                    <div
+                      key="state"
+                      className="sm:col-span-3"
+                    >
+                      {stateField}
+                    </div>,
+                    <div
+                      key="city"
+                      className="sm:col-span-3"
+                    >
+                      {cityField}
+                    </div>,
                   ]}
             </div>
           </section>
@@ -509,7 +547,13 @@ export function BusinessDetailsStep({
         open={indemnityOpen}
         onOpenChange={setIndemnityOpen}
         initialName={licence.indemnitySignatureName}
-        companyName={form.watch("organizationName")}
+        signer={signerOf({
+          organizationName: form.watch("organizationName"),
+          contactName: form.watch("contactName"),
+          firstName: form.watch("firstName"),
+          middleName: form.watch("middleName"),
+          lastName: form.watch("lastName"),
+        })}
         notice={indemnityNotice}
         onSigned={(signature) => {
           setPendingSignature(signature);

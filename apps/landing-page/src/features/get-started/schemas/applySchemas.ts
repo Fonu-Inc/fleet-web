@@ -267,7 +267,9 @@ export function businessDetailsSchemaFor(customerType: "enterprise" | "owner_ope
       );
     });
   }
+  // An owner operator's organisation is named after them: see detailsToPayload.
   return businessDetailsBase.extend({
+    organizationName: z.string().trim().default(""),
     firstName: nameWordField,
     middleName: optionalNameField,
     lastName: nameWordField,
@@ -346,13 +348,21 @@ export function detailsToPayload(
   return {
     applicantType: customerType,
     returningCustomer,
-    organizationName: values.organizationName.trim(),
+    organizationName: enterprise
+      ? values.organizationName.trim()
+      : toContactFullName(
+          values,
+          customerType,
+        ),
     businessEmail: values.businessEmail.trim(),
     organizationPhone: normalizePhone(values.phoneNumber),
     contactFullName: toContactFullName(
       values,
       customerType,
     ),
+    contactFirstName: enterprise ? undefined : values.firstName.trim(),
+    contactMiddleName: enterprise ? undefined : optional(values.middleName),
+    contactLastName: enterprise ? undefined : values.lastName.trim(),
     streetAddress: values.streetAddress.trim(),
     city: values.city.trim(),
     state: values.state,
@@ -375,12 +385,14 @@ export function applicationToDetails(app: OnboardingApplication): BusinessDetail
     businessEmail: app.organization.businessEmail,
     phoneNumber: app.organization.organizationPhone,
     contactName: app.contact.fullName,
-    firstName: parts[0] ?? "",
-    middleName: parts.slice(
-      1,
-      -1,
-    ).join(" "),
-    lastName: parts.length > 1 ? parts[parts.length - 1] : "",
+    firstName: app.contact.firstName ?? parts[0] ?? "",
+    middleName: app.contact.firstName
+      ? app.contact.middleName ?? ""
+      : parts.slice(
+          1,
+          -1,
+        ).join(" "),
+    lastName: app.contact.lastName ?? (parts.length > 1 ? parts[parts.length - 1] : ""),
     streetAddress: app.organization.streetAddress,
     // Saved addresses were checked before saving: going back or reloading must not ask again.
     addressVerification: savedAddressVerification(app.organization.streetAddress),
@@ -425,6 +437,8 @@ export const CLAIM_TYPE_LABELS: Record<string, string> = {
 
 export const DUPLICATE_COMPANY_NAME_MESSAGE = "A company with this name already has an account or application. Contact support if this is your business.";
 
+export const DUPLICATE_PERSON_NAME_MESSAGE = "An account with this name already exists.";
+
 export function describeClaims(claimTypes?: string[]) {
   const labels = (claimTypes ?? []).map(type => CLAIM_TYPE_LABELS[type] ?? type);
   return labels.length
@@ -434,7 +448,7 @@ export function describeClaims(claimTypes?: string[]) {
 
 /** The full name the server stores, derived from whichever branch is in use. */
 export function toContactFullName(
-  values: BusinessDetailsValues,
+  values: Pick<BusinessDetailsValues, "contactName" | "firstName" | "middleName" | "lastName">,
   customerType: "enterprise" | "owner_operator",
 ) {
   if (customerType === "enterprise")

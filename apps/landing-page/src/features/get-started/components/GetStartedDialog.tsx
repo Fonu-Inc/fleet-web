@@ -64,6 +64,7 @@ import {
   describeClaims,
   detailsToPayload,
   DUPLICATE_COMPANY_NAME_MESSAGE,
+  DUPLICATE_PERSON_NAME_MESSAGE,
   EMPTY_BUSINESS_DETAILS,
   normalizePhone,
   SERVER_FIELD_TO_FORM_FIELD,
@@ -548,6 +549,21 @@ export function GetStartedDialog({
   function applyDetailsError(error: unknown) {
     const err = error as ServerErrorResponse;
     if (err.claimTypes?.length === 1 && err.claimTypes[0] === "organization_name") {
+      if (customerType === "owner_operator") {
+        form.setError(
+          "firstName",
+          { message: DUPLICATE_PERSON_NAME_MESSAGE },
+        );
+        form.setError(
+          "middleName",
+          { message: "" },
+        );
+        form.setError(
+          "lastName",
+          { message: "" },
+        );
+        return;
+      }
       form.setError(
         "organizationName",
         { message: DUPLICATE_COMPANY_NAME_MESSAGE },
@@ -562,7 +578,7 @@ export function GetStartedDialog({
     const field = err.field ? SERVER_FIELD_TO_FORM_FIELD[err.field] : undefined;
     if (field) {
       form.setError(
-        field === "contactName" && customerType === "owner_operator" ? "firstName" : field,
+        (field === "contactName" || field === "organizationName") && customerType === "owner_operator" ? "firstName" : field,
         { message: err.message },
       );
       return;

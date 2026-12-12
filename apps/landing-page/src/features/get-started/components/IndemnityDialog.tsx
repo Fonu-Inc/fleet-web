@@ -1,9 +1,14 @@
 "use client";
 
+import type { IndemnitySigner } from "@truckmoov/app-core/apply/companyName";
 import type { PointerEvent } from "react";
 import { CloudArrowUp } from "@phosphor-icons/react/dist/ssr";
 import { useQuery } from "@tanstack/react-query";
 import { getOnboardingIndemnityAgreementQueryOptions } from "@truckmoov/api/auth";
+import {
+  indemnityNameMatches,
+  indemnityNameMessage,
+} from "@truckmoov/app-core/apply/companyName";
 import {
   useRef,
   useState,
@@ -13,10 +18,6 @@ import {
   Spinner,
 } from "@/features/get-started/components/StepParts";
 import { SubDialog } from "@/features/get-started/components/SubDialog";
-import {
-  companyNameMatches,
-  indemnityCompanyNameMessage,
-} from "@/features/get-started/schemas/applySchemas";
 import {
   FIELD_CLASS,
   LABEL_CLASS,
@@ -40,16 +41,16 @@ export function IndemnityDialog({
   open,
   onOpenChange,
   initialName,
-  companyName,
+  signer,
   notice,
   onSigned,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Pre-fills the company-name field when re-opening an already signed form. */
+  /** Pre-fills the name field when re-opening an already signed form. */
   initialName?: string;
-  /** The application's organizationName; the typed name must match it (server enforces the same rule). */
-  companyName: string;
+  /** The name the typed one must match (server enforces the same rule). */
+  signer: IndemnitySigner;
   /** Shown above the pad, e.g. after the agreement was superseded mid-signing. */
   notice?: string | null;
   onSigned: (result: {
@@ -182,14 +183,15 @@ export function IndemnityDialog({
     });
   }
 
-  const nameMatches = companyNameMatches(
+  const nameMatches = indemnityNameMatches(
     typedSignature,
-    companyName,
+    signer,
   );
+  const isPerson = signer.kind === "person";
 
   async function confirmSignature() {
     if (!typedSignature.trim()) {
-      setError("Enter your company name to sign the form.");
+      setError(isPerson ? "Enter your full name to sign the form." : "Enter your company name to sign the form.");
       return;
     }
     if (!nameMatches)
@@ -278,7 +280,7 @@ export function IndemnityDialog({
 
         <label className="block space-y-1.5">
           <span className={LABEL_CLASS}>
-            Company Name
+            {isPerson ? "Full name" : "Company Name"}
             <span
               aria-hidden="true"
               className="ml-0.5 text-destructive"
@@ -288,13 +290,13 @@ export function IndemnityDialog({
           </span>
           <input
             value={typedSignature}
-            placeholder="Enter your company name"
+            placeholder={isPerson ? "Enter your full name" : "Enter your company name"}
             className={FIELD_CLASS}
             aria-invalid={Boolean(typedSignature.trim()) && !nameMatches}
             onChange={event => setTypedSignature(event.target.value)}
           />
           {typedSignature.trim() && !nameMatches && (
-            <span className="block text-xs text-destructive">{indemnityCompanyNameMessage(companyName)}</span>
+            <span className="block text-xs text-destructive">{indemnityNameMessage(signer)}</span>
           )}
         </label>
 
