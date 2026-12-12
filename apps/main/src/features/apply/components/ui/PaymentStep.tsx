@@ -1,3 +1,4 @@
+import type { OnboardingStockReview } from "@truckmoov/api/auth/device-stock";
 import type { ServerErrorResponse } from "@truckmoov/api/lib/types";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -5,12 +6,12 @@ import {
   useStartOnboardingPayment,
   useVerifyOnboardingPayment,
 } from "@truckmoov/api/auth";
+import { getApplicationStockShortfall } from "@truckmoov/api/auth/device-stock";
+
 import {
   FLEET_SUBSCRIPTION, subscriptionSummary,
 } from "@truckmoov/app-core/apply/subscriptionPlan";
-
 import { OnboardingStockBreakdown } from "@truckmoov/reusables/components/onboarding-stock-breakdown";
-import { OnboardingStockReviewPanel } from "@truckmoov/reusables/components/onboarding-stock-review";
 import { useOnboardingStockReview } from "@truckmoov/reusables/hooks/use-onboarding-stock-review";
 import {
   AlertCircle,
@@ -25,6 +26,8 @@ import {
 } from "react";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
+import { StockGateCard } from "@/features/apply/components/ui/StockGateCard";
+import { StockShortfallCard } from "@/features/apply/components/ui/StockShortfallCard";
 import { useApplyDraftStore } from "@/features/apply/stores/applyDraftStore";
 import { formatCurrency } from "@/lib/currency";
 
@@ -130,22 +133,35 @@ export function PaymentStep({
     applicationId,
     showStockReview,
   );
-  const review = showStockReview ? stockReview.data : null;
+  const review: OnboardingStockReview | null | undefined = showStockReview ? stockReview.data : null;
   const [
     editingAlternatives,
     setEditingAlternatives,
   ] = useState(false);
   const order = review?.order ?? orderData?.order;
   const billingCycle = useApplyDraftStore(state => state.licence.billingCycle) ?? "monthly";
-  const payable = review ? review.order.deviceCount > 0 : orderData?.payable === true;
+  const payable = review ? review.order.deviceCount > 0 && !review.short : orderData?.payable === true;
   const stockReviewPanel = review ? (
-    <OnboardingStockReviewPanel
+    <StockGateCard
+      applicationId={applicationId}
       review={review}
       selections={stockReview.selections}
       onSelectionsChange={stockReview.setSelections}
       onEditingChange={setEditingAlternatives}
+      onEditFleet={onEditFleet}
     />
   ) : null;
+  const shortfallQuery = useQuery({
+    queryKey: [
+      "onboarding-stock-shortfall",
+      applicationId,
+    ],
+    queryFn: () => getApplicationStockShortfall(applicationId),
+    enabled: payment?.status === "paid",
+    retry: false,
+  });
+  const shortfall = payment?.status === "paid" ? shortfallQuery.data ?? null : null;
+  const choosingShortfall = shortfall?.open === true;
 
   // Ask the provider directly in case its webhook is late, then every so often until the window ends.
   useEffect(
@@ -319,14 +335,15 @@ export function PaymentStep({
   if (showStockReview && stockReview.isPending) {
     return (
       <p
-        className="p-4 text-sm text-muted-foreground"
+        className="flex items-center gap-2 p-4 text-sm text-foreground/80"
         role="status"
       >
-        Checking device stock…
+        <Loader2 className="h-4 w-4 animate-spin" />
+        Checking your devices are still in stock…
       </p>
     );
   }
-  if (order.deviceCount === 0 && !paid) {
+  if (order.deviceCount === 0 && !paid && !review) {
     return (
       <div className="space-y-4">
         {stockReviewPanel}
@@ -355,23 +372,36 @@ export function PaymentStep({
   const orderCycle = order.billingCycle ?? billingCycle;
   const cycleUnit = orderCycle === "annual" ? "year" : "month";
 
+  const total = formatCurrency(order.totalNgn);
+
   return (
     <div className="space-y-6">
-      {stockReviewPanel ?? (
+      <div className="space-y-2">
+        <Badge className="rounded-full bg-success/15 text-success hover:bg-success/15">Application approved</Badge>
+        {paid
+          ? <p className="text-3xl font-bold tracking-tight text-foreground">Payment confirmed</p>
+          : <p className="text-3xl font-bold tracking-tight text-foreground">{`${total} due today`}</p>}
+        <p className="text-sm text-foreground/80">
+          {paid
+            ? "Next, book your installation. Your subscription starts once your devices are installed and checked."
+            : "Pay now, then book your installation. Your subscription starts once your devices are installed and checked."}
+        </p>
+      </div>
+
+      {shortfall && (
+        <StockShortfallCard
+          applicationId={applicationId}
+          shortfall={shortfall}
+          onResolved={() => void orderQuery.refetch()}
+        />
+      )}
+      {stockReviewPanel ?? (!shortfall && (
         <OnboardingStockBreakdown
           applicationId={applicationId}
           paid={paid}
           zero={false}
         />
-      )}
-      <div>
-        <h2 className="text-lg font-semibold text-foreground">Payment</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Your application has been approved. Pay your quotation, then schedule
-          installation. Your subscription becomes active only after installation and final system
-          verification.
-        </p>
-      </div>
+      ))}
 
       <div className="rounded-2xl border border-border/70 bg-card/60 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -398,18 +428,14 @@ export function PaymentStep({
         </div>
 
         <div className="mt-4 rounded-xl border border-border/60 bg-muted/20 p-4">
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
-            Selected Subscription Plan
-          </p>
-          <div className="mt-1 flex flex-wrap items-end justify-between gap-2">
-            <p className="text-lg font-semibold text-foreground">{subscriptionSummary(orderCycle)}</p>
-            <p className="text-sm text-muted-foreground">
-              {`Subscription price: ${formatCurrency(order.perDeviceNgn)} per ${cycleUnit}, per device`}
-            </p>
+          <p className="text-sm font-medium text-foreground/80">{subscriptionSummary(orderCycle)}</p>
+          <div className="mt-2 flex flex-wrap items-baseline gap-x-6 gap-y-1">
+            <p className="text-lg font-semibold text-foreground">{`${formatCurrency(order.perDeviceNgn)} per device per ${cycleUnit}`}</p>
+            <p className="text-lg font-semibold text-foreground">{`${formatCurrency(order.installationPerDeviceNgn)} installation per device`}</p>
           </div>
-          <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
-            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-            Your subscription is charged per device and covers the tracking device, platform licence, SIM and data connectivity. Installation is quoted separately below.
+          <p className="mt-3 flex items-start gap-2 text-sm text-foreground/80">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+            The subscription covers the tracking device, platform licence, SIM and data. Installation is a one-off charge.
           </p>
         </div>
 
@@ -464,6 +490,7 @@ export function PaymentStep({
               <Button
                 size="lg"
                 className="mt-5 w-full sm:w-auto"
+                disabled={choosingShortfall}
                 onClick={onContinue}
               >
                 Continue to Installation Scheduling
@@ -477,7 +504,7 @@ export function PaymentStep({
                 disabled={!payable || waitingForWebhook || editingAlternatives || (showStockReview && stockReview.isFetching)}
                 onClick={() => void pay()}
               >
-                Make Payment
+                {`Pay ${total}`}
               </Button>
             )}
       </div>
@@ -512,7 +539,7 @@ export function PaymentStep({
           {`${payment.problem ?? "We received a payment that does not match the amount due."} Reference: ${payment.reference}.`}
         </p>
       )}
-      {!payable && !paid && (
+      {!payable && !paid && !review && (
         <p className="rounded-xl border border-border/60 bg-muted/30 p-4 text-sm text-muted-foreground">
           Payment opens once our team has allocated your devices and SIMs. We'll email you when you can pay.
         </p>
@@ -532,7 +559,7 @@ function Line({
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <dt className="text-muted-foreground">{label}</dt>
+      <dt className="text-foreground/80">{label}</dt>
       <dd className="font-medium text-foreground">{value}</dd>
     </div>
   );

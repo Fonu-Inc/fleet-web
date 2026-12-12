@@ -22,7 +22,9 @@ import {
   useUpdateOnboardingVehicle,
   useUploadOnboardingApplicationDocument,
 } from "@truckmoov/api/auth";
-import { supportedStockModels } from "@truckmoov/api/auth/device-stock";
+import {
+  getApplicationStockHolds, supportedStockModels,
+} from "@truckmoov/api/auth/device-stock";
 import {
   fulfilmentComplete,
   fulfilmentToPayload,
@@ -446,6 +448,30 @@ export function FleetRequirementsStep({
     queryFn: supportedStockModels,
     enabled: deviceRequests.some(request => !!request.deviceModelId),
   });
+  const {
+    data: holds = [], refetch: refetchHolds,
+  } = useQuery({
+    queryKey: [
+      "onboarding-stock-holds",
+      id,
+    ],
+    queryFn: () => getApplicationStockHolds(id),
+    enabled: deviceRequests.some(request => !!request.deviceModelId),
+  });
+  const holdFor = (requestId: string) => holds.find(hold => hold.requestId === requestId);
+  const reduced = holds.filter(hold => hold.status === "reduced");
+  const reducedByModel = [
+    ...new Map(reduced.map(hold => [
+      hold.modelId,
+      hold,
+    ])).values(),
+  ].map(hold => ({
+    ...hold,
+    picked: reduced.filter(item => item.modelId === hold.modelId).reduce(
+      (n, item) => n + item.quantity,
+      0,
+    ),
+  }));
   const modelLabel = (id?: string | null) => {
     const model = supportedModels.find(model => model.id === id);
     return model ? `${model.manufacturer} ${model.model}` : "Device request";
@@ -468,8 +494,10 @@ export function FleetRequirementsStep({
           data: body,
         });
     const res = await send(data);
-    if (res.data.requestSaved)
-      return true;
+    if (res.data.requestSaved) {
+      void refetchHolds();
+      return (res.data as { stockHeld?: boolean }).stockHeld ? "held" as const : "saved" as const;
+    }
     // Stock can't cover it and nothing was saved. Placing it anyway waits for stock.
     const shortfall = res.data as OnboardingDeviceRequestShortfall;
     // The design shows this as the Request Devices notice; stock is only known once the request is sent.
@@ -492,7 +520,8 @@ export function FleetRequirementsStep({
         { field: "quantity" },
       );
     }
-    return true;
+    void refetchHolds();
+    return "saved" as const;
   }
 
   async function removeDeviceRequest(requestId: string) {
@@ -649,7 +678,7 @@ export function FleetRequirementsStep({
             key={request.id}
             primary={`${modelLabel(request.deviceModelId)} · ${request.quantity} device${request.quantity === 1 ? "" : "s"}`}
             secondary={`${request.useCase} · MTN SIM connectivity`}
-            badge="Requested"
+            badge={holdBadge(holdFor(request.id))}
             removing={removingId === request.id}
             onView={() => setDetail({
               title: `Device Request · ${request.quantity} device${request.quantity === 1 ? "" : "s"}`,
@@ -670,6 +699,20 @@ export function FleetRequirementsStep({
             onRemove={() => void removeDeviceRequest(request.id)}
           />
         ))}
+        {reducedByModel.map(hold => (
+          <li
+            key={hold.modelId}
+            role="alert"
+            className="px-4 py-2.5 text-sm text-foreground"
+          >
+            {`Someone else has paid for some of these devices; only ${hold.available} are left of the ${hold.picked} ${hold.manufacturer} ${hold.model} you picked. Change the quantity or model, or keep it and join the waitlist at payment.`}
+          </li>
+        ))}
+        {holds.some(hold => hold.status === "held") && (
+          <li className="px-4 py-2.5 text-xs text-foreground/80">
+            “Assigned to you” devices are in stock now and waiting for your payment. Until you pay, someone who pays first can still take them, so we check again just before you pay.
+          </li>
+        )}
       </SectionCard>
 
       <DeviceFulfilmentCard
@@ -755,9 +798,16 @@ export function FleetRequirementsStep({
             data,
             editing?.id,
           );
-          if (saved)
+          if (saved === "held") {
+            toast.success(
+              `${data.quantity} × ${modelLabel(data.deviceModelId)} assigned to you, awaiting payment.`,
+              { description: "Devices go to whoever pays first. We check again just before you pay." },
+            );
+          }
+          else if (saved) {
             toast.success(editing ? "Device request updated." : "Device request added.");
-          return saved;
+          }
+          return !!saved;
         }}
       />
       <VehicleBulkUploadModal
@@ -853,6 +903,18 @@ function SectionCard({
       )}
     </div>
   );
+}
+
+function holdBadge(hold?: {
+  status: "held" | "reduced" | "not_held"; available: number;
+}) {
+  if (!hold)
+    return "Requested";
+  if (hold.status === "held")
+    return "Assigned to you · awaiting payment";
+  if (hold.status === "reduced")
+    return `Only ${hold.available} left`;
+  return "Waitlist";
 }
 
 function Row({
