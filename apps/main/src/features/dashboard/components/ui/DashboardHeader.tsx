@@ -27,9 +27,7 @@ type DashboardHeaderProps = {
   title: string;
 };
 
-export function DashboardHeader({
-  title,
-}: DashboardHeaderProps) {
+export function DashboardHeader({ title }: DashboardHeaderProps) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [
     searchValue,

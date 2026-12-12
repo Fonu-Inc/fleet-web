@@ -63,9 +63,7 @@ export function useKeyboardShortcuts(shortcuts: ShortcutAction[]) {
   );
 }
 
-export function useGlobalShortcuts(callbacks?: {
-  onSearch?: () => void;
-}) {
+export function useGlobalShortcuts(callbacks?: { onSearch?: () => void }) {
   const shortcuts: ShortcutAction[] = [
     {
       key: "k",
