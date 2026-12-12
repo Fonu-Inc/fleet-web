@@ -24,6 +24,29 @@ const text = (value: number | null | undefined) => (value === null || value === 
 const numberOrNull = (value: string) => (value.trim() === "" ? null : Number(value));
 const textOrNull = (value: string) => value.trim() || null;
 
+/** "2800", "2,800 cc", "2.8L" -> 2800. NaN when unreadable, null when empty. */
+export function parseEngineCc(value: string): number | null {
+  const text = value.trim().toLowerCase().replace(
+    /\s+/g,
+    "",
+  ).replace(
+    /,(?=\d{3}(?!\d))/g,
+    "",
+  );
+  if (text === "")
+    return null;
+  const match = /^(\d+(?:\.\d+)?)(l|litres?|liters?|cc|cm3)?$/.exec(text);
+  if (!match)
+    return Number.NaN;
+  const amount = Number(match[1]);
+  // A bare number under 50 is litres; nothing on the road has a 50-litre engine.
+  const litres = match[2] ? ![
+    "cc",
+    "cm3",
+  ].includes(match[2]) : amount < 50;
+  return litres ? Math.round(amount * 1000) : amount;
+}
+
 /** The edit form's starting values for a server vehicle. */
 export function toVehicleFormValue(vehicle: Vehicle): VehicleFormValues {
   return {
@@ -58,7 +81,7 @@ export function toVehicleCreate(values: VehicleFormValues): VehicleInput {
     capacityUnit: values.capacityUnit,
     engineNumber: textOrNull(values.engineNumber) ?? undefined,
     color: textOrNull(values.color) ?? undefined,
-    engineCapacityCc: numberOrNull(values.engineCapacityCc) ?? undefined,
+    engineCapacityCc: parseEngineCc(values.engineCapacityCc) ?? undefined,
     purchaseType: values.purchaseType || undefined,
     status: "active",
   };
@@ -92,7 +115,7 @@ export function toVehicleUpdate(values: VehicleFormValues, original: Vehicle): P
       original.color,
     ),
     engineCapacityCc: cleared(
-      numberOrNull(values.engineCapacityCc),
+      parseEngineCc(values.engineCapacityCc),
       original.engineCapacityCc,
     ),
     purchaseType: cleared(

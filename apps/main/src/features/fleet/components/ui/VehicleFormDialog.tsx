@@ -28,6 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
+import { parseEngineCc } from "@/features/fleet/utils/vehicleForm";
 
 // Server rejects capacity above these per unit (TRU-FE-2 § 4) — mirror them so the error is inline.
 const CAPACITY_MAX = {
@@ -111,10 +112,12 @@ const vehicleSchema = z.object({
     40,
     "Colour too long",
   ),
-  engineCapacityCc: optionalWholeNumber(
-    1,
-    50000,
-    "Enter a whole number of cc, up to 50,000",
+  engineCapacityCc: z.string().refine(
+    (v) => {
+      const cc = parseEngineCc(v);
+      return cc === null || (Number.isInteger(cc) && cc >= 1 && cc <= 50000);
+    },
+    "Enter cc (e.g. 2800) or litres (e.g. 2.8L), up to 50,000 cc",
   ),
   purchaseType: z.enum([
     "new",
@@ -244,7 +247,7 @@ export function VehicleFormDialog({
                     <FormLabel required>Plate Number</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="LAG-123-XY"
+                        placeholder="e.g. LAG-123-XY"
                         {...field}
                       />
                     </FormControl>
@@ -261,7 +264,7 @@ export function VehicleFormDialog({
                     <FormLabel required>Registration Number</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="RC-0001234"
+                        placeholder="e.g. RC-0001234"
                         {...field}
                       />
                     </FormControl>
@@ -279,7 +282,7 @@ export function VehicleFormDialog({
                   <FormLabel required>VIN</FormLabel>
                   <FormControl>
                     <Input
-                      placeholder="17-character VIN"
+                      placeholder="e.g. JTEBU5JR9A5012345"
                       maxLength={17}
                       {...field}
                     />
@@ -298,7 +301,7 @@ export function VehicleFormDialog({
                     <FormLabel required>Make</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="Mercedes-Benz"
+                        placeholder="e.g. Mercedes-Benz"
                         {...field}
                       />
                     </FormControl>
@@ -315,7 +318,7 @@ export function VehicleFormDialog({
                     <FormLabel required>Model</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="Actros"
+                        placeholder="e.g. Actros"
                         {...field}
                       />
                     </FormControl>
@@ -335,7 +338,7 @@ export function VehicleFormDialog({
                     <FormControl>
                       <Input
                         type="number"
-                        placeholder="2024"
+                        placeholder="e.g. 2024"
                         {...field}
                       />
                     </FormControl>
@@ -379,7 +382,7 @@ export function VehicleFormDialog({
                     <FormControl>
                       <Input
                         type="number"
-                        placeholder="40"
+                        placeholder="e.g. 40"
                         {...field}
                       />
                     </FormControl>
@@ -432,7 +435,7 @@ export function VehicleFormDialog({
                     <FormLabel>Engine No</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="OM501LA-123456"
+                        placeholder="e.g. OM501LA-123456"
                         {...field}
                       />
                     </FormControl>
@@ -449,7 +452,7 @@ export function VehicleFormDialog({
                     <FormLabel>Color</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="White"
+                        placeholder="e.g. White"
                         {...field}
                       />
                     </FormControl>
@@ -465,14 +468,20 @@ export function VehicleFormDialog({
                 name="engineCapacityCc"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Engine Capacity (cc)</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="number"
-                        placeholder="11946"
-                        {...field}
-                      />
-                    </FormControl>
+                    <FormLabel>Engine Capacity</FormLabel>
+                    <div className="relative">
+                      <FormControl>
+                        <Input
+                          inputMode="decimal"
+                          placeholder="e.g. 11946"
+                          className="pr-12"
+                          {...field}
+                        />
+                      </FormControl>
+                      <span className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-sm text-muted-foreground">
+                        cc
+                      </span>
+                    </div>
                     <FormMessage />
                   </FormItem>
                 )}
