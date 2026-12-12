@@ -484,6 +484,7 @@ import type {
   UpdateSubscriptionPlanEntitlementsPayload,
   UploadOnboardingApplicationDocumentPayload,
   UploadOnboardingApplicationDocumentResponse,
+  OnboardingVehicleResponse,
   SuspendSystemDevicePayload,
   ReinstateSystemDevicePayload,
   UpdateSystemDevicePayload,
@@ -2596,23 +2597,28 @@ export async function deleteOnboardingApplicationDocument({
 }
 
 /** The vehicle licence travels with the vehicle: the server refuses a vehicle without it. */
-export async function addOnboardingVehicle({ id, data, licence }: AddOnboardingVehiclePayload) {
+export async function addOnboardingVehicle({ id, data, licence, onUploadProgress }: AddOnboardingVehiclePayload) {
   const form = new FormData()
   for (const [key, value] of Object.entries(data)) {
     if (value !== undefined)
       form.append(key, String(value))
   }
   form.append('file', licence)
-  const { data: res } = await onboardingInstance.post<OnboardingApplicationResponse>(
+  const { data: res } = await onboardingInstance.post<OnboardingVehicleResponse>(
     `${ONBOARDING}/${id}/vehicles`,
     form,
-    { headers: { 'Content-Type': 'multipart/form-data' } },
+    {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: onUploadProgress
+        ? event => onUploadProgress(event.total ? event.loaded / event.total : (event.progress ?? 0))
+        : undefined,
+    },
   )
   return res
 }
 
 export async function updateOnboardingVehicle({ id, vehicleId, data }: UpdateOnboardingVehiclePayload) {
-  const { data: res } = await onboardingInstance.patch<OnboardingApplicationResponse>(`${ONBOARDING}/${id}/vehicles/${vehicleId}`, data)
+  const { data: res } = await onboardingInstance.patch<OnboardingVehicleResponse>(`${ONBOARDING}/${id}/vehicles/${vehicleId}`, data)
   return res
 }
 

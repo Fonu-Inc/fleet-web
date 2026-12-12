@@ -2,10 +2,13 @@ import type {
   OnboardingApplication,
   OnboardingApplicationVehicle,
   OnboardingDeviceRequestShortfall,
+  OnboardingVehicleCheck,
 } from "@truckmoov/api/auth";
 import type { ServerErrorResponse } from "@truckmoov/api/lib/types";
 import type { ReactNode } from "react";
 import type { DetailState } from "@/features/apply/components/ui/DetailDialog";
+import type { VehicleCheckRun } from "@/features/apply/components/ui/VehicleCheckDialog";
+import type { VehicleValues } from "@/features/apply/utils/applySchemas";
 import { useQuery } from "@tanstack/react-query";
 
 import {
@@ -43,6 +46,7 @@ import {
 } from "lucide-react";
 
 import {
+  useCallback,
   useEffect,
   useState,
 } from "react";
@@ -50,6 +54,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import {
+  KEEP_VEHICLE_MODAL_OPEN,
   RequestDevicesModal,
   VehicleModal,
 } from "@/features/apply/components/forms/ApplyModals";
@@ -57,6 +62,7 @@ import { VehicleBulkUploadModal } from "@/features/apply/components/forms/Vehicl
 import { ApplicationSaveButton } from "@/features/apply/components/ui/ApplicationSaveButton";
 import { DetailDialog } from "@/features/apply/components/ui/DetailDialog";
 import { DeviceFulfilmentCard } from "@/features/apply/components/ui/DeviceFulfilmentCard";
+import { VehicleCheckDialog } from "@/features/apply/components/ui/VehicleCheckDialog";
 import { useConfirmDialog } from "@/features/apply/hooks/useConfirmDialog";
 import { useApplyDraftStore } from "@/features/apply/stores/applyDraftStore";
 import {
@@ -64,6 +70,62 @@ import {
   vehicleToValues,
 } from "@/features/apply/utils/applySchemas";
 import { cn } from "@/lib/utils";
+
+/** The typed detail each mismatch reason or field points the applicant to. */
+const MISMATCH_FIELD: Record<string, keyof VehicleValues> = {
+  make: "make",
+  model: "model",
+  chassis_number: "chassisNumber",
+  engine_number: "engineNumber",
+};
+
+const CHECKED_FIELDS: Array<keyof VehicleValues> = [
+  "registrationNumber",
+  "make",
+  "model",
+  "chassisNumber",
+  "engineNumber",
+];
+
+function mismatchErrors(check: OnboardingVehicleCheck): Partial<Record<keyof VehicleValues, string>> | null {
+  if (check.reason === "plate_mismatch")
+    return { registrationNumber: "The licence shows a different registration number." };
+  if (check.reason !== "details_mismatch")
+    return null;
+  return Object.fromEntries(check.mismatchedFields
+    .filter(field => MISMATCH_FIELD[field])
+    .map(field => [
+      MISMATCH_FIELD[field],
+      "This doesn't match the vehicle licence.",
+    ]));
+}
+
+function vehicleCheckOf(error: unknown): OnboardingVehicleCheck | undefined {
+  return (error as { vehicleCheck?: OnboardingVehicleCheck } | null)?.vehicleCheck;
+}
+
+/** How the vehicle check left a vehicle's licence: refused, or filed and waiting for an admin. */
+function licenceCheckState(application: OnboardingApplication, vehicleId: string): "failed" | "review" | null {
+  const licence = application.documents.find(document => document.vehicleId === vehicleId && document.documentType === "vehicle_license");
+  if (licence?.status === "rejected")
+    return "failed";
+  if (licence?.status === "pending" && licence.rejectionReason)
+    return "review";
+  return null;
+}
+
+const LICENCE_BADGE: Record<"failed" | "review" | "none", string | undefined> = {
+  failed: "Licence failed",
+  review: "Licence in review",
+  none: undefined,
+};
+
+type VehicleModalState = {
+  /** Set once the vehicle exists, including one kept after its licence was refused. */
+  vehicleId: string | null;
+  initial: VehicleValues | null;
+  fieldErrors: Partial<Record<keyof VehicleValues, string>> | null;
+};
 
 type FleetRequirementsStepProps = {
   application: OnboardingApplication;
@@ -103,7 +165,20 @@ export function FleetRequirementsStep({
   const [
     vehicleModal,
     setVehicleModal,
-  ] = useState<{ vehicle: OnboardingApplicationVehicle | null } | null>(null);
+  ] = useState<VehicleModalState | null>(null);
+  const [
+    vehicleRun,
+    setVehicleRun,
+  ] = useState<VehicleCheckRun | null>(null);
+  const closeVehicleRun = useCallback(
+    () => setVehicleRun(null),
+    [],
+  );
+  const openVehicleModal = (vehicle: OnboardingApplicationVehicle | null) => setVehicleModal({
+    vehicleId: vehicle?.id ?? null,
+    initial: vehicle ? vehicleToValues(vehicle) : null,
+    fieldErrors: null,
+  });
   const [
     uploadOpen,
     setUploadOpen,
@@ -128,7 +203,12 @@ export function FleetRequirementsStep({
     0,
     vehicles.length - deviceTotal,
   );
-  const canProceed = vehicles.length > 0;
+  const failedVehicles = vehicles.filter(vehicle => licenceCheckState(
+    application,
+    vehicle.id,
+  ) === "failed");
+  // A vehicle whose licence the check refused doesn't count until it is corrected or removed.
+  const canProceed = vehicles.length > 0 && failedVehicles.length === 0;
   const isOwnerOperator = application.applicantType === "owner_operator";
   const atVehicleLimit = isOwnerOperator && vehicles.length >= OWNER_OPERATOR_VEHICLE_LIMIT;
   const fulfilment = useApplyDraftStore(state => state.fulfilment);
@@ -189,6 +269,142 @@ export function FleetRequirementsStep({
       return;
     }
     open();
+  }
+
+  const trackUpload = (fraction: number) => {
+    const sent = fraction >= 1 ? Date.now() : null;
+    setVehicleRun(run => (run?.phase === "running"
+      ? {
+          phase: "running", uploaded: Math.min(
+            1,
+            fraction,
+          ), sentAt: run.sentAt ?? sent,
+        }
+      : run));
+  };
+
+  /** A refusal keeps the vehicle and the modal, now editing it, with the contradicted details marked. */
+  function refused(check: OnboardingVehicleCheck, values: VehicleValues) {
+    setVehicleRun({
+      phase: "done", check,
+    });
+    setVehicleModal({
+      vehicleId: check.vehicleId, initial: values, fieldErrors: mismatchErrors(check),
+    });
+    return KEEP_VEHICLE_MODAL_OPEN;
+  }
+
+  function finished(check: OnboardingVehicleCheck | undefined) {
+    setVehicleRun(check
+      ? {
+          phase: "done", check,
+        }
+      : null);
+  }
+
+  async function saveVehicle(values: VehicleValues, licence: File | null) {
+    const editingId = vehicleModal?.vehicleId ?? null;
+    const before = vehicleModal?.initial ?? null;
+    if (!editingId) {
+      setVehicleRun({
+        phase: "running", uploaded: 0, sentAt: null,
+      });
+      try {
+        const res = await addVehicle.mutateAsync({
+          id,
+          data: vehicleToPayload(values),
+          licence: licence as File,
+          onUploadProgress: trackUpload,
+        });
+        finished(res.vehicleCheck);
+        toast.success(`${values.registrationNumber} added.`);
+        return;
+      }
+      catch (error) {
+        const check = vehicleCheckOf(error);
+        if (check) {
+          return refused(
+            check,
+            values,
+          );
+        }
+        setVehicleRun(null);
+        throw error;
+      }
+    }
+
+    // Changed details are checked against the licence on file; a new licence is checked on its own upload.
+    const rechecks = !licence && Boolean(before) && CHECKED_FIELDS.some(field => (before?.[field] ?? "") !== (values[field] ?? ""));
+    if (rechecks) {
+      setVehicleRun({
+        phase: "running", uploaded: 1, sentAt: Date.now(),
+      });
+    }
+    try {
+      const res = await updateVehicle.mutateAsync({
+        id,
+        vehicleId: editingId,
+        data: vehicleToPayload(values),
+      });
+      if (rechecks)
+        finished(res.vehicleCheck);
+    }
+    catch (error) {
+      const check = vehicleCheckOf(error);
+      if (!check) {
+        setVehicleRun(null);
+        throw error;
+      }
+      if (!licence) {
+        return refused(
+          check,
+          values,
+        );
+      }
+    }
+    if (licence) {
+      const check = await uploadLicence(
+        editingId,
+        licence,
+      );
+      if (check && check.outcome === "failed") {
+        return refused(
+          check,
+          values,
+        );
+      }
+    }
+    toast.success("Vehicle updated.");
+  }
+
+  /** Files a licence for a vehicle that already exists and shows its check. */
+  async function uploadLicence(vehicleId: string, file: File): Promise<OnboardingVehicleCheck | undefined> {
+    setVehicleRun({
+      phase: "running", uploaded: 0, sentAt: null,
+    });
+    try {
+      const res = await uploadDocument.mutateAsync({
+        id,
+        documentType: "vehicle_license",
+        vehicleId,
+        file,
+        onUploadProgress: trackUpload,
+      });
+      finished(res.vehicleCheck);
+      if (res.vehicleCheck?.outcome !== "failed" && vehicleModal?.vehicleId === vehicleId)
+        setVehicleModal(null);
+      return res.vehicleCheck;
+    }
+    catch (error) {
+      const check = vehicleCheckOf(error);
+      if (check) {
+        finished(check);
+        return check;
+      }
+      setVehicleRun(null);
+      toast.error((error as ServerErrorResponse).message || "The vehicle licence couldn't be uploaded.");
+      return undefined;
+    }
   }
 
   async function removeVehicle(vehicle: OnboardingApplicationVehicle) {
@@ -371,7 +587,7 @@ export function FleetRequirementsStep({
               Upload Vehicles
             </Button>
             <Button
-              onClick={() => guardVehicleLimit(() => setVehicleModal({ vehicle: null }))}
+              onClick={() => guardVehicleLimit(() => openVehicleModal(null))}
             >
               <Plus className="mr-2 h-4 w-4" />
               Add Vehicle
@@ -384,9 +600,19 @@ export function FleetRequirementsStep({
             key={vehicle.id}
             primary={vehicle.registrationNumber}
             secondary={vehicleSummary(vehicle)}
+            badge={LICENCE_BADGE[licenceCheckState(
+              application,
+              vehicle.id,
+            ) ?? "none"]}
+            badgeTone={licenceCheckState(
+              application,
+              vehicle.id,
+            ) === "failed"
+              ? "destructive"
+              : undefined}
             removing={removingId === vehicle.id}
             onView={() => openVehicleDetail(vehicle)}
-            onEdit={() => setVehicleModal({ vehicle })}
+            onEdit={() => openVehicleModal(vehicle)}
             onRemove={() => void removeVehicle(vehicle)}
           />
         ))}
@@ -474,39 +700,33 @@ export function FleetRequirementsStep({
 
       {!canProceed && (
         <p className="text-right text-xs text-muted-foreground">
-          Add at least one vehicle to continue. Requesting devices is optional.
+          {vehicles.length === 0
+            ? "Add at least one vehicle to continue. Requesting devices is optional."
+            : `The vehicle licence for ${failedVehicles.map(vehicle => vehicle.registrationNumber).join(", ")} didn't pass the check. Correct the vehicle details, upload another licence or remove the vehicle to continue.`}
         </p>
       )}
 
       <VehicleModal
         open={Boolean(vehicleModal)}
-        initial={vehicleModal?.vehicle ? vehicleToValues(vehicleModal.vehicle) : null}
+        initial={vehicleModal?.initial ?? null}
+        fieldErrors={vehicleModal?.fieldErrors ?? null}
         onOpenChange={open => !open && setVehicleModal(null)}
-        onSubmit={async (values, licence) => {
-          const editing = vehicleModal?.vehicle;
-          if (editing) {
-            await updateVehicle.mutateAsync({
-              id,
-              vehicleId: editing.id,
-              data: vehicleToPayload(values),
-            });
-            if (licence) {
-              await uploadDocument.mutateAsync({
-                id,
-                documentType: "vehicle_license",
-                vehicleId: editing.id,
-                file: licence,
-              });
-            }
-            toast.success("Vehicle updated.");
-          }
-          else {
-            await addVehicle.mutateAsync({
-              id,
-              data: vehicleToPayload(values),
-              licence: licence as File,
-            });
-            toast.success(`${values.registrationNumber} added.`);
+        onSubmit={(values, licence) => saveVehicle(
+          values,
+          licence,
+        )}
+      />
+      <VehicleCheckDialog
+        run={vehicleRun}
+        onClose={closeVehicleRun}
+        onEditDetails={closeVehicleRun}
+        onRetry={(file) => {
+          const vehicleId = vehicleRun?.phase === "done" ? vehicleRun.check.vehicleId : vehicleModal?.vehicleId;
+          if (vehicleId) {
+            void uploadLicence(
+              vehicleId,
+              file,
+            );
           }
         }}
       />
@@ -639,6 +859,7 @@ function Row({
   primary,
   secondary,
   badge,
+  badgeTone,
   removing,
   onView,
   onEdit,
@@ -647,6 +868,7 @@ function Row({
   primary: string;
   secondary: string;
   badge?: string;
+  badgeTone?: "destructive";
   removing?: boolean;
   onView: () => void;
   onEdit?: () => void;
@@ -662,7 +884,10 @@ function Row({
         {badge && (
           <Badge
             variant="outline"
-            className="rounded-full text-[10px]"
+            className={cn(
+              "rounded-full text-[10px]",
+              badgeTone === "destructive" && "border-destructive/40 text-destructive",
+            )}
           >
             {badge}
           </Badge>

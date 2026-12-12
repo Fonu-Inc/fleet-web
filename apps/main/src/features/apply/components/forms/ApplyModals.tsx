@@ -76,15 +76,21 @@ export const ADD_VEHICLE_FORM_ID = "apply-add-vehicle-form";
 
 const LICENCE_REQUIRED = "Upload the vehicle licence to add this vehicle.";
 
+/** `onSubmit` resolves to this when the vehicle check refused the licence and the applicant stays to correct it. */
+export const KEEP_VEHICLE_MODAL_OPEN = "keep-open";
+
 /** Add a vehicle, or edit one when `initial` is set. Server field errors land on their input. */
 export function VehicleModal({
   open,
   initial,
+  fieldErrors,
   onOpenChange,
   onSubmit,
 }: {
   open: boolean;
   initial?: VehicleValues | null;
+  /** Details the vehicle check found the licence contradicts. */
+  fieldErrors?: Partial<Record<keyof VehicleValues, string>> | null;
   onOpenChange: (open: boolean) => void;
   /** `licence` is required when adding and only present when replacing on edit. Rejects with the server error on failure. */
   onSubmit: (values: VehicleValues, licence: File | null) => Promise<unknown>;
@@ -136,6 +142,29 @@ export function VehicleModal({
     ],
   );
 
+  useEffect(
+    () => {
+      if (!open || !fieldErrors)
+        return;
+      for (const [
+        name,
+        message,
+      ] of Object.entries(fieldErrors)) {
+        if (message) {
+          form.setError(
+            name as keyof VehicleValues,
+            { message },
+          );
+        }
+      }
+    },
+    [
+      open,
+      fieldErrors,
+      form,
+    ],
+  );
+
   const purchaseType = form.watch("purchaseType");
 
   async function handleSubmit(values: VehicleValues) {
@@ -144,11 +173,12 @@ export function VehicleModal({
     setSaving(true);
     setFormError(null);
     try {
-      await onSubmit(
+      const result = await onSubmit(
         values,
         licence,
       );
-      onOpenChange(false);
+      if (result !== KEEP_VEHICLE_MODAL_OPEN)
+        onOpenChange(false);
     }
     catch (error) {
       const err = error as ServerErrorResponse;

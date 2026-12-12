@@ -3361,8 +3361,21 @@ export function useUploadOnboardingApplicationDocument() {
 export const useDeleteOnboardingApplicationDocument = applicationMutation(deleteOnboardingApplicationDocument)
 export const useVerifyOnboardingApplicationEmail = applicationMutation(verifyOnboardingApplicationEmail)
 export const useVerifyOnboardingApplicationPhone = applicationMutation(verifyOnboardingApplicationPhone)
-export const useAddOnboardingVehicle = applicationMutation(addOnboardingVehicle)
-export const useUpdateOnboardingVehicle = applicationMutation(updateOnboardingVehicle)
+// A licence the checks refused stays on the vehicle, so a failure reloads the application too.
+export function useAddOnboardingVehicle() {
+  return useMutation({
+    mutationFn: addOnboardingVehicle,
+    onSuccess: (res, variables) => writeOnboardingApplication(variables.id, res),
+    onError: (_error, variables) => queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.onboardingApplication(variables.id) }),
+  })
+}
+export function useUpdateOnboardingVehicle() {
+  return useMutation({
+    mutationFn: updateOnboardingVehicle,
+    onSuccess: (res, variables) => writeOnboardingApplication(variables.id, res),
+    onError: (_error, variables) => queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.onboardingApplication(variables.id) }),
+  })
+}
 export const useDeleteOnboardingVehicle = applicationMutation(deleteOnboardingVehicle)
 export const useDeleteOnboardingDeviceRequest = applicationMutation(deleteOnboardingDeviceRequest)
 export const useSetOnboardingFulfilment = applicationMutation(setOnboardingFulfilment)

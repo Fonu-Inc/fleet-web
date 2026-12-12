@@ -4550,6 +4550,17 @@ export type OnboardingIdCheck = {
   steps: { read: OnboardingIdCheckVerdict; name: OnboardingIdCheckVerdict; registry: OnboardingIdCheckVerdict }
 }
 
+/** A vehicle licence check, on the add, edit or licence upload answer and on its refusal. Never carries registry names or numbers. */
+export type OnboardingVehicleCheck = {
+  vehicleId: string
+  outcome: 'passed' | 'failed' | 'review'
+  reason: string | null
+  message: string
+  /** Typed details the licence contradicts: make, model, chassis_number, engine_number. */
+  mismatchedFields: string[]
+  steps: { read: OnboardingIdCheckVerdict; details: OnboardingIdCheckVerdict; registry: OnboardingIdCheckVerdict }
+}
+
 export type OnboardingVehicleType = 'truck' | 'van' | 'bus' | 'car' | 'suv' | 'trailer' | 'motorcycle' | 'tricycle'
 
 export type OnboardingVehiclePurchaseType = 'outright' | 'lease' | 'hire_purchase' | 'financed' | 'other'
@@ -4691,7 +4702,13 @@ export type UploadOnboardingApplicationDocumentPayload = {
   onUploadProgress?: (fraction: number) => void
 }
 
-export type UploadOnboardingApplicationDocumentResponse = OnboardingApplicationResponse & { idCheck?: OnboardingIdCheck }
+export type UploadOnboardingApplicationDocumentResponse = OnboardingApplicationResponse & {
+  idCheck?: OnboardingIdCheck
+  vehicleCheck?: OnboardingVehicleCheck
+}
+
+/** Adding or editing a vehicle answers with the licence check when one ran. */
+export type OnboardingVehicleResponse = OnboardingApplicationResponse & { vehicleCheck?: OnboardingVehicleCheck }
 
 export type DeleteOnboardingApplicationDocumentPayload = {
   id: string
@@ -4811,7 +4828,13 @@ export type OnboardingVehicleInput = {
   purchaseTypeOther?: string
 }
 
-export type AddOnboardingVehiclePayload = { id: string, data: OnboardingVehicleInput, licence: File }
+export type AddOnboardingVehiclePayload = {
+  id: string
+  data: OnboardingVehicleInput
+  licence: File
+  /** 0 to 1 as the licence is sent. */
+  onUploadProgress?: (fraction: number) => void
+}
 export type UpdateOnboardingVehiclePayload = { id: string, vehicleId: string, data: OnboardingVehicleInput }
 export type DeleteOnboardingVehiclePayload = { id: string, vehicleId: string }
 export type ImportOnboardingVehiclesPayload = { id: string, file: File }
