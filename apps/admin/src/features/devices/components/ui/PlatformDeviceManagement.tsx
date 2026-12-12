@@ -34,7 +34,6 @@ import {
   Eye,
   MoreHorizontal,
   Pencil,
-  Radio,
   Search,
   Signal,
   SignalLow,
@@ -70,7 +69,6 @@ import {
 } from "@/components/shadcn/select";
 import { useDebouncedValue } from "@/features/communications/useDebouncedValue";
 import { cn } from "@/lib/utils";
-import { PageActions } from "@/shared/components/layout/PageTitle";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
 import { statusToneClass } from "@/shared/utils/statusTone";
 import { DeviceDetailSheet } from "./management/DeviceDetailSheet";
@@ -82,10 +80,6 @@ import {
   statusLabels,
 } from "./management/deviceStatus";
 import { EditDeviceDialog } from "./management/EditDeviceDialog";
-import { SendTestTelemetryDialog } from "./management/SendTestTelemetryDialog";
-
-// A testing aid the API refuses outside test environments, so production builds leave it out.
-const TEST_TELEMETRY = import.meta.env.DEV || import.meta.env.VITE_TEST_TELEMETRY === "true";
 
 // The design app's Assigned Devices lists only devices assigned to tenants.
 const SCOPE = "assigned";
@@ -147,10 +141,6 @@ export function PlatformDeviceManagement() {
     editingDevice,
     setEditingDevice,
   ] = useState<PlatformDevice | null>(null);
-  const [
-    telemetryOpen,
-    setTelemetryOpen,
-  ] = useState(false);
   const [
     isExporting,
     setIsExporting,
@@ -492,18 +482,6 @@ export function PlatformDeviceManagement() {
 
   return (
     <div className="space-y-6">
-      {TEST_TELEMETRY && (
-        <PageActions>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setTelemetryOpen(true)}
-          >
-            <Radio className="h-4 w-4 mr-2" />
-            Send test telemetry
-          </Button>
-        </PageActions>
-      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <KpiTile
           label="All Devices"
@@ -684,12 +662,6 @@ export function PlatformDeviceManagement() {
         open={!!editingDevice}
         onOpenChange={open => !open && setEditingDevice(null)}
       />
-      {TEST_TELEMETRY && (
-        <SendTestTelemetryDialog
-          open={telemetryOpen}
-          onOpenChange={setTelemetryOpen}
-        />
-      )}
     </div>
   );
 }

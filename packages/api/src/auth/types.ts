@@ -3347,23 +3347,6 @@ export type PlatformStockImportResult = {
 
 export type PlatformStockImportResponse = ServerResponse<PlatformStockImportResult>
 
-export type SendTestTelemetryPayload = {
-  imei: string
-  latitude?: number
-  longitude?: number
-}
-
-export type TestTelemetryResult = {
-  published: boolean
-  imei: string
-  verificationStatusBefore: string | null
-  verificationStatusAfter: string | null
-  lifecycleStatusAfter: string | null
-  note: string
-}
-
-export type SendTestTelemetryResponse = ServerResponse<TestTelemetryResult>
-
 /** Omit `deviceIds` to re-queue every device whose registration failed (max 500 ids). */
 export type RetryDeviceProvisioningPayload = {
   deviceIds?: string[]

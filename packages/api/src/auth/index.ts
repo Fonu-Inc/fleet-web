@@ -18,7 +18,6 @@ import {
   assignSystemDevices,
   importPlatformStock,
   retryDeviceProvisioning,
-  sendTestTelemetry,
   assignSystemInstallationOrder,
   getSystemDeviceSetupSummary,
   approveSIMRequest,
@@ -1897,17 +1896,6 @@ export function useImportPlatformStock() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.systemDevices() })
       queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.systemDevicesSummary })
-    },
-  })
-}
-
-export function useSendTestTelemetry() {
-  return useMutation({
-    mutationFn: sendTestTelemetry,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.systemDevices() })
-      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.systemDevicesSummary })
-      queryClient.invalidateQueries({ queryKey: ['systemInstallationJobs'] })
     },
   })
 }

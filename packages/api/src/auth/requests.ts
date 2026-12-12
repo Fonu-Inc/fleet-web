@@ -491,8 +491,6 @@ import type {
   PlatformStockImportResponse,
   RetryDeviceProvisioningPayload,
   RetryDeviceProvisioningResponse,
-  SendTestTelemetryPayload,
-  SendTestTelemetryResponse,
   SystemDeviceWriteResponse,
   AssignSystemInstallationPayload,
   SystemInstallationAssignmentResponse,
@@ -1348,11 +1346,6 @@ export async function importPlatformStock({ file }: ImportPlatformStockPayload) 
   const { data } = await axiosInstance.post<PlatformStockImportResponse>('/auth/system/devices/stock/import', form, {
     headers: { 'Content-Type': 'multipart/form-data' },
   })
-  return data
-}
-
-export async function sendTestTelemetry(body: SendTestTelemetryPayload) {
-  const { data } = await axiosInstance.post<SendTestTelemetryResponse>('/auth/system/devices/test-telemetry', body)
   return data
 }
 

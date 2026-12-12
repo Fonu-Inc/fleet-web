@@ -217,8 +217,7 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
   `bucket=active|inactive` or `lifecycleStatus=suspended`; the API has no "not active" filter, so
   Inactive shows the `inactive` bucket only
 - [~] Removed with the design: the scope select (assigned / stock / all — the tab lists assigned
-  devices only). Send test telemetry shows only in local dev or when the build sets
-  `VITE_TEST_TELEMETRY=true`; the API refuses it unless the environment enables test telemetry. Kept, shown only when needed: Retry failed registrations (when the summary counts
+  devices only) and Send test telemetry (installers fit real devices now). Kept, shown only when needed: Retry failed registrations (when the summary counts
   failures), the row's Retry registration and the provisioning message under the badge
 - [x] Record Assignment and Edit Device Details dialogs follow the design's classes and copy
   ("Select all" / "Clear selection", "Assign N devices", submit disabled until tenant, devices
@@ -278,7 +277,7 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
 - [x] Assigned Devices: five KPIs (adds **Failed** = `summary.failedProvision`), design card,
   Cpu row icon, Failed status (tracking-network registration failed; the reason is the badge
   tooltip), dates as `dd/MM/yyyy, HH:mm:ss`. Removed: Record Assignment (and its dialog), Retry
-  failed registrations, Retry registration. Send test telemetry stays, dev builds only.
+  failed registrations, Retry registration, Send test telemetry.
 - [x] The Failed status option sends `provisionStatus=failed` and pages on the server.
 - [x] Device Approval: KPIs, card and `DataTable`; Manufacturer / Model in one column
   (`model · vN`), Cpu row icon, IMEI Number is the model's `sampleImei`.
