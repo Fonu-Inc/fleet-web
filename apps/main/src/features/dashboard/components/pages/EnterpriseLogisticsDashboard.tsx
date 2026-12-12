@@ -4,13 +4,14 @@ import type {
   OverviewActivity, OverviewDriver, OverviewJob, OverviewVehicle,
 } from "../ui/OverviewSections";
 import type { WorkshopVehicle } from "../ui/VehicleStatusListCard";
+import { useQuery } from "@tanstack/react-query";
 import {
-  useDevicesSummary,
+  getDevicesSummaryQueryOptions,
+  getMaintenanceProfilesQueryOptions,
+  getMaintenanceRecordsQueryOptions,
+  getVehiclesQueryOptions,
+  getVehiclesSummaryQueryOptions,
   useFleetOverview,
-  useMaintenanceProfiles,
-  useMaintenanceRecords,
-  useVehicles,
-  useVehiclesSummary,
   useViolations,
 } from "@truckmoov/api/fleet";
 import {
@@ -18,6 +19,7 @@ import {
   REPORT_PERIOD_OPTIONS,
   reportPeriodBounds,
 } from "@truckmoov/app-core/utils/time-utils";
+import { useFeatures } from "@truckmoov/reusables/hooks/useFeatures";
 import {
   Activity, CalendarRange, Cpu, Package, Truck, Users,
 } from "lucide-react";
@@ -94,6 +96,15 @@ function timeAgo(iso: string) {
 export default function EnterpriseLogisticsDashboard() {
   const role = useAuthStore(s => s.user?.role);
   const isOwnerOperator = role === "OWNER_OPERATOR";
+  const { isEnabled } = useFeatures();
+  const on = {
+    vehicles: isEnabled("vehicles"),
+    jobs: isEnabled("dispatch_jobs"),
+    drivers: isEnabled("drivers"),
+    devices: isEnabled("devices"),
+    maintenance: isEnabled("maintenance"),
+    activity: isEnabled("activity_log"),
+  };
   const [
     period,
     setPeriod,
@@ -110,21 +121,34 @@ export default function EnterpriseLogisticsDashboard() {
   const {
     data, isLoading, isError, refetch,
   } = useFleetOverview(periodLabel ? bounds : undefined);
-  const devicesSummary = useDevicesSummary();
-  const vehiclesSummary = useVehiclesSummary();
+  const devicesSummary = useQuery({
+    ...getDevicesSummaryQueryOptions(), enabled: on.devices,
+  });
+  const vehiclesSummary = useQuery({
+    ...getVehiclesSummaryQueryOptions(), enabled: on.vehicles,
+  });
   const driverViolations = useViolations(
     {
       entity: "drivers", ...bounds, limit: RECENT_VIOLATIONS,
     },
-    !isOwnerOperator,
+    !isOwnerOperator && on.drivers,
   );
-  const vehicleViolations = useViolations({
-    entity: "vehicles", ...bounds, limit: RECENT_VIOLATIONS,
+  const vehicleViolations = useViolations(
+    {
+      entity: "vehicles", ...bounds, limit: RECENT_VIOLATIONS,
+    },
+    on.vehicles,
+  );
+  const maintenanceProfiles = useQuery({
+    ...getMaintenanceProfilesQueryOptions(), enabled: on.maintenance,
   });
-  const maintenanceProfiles = useMaintenanceProfiles();
-  const maintenanceRecords = useMaintenanceRecords();
+  const maintenanceRecords = useQuery({
+    ...getMaintenanceRecordsQueryOptions(), enabled: on.maintenance,
+  });
   // Name/plate lookups for the id-only rows (maintenance profiles and records).
-  const vehicles = useVehicles();
+  const vehicles = useQuery({
+    ...getVehiclesQueryOptions(), enabled: on.vehicles || on.maintenance,
+  });
 
   const overview = data?.data;
 
@@ -307,112 +331,132 @@ export default function EnterpriseLogisticsDashboard() {
         <QuickActionsCard ownerOperator={isOwnerOperator} />
 
         <div className={isOwnerOperator ? "grid gap-4 md:grid-cols-3" : "grid gap-4 md:grid-cols-2 lg:grid-cols-4"}>
-          <StatCard
-            title="Total Vehicles"
-            value={overview?.cards.totalVehiclesInService ?? "-"}
-            loading={isLoading}
-            icon={Truck}
-          />
+          {on.vehicles && (
+            <StatCard
+              title="Total Vehicles"
+              value={overview?.cards.totalVehiclesInService ?? "-"}
+              loading={isLoading}
+              icon={Truck}
+            />
+          )}
           {isOwnerOperator
-            ? (
-                <StatCard
-                  title="Active Vehicles"
-                  value={vehiclesSummary.isError ? "-" : (vehiclesSummary.data?.data.active ?? 0)}
-                  loading={vehiclesSummary.isLoading}
-                  icon={Activity}
-                />
-              )
+            ? on.vehicles && (
+              <StatCard
+                title="Active Vehicles"
+                value={vehiclesSummary.isError ? "-" : (vehiclesSummary.data?.data.active ?? 0)}
+                loading={vehiclesSummary.isLoading}
+                icon={Activity}
+              />
+            )
             : (
                 <>
-                  <StatCard
-                    title={periodLabel ? `Jobs · ${periodLabel}` : "Total Jobs"}
-                    value={overview?.cards.jobsAvailable ? overview.cards.totalJobs : "-"}
-                    loading={isLoading}
-                    icon={Package}
-                  />
-                  <StatCard
-                    title="Total Drivers"
-                    value={overview?.cards.totalDrivers ?? "-"}
-                    loading={isLoading}
-                    icon={Users}
-                  />
+                  {on.jobs && (
+                    <StatCard
+                      title={periodLabel ? `Jobs · ${periodLabel}` : "Total Jobs"}
+                      value={overview?.cards.jobsAvailable ? overview.cards.totalJobs : "-"}
+                      loading={isLoading}
+                      icon={Package}
+                    />
+                  )}
+                  {on.drivers && (
+                    <StatCard
+                      title="Total Drivers"
+                      value={overview?.cards.totalDrivers ?? "-"}
+                      loading={isLoading}
+                      icon={Users}
+                    />
+                  )}
                 </>
               )}
-          <StatCard
-            title="Total Devices"
-            value={devicesSummary.isError ? "-" : ((devicesSummary.data?.data.total ?? 0) - (devicesSummary.data?.data.decommissioned ?? 0))}
-            loading={devicesSummary.isLoading}
-            icon={Cpu}
-          />
+          {on.devices && (
+            <StatCard
+              title="Total Devices"
+              value={devicesSummary.isError ? "-" : ((devicesSummary.data?.data.total ?? 0) - (devicesSummary.data?.data.decommissioned ?? 0))}
+              loading={devicesSummary.isLoading}
+              icon={Cpu}
+            />
+          )}
         </div>
 
-        {isLoading
-          ? <ListCardSkeleton rows={5} />
-          : overview
-            ? (
-                <RecentActivityCard
-                  items={recentActivity.slice(
-                    0,
-                    ACTIVITY_LIMIT,
-                  )}
-                  description={isOwnerOperator ? "Latest updates on your vehicles" : undefined}
-                />
-              )
-            : <EnterpriseLogisticsDashboardError onRetry={() => refetch()} />}
+        {!on.activity
+          ? null
+          : isLoading
+            ? <ListCardSkeleton rows={5} />
+            : overview
+              ? (
+                  <RecentActivityCard
+                    items={recentActivity.slice(
+                      0,
+                      ACTIVITY_LIMIT,
+                    )}
+                    description={isOwnerOperator ? "Latest updates on your vehicles" : undefined}
+                  />
+                )
+              : <EnterpriseLogisticsDashboardError onRetry={() => refetch()} />}
 
         <div className="space-y-6">
-          {!isOwnerOperator && (
+          {!isOwnerOperator && on.drivers && (
             <ViolationsCard
               mode="driver"
               {...violationState(driverViolations)}
             />
           )}
-          <ViolationsCard
-            mode="vehicle"
-            {...violationState(vehicleViolations)}
-          />
+          {on.vehicles && (
+            <ViolationsCard
+              mode="vehicle"
+              {...violationState(vehicleViolations)}
+            />
+          )}
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <MaintenanceListCard
-              variant="due"
-              profiles={dueProfiles}
-              records={dueRecords}
-              {...maintenanceProfilesState}
-              isLoading={maintenanceProfiles.isLoading || maintenanceRecords.isLoading}
-              isError={maintenanceProfiles.isError || maintenanceRecords.isError}
-              onRetry={() => {
-                void maintenanceProfiles.refetch();
-                void maintenanceRecords.refetch();
-              }}
-            />
-            <MaintenanceListCard
-              variant="overdue"
-              profiles={overdueProfiles}
-              records={overdueRecords}
-              {...maintenanceProfilesState}
-              isLoading={maintenanceProfiles.isLoading || maintenanceRecords.isLoading}
-              isError={maintenanceProfiles.isError || maintenanceRecords.isError}
-              onRetry={() => {
-                void maintenanceProfiles.refetch();
-                void maintenanceRecords.refetch();
-              }}
-            />
-            <VehiclesInOperationCard
-              vehicles={overview?.vehiclesInOperation?.items ?? []}
-              vehicleLabel={vehicleLabel}
-              isLoading={isLoading}
-              isError={!isLoading && (isError || !overview)}
-              onRetry={() => refetch()}
-              individual={isOwnerOperator}
-            />
-            <VehiclesInMaintenanceCard
-              vehicles={workshopVehicles}
-              vehicleLabel={vehicleLabel}
-              isLoading={vehicles.isLoading}
-              isError={vehicles.isError}
-              onRetry={() => vehicles.refetch()}
-            />
-            {isOwnerOperator && <ComplianceAlertsCard />}
+            {on.maintenance && (
+              <MaintenanceListCard
+                variant="due"
+                profiles={dueProfiles}
+                records={dueRecords}
+                {...maintenanceProfilesState}
+                isLoading={maintenanceProfiles.isLoading || maintenanceRecords.isLoading}
+                isError={maintenanceProfiles.isError || maintenanceRecords.isError}
+                onRetry={() => {
+                  void maintenanceProfiles.refetch();
+                  void maintenanceRecords.refetch();
+                }}
+              />
+            )}
+            {on.maintenance && (
+              <MaintenanceListCard
+                variant="overdue"
+                profiles={overdueProfiles}
+                records={overdueRecords}
+                {...maintenanceProfilesState}
+                isLoading={maintenanceProfiles.isLoading || maintenanceRecords.isLoading}
+                isError={maintenanceProfiles.isError || maintenanceRecords.isError}
+                onRetry={() => {
+                  void maintenanceProfiles.refetch();
+                  void maintenanceRecords.refetch();
+                }}
+              />
+            )}
+            {on.vehicles && (
+              <VehiclesInOperationCard
+                vehicles={overview?.vehiclesInOperation?.items ?? []}
+                vehicleLabel={vehicleLabel}
+                isLoading={isLoading}
+                isError={!isLoading && (isError || !overview)}
+                onRetry={() => refetch()}
+                individual={isOwnerOperator}
+              />
+            )}
+            {on.maintenance && (
+              <VehiclesInMaintenanceCard
+                vehicles={workshopVehicles}
+                vehicleLabel={vehicleLabel}
+                isLoading={vehicles.isLoading}
+                isError={vehicles.isError}
+                onRetry={() => vehicles.refetch()}
+              />
+            )}
+            {isOwnerOperator && on.vehicles && <ComplianceAlertsCard />}
           </div>
         </div>
 
@@ -429,7 +473,7 @@ export default function EnterpriseLogisticsDashboard() {
         {overview && (
           <>
             {/* Owner-operators have no jobs or drivers pages to link to. */}
-            {!isOwnerOperator && (
+            {!isOwnerOperator && on.jobs && (
               <JobsOverviewCard
                 jobs={overviewJobs}
                 jobsHref="/jobs"
@@ -439,22 +483,26 @@ export default function EnterpriseLogisticsDashboard() {
 
             {/* The design gives owner-operators My Vehicles at full width. */}
             {isOwnerOperator
-              ? (
-                  <VehiclesOverviewCard
-                    vehicles={overviewVehicles}
-                    vehiclesHref="/fleet"
-                  />
-                )
-              : (
+              ? on.vehicles && (
+                <VehiclesOverviewCard
+                  vehicles={overviewVehicles}
+                  vehiclesHref="/fleet"
+                />
+              )
+              : (on.vehicles || on.drivers) && (
                   <div className="grid gap-6 lg:grid-cols-2">
-                    <VehiclesOverviewCard
-                      vehicles={overviewVehicles}
-                      vehiclesHref="/fleet"
-                    />
-                    <DriversOverviewCard
-                      drivers={overviewDrivers}
-                      driversHref="/drivers"
-                    />
+                    {on.vehicles && (
+                      <VehiclesOverviewCard
+                        vehicles={overviewVehicles}
+                        vehiclesHref="/fleet"
+                      />
+                    )}
+                    {on.drivers && (
+                      <DriversOverviewCard
+                        drivers={overviewDrivers}
+                        driversHref="/drivers"
+                      />
+                    )}
                   </div>
                 )}
           </>
