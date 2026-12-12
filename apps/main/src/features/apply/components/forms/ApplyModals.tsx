@@ -174,7 +174,19 @@ export function VehicleModal({
     }
   }
 
-  const textField = (name: keyof VehicleValues, label: string, placeholder?: string, required = false) => (
+  const textField = (
+    name: keyof VehicleValues,
+    label: string,
+    placeholder: string,
+    {
+      required = false, suffix, inputMode, maxLength,
+    }: {
+      required?: boolean;
+      suffix?: string;
+      inputMode?: "numeric" | "decimal";
+      maxLength?: number;
+    } = {},
+  ) => (
     <FormField
       control={form.control}
       name={name}
@@ -186,12 +198,22 @@ export function VehicleModal({
           >
             {label}
           </FormLabel>
-          <FormControl>
-            <Input
-              placeholder={placeholder}
-              {...field}
-            />
-          </FormControl>
+          <div className="relative">
+            <FormControl>
+              <Input
+                placeholder={placeholder}
+                inputMode={inputMode}
+                maxLength={maxLength}
+                className={cn(suffix && "pr-12")}
+                {...field}
+              />
+            </FormControl>
+            {suffix && (
+              <span className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-sm text-muted-foreground">
+                {suffix}
+              </span>
+            )}
+          </div>
           <FormMessage />
         </FormItem>
       )}
@@ -226,8 +248,10 @@ export function VehicleModal({
             {textField(
               "registrationNumber",
               "Registration Number",
-              "LAG-123-ABC",
-              true,
+              "e.g. LAG-123-AB",
+              {
+                required: true, maxLength: 20,
+              },
             )}
 
             <FormField
@@ -272,44 +296,53 @@ export function VehicleModal({
             {textField(
               "make",
               "Vehicle Make",
-              "Toyota",
-              true,
+              "e.g. Toyota",
+              { required: true },
             )}
             {textField(
               "model",
               "Vehicle Model",
-              "Hilux",
-              true,
+              "e.g. Hilux",
+              { required: true },
             )}
             {textField(
               "year",
               "Vehicle Year",
-              "2021",
+              "e.g. 2021",
+              {
+                inputMode: "numeric", maxLength: 4,
+              },
             )}
             {textField(
               "engineNumber",
               "Engine Number",
-              "ENG-000123",
+              "e.g. 2GD-1234567",
             )}
             {textField(
               "chassisNumber",
               "Chassis Number",
-              "JTEBU5JR9...",
+              "e.g. AHTKB8CD402123456",
             )}
             {textField(
               "color",
               "Vehicle Color",
-              "White",
+              "e.g. White",
             )}
             {textField(
               "engineCapacity",
               "Engine Capacity",
-              "2.8L",
+              "e.g. 2.8",
+              {
+                suffix: "L", inputMode: "decimal",
+              },
             )}
             {textField(
               "odometer",
               "Odometer Reading",
-              "84,500 km",
+              "e.g. 84500",
+              {
+                suffix: "km", inputMode: "numeric",
+              },
             )}
 
             <FormField
@@ -350,7 +383,7 @@ export function VehicleModal({
               "otherPurchaseType",
               "Specify Purchase Type",
               "e.g. Company pool vehicle",
-              true,
+              { required: true },
             )}
 
             <div className="space-y-1.5 sm:col-span-2">
