@@ -188,6 +188,7 @@ describe(
     const base = {
       streetAddress: "12 Test Street, Ikeja",
       city: "Ikeja",
+      lga: "Ikeja",
       state: "Lagos",
       date: "2099-01-01",
       timeSlot: "morning",
