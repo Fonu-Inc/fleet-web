@@ -1,0 +1,35 @@
+import {
+  describe, expect, it,
+} from "vitest";
+import {
+  companyNameMatches, indemnityCompanyNameMessage, normalizeCompanyName,
+} from "./companyName";
+
+describe("companyNameMatches", () => {
+  it.each([
+    ["urilogicc", "urilogicc"],
+    ["ACME LOGISTICS LTD", "Acme Logistics Ltd"],
+    ["  acme   logistics, ltd. ", "Acme Logistics Ltd"],
+    ["Societe Generale", "Société Générale"],
+  ])("accepts %j for %j", (typed, company) => {
+    expect(companyNameMatches(typed, company)).toBe(true);
+  });
+
+  it.each([
+    ["urilogic", "urilogicc"],
+    ["Acme Logistcs", "Acme Logistics"],
+    ["Acme Logistics", "Acme Logistics Ltd"],
+    ["Logistics Acme", "Acme Logistics"],
+    ["", "Acme Logistics"],
+  ])("refuses %j for %j", (typed, company) => {
+    expect(companyNameMatches(typed, company)).toBe(false);
+  });
+
+  it("drops case, accents, punctuation and extra spaces only", () => {
+    expect(normalizeCompanyName("  Nigéria  Breweries, Plc. ")).toBe("nigeria breweries plc");
+  });
+
+  it("names the exact company name in the message", () => {
+    expect(indemnityCompanyNameMessage("urilogicc")).toContain("\"urilogicc\"");
+  });
+});

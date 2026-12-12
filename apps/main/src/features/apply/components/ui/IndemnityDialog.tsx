@@ -22,7 +22,10 @@ import {
 } from "@/components/shadcn/dialog";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
-import { companyNameMatches } from "@/features/apply/utils/applySchemas";
+import {
+  companyNameMatches,
+  indemnityCompanyNameMessage,
+} from "@/features/apply/utils/applySchemas";
 import { cn } from "@/lib/utils";
 
 type SignatureMode = "draw" | "upload";
@@ -280,7 +283,7 @@ export function IndemnityDialog({
                 onChange={event => setName(event.target.value)}
               />
               {name.trim() && !nameMatches && (
-                <p className="text-sm text-destructive">{`This must match your company name: ${companyName}`}</p>
+                <p className="text-sm text-destructive">{indemnityCompanyNameMessage(companyName)}</p>
               )}
             </div>
             <div className="space-y-2">

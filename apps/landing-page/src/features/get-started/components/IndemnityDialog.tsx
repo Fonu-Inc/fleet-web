@@ -13,7 +13,10 @@ import {
   Spinner,
 } from "@/features/get-started/components/StepParts";
 import { SubDialog } from "@/features/get-started/components/SubDialog";
-import { companyNameMatches } from "@/features/get-started/schemas/applySchemas";
+import {
+  companyNameMatches,
+  indemnityCompanyNameMessage,
+} from "@/features/get-started/schemas/applySchemas";
 import {
   FIELD_CLASS,
   LABEL_CLASS,
@@ -291,7 +294,7 @@ export function IndemnityDialog({
             onChange={event => setTypedSignature(event.target.value)}
           />
           {typedSignature.trim() && !nameMatches && (
-            <span className="block text-xs text-destructive">{`This must match your company name: ${companyName}`}</span>
+            <span className="block text-xs text-destructive">{indemnityCompanyNameMessage(companyName)}</span>
           )}
         </label>
 

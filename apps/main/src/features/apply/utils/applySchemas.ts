@@ -753,4 +753,7 @@ export function checkFile(file: File, pdfOnly = false): string | null {
   return null;
 }
 
-export { companyNameMatches } from "@truckmoov/app-core/apply/companyName";
+export {
+  companyNameMatches,
+  indemnityCompanyNameMessage,
+} from "@truckmoov/app-core/apply/companyName";
