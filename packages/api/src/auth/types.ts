@@ -3255,7 +3255,7 @@ export type FeatureFlagHistoryEntry = {
   featureKey: string
   actorId: string | null
   actorEmail: string | null
-  before: FeatureFlagState
+  before: FeatureFlagState | null
   after: FeatureFlagState
   at: string
 }

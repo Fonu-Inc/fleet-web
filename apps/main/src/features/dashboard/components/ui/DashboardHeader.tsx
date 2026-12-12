@@ -25,11 +25,10 @@ import { UserProfileDropdown } from "./UserProfileDropdown";
 type DashboardHeaderProps = {
   /** The page's name, resolved from `sidebarNav.ts` by DashboardLayout. */
   title: string;
-  onRefresh?: () => void;
 };
 
 export function DashboardHeader({
-  title, onRefresh,
+  title,
 }: DashboardHeaderProps) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [
@@ -67,7 +66,6 @@ export function DashboardHeader({
         50,
       );
     },
-    onRefresh,
   });
 
   useEffect(

@@ -65,7 +65,6 @@ export function useKeyboardShortcuts(shortcuts: ShortcutAction[]) {
 
 export function useGlobalShortcuts(callbacks?: {
   onSearch?: () => void;
-  onRefresh?: () => void;
 }) {
   const shortcuts: ShortcutAction[] = [
     {
@@ -78,13 +77,6 @@ export function useGlobalShortcuts(callbacks?: {
       key: "/",
       action: () => callbacks?.onSearch?.(),
       description: "Focus search",
-    },
-    {
-      key: "r",
-      ctrl: true,
-      shift: true,
-      action: () => callbacks?.onRefresh?.(),
-      description: "Refresh data",
     },
     {
       key: "Escape",
@@ -144,14 +136,6 @@ export const SHORTCUTS = {
   },
   searchAlt: {
     key: "/", display: () => "/",
-  },
-  refresh: {
-    key: "r", ctrl: true, shift: true, display: () => formatShortcut(
-      "r",
-      {
-        ctrl: true, shift: true,
-      },
-    ),
   },
   escape: {
     key: "Escape", display: () => "Esc",

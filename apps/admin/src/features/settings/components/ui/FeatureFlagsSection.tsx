@@ -275,7 +275,9 @@ function FlagTree({
   );
 }
 
-function describeState(state: FeatureFlagState) {
+function describeState(state: FeatureFlagState | null) {
+  if (!state)
+    return "Not recorded";
   const plans = state.planCodes?.length ? state.planCodes.join(", ") : "all plans";
   return `${state.isEnabled ? "On" : "Off"}, ${state.rolloutPercentage}%, ${plans}`;
 }

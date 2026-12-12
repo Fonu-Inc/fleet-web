@@ -25,13 +25,11 @@ import { useIsMobile } from "@/shared/hooks/useIsMobile";
 import { NotificationCenter } from "./NotificationCenter";
 import { UserProfileDropdown } from "./UserProfileDropdown";
 
-type DashboardHeaderProps = { onRefresh?: () => void };
-
 /**
  * The top bar. No page title here — fleetflow moved it into the content area
  * (`shared/components/layout/PageTitle.tsx`), rendered by DashboardLayout.
  */
-export function DashboardHeader({ onRefresh }: DashboardHeaderProps = {}) {
+export function DashboardHeader() {
   const {
     notifications,
     unreadCount,
@@ -67,7 +65,6 @@ export function DashboardHeader({ onRefresh }: DashboardHeaderProps = {}) {
         50,
       );
     },
-    onRefresh,
   });
 
   useEffect(
