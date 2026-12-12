@@ -247,7 +247,7 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
 - [~] 🔌 The API's waitlist is offer-and-pay, not reserve-before-approval: Reserved is `offered`,
   Requests Fully Reserved counts rows with nothing still waiting, statuses are the API's eight.
   Dropped: the Offers Awaiting Payment and Units Needing Manual Assignment KPIs and the Offered /
-  Paid and Email Status columns (email status, resend and manual assignment stay in the dialog)
+  Paid and Email Status columns (email status and resend stay in the dialog; the device partner app does manual assignment)
 
 ## 12. KYC Review — design app `/platform/kyc` (9 Dec 2026)
 

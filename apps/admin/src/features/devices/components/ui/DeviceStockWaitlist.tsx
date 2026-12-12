@@ -9,7 +9,7 @@ import {
   useMutation, useQuery, useQueryClient,
 } from "@tanstack/react-query";
 import {
-  assignPaidStock, deviceStockSummary, getStockWaitlist, resendStockEmail,
+  deviceStockSummary, getStockWaitlist, resendStockEmail,
   STOCK_WAITLIST_STATUSES, stockWaitlistDetail,
 } from "@truckmoov/api/auth/device-stock";
 import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
@@ -22,7 +22,6 @@ import {
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 
-import { Checkbox } from "@/components/shadcn/checkbox";
 import { DataTable } from "@/components/shadcn/data-table";
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
@@ -609,14 +608,6 @@ function WaitlistWindow({
     id,
   ];
   const qc = useQueryClient();
-  const [
-    picking,
-    setPicking,
-  ] = useState(false);
-  const [
-    picked,
-    setPicked,
-  ] = useState<string[]>([]);
   const {
     data, isPending, isError, refetch,
   } = useQuery({
@@ -632,16 +623,6 @@ function WaitlistWindow({
       id,
       emailId,
     ), onSuccess: refresh,
-  });
-  const assign = useMutation({
-    mutationFn: () => assignPaidStock(
-      id,
-      picked.filter(id => data?.paidUnits.some(unit => unit.id === id)),
-    ), onSuccess: async () => {
-      setPicked([]);
-      setPicking(false);
-      await refresh();
-    },
   });
   return (
     <Dialog
@@ -771,58 +752,7 @@ function WaitlistWindow({
             </div>
             {data.manualAssignmentRequired && (
               <p className="text-sm text-muted-foreground">
-                {data.paidUnits.length
-                  ? "Automatic assignment failed. You can assign the eligible paid devices manually."
-                  : "Automatic assignment failed. No paid devices are currently eligible for manual assignment. The device partner needs to add stock for this model."}
-              </p>
-            )}
-            {data.manualAssignmentRequired && !!data.paidUnits.length && !picking && (
-              <div>
-                <Button onClick={() => setPicking(true)}>Assign devices</Button>
-              </div>
-            )}
-            {data.manualAssignmentRequired && !!data.paidUnits.length && picking && (
-              <div className="space-y-2 rounded-xl border border-border/60 p-3">
-                <p className="text-sm font-semibold">Select paid devices held for this order</p>
-                {data.paidUnits.map(u => (
-                  <label
-                    key={u.id}
-                    className="flex items-center gap-3 text-sm"
-                  >
-                    <Checkbox
-                      checked={picked.includes(u.id)}
-                      onCheckedChange={checked => setPicked(checked === true
-                        ? [
-                            ...picked,
-                            u.id,
-                          ]
-                        : picked.filter(i => i !== u.id))}
-                    />
-                    <span className="font-mono">{`IMEI ${u.imei}`}</span>
-                  </label>
-                ))}
-                <Button
-                  disabled={!picked.some(id => data.paidUnits.some(unit => unit.id === id)) || assign.isPending}
-                  onClick={() => assign.mutate()}
-                >
-                  Confirm assignment
-                </Button>
-                {assign.isError && (
-                  <p
-                    role="alert"
-                    className="text-sm text-destructive"
-                  >
-                    {errorText(assign.error)}
-                  </p>
-                )}
-              </div>
-            )}
-            {assign.isSuccess && (
-              <p
-                role="status"
-                className="text-sm"
-              >
-                Devices assigned.
+                Automatic assignment failed. The device partner that holds the stock assigns the devices in the partner app.
               </p>
             )}
           </>

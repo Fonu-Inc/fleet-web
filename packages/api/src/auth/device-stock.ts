@@ -66,9 +66,6 @@ export async function getStockWaitlist() {
 export async function stockWaitlistDetail(id: string) {
   return (await axiosInstance.get<Res<StockWaitlistDetail>>(`${admin}/waitlist/${encoded(id)}`)).data.data;
 }
-export async function assignPaidStock(id: string, deviceIds: string[]) {
-  return (await axiosInstance.post<Res<StockWaitlistDetail>>(`${admin}/waitlist/${encoded(id)}/assign`, {deviceIds})).data.data;
-}
 export async function resendStockEmail(id: string, emailId: string) {
   await axiosInstance.post(`${admin}/waitlist/${encoded(id)}/resend`, {emailId});
 }
