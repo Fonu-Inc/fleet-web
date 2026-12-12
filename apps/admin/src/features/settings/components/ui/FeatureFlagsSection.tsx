@@ -54,6 +54,12 @@ const ROOTS = [
   "owner_operator",
   "enterprise",
 ] as const;
+// KYC runs before a tenant or plan exists, so these are plain on/off switches.
+const SWITCH_ONLY = new Set([
+  "kyc_owner_operator",
+  "kyc_enterprise",
+  "kyc_device_partners",
+]);
 const ROOT_LABEL: Record<string, string> = {
   owner_operator: "Owner operator",
   enterprise: "Enterprise",
@@ -203,24 +209,28 @@ function FlagRow({
         <p className="text-sm text-muted-foreground">{flag.featureDescription}</p>
       </div>
       <div className="flex items-center gap-3">
-        <PlanPicker
-          plans={plans}
-          value={flag.planCodes}
-          disabled={readOnly}
-          onChange={planCodes => onPatch(
-            flag,
-            { planCodes },
-          )}
-        />
-        <RolloutInput
-          key={flag.rolloutPercentage}
-          value={flag.rolloutPercentage}
-          disabled={readOnly}
-          onCommit={rolloutPercentage => onPatch(
-            flag,
-            { rolloutPercentage },
-          )}
-        />
+        {!SWITCH_ONLY.has(flag.featureKey) && (
+          <>
+            <PlanPicker
+              plans={plans}
+              value={flag.planCodes}
+              disabled={readOnly}
+              onChange={planCodes => onPatch(
+                flag,
+                { planCodes },
+              )}
+            />
+            <RolloutInput
+              key={flag.rolloutPercentage}
+              value={flag.rolloutPercentage}
+              disabled={readOnly}
+              onCommit={rolloutPercentage => onPatch(
+                flag,
+                { rolloutPercentage },
+              )}
+            />
+          </>
+        )}
         <Switch
           id={`flag-${flag.featureKey}-${depth}`}
           checked={flag.isEnabled}
@@ -387,7 +397,7 @@ export function FeatureFlagsSection() {
     },
   );
   const onPatch = (flag: SystemFeatureFlag, patch: Patch) => {
-    if (patch.isEnabled === false && flag.parentKeys.length === 0) {
+    if (patch.isEnabled === false && (ROOTS as readonly string[]).includes(flag.featureKey)) {
       setConfirmRoot(flag);
       return;
     }
@@ -397,7 +407,10 @@ export function FeatureFlagsSection() {
     );
   };
 
-  const roots = ROOTS.map(key => flags.find(f => f.featureKey === key)).filter((f): f is SystemFeatureFlag => !!f);
+  const roots = [
+    ...ROOTS.map(key => flags.find(f => f.featureKey === key)).filter((f): f is SystemFeatureFlag => !!f),
+    ...flags.filter(f => f.category === "platform"),
+  ];
 
   return (
     <>
