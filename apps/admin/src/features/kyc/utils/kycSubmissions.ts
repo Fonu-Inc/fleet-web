@@ -3,12 +3,13 @@ import type {
 } from "@truckmoov/api/auth/device-partner";
 
 /** Who sent the KYC. Channel partners have no API yet, so no row carries that type today. */
-export type KycSubmitterType = "Device Partner" | "Channel Partner" | "Installer" | "Owner Operator";
+export type KycSubmitterType = "Device Partner" | "Channel Partner" | "Installer" | "Owner Operator" | "Enterprise";
 export const SUBMITTER_TYPES: KycSubmitterType[] = [
   "Device Partner",
   "Channel Partner",
   "Installer",
   "Owner Operator",
+  "Enterprise",
 ];
 
 /** One KYC on the review page: a device partner's, an installer's, or an owner operator's ID card checks. */
@@ -29,7 +30,7 @@ export type KycSubmission = {
   decidedBy: KycDecidedBy;
   decisionReason: string | null;
   checks: KycCheck[];
-  /** Owner operators: why their ID card upload failed the onboarding checks. */
+  /** Applicants: why their ID card or vehicle licence upload failed the onboarding checks. */
   ownerOperator: OwnerOperatorIdCheck | null;
 };
 
@@ -37,6 +38,7 @@ export const SUBJECT_TYPE: Record<KycSubjectType, KycSubmitterType> = {
   partner: "Device Partner",
   installer: "Installer",
   owner_operator: "Owner Operator",
+  enterprise: "Enterprise",
 };
 
 export const KYC_STATUS_LABEL: Partial<Record<KycStatus, string>> = {
@@ -50,11 +52,29 @@ export const kycStatusLabel = (status: KycStatus, failed = false) => (failed ? "
 
 export const submissionKey = (type: KycSubmitterType, id: string) => `${type}:${id}`;
 
-/** An owner-operator row is known by its ID card checks too, so it never falls into the partner dialog. */
+/** An applicant row is known by its upload checks too, so it never falls into the partner dialog. */
 function submitterType(item: AdminKycSubmission): KycSubmitterType {
+  if (item.subjectType === "enterprise" || item.ownerOperator?.applicantType === "enterprise")
+    return "Enterprise";
   if (item.subjectType === "owner_operator" || item.ownerOperator)
     return "Owner Operator";
   return SUBJECT_TYPE[item.subjectType] ?? "Device Partner";
+}
+
+/** The `?view=` key of an applicant's KYC Review row, for links from the application page. */
+export function applicantKycKey(applicantType: "owner_operator" | "enterprise", applicationId: string) {
+  return submissionKey(
+    applicantType === "enterprise" ? "Enterprise" : "Owner Operator",
+    applicationId,
+  );
+}
+
+/** ID card attempts plus every vehicle licence attempt. */
+export function applicantAttemptCount(check: OwnerOperatorIdCheck) {
+  return check.attemptCount + (check.vehicles ?? []).reduce(
+    (sum, vehicle) => sum + vehicle.attemptCount,
+    0,
+  );
 }
 
 export function toSubmission(item: AdminKycSubmission): KycSubmission {

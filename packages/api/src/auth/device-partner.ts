@@ -65,7 +65,7 @@ export type AdminKycView = KycView & {
   decidedAt: string | null;
 };
 
-export type KycSubjectType = "partner" | "installer" | "owner_operator";
+export type KycSubjectType = "partner" | "installer" | "owner_operator" | "enterprise";
 
 export type OwnerOperatorIdCheckReason =
   | "reader_not_configured"
@@ -107,14 +107,70 @@ export type OwnerOperatorIdCheckAttempt = {
   createdAt: string;
 };
 
-/** An owner operator's ID card checks: the latest attempt's fields, with every attempt newest first. */
-export type OwnerOperatorIdCheck = OwnerOperatorIdCheckAttempt & {
-  applicationId: string;
-  applicationReference: string;
+export type VehicleCheckStep = {
+  step: "ocr" | "details_match" | "owner_match" | "expiry" | "registry";
+  label: string;
+  verdict: "passed" | "failed" | "unavailable" | "skipped";
+  summary: string;
+  provider: string | null;
+};
+
+/** One vehicle licence upload and what the checks made of it. */
+export type VehicleCheckAttempt = {
+  id: string;
+  vehicleId: string;
+  documentId: string;
+  outcome: "passed" | "failed" | "review";
+  reason: string | null;
+  reasonLabel: string | null;
+  summary: string;
+  mismatchedFields: string[];
+  /** As typed when the check ran. */
+  registrationNumber: string;
+  make: string;
+  model: string;
+  expectedOwner: string;
+  licencePlate: string | null;
+  licenceMake: string | null;
+  licenceModel: string | null;
+  licenceOwner: string | null;
+  /** YYYY-MM-DD. */
+  licenceExpiry: string | null;
+  registryOwner: string | null;
+  provider: string | null;
+  steps: VehicleCheckStep[];
+  hasFile: boolean;
+  verifiedBy: { id: string; email: string } | null;
+  verifiedAt: string | null;
+  createdAt: string;
+};
+
+/** One vehicle's licence checks, newest first. */
+export type VehicleCheckGroup = {
+  vehicleId: string;
+  registrationNumber: string;
+  make: string;
+  model: string;
   /** The attempt "Mark as Verified" applies to. */
   latestCheckId: string;
+  status: KycStatus;
+  attemptCount: number;
+  attempts: VehicleCheckAttempt[];
+};
+
+/**
+ * An applicant's upload-time checks: ID card attempts (owner operators) and each vehicle's licence attempts.
+ * The latest ID card attempt's fields are spread on top when there is one.
+ */
+export type OwnerOperatorIdCheck = Partial<OwnerOperatorIdCheckAttempt> & {
+  applicationId: string;
+  applicationReference: string;
+  applicantType: "owner_operator" | "enterprise";
+  /** The ID card attempt "Mark as Verified" applies to. */
+  latestCheckId: string | null;
   attemptCount: number;
   attempts: OwnerOperatorIdCheckAttempt[];
+  vehicles: VehicleCheckGroup[];
 };
 
 /** One row of GET /auth/system/device-partners/kyc: submitted KYC only. */
@@ -134,12 +190,14 @@ export type AdminKycSubmission = {
   decidedBy: KycDecidedBy;
   decisionReason: string | null;
   checks: KycCheck[];
-  /** Owner-operator rows only. */
+  /** Applicant rows only (owner operators and enterprises): their upload-time checks. */
   ownerOperator?: OwnerOperatorIdCheck;
 };
 
 export type AdminKycQuery = {
   subjectType?: KycSubjectType;
+  /** One applicant's row, by application id. */
+  subjectId?: string;
   /** Any of these; none means every submitted KYC. */
   statuses?: (KycStatus | "failed")[];
   /** ISO, on the submission time. */
@@ -485,6 +543,8 @@ export const adminPartnerRequests = {
     get<{ url: string }>(`${A}/installers/${id(installerId)}/kyc/documents/${id(type)}`),
   verifyOwnerOperatorIdCheck: (checkId: string) => post<AdminKycSubmission>(`${A}/kyc/owner-operators/${id(checkId)}/verify`),
   ownerOperatorIdCheckFile: (checkId: string) => get<{ url: string }>(`${A}/kyc/owner-operators/checks/${id(checkId)}/file`),
+  verifyVehicleCheck: (checkId: string) => post<AdminKycSubmission>(`${A}/kyc/applicants/vehicle-checks/${id(checkId)}/verify`),
+  vehicleCheckFile: (checkId: string) => get<{ url: string }>(`${A}/kyc/applicants/vehicle-checks/${id(checkId)}/file`),
   decideInstallerKyc: ({ installerId, approve, reason }: { installerId: string; approve: boolean; reason?: string }) =>
     post<AdminKycView>(`${A}/installers/${id(installerId)}/kyc/decision`, { approve, reason }),
 };
@@ -627,3 +687,4 @@ export const useApprovePartnerRestocks = adminMutation(adminPartnerRequests.appr
 export const useRejectPartnerRestocks = adminMutation(adminPartnerRequests.rejectRestocks);
 export const useDecideInstallerKyc = adminMutation(adminPartnerRequests.decideInstallerKyc);
 export const useVerifyOwnerOperatorIdCheck = adminMutation(adminPartnerRequests.verifyOwnerOperatorIdCheck);
+export const useVerifyVehicleCheck = adminMutation(adminPartnerRequests.verifyVehicleCheck);

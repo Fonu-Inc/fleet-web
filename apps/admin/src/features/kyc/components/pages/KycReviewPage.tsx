@@ -33,7 +33,7 @@ import {
   useKycSubmissions, useKycSummary,
 } from "@/features/kyc/hooks/useKycSubmissions";
 import {
-  decidedByLabel, kycStatusLabel, SUBMITTER_TYPES,
+  applicantAttemptCount, decidedByLabel, kycStatusLabel, SUBMITTER_TYPES, toSubmission,
 } from "@/features/kyc/utils/kycSubmissions";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
@@ -93,6 +93,7 @@ const SUBJECT_FILTER: Record<string, AdminKycQuery["subjectType"] | null> = {
   "Device Partner": "partner",
   "Installer": "installer",
   "Owner Operator": "owner_operator",
+  "Enterprise": "enterprise",
   // Channel partners have no KYC API yet, so that choice lists nothing.
   "Channel Partner": null,
 };
@@ -170,7 +171,7 @@ function SubmissionTable({
             <p className="font-medium">{r.name}</p>
             <p className="text-xs text-muted-foreground">
               {r.ownerOperator
-                ? `${r.company ?? "-"} · ${attemptsLabel(r.ownerOperator.attemptCount)}`
+                ? `${r.company ?? "-"} · ${attemptsLabel(applicantAttemptCount(r.ownerOperator))}`
                 : r.company ?? "-"}
             </p>
           </div>
@@ -265,7 +266,7 @@ function SubmissionTable({
                 header: "Date Submitted", accessor: submitted,
               },
               {
-                header: "ID Card Attempts", accessor: r => (r.ownerOperator ? String(r.ownerOperator.attemptCount) : "-"),
+                header: "Check Attempts", accessor: r => (r.ownerOperator ? String(applicantAttemptCount(r.ownerOperator)) : "-"),
               },
               {
                 header: "Status", accessor: r => kycStatusLabel(
@@ -350,9 +351,18 @@ export default function KycReviewPage() {
     summary, isLoading,
   } = useKycSummary();
   const [
-    viewed,
+    clicked,
     setViewed,
   ] = useState<KycSubmission | null>(null);
+  // A link from an application page names the applicant's row without a click on it.
+  const linkedApplicant = !clicked && view && /^(?:Owner Operator|Enterprise):/.test(view) ? view.slice(view.indexOf(":") + 1) : null;
+  const linked = useKycSubmissions(
+    {
+      subjectId: linkedApplicant ?? undefined, limit: 1,
+    },
+    Boolean(linkedApplicant),
+  );
+  const viewed = clicked ?? linked.rows.find(row => row.key === view) ?? null;
 
   const setParams = (next: {
     tab?: Tab; view?: string | null;
@@ -430,11 +440,12 @@ export default function KycReviewPage() {
         <TabsContent value="open">{table("open")}</TabsContent>
         <TabsContent value="completed">{table("completed")}</TabsContent>
       </Tabs>
-      {viewed && viewed.key === view && (viewed.type === "Owner Operator" || viewed.ownerOperator)
+      {viewed && viewed.key === view && (viewed.type === "Owner Operator" || viewed.type === "Enterprise" || viewed.ownerOperator)
         ? (
             <OwnerOperatorKycDialog
               submission={viewed}
               onOpenChange={o => !o && setParams({ view: null })}
+              onUpdated={item => setViewed(toSubmission(item))}
             />
           )
         : (

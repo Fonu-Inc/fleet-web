@@ -49,6 +49,8 @@ const ownerOperatorRow: AdminKycSubmission = {
     ),
     applicationId: "app-1",
     applicationReference: "APP-2026-AAAA",
+    applicantType: "owner_operator",
+    vehicles: [],
     latestCheckId: "chk-2",
     attemptCount: 2,
     attempts: [
