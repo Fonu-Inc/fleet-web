@@ -4,6 +4,7 @@ import { RequireRole } from "@truckmoov/reusables/components/auth/RequireRole";
 import NotAuthorized from "@truckmoov/reusables/components/pages/NotAuthorized";
 import NotFound from "@truckmoov/reusables/components/pages/NotFound";
 import RouteError from "@truckmoov/reusables/components/pages/RouteError";
+import { useFeatures } from "@truckmoov/reusables/hooks/useFeatures";
 import {
   createBrowserRouter, redirect,
 } from "react-router";
@@ -34,6 +35,7 @@ import { ReportsLayout } from "@/features/reports/components/layout/ReportsLayou
 import { SettingsLayout } from "@/features/settings/components/layout/SettingsLayout";
 import { SETTINGS_TABS } from "@/features/settings/utils/settingsNav";
 import { SustainabilityLayout } from "@/features/sustainability/components/layout/SustainabilityLayout";
+import { featureKeysFor } from "@/shared/lib/featureRoutes";
 
 const useRole = () => useAuthStore(s => s.user?.role);
 
@@ -78,6 +80,29 @@ function guarded(href: string, importer: LazyImporter) {
       (await importer()).default,
     ),
   });
+}
+
+/**
+ * For routes outside DashboardLayout, whose feature check would otherwise be skipped:
+ * not-found while a key is off or the list failed to load, nothing while it loads.
+ */
+function featureGated(href: string, importer: LazyImporter) {
+  const keys = featureKeysFor(href);
+  return async () => {
+    const Loaded = (await importer()).default;
+    return {
+      Component: function FeatureGated(props: Record<string, unknown>) {
+        const {
+          features, isEnabled, isLoading,
+        } = useFeatures();
+        if (!features && isLoading)
+          return null;
+        if (!keys.every(isEnabled))
+          return <NotFound />;
+        return <Loaded {...props} />;
+      },
+    };
+  };
 }
 
 function guardedBy(allow: UserRole[], importer: LazyImporter) {
@@ -347,7 +372,10 @@ export const router = createBrowserRouter([
       // preview, and a scratch page.
       {
         path: "/fleet/pl-statement",
-        lazy: async () => ({ Component: (await import("@/pages/admin/VehiclePLStatementPreview")).default }),
+        lazy: featureGated(
+          "/fleet/pl-statement",
+          () => import("@/pages/admin/VehiclePLStatementPreview"),
+        ),
       },
       {
         path: "/debug/map",
