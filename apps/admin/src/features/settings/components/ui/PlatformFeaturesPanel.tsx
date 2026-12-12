@@ -8,6 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Label } from "@/components/shadcn/label";
 import { Switch } from "@/components/shadcn/switch";
+import { FeatureFlagsSection } from "@/features/settings/components/ui/FeatureFlagsSection";
 
 type FeatureKey = "allowNewTenantRegistration" | "maintenanceMode" | "enableBetaFeatures";
 
@@ -119,6 +120,8 @@ export function PlatformFeaturesPanel() {
           </div>
         </div>
       </div>
+
+      <FeatureFlagsSection />
     </div>
   );
 }

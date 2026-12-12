@@ -1,4 +1,5 @@
 import { ErrorBoundary } from "@truckmoov/reusables/components/ErrorBoundary";
+import { useFeaturesLiveUpdates } from "@truckmoov/reusables/hooks/useFeatures";
 import {
   useMemo,
   useState,
@@ -37,6 +38,7 @@ export function DashboardLayout() {
   const { pathname } = useLocation();
   const navigating = useNavigation().state !== "idle";
   const entry = matchNavEntry(pathname);
+  useFeaturesLiveUpdates();
   // The heading's action slot. Pages portal buttons into it via <PageActions>.
   const [
     actionsTarget,

@@ -1,4 +1,6 @@
-import type { FilterValues } from "@/components/shadcn/table-toolbar";
+import type {
+  FilterField, FilterValues,
+} from "@/components/shadcn/table-toolbar";
 import { useQuery } from "@tanstack/react-query";
 import {
   getSystemOnboardingApplicationsQueryOptions,
@@ -46,6 +48,7 @@ import {
   toDecision,
 } from "@/features/tenants/utils/onboarding";
 import { inDateWindow } from "@/features/tenants/utils/tenants";
+import { useAccountTypes } from "@/shared/hooks/useAccountTypes";
 import { useBackOfficePersona } from "@/shared/hooks/useBackOfficePersona";
 import { backOfficeAccess } from "@/shared/utils/backOffice";
 
@@ -57,6 +60,7 @@ const APPLICATIONS_LIMIT = 100;
 /** Fleetflow's KYCReviewPanel — Tenants → Onboarding. Decisions happen on the application review page. */
 export function TenantOnboardingPanel() {
   const navigate = useNavigate();
+  const { withoutHiddenTypes } = useAccountTypes();
   const [
     search,
     setSearch,
@@ -407,7 +411,7 @@ export function TenantOnboardingPanel() {
             filterEntity="tenants"
             filterValues={filters}
             onFiltersApply={setFilters}
-            filterFields={[
+            filterFields={withoutHiddenTypes<FilterField>([
               {
                 type: "select",
                 key: "organization",
@@ -438,7 +442,7 @@ export function TenantOnboardingPanel() {
                 key: "vehicles",
                 label: "Vehicle Quantity",
               },
-            ]}
+            ])}
           />
         </CardHeader>
         <CardContent className="min-w-0">

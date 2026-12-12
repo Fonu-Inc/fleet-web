@@ -29,6 +29,7 @@ import {
   waitlistRecords,
 } from "@/features/installers/utils/platformInstallations";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
+import { useAccountTypes } from "@/shared/hooks/useAccountTypes";
 import { InstallationStatusBadge } from "./InstallationStatusBadge";
 import { PlatformInstallationDetails } from "./PlatformInstallationDetails";
 
@@ -66,6 +67,7 @@ const FILTER_FIELDS: FilterField[] = [
  */
 export function PlatformWaitlistTab() {
   const { timezone } = usePreferences();
+  const { withoutHiddenTypes } = useAccountTypes();
   const [
     search,
     setSearch,
@@ -315,7 +317,7 @@ export function PlatformWaitlistTab() {
             }}
             searchPlaceholder="Search tenant or installation…"
             filterEntity="installations"
-            filterFields={FILTER_FIELDS}
+            filterFields={withoutHiddenTypes(FILTER_FIELDS)}
             filterValues={filters}
             onFiltersApply={setFilters}
           />

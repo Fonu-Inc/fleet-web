@@ -77,6 +77,7 @@ import {
 } from "@/features/tenants/utils/tenants";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
+import { useAccountTypes } from "@/shared/hooks/useAccountTypes";
 import { useBackOfficeTenants } from "@/shared/hooks/useBackOfficeScope";
 import { statusToneClass } from "@/shared/utils/statusTone";
 
@@ -162,6 +163,7 @@ export default function TenantsPage() {
   ] = useState<SystemTenant | null>(null);
   const activeTab = access.canReviewApplications && searchParams.get("tab") === "kyc-review" ? "kyc-review" : "all-tenants";
   const updateTenantStatusMutation = useUpdateTenantStatus();
+  const { withoutHiddenTypes } = useAccountTypes();
 
   const [
     searchQuery,
@@ -663,7 +665,7 @@ export default function TenantsPage() {
                 </Select>
                 <PlatformFilterPopover
                   entity="tenants"
-                  fields={tenantFilterFields}
+                  fields={withoutHiddenTypes(tenantFilterFields)}
                   value={advancedFilters}
                   onApply={setAdvancedFilters}
                   onReset={() => setAdvancedFilters(buildEmptyDraft(tenantFilterFields))}

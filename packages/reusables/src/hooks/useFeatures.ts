@@ -48,6 +48,8 @@ export function useFeaturesLiveUpdates() {
     const onChanged = () => {
       void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.features });
       void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.publicFeatures });
+      void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.systemFeatureFlags });
+      void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.systemFeatureFlagsHistory });
     };
     socket.on("features.changed", onChanged);
     return () => {

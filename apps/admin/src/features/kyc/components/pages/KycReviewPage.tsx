@@ -37,6 +37,7 @@ import {
 } from "@/features/kyc/utils/kycSubmissions";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
+import { useAccountTypes } from "@/shared/hooks/useAccountTypes";
 
 const FILTER_FIELDS: FilterField[] = [
   {
@@ -105,6 +106,7 @@ function SubmissionTable({
   onView: (row: KycSubmission) => void;
 }) {
   const { timezone } = usePreferences();
+  const { withoutHiddenTypes } = useAccountTypes();
   const copy = TAB_COPY[tab];
   const [
     search,
@@ -315,7 +317,7 @@ function SubmissionTable({
           </Select>
           <PlatformFilterPopover
             entity="KYC submissions"
-            fields={FILTER_FIELDS}
+            fields={withoutHiddenTypes(FILTER_FIELDS)}
             value={filters}
             onApply={setFilters}
             onReset={() => setFilters(buildEmptyDraft(FILTER_FIELDS))}

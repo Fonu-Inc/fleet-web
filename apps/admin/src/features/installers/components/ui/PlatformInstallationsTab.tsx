@@ -33,6 +33,7 @@ import {
   JOB_STATUSES_BY_INSTALLATION_STATUS,
 } from "@/features/installers/utils/platformInstallations";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
+import { useAccountTypes } from "@/shared/hooks/useAccountTypes";
 import { InstallationStatusBadge } from "./InstallationStatusBadge";
 import { PlatformInstallationDetails } from "./PlatformInstallationDetails";
 
@@ -63,6 +64,7 @@ const VIEW_JOB_STATUSES: Record<"active" | "history", InstallerJobStatus[]> = {
  */
 export function PlatformInstallationsTab() {
   const { timezone } = usePreferences();
+  const { withoutHiddenTypes } = useAccountTypes();
   const [
     view,
     setView,
@@ -413,7 +415,7 @@ export function PlatformInstallationsTab() {
               value, label,
             }))}
             filterEntity="installations"
-            filterFields={filterFields}
+            filterFields={withoutHiddenTypes(filterFields)}
             filterValues={filters}
             onFiltersApply={setFilters}
           />
