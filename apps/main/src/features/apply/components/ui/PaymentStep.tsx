@@ -515,28 +515,30 @@ export function PaymentStep({
           </div>
         </dl>
 
-        {paid
-          ? (
-              <Button
-                size="lg"
-                className="mt-5 w-full sm:w-auto"
-                disabled={choosingShortfall}
-                onClick={onContinue}
-              >
-                Continue to Installation Scheduling
-              </Button>
-            )
-          : (
-              <Button
-                size="lg"
-                className="mt-5 w-full sm:w-auto"
-                loading={startPayment.isPending}
-                disabled={!payable || waitingForWebhook || editingAlternatives || (showStockReview && stockReview.isFetching)}
-                onClick={() => void pay()}
-              >
-                {`Pay ${total}`}
-              </Button>
-            )}
+        <div className="flex justify-end">
+          {paid
+            ? (
+                <Button
+                  size="lg"
+                  className="mt-5 w-full sm:w-auto"
+                  disabled={choosingShortfall}
+                  onClick={onContinue}
+                >
+                  Continue to Installation Scheduling
+                </Button>
+              )
+            : (
+                <Button
+                  size="lg"
+                  className="mt-5 w-full sm:w-auto"
+                  loading={startPayment.isPending}
+                  disabled={!payable || waitingForWebhook || editingAlternatives || (showStockReview && stockReview.isFetching)}
+                  onClick={() => void pay()}
+                >
+                  {`Pay ${total}`}
+                </Button>
+              )}
+        </div>
       </div>
 
       {waitingForWebhook && !pollTimedOut && (
