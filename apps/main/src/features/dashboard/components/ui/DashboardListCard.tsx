@@ -1,10 +1,14 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
+import { useEffect } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/shadcn/button";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { cn } from "@/lib/utils";
+import {
+  clearSectionError, reportSectionError,
+} from "../../lib/sectionErrors";
 
 /**
  * The design app's card shell. Plain element on purpose: the shared `Card`
@@ -78,6 +82,25 @@ export function DashboardListCard({
   status: QueryStatus;
   children: ReactNode;
 }) {
+  const failed = !status.isLoading && !!status.isError;
+  const retry = status.onRetry;
+  useEffect(
+    () => {
+      if (!failed)
+        return;
+      reportSectionError(
+        title,
+        retry ?? (() => {}),
+      );
+      return () => clearSectionError(title);
+    },
+    [
+      failed,
+      retry,
+      title,
+    ],
+  );
+
   return (
     <SleekCard className="flex min-w-0 flex-col">
       <div className={SLEEK_HEADER}>
@@ -122,20 +145,7 @@ export function DashboardListCard({
               />
             ))
           : status.isError
-            ? (
-                <div className="py-6 text-center text-sm">
-                  <p className="text-destructive">Couldn't load this section.</p>
-                  {status.onRetry && (
-                    <Button
-                      variant="link"
-                      className="mt-1"
-                      onClick={status.onRetry}
-                    >
-                      Try again
-                    </Button>
-                  )}
-                </div>
-              )
+            ? <p className="py-6 text-center text-sm text-muted-foreground">-</p>
             : status.isEmpty
               ? <p className="py-6 text-center text-sm text-muted-foreground">{status.emptyText}</p>
               : children}

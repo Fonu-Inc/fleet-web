@@ -26,7 +26,6 @@ import {
 import {
   useEffect, useMemo, useState,
 } from "react";
-import { toast } from "sonner";
 import { StatCard } from "@/components/dashboard/StatCard";
 import {
   Card, CardContent, CardHeader,
@@ -37,6 +36,9 @@ import {
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { useAuthStore } from "@/features/auth/stores/authStore";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
+import {
+  clearSectionError, reportSectionError,
+} from "../../lib/sectionErrors";
 import { ComplianceAlertsCard } from "../ui/ComplianceAlertsCard";
 import { MaintenanceListCard } from "../ui/MaintenanceListCard";
 import {
@@ -54,7 +56,6 @@ import { ViolationsCard } from "../ui/ViolationsCard";
 
 /** One shared feed size: the endpoint is the same for every role. */
 const ACTIVITY_LIMIT = 8;
-const OVERVIEW_ERROR_TOAST = "overview-load-error";
 
 /** The violations cards list this many recent rows; their counts come from the whole period. */
 const RECENT_VIOLATIONS = 5;
@@ -155,30 +156,19 @@ export default function EnterpriseLogisticsDashboard() {
 
   useEffect(
     () => {
-      if (!isError) {
-        toast.dismiss(OVERVIEW_ERROR_TOAST);
+      if (!isError)
         return;
-      }
-      toast.error(
-        "Couldn't load the overview",
-        {
-          id: OVERVIEW_ERROR_TOAST,
-          duration: Number.POSITIVE_INFINITY,
-          description: "The fleet overview didn't respond.",
-          action: {
-            label: "Try again", onClick: () => void refetch(),
-          },
-        },
+      reportSectionError(
+        "the overview",
+        () => void refetch(),
       );
+      return () => clearSectionError("Overview");
     },
     [
       isError,
       refetch,
     ],
   );
-  useEffect(() => () => {
-    toast.dismiss(OVERVIEW_ERROR_TOAST);
-  }, []);
 
   const vehicleById = useMemo(
     () => new Map((vehicles.data?.data ?? []).map((v) => {
