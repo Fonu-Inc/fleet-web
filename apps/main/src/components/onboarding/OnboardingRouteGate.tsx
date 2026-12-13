@@ -8,6 +8,7 @@ import { useAuthStore } from "@/features/auth/stores/authStore";
 import {
   GET_STARTED_PATH, GET_STARTED_ROLES, isInstallationPending, isOpenDuringSetup,
 } from "@/features/get-started/utils/installationProgress";
+import { PageLoader } from "@/shared/components/ui/PageLoader";
 
 /**
  * While setup is in progress only Get Started and support open: any other URL, typed or
@@ -26,7 +27,7 @@ export function OnboardingRouteGate({ children }: { children: ReactNode }) {
   if (!onboardingRole || isOpenDuringSetup(pathname))
     return children;
   if (status.isLoading)
-    return null;
+    return <PageLoader />;
   if (isInstallationPending(status.data?.data)) {
     return (
       <Navigate

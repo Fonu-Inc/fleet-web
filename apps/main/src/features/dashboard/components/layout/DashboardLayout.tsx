@@ -18,6 +18,7 @@ import {
   matchNavEntry, resolveLabel,
 } from "@/features/dashboard/utils/sidebarNav";
 import { cn } from "@/lib/utils";
+import { PageLoader } from "@/shared/components/ui/PageLoader";
 import { featureKeysFor } from "@/shared/lib/featureRoutes";
 
 /**
@@ -51,7 +52,7 @@ export function DashboardLayout() {
             retrying={featuresFetching}
           />
         )
-      : null
+      : <PageLoader />
     : featureOff
       ? <NotFound />
       : <OnboardingRouteGate><Outlet /></OnboardingRouteGate>;

@@ -79,6 +79,15 @@ const FOOTER_ROW = "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm 
 const ROW_COLLAPSED = "justify-center pl-0 pr-0.5";
 const FOOTER_ROW_COLLAPSED = "justify-center px-0";
 
+const NAV_PLACEHOLDER_ROWS = [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+];
+
 /** Stable empty array for the pre-auth render, so `navItems` never changes identity. */
 const NO_ENTRIES: SidebarEntry[] = [];
 const GET_STARTED_ENTRY: SidebarNavItem = {
@@ -308,7 +317,9 @@ function DashboardSidebarBase() {
   const logout = useAuthStore(s => s.logout);
   const supportAccess = useSupportAccess();
   const billingAccess = useBillingAccess();
-  const { isEnabled } = useFeatures();
+  const {
+    features, isEnabled,
+  } = useFeatures();
   const collapsed = useSidebarStore(s => s.collapsed);
   const mobileOpen = useSidebarStore(s => s.mobileOpen);
   const closeMobile = useSidebarStore(s => s.closeMobile);
@@ -338,12 +349,16 @@ function DashboardSidebarBase() {
           "/subscription",
         )
       : getEntriesForRole(role);
-  const { data: installation } = useQuery({
+  const {
+    data: installation, isLoading: installationLoading,
+  } = useQuery({
     ...getInstallationStatusQueryOptions(),
     enabled: Boolean(role && GET_STARTED_ROLES.includes(role)),
     staleTime: 60 * 1000,
   });
   const showGetStarted = isInstallationPending(installation?.data);
+  // Until flags, setup status and billing access are known, a partial list would flash first.
+  const navReady = !!features && !installationLoading && !billingAccess.isLoading;
   const navItems = useMemo(
     () => {
       const on = (href: string) => featureKeysFor(href).every(isEnabled);
@@ -514,8 +529,17 @@ function DashboardSidebarBase() {
         )}
 
         {/* Navigation */}
-        <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
-          {navItems.map(entry => (showGetStarted && entry !== GET_STARTED_ENTRY
+        <nav
+          className="flex-1 space-y-0.5 overflow-y-auto p-3"
+          aria-busy={!navReady}
+        >
+          {!navReady && NAV_PLACEHOLDER_ROWS.map(row => (
+            <div
+              key={row}
+              className="mx-1 my-2 h-7 animate-pulse rounded-lg bg-muted/40"
+            />
+          ))}
+          {navReady && navItems.map(entry => (showGetStarted && entry !== GET_STARTED_ENTRY
             ? (
                 <LockedRow
                   key={entry.label}
