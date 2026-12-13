@@ -9,6 +9,7 @@ import {
 } from "@/shared/components/ui/Card";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { ToneBadge } from "@/shared/components/ui/ToneBadge";
+import { SETUP_PENDING_HINT } from "@/shared/utils/setup";
 
 export type SetupTask = {
   key: "kyc" | "work" | "offers" | "notifications";
@@ -40,7 +41,7 @@ export function SetupTaskList({ tasks }: { tasks: SetupTask[] }) {
         <CardDescription>
           {kycDone
             ? "Your pages are now unlocked. Pick any of these to continue, in any order."
-            : "Verification is the only required step. You can open the other steps in any order."}
+            : "Verification is the only required step. The other steps open once it is submitted."}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -64,29 +65,41 @@ export function SetupTaskList({ tasks }: { tasks: SetupTask[] }) {
                   <p className="text-sm text-muted-foreground">{task.description}</p>
                 </div>
                 <StatusBadge value={task.done ? "Completed" : "Not Started"} />
-                {task.done
+                {!kycDone && task.key !== "kyc"
                   ? (
                       <Button
-                        asChild
-                        size="sm"
-                        variant="outline"
-                        className="bg-transparent"
-                      >
-                        <Link to={task.href}>View</Link>
-                      </Button>
-                    )
-                  : (
-                      <Button
-                        asChild
                         size="sm"
                         className="gap-1.5"
+                        disabled
+                        title={SETUP_PENDING_HINT}
                       >
-                        <Link to={task.href}>
-                          {task.action}
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </Link>
+                        {task.action}
+                        <ArrowRight className="h-3.5 w-3.5" />
                       </Button>
-                    )}
+                    )
+                  : task.done
+                    ? (
+                        <Button
+                          asChild
+                          size="sm"
+                          variant="outline"
+                          className="bg-transparent"
+                        >
+                          <Link to={task.href}>View</Link>
+                        </Button>
+                      )
+                    : (
+                        <Button
+                          asChild
+                          size="sm"
+                          className="gap-1.5"
+                        >
+                          <Link to={task.href}>
+                            {task.action}
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </Link>
+                        </Button>
+                      )}
               </li>
             );
           })}

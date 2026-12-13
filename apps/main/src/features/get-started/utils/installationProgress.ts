@@ -17,6 +17,14 @@ export function isInstallationPending(status: InstallationStatus | undefined): b
 
 export const INSTALLATION_PENDING_HINT = "Available once your installation is complete.";
 
+/** Get Started and support stay open while setup is in progress; every other page waits. */
+export function isOpenDuringSetup(pathname: string): boolean {
+  return [
+    GET_STARTED_PATH,
+    "/help",
+  ].some(path => pathname === path || pathname.startsWith(`${path}/`));
+}
+
 /** The server's message when it refused an action with 409 onboarding_in_progress. */
 export function onboardingInProgressMessage(error: unknown): string | undefined {
   const body = error as {

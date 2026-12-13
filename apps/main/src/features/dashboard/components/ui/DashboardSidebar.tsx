@@ -50,7 +50,7 @@ import {
   isNavGroup,
 } from "@/features/dashboard/utils/sidebarNav";
 import {
-  GET_STARTED_PATH, GET_STARTED_ROLES, isInstallationPending,
+  GET_STARTED_PATH, GET_STARTED_ROLES, INSTALLATION_PENDING_HINT, isInstallationPending,
 } from "@/features/get-started/utils/installationProgress";
 import { useSupportAccess } from "@/features/help/hooks/useSupportAccess";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -149,6 +149,38 @@ function NavRowBase({
 }
 
 const NavRow = memo(NavRowBase);
+
+/** A row shown but closed while setup is in progress, with the reason on hover or focus. */
+function LockedRow({
+  entry, collapsed,
+}: {
+  entry: SidebarEntry;
+  collapsed: boolean;
+}) {
+  const Icon = entry.icon;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <div
+          role="link"
+          aria-disabled="true"
+          tabIndex={0}
+          className={cn(
+            ROW,
+            collapsed && ROW_COLLAPSED,
+            "cursor-not-allowed text-sidebar-foreground/40",
+          )}
+        >
+          <Icon className={ICON} />
+          {!collapsed && <span className="flex-1 truncate">{entry.label}</span>}
+        </div>
+      </TooltipTrigger>
+      <TooltipContent side="right">
+        {collapsed ? `${entry.label}: ${INSTALLATION_PENDING_HINT}` : INSTALLATION_PENDING_HINT}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 /**
  * A collapsible group. The only part of the sidebar that reads the location,
@@ -483,21 +515,29 @@ function DashboardSidebarBase() {
 
         {/* Navigation */}
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
-          {navItems.map(entry => (isNavGroup(entry)
+          {navItems.map(entry => (showGetStarted && entry !== GET_STARTED_ENTRY
             ? (
-                <NavGroup
+                <LockedRow
                   key={entry.label}
-                  group={entry}
+                  entry={entry}
                   collapsed={collapsed}
                 />
               )
-            : (
-                <NavRow
-                  key={entry.href}
-                  item={entry}
-                  collapsed={collapsed}
-                />
-              )))}
+            : isNavGroup(entry)
+              ? (
+                  <NavGroup
+                    key={entry.label}
+                    group={entry}
+                    collapsed={collapsed}
+                  />
+                )
+              : (
+                  <NavRow
+                    key={entry.href}
+                    item={entry}
+                    collapsed={collapsed}
+                  />
+                )))}
         </nav>
 
         {/* Footer Section (user moved to top bar) */}

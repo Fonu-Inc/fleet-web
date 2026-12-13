@@ -3,12 +3,23 @@ import { partnerKycQueryOptions } from "@truckmoov/api/auth/device-partner";
 import { installerGetStartedQueryOptions } from "@truckmoov/api/auth/installer-kyc";
 import { isKycDone } from "@/shared/utils/kyc";
 
-/** Whether the partner has sent its verification (KYC) to FleetPro, from the server. */
+/*
+ * Both read the server, so every device agrees. `undefined` while loading; `true` when the
+ * check fails, so the portal still opens (the API refuses what verification gates).
+ */
+
+/** Whether the partner has sent its verification (KYC) to FleetPro. */
 export function useKycSubmitted() {
-  return !!useQuery(partnerKycQueryOptions()).data?.submittedAt;
+  const {
+    data, isError,
+  } = useQuery(partnerKycQueryOptions());
+  return isError || (data ? !!data.submittedAt : undefined);
 }
 
-/** Whether the installer has sent its verification, from the server, so every device agrees. */
+/** Whether the installer has sent its verification. */
 export function useInstallerKycSubmitted() {
-  return isKycDone(useQuery(installerGetStartedQueryOptions()).data?.kyc.status);
+  const {
+    data, isError,
+  } = useQuery(installerGetStartedQueryOptions());
+  return isError || (data ? isKycDone(data.kyc.status) : undefined);
 }

@@ -67,7 +67,8 @@ export function DashboardLayout() {
           navigating ? "animate-nav-progress opacity-100" : "opacity-0",
         )}
       />
-      <ErrorBoundary><DashboardSidebar /></ErrorBoundary>
+      {/* The shell stays off paper, so a printed page (the P&L statement) is the page alone. */}
+      <div className="contents print:hidden"><ErrorBoundary><DashboardSidebar /></ErrorBoundary></div>
       <TableRowIcons />
       <div
         className={cn(
@@ -76,19 +77,23 @@ export function DashboardLayout() {
           // content column takes the full width. `md:` is the same 768px cutoff
           // useIsMobile flips on.
           collapsed ? "md:ml-20" : "md:ml-64",
+          "print:ml-0",
         )}
       >
-        <ErrorBoundary>
-          <DashboardHeader title={entry && !entry.manualTitle ? resolveLabel(
-            entry,
-            role,
-          ) : ""}
-          />
-        </ErrorBoundary>
+        <div className="contents print:hidden">
+          <ErrorBoundary>
+            <DashboardHeader title={entry && !entry.manualTitle ? resolveLabel(
+              entry,
+              role,
+            ) : ""}
+            />
+          </ErrorBoundary>
+        </div>
         <TrialBanner />
         <main className={cn(
           "min-w-0 flex-1 p-4 pb-24 md:p-6 md:pb-24", // bottom room so the floating support bubble never covers the last row
           entry?.fullWidth && "p-0 md:p-0",
+          "print:p-0",
         )}
         >
           {/* Keyed so a crash on one page doesn't follow you to the next. */}

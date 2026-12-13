@@ -8,6 +8,7 @@ import { DashboardHeader } from "@/features/dashboard/components/ui/DashboardHea
 import { DashboardSidebar } from "@/features/dashboard/components/ui/DashboardSidebar";
 import { useSidebarStore } from "@/features/dashboard/stores/sidebarStore";
 import { cn } from "@/lib/utils";
+import { SetupGate } from "@/shared/components/layout/SetupGate";
 import { useIdleSignOut } from "@/shared/hooks/useIdleSignOut";
 import { useInstallerKycSubmitted } from "@/shared/hooks/useKycSubmitted";
 import { useOnboardingStore } from "@/shared/stores/onboardingStore";
@@ -28,6 +29,7 @@ export function DashboardLayout() {
   const collapsed = useSidebarStore(s => s.collapsed);
   const { pathname } = useLocation();
   const navigating = useNavigation().state !== "idle";
+  const submitted = useInstallerKycSubmitted();
   useRetireGetStarted(pathname);
   useIdleSignOut(useInstallerDisplayPreferences().data?.data.sessionTimeoutMinutes);
 
@@ -57,7 +59,7 @@ export function DashboardLayout() {
         </ErrorBoundary>
         <main className="min-w-0 flex-1 p-3 sm:p-6">
           <ErrorBoundary>
-            <Outlet />
+            <SetupGate submitted={submitted}><Outlet /></SetupGate>
           </ErrorBoundary>
         </main>
       </div>

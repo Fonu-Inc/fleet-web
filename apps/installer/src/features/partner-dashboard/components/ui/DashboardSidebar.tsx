@@ -27,8 +27,12 @@ import { useSidebarStore } from "@/features/partner-dashboard/stores/sidebarStor
 import { getEntriesForRole } from "@/features/partner-dashboard/utils/sidebarNav";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
+import { useKycSubmitted } from "@/shared/hooks/useKycSubmitted";
 import { useOnboardingStore } from "@/shared/stores/partnerOnboardingStore";
 import { usePartnerProfileStore } from "@/shared/stores/partnerProfileStore";
+import {
+  isOpenDuringSetup, SETUP_PENDING_HINT,
+} from "@/shared/utils/setup";
 import { useAuthStore } from "@/stores/authStore";
 
 /**
@@ -43,12 +47,37 @@ const ICON = "h-[18px] w-[18px] shrink-0";
 const FOOTER_ROW = "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors";
 
 function NavRowBase({
-  item, collapsed,
+  item, collapsed, locked,
 }: {
   item: SidebarNavItem;
   collapsed: boolean;
+  locked: boolean;
 }) {
   const Icon = item.icon;
+
+  if (locked) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <div
+            role="link"
+            aria-disabled="true"
+            tabIndex={0}
+            className={cn(
+              ROW,
+              "cursor-not-allowed text-sidebar-foreground/40",
+            )}
+          >
+            <Icon className={ICON} />
+            {!collapsed && <span className="flex-1">{item.label}</span>}
+          </div>
+        </TooltipTrigger>
+        <TooltipContent side="right">
+          {collapsed ? `${item.label}: ${SETUP_PENDING_HINT}` : SETUP_PENDING_HINT}
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
 
   const row = (
     <NavLink
@@ -81,10 +110,12 @@ const NavRow = memo(NavRowBase);
 /** Logo, partner identity, entries, footer. Rendered in the desktop aside or the mobile Sheet. */
 function SidebarBody({
   collapsed,
+  locked,
   navItems,
   onLogout,
 }: {
   collapsed: boolean;
+  locked: boolean;
   navItems: SidebarNavItem[];
   onLogout: () => void;
 }) {
@@ -142,6 +173,7 @@ function SidebarBody({
             key={entry.href}
             item={entry}
             collapsed={collapsed}
+            locked={locked && !isOpenDuringSetup(entry.href)}
           />
         ))}
       </nav>
@@ -177,6 +209,7 @@ function DashboardSidebarBase() {
   const role = useAuthStore(s => s.user?.role);
   const logout = useAuthStore(s => s.logout);
   const onboardingOpen = useOnboardingStore(s => !s.retired);
+  const locked = useKycSubmitted() === false;
   const collapsed = useSidebarStore(s => s.collapsed);
   const mobileOpen = useSidebarStore(s => s.mobileOpen);
   const closeMobile = useSidebarStore(s => s.closeMobile);
@@ -185,7 +218,7 @@ function DashboardSidebarBase() {
 
   const navItems = role ? getEntriesForRole(
     role,
-    onboardingOpen,
+    onboardingOpen || locked,
   ) : [];
 
   useEffect(
@@ -211,6 +244,7 @@ function DashboardSidebarBase() {
             <div className="flex h-full flex-col">
               <SidebarBody
                 collapsed={false}
+                locked={locked}
                 navItems={navItems}
                 onLogout={logout}
               />
@@ -231,6 +265,7 @@ function DashboardSidebarBase() {
       >
         <SidebarBody
           collapsed={collapsed}
+          locked={locked}
           navItems={navItems}
           onLogout={logout}
         />
