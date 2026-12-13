@@ -30,18 +30,18 @@ import {
 } from "@truckmoov/app-core/apply/applyTypes";
 import { SUBSCRIPTION_PLAN_CODE } from "@truckmoov/app-core/apply/subscriptionPlan";
 import mtnLogoDark from "@truckmoov/reusables/assets/mtn-logo-dark.svg";
+import { FleetProMark } from "@truckmoov/reusables/components/app/FleetProMark";
 import {
   ArrowLeft,
   Loader2,
-  Truck,
 } from "lucide-react";
 import {
   useEffect,
   useRef,
   useState,
 } from "react";
-import { useForm } from "react-hook-form";
 
+import { useForm } from "react-hook-form";
 import {
   useLocation,
   useNavigate,
@@ -1087,11 +1087,12 @@ function ApplyShell({
         <div className="relative z-10">
           <div className="mb-10 inline-flex flex-col gap-2">
             <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary shadow-mtn">
-                <Truck className="h-6 w-6 text-primary-foreground" />
-              </div>
+              <FleetProMark className="h-12 w-12" />
               <div className="flex flex-col">
-                <span className="text-2xl font-bold text-sidebar-foreground">FleetPro</span>
+                <span className="text-2xl font-bold text-sidebar-foreground">
+                  Fleet
+                  <span className="text-primary">Pro</span>
+                </span>
                 <span className="text-[10px] font-semibold uppercase tracking-widest text-primary">
                   Enterprise Fleet Platform
                 </span>

@@ -1,4 +1,4 @@
-import { Truck } from "lucide-react";
+import { FleetProMark } from "./FleetProMark";
 
 interface MobileLogoProps {
   /** Eyebrow under the wordmark — "Enterprise Fleet" in the tenant app, "Platform Admin" in the admin app. */
@@ -16,11 +16,12 @@ interface MobileLogoProps {
 export function MobileLogo({ subtitle }: MobileLogoProps) {
   return (
     <div className="mb-6 flex items-center justify-center gap-3 lg:hidden">
-      <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-primary shadow-mtn">
-        <Truck className="h-6 w-6 text-primary-foreground" />
-      </div>
+      <FleetProMark className="h-11 w-11" />
       <div className="flex flex-col">
-        <span className="text-xl font-bold text-foreground">FleetPro</span>
+        <span className="text-xl font-bold text-foreground">
+          Fleet
+          <span className="text-primary">Pro</span>
+        </span>
         <span className="text-[9px] font-semibold uppercase tracking-wider text-primary">{subtitle}</span>
       </div>
     </div>

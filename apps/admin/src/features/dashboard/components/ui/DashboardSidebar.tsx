@@ -5,12 +5,12 @@ import type { BackOfficePersona } from "@/shared/utils/backOffice";
 import { useQuery } from "@tanstack/react-query";
 import { canSeeOrgCard } from "@truckmoov/api/auth";
 import mtnLogoDark from "@truckmoov/reusables/assets/mtn-logo-dark.svg";
+import { FleetProMark } from "@truckmoov/reusables/components/app/FleetProMark";
 import {
   Building2,
   ChevronDown,
   Headphones,
   LogOut,
-  Truck,
 } from "lucide-react";
 import {
   memo, useEffect, useMemo, useState,
@@ -224,15 +224,12 @@ function SidebarBody({
     <>
       <div className="flex min-h-16 items-center border-b border-sidebar-border px-4 py-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary shadow-mtn">
-            <Truck className="h-5 w-5 text-primary-foreground" />
-          </div>
+          <FleetProMark className="h-10 w-10" />
           {!collapsed && (
             <div className="flex flex-col min-w-0">
               <span className="text-base font-bold text-sidebar-foreground truncate leading-tight">
-                FleetPro
-                {" "}
-                <span className="text-primary">Enterprise</span>
+                Fleet
+                <span className="text-primary">Pro</span>
               </span>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="text-[9px] font-medium uppercase tracking-wider text-sidebar-foreground/50">

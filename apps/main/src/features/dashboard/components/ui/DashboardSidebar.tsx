@@ -6,6 +6,7 @@ import {
   canSeeOrgCard, getInstallationStatusQueryOptions, getOrganizationSettingsQueryOptions,
 } from "@truckmoov/api/auth";
 import mtnLogoDark from "@truckmoov/reusables/assets/mtn-logo-dark.svg";
+import { FleetProMark } from "@truckmoov/reusables/components/app/FleetProMark";
 import {
   Avatar, AvatarFallback, AvatarImage,
 } from "@truckmoov/reusables/components/shadcn/avatar";
@@ -16,7 +17,6 @@ import {
   LogOut,
   Rocket,
   Ticket,
-  Truck,
 } from "lucide-react";
 import {
   memo, useEffect, useMemo, useState,
@@ -451,15 +451,12 @@ function DashboardSidebarBase() {
         )}
         >
           <div className="flex items-center gap-3 min-w-0">
-            <Avatar className="h-10 w-10 rounded-lg">
-              <AvatarFallback className="bg-primary shadow-mtn rounded-lg">
-                <Truck className="h-5 w-5 text-primary-foreground" />
-              </AvatarFallback>
-            </Avatar>
+            <FleetProMark className="h-10 w-10" />
             {!collapsed && (
               <div className="flex flex-col min-w-0">
                 <span className="text-base font-bold text-sidebar-foreground truncate leading-tight">
-                  FleetPro
+                  Fleet
+                  <span className="text-primary">Pro</span>
                 </span>
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <span className="text-[9px] font-medium uppercase tracking-wider text-sidebar-foreground/50">
