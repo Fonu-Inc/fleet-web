@@ -48,6 +48,7 @@ import {
 } from "@/components/shadcn/table";
 import { capabilitiesOptions } from "@/features/communications/messagingQueries";
 import { hasPermission } from "@/features/communications/useMessagingAccess";
+import { cn } from "@/lib/utils";
 
 const SETTINGS_MANAGE = "admin.settings.manage";
 const ROOTS = [
@@ -190,23 +191,33 @@ function RolloutInput({
   );
 }
 
+/**
+ * `offParent` names the switched-off flag above this one: the row shows off and locked, and
+ * its own saved value comes back when that parent is switched on again.
+ */
 function FlagRow({
-  flag, depth, plans, readOnly, onPatch,
+  flag, depth, plans, readOnly, offParent, onPatch,
 }: {
   flag: SystemFeatureFlag;
   depth: number;
   plans: Plan[];
   readOnly: boolean;
+  offParent?: string;
   onPatch: (flag: SystemFeatureFlag, patch: Patch) => void;
 }) {
+  const locked = readOnly || !!offParent;
   return (
     <div
-      className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 py-3 last:border-b-0"
+      className={cn(
+        "flex flex-wrap items-center justify-between gap-3 border-b border-border/50 py-3 last:border-b-0",
+        offParent && "opacity-60",
+      )}
       style={{ paddingLeft: depth * 24 }}
     >
       <div className="min-w-0 flex-1">
         <Label htmlFor={`flag-${flag.featureKey}-${depth}`}>{flag.featureName}</Label>
         <p className="text-sm text-muted-foreground">{flag.featureDescription}</p>
+        {offParent && <p className="text-xs text-muted-foreground">{`Off while ${offParent} is off.`}</p>}
       </div>
       <div className="flex items-center gap-3">
         {!SWITCH_ONLY.has(flag.featureKey) && (
@@ -214,7 +225,7 @@ function FlagRow({
             <PlanPicker
               plans={plans}
               value={flag.planCodes}
-              disabled={readOnly}
+              disabled={locked}
               onChange={planCodes => onPatch(
                 flag,
                 { planCodes },
@@ -223,7 +234,7 @@ function FlagRow({
             <RolloutInput
               key={flag.rolloutPercentage}
               value={flag.rolloutPercentage}
-              disabled={readOnly}
+              disabled={locked}
               onCommit={rolloutPercentage => onPatch(
                 flag,
                 { rolloutPercentage },
@@ -233,8 +244,8 @@ function FlagRow({
         )}
         <Switch
           id={`flag-${flag.featureKey}-${depth}`}
-          checked={flag.isEnabled}
-          disabled={readOnly}
+          checked={flag.isEnabled && !offParent}
+          disabled={locked}
           onCheckedChange={isEnabled => onPatch(
             flag,
             { isEnabled },
@@ -246,11 +257,12 @@ function FlagRow({
 }
 
 function FlagTree({
-  flag, depth, childrenOf, ...rest
+  flag, depth, childrenOf, offParent, ...rest
 }: {
   flag: SystemFeatureFlag;
   depth: number;
   childrenOf: (key: string) => SystemFeatureFlag[];
+  offParent?: string;
   plans: Plan[];
   readOnly: boolean;
   onPatch: (flag: SystemFeatureFlag, patch: Patch) => void;
@@ -260,6 +272,7 @@ function FlagTree({
       <FlagRow
         flag={flag}
         depth={depth}
+        offParent={offParent}
         {...rest}
       />
       {childrenOf(flag.featureKey).map(child => (
@@ -268,6 +281,7 @@ function FlagTree({
           flag={child}
           depth={depth + 1}
           childrenOf={childrenOf}
+          offParent={offParent ?? (flag.isEnabled ? undefined : flag.featureName)}
           {...rest}
         />
       ))}

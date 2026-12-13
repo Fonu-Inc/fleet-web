@@ -25,6 +25,8 @@ const OPTIONS: {
   subtitle: string;
   icon: typeof Building2;
   points: string[];
+  /** The intro when this is the only type open for applications. */
+  onlyIntro: string;
 }[] = [
   {
     id: "enterprise",
@@ -39,6 +41,7 @@ const OPTIONS: {
       "Request and purchase fleet services",
       "Track fleet activities, installations, and service status",
     ],
+    onlyIntro: "Applications are open to enterprise customers, with no limit on the number of vehicles.",
   },
   {
     id: "owner_operator",
@@ -53,6 +56,7 @@ const OPTIONS: {
       "Request and purchase fleet services",
       "Track vehicle, device, and installation status",
     ],
+    onlyIntro: "Applications are open to owner operators and individual customers, for 10 vehicles or fewer.",
   },
 ];
 
@@ -67,7 +71,8 @@ export function CustomerTypeStep({
   ] = useState<ApplicantCustomerType | null>(value);
   const featuresQuery = useQuery(getPublicFeaturesQueryOptions());
   const options = OPTIONS.filter(option => featuresQuery.data?.data?.[option.id] === true);
-  const chosen = options.some(option => option.id === selection) ? selection : null;
+  const only = options.length === 1 ? options[0] : undefined;
+  const chosen = only?.id ?? (options.some(option => option.id === selection) ? selection : null);
 
   function handleContinue() {
     if (!chosen)
@@ -105,12 +110,17 @@ export function CustomerTypeStep({
       <div>
         <h2 className="text-lg font-semibold text-foreground">What type of customer are you?</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Select the option that matches how you operate. Owner Operator / Individual accounts are
-          limited to 10 vehicles. Choose Enterprise Customer if you run more than 10.
+          {only
+            ? only.onlyIntro
+            : "Select the option that matches how you operate. Owner Operator / Individual accounts are limited to 10 vehicles. Choose Enterprise Customer if you run more than 10."}
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className={cn(
+        "grid gap-4",
+        !only && "sm:grid-cols-2",
+      )}
+      >
         {options.map((option) => {
           const selected = chosen === option.id;
 
