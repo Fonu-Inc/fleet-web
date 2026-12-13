@@ -56,12 +56,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
-import { Separator } from "@/components/shadcn/separator";
 import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/shadcn/tabs";
 import { AutoTopupSettings } from "@/components/wallet/AutoTopupSettings";
-import { PostpaidUsageDashboard } from "@/components/wallet/PostpaidUsageDashboard";
 import { SpendingLimitSettings } from "@/components/wallet/SpendingLimitSettings";
 import { UsageAnalyticsChart } from "@/components/wallet/UsageAnalyticsChart";
 import { useAuthStore } from "@/features/auth/stores/authStore";
@@ -1065,10 +1063,6 @@ export default function TenantWallet() {
               </Card>
             </div>
 
-            {/* Postpaid Usage Section */}
-            <Separator className="my-6" />
-            <h3 className="text-lg font-semibold text-foreground mb-4">Postpaid Usage</h3>
-            <PostpaidUsageDashboard tenantId={tenantId} />
           </TabsContent>
 
           <TabsContent
