@@ -136,8 +136,6 @@ export function TenantDetailsSheet({
     setEditingCaps,
   ] = useState<Record<string, number>>({});
   const [savingOrgId] = useState<string | null>(null);
-  const [billingModel] = useState<string | null>(null);
-  const [_savingBillingModel] = useState(false);
   const [
     editingQuota,
     setEditingQuota,
@@ -1276,9 +1274,7 @@ export function TenantDetailsSheet({
                   const sub: any = billingSummary?.sub;
                   const plan: any = sub?.subscription_plans;
                   const lastPayment: any = billingSummary?.lastPayment;
-                  const currentModel = (billingModel || tenantBillingData?.billing_model || "subscription") as string;
-                  const modelLabel
-                    = currentModel === "postpaid" ? "Postpaid" : currentModel === "prepaid" ? "Prepaid" : "Subscription (Prepaid)";
+                  const modelLabel = tenantBillingData?.billing_model === "prepaid" ? "Prepaid" : "Subscription (Prepaid)";
                   const planName = plan?.name || planDetails[tenant.plan]?.name || tenant.plan;
                   const cycleRaw: string = plan?.billing_cycle || "monthly";
                   const cycleLabel = cycleRaw.charAt(0).toUpperCase() + cycleRaw.slice(1);
@@ -1442,37 +1438,6 @@ export function TenantDetailsSheet({
                     </div>
                   );
                 })()}
-
-                <Separator />
-
-                {/* Billing Model description */}
-                <div className="space-y-3">
-                  <h4 className="font-medium text-sm text-muted-foreground">Billing Model</h4>
-                  <Card className="p-4 space-y-2">
-                    <div className="flex items-center gap-3">
-                      <Label className="text-sm whitespace-nowrap">Current model</Label>
-                      {(() => {
-                        const current = billingModel || tenantBillingData?.billing_model || "subscription";
-                        const label = current === "postpaid" ? "Postpaid" : current === "prepaid" ? "Prepaid" : "Subscription";
-                        return (
-                          <Badge
-                            variant="outline"
-                            className="capitalize text-sm font-medium"
-                          >
-                            {label}
-                          </Badge>
-                        );
-                      })()}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {(billingModel || tenantBillingData?.billing_model) === "postpaid"
-                        ? "Tenant is billed for actual usage at the end of each billing cycle."
-                        : (billingModel || tenantBillingData?.billing_model) === "prepaid"
-                            ? "Tenant pre-loads wallet balance and usage is deducted in real-time."
-                            : "Tenant pays a fixed subscription fee per billing cycle."}
-                    </p>
-                  </Card>
-                </div>
 
                 <Separator />
 
