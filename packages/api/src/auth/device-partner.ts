@@ -75,7 +75,8 @@ export type OwnerOperatorIdCheckReason =
   | "registry_mismatch"
   | "registry_not_found"
   | "provider_unavailable"
-  | "registry_unsupported";
+  | "registry_unsupported"
+  | "duplicate_id";
 
 export type OwnerOperatorIdCheckStep = {
   step: "ocr" | "name_match" | "registry";
