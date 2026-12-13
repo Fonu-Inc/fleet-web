@@ -215,9 +215,9 @@ markup. Roles:
 
 | Role | Home | Sidebar flavor |
 |------|------|----------------|
-| `ENTERPRISE_ADMIN` | `/` | Overview, Jobs, My Vehicles, My Drivers, My Devices, Live Tracking, M2M IoT Bundles, Wallet, Reports, Analytics, Billing, Settings |
+| `ENTERPRISE_ADMIN` | `/` | Overview, Jobs, My Vehicles, My Drivers, My Devices, Live Tracking, M2M IoT Bundles, Reports, Analytics, Billing, Settings |
 | `AGGREGATOR_ADMIN` | `/aggregator` | Network Overview, Jobs, Fleet, Drivers |
-| `OWNER_OPERATOR` | `/` | Overview, My Vehicles, no Jobs or My Drivers (`/driver-insights`, their own Driver Insights, is routed but off the sidebar until the API serves daily driving history), My Devices, Live Tracking, M2M IoT Bundles, Wallet, Reports, Analytics, Billing, Settings |
+| `OWNER_OPERATOR` | `/` | Overview, My Vehicles, no Jobs or My Drivers (`/driver-insights`, their own Driver Insights, is routed but off the sidebar until the API serves daily driving history), My Devices, Live Tracking, M2M IoT Bundles, Reports, Analytics, Billing, Settings |
 | `OPERATIONS_MANAGER` | see config | Operations subset |
 | `DISPATCHER` | see config | Dispatch subset |
 | `FINANCE_VIEWER` | `/fleet/analytics` | Read-only financial subset; `/fleet` shows only Maintenance, Fuel, Financials, Analytics (`hiddenFor` in `fleetNav.ts`) |
@@ -435,10 +435,6 @@ Three consequences worth copying:
   Invoices and Payments children). The old `/settings/subscription`,
   `/settings/subscription/invoices` and `/subscription-invoices` URLs now
   redirect to Billing.
-- The wallet at `/wallet` is the same shape: `WalletLayout` puts the heading and
-  the Top Up button first, so funding never needs a scroll, then the tabs from
-  `features/wallet/utils/walletNav.ts`: Overview, Transactions, and Licence for
-  Finance only (admins and owner operators find the plan under Billing).
 
 `apps/admin`'s bar is the design app's six `/platform/settings` tabs, in its
 order and with its labels, kept as routes: My Profile (`/settings`), Platform

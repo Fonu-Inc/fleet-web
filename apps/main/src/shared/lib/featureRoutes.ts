@@ -24,7 +24,6 @@ export const FEATURE_BY_HREF: Record<string, string> = {
   "/map": "live_tracking",
   "/sims": "sims_bundles",
   "/data-bundles": "sims_bundles",
-  "/wallet": "wallet_billing",
   "/subscription": "wallet_billing",
   "/whatsapp": "messaging",
   "/inbox": "messaging",

@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import {
-  Link, NavLink, Outlet,
+  NavLink, Outlet,
 } from "react-router";
 import { StatCard } from "@/components/dashboard/StatCard";
 import {
@@ -25,6 +25,7 @@ import {
 import { Progress } from "@/components/shadcn/progress";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { useAuthStore } from "@/features/auth/stores/authStore";
+import { FundWalletDialog } from "@/features/data-bundle/components/ui/FundWalletDialog";
 import { SpendingLimitDialog } from "@/features/data-bundle/components/ui/SpendingLimitDialog";
 import { TopUpBundleDialog } from "@/features/data-bundle/components/ui/TopUpBundleDialog";
 import {
@@ -76,6 +77,10 @@ export function DataBundlesLayout() {
   const [
     limitOpen,
     setLimitOpen,
+  ] = useState(false);
+  const [
+    fundOpen,
+    setFundOpen,
   ] = useState(false);
 
   const openTopUp = (mobileNumber?: string) => {
@@ -157,15 +162,16 @@ export function DataBundlesLayout() {
               <ShieldCheck className="h-4 w-4 mr-2" />
               Spending Limit
             </Button>
-            <Link
-              to="/wallet"
+            <button
+              type="button"
+              onClick={() => setFundOpen(true)}
               className="inline-flex h-10 items-center gap-2 rounded-xl border border-border/60 bg-card/50 px-3.5 text-sm hover:bg-muted/40"
-              title="Wallet balance shared by bundles and communications. Fund it on the Wallet page"
+              title="Wallet balance shared by bundles and communications. Click to fund it"
             >
               <Wallet className="h-4 w-4 text-muted-foreground" />
               <span className="text-muted-foreground">Wallet</span>
               <span className="font-semibold">{formatNgn(summary?.walletBalance ?? 0)}</span>
-            </Link>
+            </button>
             <InstallationGate pending={installationPending}>
               <Button
                 variant="gradient"
@@ -260,6 +266,10 @@ export function DataBundlesLayout() {
         <Outlet context={ctx} />
       </div>
 
+      <FundWalletDialog
+        open={fundOpen}
+        onOpenChange={setFundOpen}
+      />
       <SpendingLimitDialog
         open={limitOpen}
         onOpenChange={setLimitOpen}

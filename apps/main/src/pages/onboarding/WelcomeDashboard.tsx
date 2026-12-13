@@ -5,7 +5,6 @@ import {
   Bell,
   Code2,
   Cpu,
-  CreditCard,
   Gauge,
   Info,
   Map,
@@ -184,9 +183,6 @@ const FINANCE_VIEWER_ACTIONS: QuickAction[] = [
   },
   {
     id: "analytics", title: "Analytics", description: "Review financial and operational analytics.", icon: BarChart3, to: "/analytics",
-  },
-  {
-    id: "wallet", title: "Wallet & Billing", description: "Manage wallet balance and billing details.", icon: CreditCard, to: "/wallet",
   },
 ];
 

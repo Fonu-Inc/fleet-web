@@ -13,9 +13,6 @@ import {
 import {
   useEffect, useRef, useState,
 } from "react";
-import {
-  Link, useNavigate,
-} from "react-router";
 import { toast } from "sonner";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
@@ -24,6 +21,7 @@ import {
 } from "@/components/shadcn/dialog";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
+import { FundWalletDialog } from "@/features/data-bundle/components/ui/FundWalletDialog";
 import {
   formatBundleSize, formatMobile, formatNgn, isSimBlocked, useDebouncedValue,
 } from "@/features/data-bundle/utils/dataBundle";
@@ -37,8 +35,6 @@ type TopUpBundleDialogProps = {
   /** Preselect a SIM by mobile number (row "Top up" / Allocation Details). */
   initialMobileNumber?: string;
 };
-
-const WALLET_HREF = "/wallet";
 
 function digits(value: string) {
   return value.replace(
@@ -56,7 +52,10 @@ const sameCarrier = (a: string | undefined, b: string) => (a ?? "").trim().toLow
 export function TopUpBundleDialog({
   open, onOpenChange, initialMobileNumber,
 }: TopUpBundleDialogProps) {
-  const navigate = useNavigate();
+  const [
+    fundOpen,
+    setFundOpen,
+  ] = useState(false);
   const [
     simSearch,
     setSimSearch,
@@ -191,7 +190,7 @@ export function TopUpBundleDialog({
               error.message,
               {
                 action: {
-                  label: "Fund wallet", onClick: () => navigate(WALLET_HREF),
+                  label: "Fund wallet", onClick: () => setFundOpen(true),
                 },
               },
             );
@@ -213,272 +212,280 @@ export function TopUpBundleDialog({
   );
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-    >
-      <DialogContent className="max-w-3xl sm:rounded-2xl">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Smartphone className="h-5 w-5 text-primary" />
-            {" "}
-            Top Up Bundle
-          </DialogTitle>
-          <DialogDescription>
-            Choose a SIM card and the plan you want to credit to it.
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      <Dialog
+        open={open}
+        onOpenChange={onOpenChange}
+      >
+        <DialogContent className="max-w-3xl sm:rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Smartphone className="h-5 w-5 text-primary" />
+              {" "}
+              Top Up Bundle
+            </DialogTitle>
+            <DialogDescription>
+              Choose a SIM card and the plan you want to credit to it.
+            </DialogDescription>
+          </DialogHeader>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/40 px-3 py-2 text-sm">
-          <span className="flex items-center gap-2">
-            <Wallet className="h-4 w-4 text-muted-foreground" />
-            Wallet balance
-            <span className="font-semibold">{balance === undefined ? "-" : formatNgn(balance)}</span>
-          </span>
-          <Link
-            to={WALLET_HREF}
-            className="text-xs font-medium text-primary hover:underline"
-          >
-            Fund wallet
-          </Link>
-        </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/40 px-3 py-2 text-sm">
+            <span className="flex items-center gap-2">
+              <Wallet className="h-4 w-4 text-muted-foreground" />
+              Wallet balance
+              <span className="font-semibold">{balance === undefined ? "-" : formatNgn(balance)}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setFundOpen(true)}
+              className="text-xs font-medium text-primary hover:underline"
+            >
+              Fund wallet
+            </button>
+          </div>
 
-        <div className="space-y-5 py-2">
-          <div className="grid gap-5 md:grid-cols-2">
-            <div className="space-y-2">
-              <Label
-                className="text-sm font-medium"
-                required
-              >
-                SIM Card
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                Pick the SIM you want to top up. Each one shows its carrier and the device it's fitted to.
-              </p>
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  className="pl-9"
-                  placeholder="Search mobile number or ICCID..."
-                  aria-label="Search SIM cards"
-                  value={simSearch}
-                  onChange={e => setSimSearch(e.target.value)}
-                />
-              </div>
-              <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
-                {sims.map((s) => {
-                  const selected = sim?.id === s.id;
-                  const blocked = isSimBlocked(s.status);
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      disabled={allocate.isPending || blocked}
-                      aria-pressed={selected}
-                      title={blocked ? `This SIM is ${s.status} and cannot be topped up` : undefined}
-                      onClick={() => {
-                        setSim(s);
-                        setBundleId("");
-                        setPlanSearch("");
-                      }}
-                      className={cn(
-                        cardClass(selected),
-                        blocked && "cursor-not-allowed opacity-50 hover:border-border/70 hover:bg-transparent",
-                      )}
-                    >
-                      <span className={iconClass(selected)}>
-                        <Smartphone className="h-4 w-4" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold">{formatMobile(s.mobileNumber)}</span>
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {blocked
-                            ? `SIM ${s.status.toLowerCase()}: cannot be topped up`
-                            : s.assignedDevice
-                              ? `${s.assignedDevice.name || s.assignedDevice.imei} · ${s.assignedDevice.type}`
-                              : "Not fitted to a device"}
-                        </span>
-                      </span>
-                      <Badge
-                        variant="outline"
-                        className="shrink-0 text-[10px]"
-                      >
-                        {s.operator}
-                      </Badge>
-                    </button>
-                  );
-                })}
-                {simsQuery.isLoading && <p role="status">Loading SIM cards...</p>}
-                {simsQuery.isError && (
-                  <p role="alert">
-                    {simsQuery.error.message}
-                    <Button
-                      variant="link"
-                      onClick={() => simsQuery.refetch()}
-                    >
-                      Try again
-                    </Button>
-                  </p>
-                )}
-                {simsQuery.isSuccess && sims.length === 0 && (
-                  <p className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
-                    No SIM cards found.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label
-                className="text-sm font-medium"
-                required
-              >
-                Data Plan
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                {sim
-                  ? "Pick the bundle to credit to this SIM. Size, validity and price are shown."
-                  : "Pick a SIM card first."}
-              </p>
-              {sim && (
+          <div className="space-y-5 py-2">
+            <div className="grid gap-5 md:grid-cols-2">
+              <div className="space-y-2">
+                <Label
+                  className="text-sm font-medium"
+                  required
+                >
+                  SIM Card
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Pick the SIM you want to top up. Each one shows its carrier and the device it's fitted to.
+                </p>
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     className="pl-9"
-                    placeholder="Search plans..."
-                    aria-label="Search data plans"
-                    value={planSearch}
-                    onChange={e => setPlanSearch(e.target.value)}
+                    placeholder="Search mobile number or ICCID..."
+                    aria-label="Search SIM cards"
+                    value={simSearch}
+                    onChange={e => setSimSearch(e.target.value)}
                   />
                 </div>
-              )}
-              <div className={cn(
-                "max-h-64 space-y-2 overflow-y-auto pr-1",
-                !sim && "pointer-events-none opacity-50",
-              )}
-              >
-                {sim && plans.map((b) => {
-                  const selected = bundleId === b.id;
-                  return (
-                    <button
-                      key={b.id}
-                      type="button"
-                      disabled={allocate.isPending}
-                      aria-pressed={selected}
-                      onClick={() => setBundleId(b.id)}
-                      className={cardClass(selected)}
-                    >
-                      <span className={iconClass(selected)}>
-                        <Zap className="h-4 w-4" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold">{b.name}</span>
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {formatBundleSize(b.dataAmountGb * 1024)}
-                          {" · "}
-                          {b.validityDays}
-                          {" days validity · "}
-                          {b.billingCycle}
+                <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+                  {sims.map((s) => {
+                    const selected = sim?.id === s.id;
+                    const blocked = isSimBlocked(s.status);
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        disabled={allocate.isPending || blocked}
+                        aria-pressed={selected}
+                        title={blocked ? `This SIM is ${s.status} and cannot be topped up` : undefined}
+                        onClick={() => {
+                          setSim(s);
+                          setBundleId("");
+                          setPlanSearch("");
+                        }}
+                        className={cn(
+                          cardClass(selected),
+                          blocked && "cursor-not-allowed opacity-50 hover:border-border/70 hover:bg-transparent",
+                        )}
+                      >
+                        <span className={iconClass(selected)}>
+                          <Smartphone className="h-4 w-4" />
                         </span>
-                      </span>
-                      <span className="shrink-0 text-right">
-                        <span className="block text-sm font-semibold">{formatNgn(b.price)}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold">{formatMobile(s.mobileNumber)}</span>
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {blocked
+                              ? `SIM ${s.status.toLowerCase()}: cannot be topped up`
+                              : s.assignedDevice
+                                ? `${s.assignedDevice.name || s.assignedDevice.imei} · ${s.assignedDevice.type}`
+                                : "Not fitted to a device"}
+                          </span>
+                        </span>
                         <Badge
                           variant="outline"
-                          className="mt-0.5 text-[10px]"
+                          className="shrink-0 text-[10px]"
                         >
-                          {carrier?.displayName || carrier?.name}
+                          {s.operator}
                         </Badge>
-                      </span>
-                    </button>
-                  );
-                })}
-                {sim && (plansQuery.isLoading || carriersQuery.isLoading) && <p role="status">Loading bundle plans...</p>}
-                {plansQuery.isError && (
-                  <p role="alert">
-                    {plansQuery.error.message}
-                    <Button
-                      variant="link"
-                      onClick={() => plansQuery.refetch()}
-                    >
-                      Try again
-                    </Button>
-                  </p>
+                      </button>
+                    );
+                  })}
+                  {simsQuery.isLoading && <p role="status">Loading SIM cards...</p>}
+                  {simsQuery.isError && (
+                    <p role="alert">
+                      {simsQuery.error.message}
+                      <Button
+                        variant="link"
+                        onClick={() => simsQuery.refetch()}
+                      >
+                        Try again
+                      </Button>
+                    </p>
+                  )}
+                  {simsQuery.isSuccess && sims.length === 0 && (
+                    <p className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
+                      No SIM cards found.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label
+                  className="text-sm font-medium"
+                  required
+                >
+                  Data Plan
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {sim
+                    ? "Pick the bundle to credit to this SIM. Size, validity and price are shown."
+                    : "Pick a SIM card first."}
+                </p>
+                {sim && (
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      className="pl-9"
+                      placeholder="Search plans..."
+                      aria-label="Search data plans"
+                      value={planSearch}
+                      onChange={e => setPlanSearch(e.target.value)}
+                    />
+                  </div>
                 )}
-                {carriersQuery.isError && (
-                  <p role="alert">
-                    {carriersQuery.error.message}
-                    <Button
-                      variant="link"
-                      onClick={() => carriersQuery.refetch()}
-                    >
-                      Try again
-                    </Button>
-                  </p>
+                <div className={cn(
+                  "max-h-64 space-y-2 overflow-y-auto pr-1",
+                  !sim && "pointer-events-none opacity-50",
                 )}
-                {sim && ((carriersQuery.isSuccess && !carrier) || (plansQuery.isSuccess && plans.length === 0)) && (
-                  <p className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
-                    No bundle plans available
-                    {` for ${sim.operator}`}
-                    .
-                  </p>
-                )}
+                >
+                  {sim && plans.map((b) => {
+                    const selected = bundleId === b.id;
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        disabled={allocate.isPending}
+                        aria-pressed={selected}
+                        onClick={() => setBundleId(b.id)}
+                        className={cardClass(selected)}
+                      >
+                        <span className={iconClass(selected)}>
+                          <Zap className="h-4 w-4" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold">{b.name}</span>
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {formatBundleSize(b.dataAmountGb * 1024)}
+                            {" · "}
+                            {b.validityDays}
+                            {" days validity · "}
+                            {b.billingCycle}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <span className="block text-sm font-semibold">{formatNgn(b.price)}</span>
+                          <Badge
+                            variant="outline"
+                            className="mt-0.5 text-[10px]"
+                          >
+                            {carrier?.displayName || carrier?.name}
+                          </Badge>
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {sim && (plansQuery.isLoading || carriersQuery.isLoading) && <p role="status">Loading bundle plans...</p>}
+                  {plansQuery.isError && (
+                    <p role="alert">
+                      {plansQuery.error.message}
+                      <Button
+                        variant="link"
+                        onClick={() => plansQuery.refetch()}
+                      >
+                        Try again
+                      </Button>
+                    </p>
+                  )}
+                  {carriersQuery.isError && (
+                    <p role="alert">
+                      {carriersQuery.error.message}
+                      <Button
+                        variant="link"
+                        onClick={() => carriersQuery.refetch()}
+                      >
+                        Try again
+                      </Button>
+                    </p>
+                  )}
+                  {sim && ((carriersQuery.isSuccess && !carrier) || (plansQuery.isSuccess && plans.length === 0)) && (
+                    <p className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
+                      No bundle plans available
+                      {` for ${sim.operator}`}
+                      .
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
+
+            {plan && sim && (
+              <div className="rounded-md border bg-muted/40 p-3 flex items-center justify-between">
+                <div className="text-sm">
+                  <p className="font-medium">{plan.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatMobile(sim.mobileNumber)}
+                    {" · "}
+                    {formatBundleSize(plan.dataAmountGb * 1024)}
+                    {" · "}
+                    {plan.validityDays}
+                    {" days"}
+                  </p>
+                </div>
+                <p className="text-base font-semibold">{formatNgn(plan.price)}</p>
+              </div>
+            )}
+            {short && (
+              <p
+                role="alert"
+                className="text-sm text-destructive"
+              >
+                {`Your wallet balance (${formatNgn(balance)}) does not cover this plan (${formatNgn(plan.price)}). `}
+                <button
+                  type="button"
+                  onClick={() => setFundOpen(true)}
+                  className="font-medium underline"
+                >
+                  Fund the wallet
+                </button>
+                {" to continue."}
+              </p>
+            )}
           </div>
 
-          {plan && sim && (
-            <div className="rounded-md border bg-muted/40 p-3 flex items-center justify-between">
-              <div className="text-sm">
-                <p className="font-medium">{plan.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {formatMobile(sim.mobileNumber)}
-                  {" · "}
-                  {formatBundleSize(plan.dataAmountGb * 1024)}
-                  {" · "}
-                  {plan.validityDays}
-                  {" days"}
-                </p>
-              </div>
-              <p className="text-base font-semibold">{formatNgn(plan.price)}</p>
-            </div>
-          )}
-          {short && (
-            <p
-              role="alert"
-              className="text-sm text-destructive"
+          {installationPending && <InstallationPendingNote />}
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => onOpenChange(false)}
             >
-              {`Your wallet balance (${formatNgn(balance)}) does not cover this plan (${formatNgn(plan.price)}). `}
-              <Link
-                to={WALLET_HREF}
-                className="font-medium underline"
-              >
-                Fund the wallet
-              </Link>
-              {" to continue."}
-            </p>
-          )}
-        </div>
-
-        {installationPending && <InstallationPendingNote />}
-
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
-            Cancel
-          </Button>
-          <Button
-            variant="gradient"
-            onClick={submit}
-            disabled={installationPending || !sim || !plan || !carrier || short || allocate.isPending}
-          >
-            <CreditCard className="h-4 w-4 mr-2" />
-            {allocate.isPending ? "Processing..." : "Top Up Bundle"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+              Cancel
+            </Button>
+            <Button
+              variant="gradient"
+              onClick={submit}
+              disabled={installationPending || !sim || !plan || !carrier || short || allocate.isPending}
+            >
+              <CreditCard className="h-4 w-4 mr-2" />
+              {allocate.isPending ? "Processing..." : "Top Up Bundle"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <FundWalletDialog
+        open={fundOpen}
+        onOpenChange={setFundOpen}
+      />
+    </>
   );
 }

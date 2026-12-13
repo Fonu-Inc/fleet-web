@@ -19,7 +19,6 @@ import {
   Settings,
   Truck,
   Users,
-  Wallet,
   Wifi,
   Wrench,
 } from "lucide-react";
@@ -194,19 +193,6 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
       "AGGREGATOR_ADMIN",
       "OWNER_OPERATOR",
       "OPERATIONS_MANAGER",
-    ],
-  },
-  {
-    // The one wallet that funds bundles and communications, next to the bundles it pays for.
-    label: "Wallet & Billing", href: "/wallet", icon: Wallet, manualTitle: true,
-    labelByRole: {
-      ENTERPRISE_ADMIN: "Wallet",
-      OWNER_OPERATOR: "Wallet",
-    },
-    hasPermission: [
-      "ENTERPRISE_ADMIN",
-      "OWNER_OPERATOR",
-      "FINANCE_VIEWER",
     ],
   },
   {
