@@ -886,6 +886,18 @@ export default function TenantWallet() {
               </Card>
             </div>
 
+            {/* Auto Top-Up & Spending Limit Settings */}
+            <div className="grid gap-4 md:grid-cols-2">
+              <AutoTopupSettings
+                tenantId={tenantId}
+                onSettingsUpdated={fetchData}
+              />
+              <SpendingLimitSettings
+                tenantId={tenantId}
+                onUpdate={fetchData}
+              />
+            </div>
+
             {/* Usage Analytics Charts */}
             <UsageAnalyticsChart transactions={transactions} />
 
@@ -1051,18 +1063,6 @@ export default function TenantWallet() {
                   </div>
                 </CardContent>
               </Card>
-            </div>
-
-            {/* Auto Top-Up & Spending Limit Settings */}
-            <div className="grid gap-4 md:grid-cols-2">
-              <AutoTopupSettings
-                tenantId={tenantId}
-                onSettingsUpdated={fetchData}
-              />
-              <SpendingLimitSettings
-                tenantId={tenantId}
-                onUpdate={fetchData}
-              />
             </div>
 
             {/* Postpaid Usage Section */}
