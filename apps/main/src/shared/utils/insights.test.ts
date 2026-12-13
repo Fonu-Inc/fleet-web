@@ -1,3 +1,4 @@
+import type { InsightDay } from "./insights";
 import {
   describe, expect, it,
 } from "vitest";
@@ -11,6 +12,9 @@ import {
   trendSeries,
   usageOf,
   usagePatterns,
+  vehicleComparisons,
+  vehicleHeadline,
+  vehicleSignals,
 } from "./insights";
 import { demoHistory } from "./insights.fixture";
 
@@ -236,6 +240,157 @@ describe(
           "personal-short-trips:improve",
           "personal-night:improve",
         ]);
+      },
+    );
+  },
+);
+
+describe(
+  "vehicle signals",
+  () => {
+    const day = (date: string, over: Partial<InsightDay> = {}): InsightDay => ({
+      date, distanceKm: 240, drivingMinutes: 320, idleMinutes: 40, trips: 8, nightTrips: 1, harshBraking: 0, harshAcceleration: 0, harshCornering: 0, overspeeding: 0, ...over,
+    });
+    const signals = (history: InsightDay[]) => vehicleSignals(summarize(
+      history,
+      "day",
+      NOW,
+      true,
+    )).map(s => `${s.id}:${s.tone}`);
+
+    it(
+      "puts every check under going well on a healthy day",
+      () => {
+        expect(signals([
+          day("2026-12-06"),
+          day("2026-12-07"),
+        ])).toEqual([
+          "in-use:good",
+          "idling:good",
+          "trip-length:good",
+          "speed:good",
+          "engine-hours:good",
+          "night:good",
+          "workload:good",
+        ]);
+      },
+    );
+
+    it(
+      "puts the opposite of each check under needs attention",
+      () => {
+        expect(signals([
+          day("2026-12-06"),
+          day(
+            "2026-12-07",
+            {
+              distanceKm: 100, drivingMinutes: 430, idleMinutes: 300, trips: 12, nightTrips: 6,
+            },
+          ),
+        ])).toEqual([
+          "in-use:good",
+          "idling:watch",
+          "trip-length:watch",
+          "speed:watch",
+          "engine-hours:watch",
+          "night:watch",
+          "workload:watch",
+        ]);
+        expect(vehicleSignals(
+          summarize(
+            [
+              day(
+                "2026-12-07",
+                {
+                  distanceKm: 900, drivingMinutes: 600,
+                },
+              ),
+            ],
+            "day",
+            NOW,
+            true,
+          ),
+          3,
+        ).map(s => `${s.id}:${s.tone}`)).toEqual([
+          "in-use:watch",
+          "idling:good",
+          "trip-length:good",
+          "speed:watch",
+          "engine-hours:watch",
+          "night:good",
+        ]);
+      },
+    );
+
+    it(
+      "compares with the calendar window before and colours only idling",
+      () => {
+        const s = summarize(
+          [
+            day(
+              "2026-12-06",
+              { idleMinutes: 20 },
+            ),
+            day("2026-12-07"),
+          ],
+          "day",
+          NOW,
+          true,
+        );
+        expect(vehicleComparisons(s).map(c => [
+          c.id,
+          c.change,
+          c.good,
+        ])).toEqual([
+          [
+            "distance",
+            0,
+            null,
+          ],
+          [
+            "trips",
+            0,
+            null,
+          ],
+          [
+            "engine",
+            6,
+            null,
+          ],
+          [
+            "idle",
+            100,
+            false,
+          ],
+        ]);
+        expect(Object.is(
+          vehicleComparisons(summarize(
+            [
+              day(
+                "2026-12-06",
+                { distanceKm: 240.4 },
+              ),
+              day("2026-12-07"),
+            ],
+            "day",
+            NOW,
+            true,
+          ))[0].change,
+          -0,
+        )).toBe(false);
+        expect(vehicleHeadline(
+          s,
+          7,
+          0,
+        ).title).toBe("Activity looks healthy today");
+        expect(summarize(
+          [],
+          "week",
+          NOW,
+          true,
+        )).toMatchObject({
+          spanDays: 1, previousFrom: "2026-11-30", from: "2026-12-07", to: "2026-12-08",
+        });
       },
     );
   },

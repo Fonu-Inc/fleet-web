@@ -29,7 +29,6 @@ import {
   highlights,
   mergeHistories,
   PERIOD_ADJECTIVE,
-  PERIOD_DAYS,
   PERIOD_PHRASE,
   ratingOf,
   SCORE_TITLE,
@@ -102,6 +101,7 @@ export function InsightsView({
             s.history,
             period,
             now,
+            vehicle,
           )
         : null;
       return {
@@ -112,7 +112,7 @@ export function InsightsView({
         usage: summary
           ? usageOf(
               summary.current,
-              PERIOD_DAYS[period],
+              summary.spanDays,
             )
           : null,
         focus: summary
@@ -128,6 +128,7 @@ export function InsightsView({
       period,
       now,
       kind,
+      vehicle,
     ],
   );
 
@@ -149,12 +150,14 @@ export function InsightsView({
           history,
           period,
           now,
+          vehicle,
         )
       : null),
     [
       history,
       period,
       now,
+      vehicle,
     ],
   );
   const trend = useMemo(
@@ -169,6 +172,30 @@ export function InsightsView({
       history,
       period,
       now,
+    ],
+  );
+  // Vehicles export the days behind the figures shown: this window and the one it is compared with.
+  const exportRows = useMemo(
+    () => (vehicle && history && summary
+      ? history
+          .filter(d => d.date >= summary.previousFrom && d.date < summary.to)
+          .map(d => ({
+            label: d.date,
+            start: d.date,
+            score: null,
+            distanceKm: Math.round(d.distanceKm),
+            events: d.harshBraking + d.harshAcceleration + d.harshCornering + d.overspeeding,
+            drivingMinutes: Math.round(d.drivingMinutes),
+            idleMinutes: Math.round(d.idleMinutes),
+            trips: d.trips,
+          }))
+          .reverse()
+      : [...trend].reverse()),
+    [
+      vehicle,
+      history,
+      summary,
+      trend,
     ],
   );
   const subjectLabel = individual ? "Your driving" : chosen ? chosen.name : `All ${plural}`;
@@ -239,10 +266,10 @@ export function InsightsView({
           </Select>
           <ExportButton
             filename={`${vehicle ? "vehicle" : "driver"}-insights-${PERIOD_ADJECTIVE[period].toLowerCase()}-summary`}
-            rows={[...trend].reverse()}
+            rows={exportRows}
             columns={[
               {
-                header: period === "day" ? "Date" : "Period Starting", accessor: r => r.start,
+                header: vehicle || period === "day" ? "Date" : "Period Starting", accessor: r => r.start,
               },
               {
                 header: vehicle ? "Vehicle" : "Driver", accessor: () => subjectLabel,
