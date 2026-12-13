@@ -2551,8 +2551,8 @@ export type SystemTenant = SystemTenantSuspension & {
   planName: string | null
   /** False means no plan: null quota limits are then not unlimited. */
   planAssigned: boolean
-  /** Prepaid/postpaid, from the tenant's plan entitlements. Null when unknown. */
-  billingModel?: 'prepaid' | 'postpaid' | null
+  /** From the tenant's plan entitlements. Null when unknown. */
+  billingModel?: 'prepaid' | null
   billingCycle: 'monthly' | 'annual' | null
   /** Overdue invoices for this tenant, counted at read time. */
   overdueInvoices?: number
@@ -3552,7 +3552,7 @@ export type SystemTenantBilling = {
   collectedThisMonthNgn: number
   billingModel: {
     kind: 'per_device_licence' | 'subscription' | null
-    paymentModel: 'prepaid' | 'postpaid' | null
+    paymentModel: 'prepaid' | null
     billingCycle: 'monthly' | 'yearly' | null
     deviceCount: number | null
   }
@@ -5500,7 +5500,7 @@ export type ReopenSupportTicketPayload = {
 
 // ─── System Subscription Plans — entitlements ────────────────────────────────
 
-export type SubscriptionPlanPaymentModel = 'prepaid' | 'postpaid'
+export type SubscriptionPlanPaymentModel = 'prepaid'
 
 export type SubscriptionPlanAvailableFor =
   | 'fleet_provider'
