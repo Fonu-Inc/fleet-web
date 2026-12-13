@@ -416,6 +416,8 @@ export function KycReviewDialog({
                     </Section>
                     <Section title="Contact Information">
                       <Field label="Contact Person">{text(f.contactName ?? partner?.contactName)}</Field>
+                      <Field label="Contact Person's ID">{ID_TYPE_LABEL[String(f.contactIdType)] ?? "-"}</Field>
+                      <Field label="Contact Person's ID Number">{text(f.contactIdNumber)}</Field>
                       <Field label="Email Address">{text(f.companyEmail ?? partner?.email ?? submission.email)}</Field>
                       <Field label="Phone Number">{text(f.companyPhone ?? partner?.phoneNumber)}</Field>
                     </Section>
