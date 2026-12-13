@@ -198,7 +198,7 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
   },
   {
     // The one wallet that funds bundles and communications, next to the bundles it pays for.
-    label: "Wallet & Billing", href: "/wallet", icon: Wallet,
+    label: "Wallet & Billing", href: "/wallet", icon: Wallet, manualTitle: true,
     labelByRole: {
       ENTERPRISE_ADMIN: "Wallet",
       OWNER_OPERATOR: "Wallet",

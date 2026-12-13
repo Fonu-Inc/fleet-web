@@ -756,10 +756,27 @@ export const router = createBrowserRouter([
           },
           {
             path: "/wallet",
-            lazy: guarded(
-              "/wallet",
-              () => import("@/pages/admin/TenantWallet"),
+            lazy: guardedByNamed(
+              getRolesForHref("/wallet") ?? [],
+              () => import("@/features/wallet/components/layout/WalletLayout"),
+              "WalletLayout",
             ),
+            children: [
+              {
+                index: true, lazy: async () => ({ Component: (await import("@/features/wallet/components/pages/WalletOverviewPage")).WalletOverviewPage }),
+              },
+              {
+                path: "transactions", lazy: async () => ({ Component: (await import("@/features/wallet/components/pages/WalletTransactionsPage")).WalletTransactionsPage }),
+              },
+              {
+                path: "licence",
+                lazy: guardedByNamed(
+                  ["FINANCE_VIEWER"],
+                  () => import("@/features/billing/components/pages/LicencePage"),
+                  "LicencePage",
+                ),
+              },
+            ],
           },
           {
             path: "/installation",

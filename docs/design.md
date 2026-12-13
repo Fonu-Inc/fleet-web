@@ -435,6 +435,10 @@ Three consequences worth copying:
   Invoices and Payments children). The old `/settings/subscription`,
   `/settings/subscription/invoices` and `/subscription-invoices` URLs now
   redirect to Billing.
+- The wallet at `/wallet` is the same shape: `WalletLayout` puts the heading and
+  the Top Up button first, so funding never needs a scroll, then the tabs from
+  `features/wallet/utils/walletNav.ts`: Overview, Transactions, and Licence for
+  Finance only (admins and owner operators find the plan under Billing).
 
 `apps/admin`'s bar is the design app's six `/platform/settings` tabs, in its
 order and with its labels, kept as routes: My Profile (`/settings`), Platform
