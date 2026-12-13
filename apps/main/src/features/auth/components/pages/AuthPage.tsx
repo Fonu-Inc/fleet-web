@@ -3,15 +3,14 @@ import {
   ACCOUNT_TYPE_DISABLED, ACCOUNT_TYPE_DISABLED_MESSAGE, isAccountTypeDisabled, takeSignOutReason,
 } from "@truckmoov/api/lib/http-errors";
 import { TwoFactorCodeForm } from "@truckmoov/reusables/components/auth/TwoFactorCodeForm";
-import { AlertCircle } from "lucide-react";
-import { useState } from "react";
+import {
+  useEffect, useState,
+} from "react";
 import {
   Link, useLocation, useNavigate,
 } from "react-router";
+import { toast } from "sonner";
 
-import {
-  Alert, AlertDescription,
-} from "@/components/shadcn/alert";
 import { SignInForm } from "@/features/auth/components/forms/SignInForm";
 import { useAuthStore } from "@/features/auth/stores/authStore";
 import {
@@ -28,10 +27,18 @@ export default function AuthPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const verify = useLoginTwoFactor();
-  const [
-    accountTypeDisabled,
-    setAccountTypeDisabled,
-  ] = useState(() => takeSignOutReason() === ACCOUNT_TYPE_DISABLED);
+  const showAccountTypeDisabled = () => toast.error(
+    ACCOUNT_TYPE_DISABLED_MESSAGE,
+    { id: ACCOUNT_TYPE_DISABLED },
+  );
+
+  useEffect(
+    () => {
+      if (takeSignOutReason() === ACCOUNT_TYPE_DISABLED)
+        showAccountTypeDisabled();
+    },
+    [],
+  );
 
   return (
     <div className="w-full max-w-sm space-y-6">
@@ -46,13 +53,6 @@ export default function AuthPage() {
         </p>
       </div>
 
-      {accountTypeDisabled && (
-        <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertDescription>{ACCOUNT_TYPE_DISABLED_MESSAGE}</AlertDescription>
-        </Alert>
-      )}
-
       {challengeToken
         ? (
             <TwoFactorCodeForm
@@ -63,7 +63,7 @@ export default function AuthPage() {
                   },
                 }).catch((error: unknown) => {
                   if (isAccountTypeDisabled(error)) {
-                    setAccountTypeDisabled(true);
+                    showAccountTypeDisabled();
                     setChallengeToken(null);
                   }
                   throw error;
@@ -85,7 +85,7 @@ export default function AuthPage() {
         : (
             <SignInForm
               onChallenge={setChallengeToken}
-              onAccountTypeDisabled={() => setAccountTypeDisabled(true)}
+              onAccountTypeDisabled={showAccountTypeDisabled}
             />
           )}
 
