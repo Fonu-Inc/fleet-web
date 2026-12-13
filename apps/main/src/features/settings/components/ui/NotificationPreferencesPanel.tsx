@@ -34,7 +34,7 @@ const ALERT_PREFERENCES: PreferenceRow[] = [
     key: "jobCompletion", label: "Job Completions & Cancellations", description: "When jobs are delivered or cancelled",
   },
   {
-    key: "incidentAlerts", label: "Vehicle & Driver Alerts", description: "Safety, device and SOS alerts of medium severity or higher",
+    key: "incidentAlerts", label: "Vehicle & Driver Alerts", description: "Every violation, plus safety, device and SOS alerts of medium severity or higher",
   },
   {
     key: "maintenanceReminders", label: "Maintenance Reminders", description: "Due and overdue maintenance reminder emails",
@@ -52,7 +52,7 @@ const DELIVERY_CHANNELS: PreferenceRow[] = [
     key: "emailDigest", label: "Email Digest", description: "A daily email summarising yesterday's activity", icon: Mail,
   },
   {
-    key: "smsAlerts", label: "SMS Alerts", description: "High and critical alerts by SMS to your profile phone number", icon: Phone,
+    key: "smsAlerts", label: "SMS Alerts", description: "Violations and high or critical alerts by SMS to your profile phone number", icon: Phone,
   },
   {
     key: "pushAlerts", label: "Push Notifications", description: "Real-time notifications in the FleetPro mobile app", icon: Bell,

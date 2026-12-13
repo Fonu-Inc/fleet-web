@@ -59,6 +59,10 @@ export function alertHeadline(alert: TrackingAlert, vehicleName?: string | null)
   if (explicit)
     return explicit;
   const vehicle = vehicleName || FALLBACK_VEHICLE;
+  if (alert.type === "violation") {
+    const recorded = text(alert.details?.recorded_value);
+    return `${vehicle} broke ${text(alert.details?.rule_name) ?? "a violation rule"}${recorded ? ` (${recorded})` : ""}`;
+  }
   const zoneSentence = ZONE_SENTENCES[alert.type];
   if (zoneSentence) {
     return zoneSentence(

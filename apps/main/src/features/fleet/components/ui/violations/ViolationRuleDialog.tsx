@@ -401,7 +401,7 @@ export function ViolationRuleDialog({
                     value={thresholdG}
                     onChange={e => setThresholdG(e.target.value)}
                   />
-                  <p className="text-xs text-muted-foreground">This rule fires only when the tracker reports the event; the g-force value is not enforced.</p>
+                  <p className="text-xs text-muted-foreground">Measured from speed and heading between fixes up to 10 seconds apart. A tracker's own harsh-driving alarm also fires the rule.</p>
                 </div>
               )}
               {type === "restricted_hours" && (
