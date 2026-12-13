@@ -10,7 +10,12 @@ export type VerificationDocument = {
 
 export type VerificationDraft = {
   company: string;
-  contact: string;
+  contactFirstName: string;
+  contactMiddleName: string;
+  contactLastName: string;
+  /** The API's ID type, e.g. `nin`; empty until picked. */
+  contactIdType: string;
+  contactIdNumber: string;
   email: string;
   phone: string;
   address: string;

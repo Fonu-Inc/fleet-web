@@ -13,6 +13,7 @@ import { VerificationForm } from "@/features/get-started/components/ui/Verificat
 import { WelcomeDialog } from "@/features/get-started/components/ui/WelcomeDialog";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import { useOnboardingStore } from "@/shared/stores/onboardingStore";
+import { isKycDone } from "@/shared/utils/kyc";
 
 /**
  * Get Started: the Verify Your Account list, or the Verification form at `?screen=verification`.
@@ -27,6 +28,7 @@ export default function GetStartedPage() {
   const isVerification = params.get("screen") === "verification";
   const getStarted = useQuery(installerGetStartedQueryOptions());
   const submittedAt = getStarted.data?.kyc.submittedAt ?? null;
+  const kycStatus = getStarted.data?.kyc.status;
   const storedSubmittedAt = useOnboardingStore(s => s.verificationSubmittedAt);
   const steps = useOnboardingStore(s => s.steps);
   const retired = useOnboardingStore(s => s.retired);
@@ -57,7 +59,7 @@ export default function GetStartedPage() {
 
   const tasks: SetupTask[] = [
     {
-      key: "kyc", label: "Complete Verification", description: "Set up your profile, tell us where and when you work, and add a form of identification.", href: "/get-started?screen=verification", action: "Start Your KYC Verification", done: !!submittedAt,
+      key: "kyc", label: "Complete Verification", description: "Set up your profile, tell us where and when you work, and add a form of identification.", href: "/get-started?screen=verification", action: "Start Your KYC Verification", done: kycStatus ? isKycDone(kycStatus) : !!submittedAt, rejected: kycStatus === "rejected",
     },
     {
       key: "work", label: "Set Your Work Preferences", description: "Set your availability and working hours so the system schedules jobs that suit you.", href: "/settings?tab=work", action: "Set Preferences", done: !!steps.work,

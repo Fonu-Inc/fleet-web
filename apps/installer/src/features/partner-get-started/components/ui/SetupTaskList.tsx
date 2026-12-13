@@ -18,6 +18,8 @@ export type SetupTask = {
   href: string;
   action: string;
   done: boolean;
+  /** Verification came back rejected: it is open again, to be corrected and resubmitted. */
+  rejected?: boolean;
 };
 
 const ICONS: Record<SetupTask["key"], LucideIcon> = {
@@ -64,7 +66,7 @@ export function SetupTaskList({ tasks }: { tasks: SetupTask[] }) {
                   </p>
                   <p className="text-sm text-muted-foreground">{task.description}</p>
                 </div>
-                <StatusBadge value={task.done ? "Completed" : "Not Started"} />
+                <StatusBadge value={task.done ? "Completed" : task.rejected ? "Rejected" : "Not Started"} />
                 {!kycDone && task.key !== "kyc"
                   ? (
                       <Button
@@ -95,7 +97,7 @@ export function SetupTaskList({ tasks }: { tasks: SetupTask[] }) {
                           className="gap-1.5"
                         >
                           <Link to={task.href}>
-                            {task.action}
+                            {task.rejected ? "Fix and Resubmit" : task.action}
                             <ArrowRight className="h-3.5 w-3.5" />
                           </Link>
                         </Button>

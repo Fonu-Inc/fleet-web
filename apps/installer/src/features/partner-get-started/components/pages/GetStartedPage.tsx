@@ -43,7 +43,7 @@ export default function GetStartedPage() {
 
   const tasks: SetupTask[] = [
     {
-      key: "kyc", label: "Complete Verification", description: "Set up your company profile and upload the documents that verify your company.", href: "/get-started?screen=verification", action: "Start Your KYC Verification", done: submitted,
+      key: "kyc", label: "Complete Verification", description: "Set up your company profile and upload the documents that verify your company.", href: "/get-started?screen=verification", action: "Start Your KYC Verification", done: submitted, rejected: getStarted?.kyc.status === "rejected",
     },
     {
       key: "stock", label: "Add stock", description: "Add the units you hold, each with its IMEI.", href: "/inventory?view=stock", action: "Add Stock", done: !!steps?.stock,

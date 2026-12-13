@@ -27,7 +27,7 @@ export default function InvitePage() {
 
   return (
     <AuthCardShell
-      title={broken ? "This invite link doesn't work" : "Set up your installer account"}
+      title={broken ? "This invite link doesn't work" : `Set up your ${account === "partner" ? "device partner" : "installer"} account`}
       description={broken
         ? "It may have expired or already been used. Ask your platform admin to resend the invite."
         : "Choose a password to activate your account."}
