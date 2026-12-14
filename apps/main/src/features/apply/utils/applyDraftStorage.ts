@@ -86,9 +86,9 @@ export function writeDraft(key: DraftKey, value: string | null) {
   }
 }
 
+/** Enterprise onboards on EBOD (`ENTERPRISE_EBOD_NOTICE`), so a stored enterprise type starts at the picker. */
 export function readStoredCustomerType(): ApplicantCustomerType | null {
-  const stored = readDraft("customerType");
-  return stored === "enterprise" || stored === "owner_operator" ? stored : null;
+  return readDraft("customerType") === "owner_operator" ? "owner_operator" : null;
 }
 
 /** A stored id is only useful with its token. Without it every call answers 404. */

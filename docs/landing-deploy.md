@@ -19,7 +19,7 @@ The archive root is the site root:
 
 ```text
 index.html  404.html  _next/  images/  brand/
-sitemap.xml  robots.txt  manifest.webmanifest  icon.jpg
+sitemap.xml  robots.txt  manifest.webmanifest  icon.png
 opengraph-image  apple-icon
 ```
 

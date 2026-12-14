@@ -1,50 +1,52 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+// Read once at build time: every route that draws the mark is force-static and prerendered.
+const MARK_SRC = `data:image/png;base64,${readFileSync(join(
+  process.cwd(),
+  "public/brand/fleetpro-mark.png",
+)).toString("base64")}`;
+const MARK_WIDTH = 115;
+const MARK_HEIGHT = 107;
+
 /**
- * The app mark (yellow tile, black outlined truck) as inline SVG for the generated social and
- * Apple icons. Same artwork as the tile in public/brand/logo.png.
+ * The FleetPro mark (the design app's icon, public/brand/fleetpro-mark.png) for the generated
+ * Apple icon and social card. `background` puts it on an opaque square tile, as home-screen
+ * icons need; without it the mark is drawn on its own.
  */
 export function BrandMark({
   size,
-  rounded = true,
+  background,
 }: {
   size: number;
-  rounded?: boolean;
+  background?: string;
 }) {
+  const markWidth = Math.round(size * (background ? 0.7 : 1));
+  const markHeight = Math.round(markWidth * MARK_HEIGHT / MARK_WIDTH);
+  const mark = (
+    <img
+      src={MARK_SRC}
+      width={markWidth}
+      height={markHeight}
+      alt=""
+    />
+  );
+
+  if (!background)
+    return mark;
+
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 256 256"
-      width={size}
-      height={size}
-      aria-hidden="true"
+    <div
+      style={{
+        width: size,
+        height: size,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        background,
+      }}
     >
-      <rect
-        width="256"
-        height="256"
-        rx={rounded ? 58 : 0}
-        fill="#FFC105"
-      />
-      <g
-        fill="none"
-        stroke="#000000"
-        strokeWidth="14"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M58 166V84A8 8 0 0 1 66 76H146V166" />
-        <path d="M146 106H178L202 136V166H188" />
-        <path d="M118 166H146" />
-        <path d="M58 166H70" />
-        <circle
-          cx="94"
-          cy="170"
-          r="22"
-        />
-        <circle
-          cx="166"
-          cy="170"
-          r="22"
-        />
-      </g>
-    </svg>
+      {mark}
+    </div>
   );
 }

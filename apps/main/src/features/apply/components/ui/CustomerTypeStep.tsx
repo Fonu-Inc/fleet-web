@@ -2,6 +2,7 @@ import type { ApplicantCustomerType } from "@truckmoov/app-core/apply/applyTypes
 
 import { useQuery } from "@tanstack/react-query";
 import { getPublicFeaturesQueryOptions } from "@truckmoov/api/auth";
+import { ENTERPRISE_EBOD_NOTICE } from "@truckmoov/app-core/apply/applyTypes";
 import {
   ArrowRight,
   Building2,
@@ -11,6 +12,14 @@ import {
 import { useState } from "react";
 
 import { Button } from "@/components/shadcn/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/shadcn/dialog";
 import { cn } from "@/lib/utils";
 
 type CustomerTypeStepProps = {
@@ -25,38 +34,38 @@ const OPTIONS: {
   subtitle: string;
   icon: typeof Building2;
   points: string[];
-  /** The intro when this is the only type open for applications. */
-  onlyIntro: string;
 }[] = [
   {
     id: "enterprise",
     title: "Enterprise Customer",
-    subtitle: "For businesses and organizations managing a Large company fleet.",
+    subtitle: "For companies or organisations looking to track and manage their business vehicles.",
     icon: Building2,
     points: [
+      "You operate as a registered company or organization",
+      "Your vehicles are used for business, such as haulage or deliveries",
       "No limit on the number of vehicles",
-      "Manage company vehicles",
+      "Manage company vehicles, drivers and jobs",
       "Manage fleet devices",
       "Manage SIM cards and connectivity",
       "Request and purchase fleet services",
       "Track fleet activities, installations, and service status",
     ],
-    onlyIntro: "Applications are open to enterprise customers, with no limit on the number of vehicles.",
   },
   {
     id: "owner_operator",
     title: "Owner Operator / Individual Customer",
-    subtitle: "For individuals, companies and organisations with 10 vehicles or fewer.",
+    subtitle: "For individuals who want tracking devices for their own vehicles.",
     icon: Truck,
     points: [
+      "Track your own vehicles, for example your four cars",
       "Maximum of 10 vehicles",
+      "Request up to 10 devices",
       "Manage personal vehicles",
-      "Manage fleet devices",
+      "Manage your tracking devices",
       "Manage SIM cards and connectivity",
-      "Request and purchase fleet services",
+      "Request and purchase tracking services",
       "Track vehicle, device, and installation status",
     ],
-    onlyIntro: "Applications are open to owner operators and individual customers, for 10 vehicles or fewer.",
   },
 ];
 
@@ -69,10 +78,14 @@ export function CustomerTypeStep({
     selection,
     setSelection,
   ] = useState<ApplicantCustomerType | null>(value);
+  const [
+    ebodOpen,
+    setEbodOpen,
+  ] = useState(false);
   const featuresQuery = useQuery(getPublicFeaturesQueryOptions());
-  const options = OPTIONS.filter(option => featuresQuery.data?.data?.[option.id] === true);
-  const only = options.length === 1 ? options[0] : undefined;
-  const chosen = only?.id ?? (options.some(option => option.id === selection) ? selection : null);
+  // Enterprise always shows: picking it explains that enterprise onboarding is on EBOD.
+  const options = OPTIONS.filter(option => option.id === "enterprise" || featuresQuery.data?.data?.[option.id] === true);
+  const chosen = selection === "owner_operator" && options.some(option => option.id === selection) ? selection : null;
 
   function handleContinue() {
     if (!chosen)
@@ -84,41 +97,18 @@ export function CustomerTypeStep({
   if (featuresQuery.isLoading)
     return <div className="h-64 animate-pulse rounded-2xl bg-muted/40" />;
 
-  if (options.length === 0) {
-    return (
-      <div className="space-y-2 py-10 text-center">
-        <h2 className="text-lg font-semibold text-foreground">Sign-ups are closed right now</h2>
-        <p className="text-sm text-muted-foreground">
-          We're not taking new applications at the moment. Please check back soon.
-        </p>
-        {featuresQuery.isError && (
-          <Button
-            variant="outline"
-            className="mt-4"
-            disabled={featuresQuery.isFetching}
-            onClick={() => void featuresQuery.refetch()}
-          >
-            Retry
-          </Button>
-        )}
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-lg font-semibold text-foreground">What type of customer are you?</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          {only
-            ? only.onlyIntro
-            : "Select the option that matches how you operate. Owner Operator / Individual accounts are limited to 10 vehicles. Choose Enterprise Customer if you run more than 10."}
+          Select the option that best describes you to get started with the right onboarding process.
         </p>
       </div>
 
       <div className={cn(
         "grid gap-4",
-        !only && "sm:grid-cols-2",
+        options.length > 1 && "sm:grid-cols-2",
       )}
       >
         {options.map((option) => {
@@ -129,7 +119,7 @@ export function CustomerTypeStep({
               key={option.id}
               type="button"
               aria-pressed={selected}
-              onClick={() => setSelection(option.id)}
+              onClick={() => option.id === "enterprise" ? setEbodOpen(true) : setSelection(option.id)}
               className={cn(
                 "group relative rounded-2xl border p-5 text-left transition-all",
                 selected
@@ -181,6 +171,23 @@ export function CustomerTypeStep({
           <ArrowRight className="ml-2 h-4 w-4" />
         </Button>
       </div>
+
+      <Dialog
+        open={ebodOpen}
+        onOpenChange={setEbodOpen}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{ENTERPRISE_EBOD_NOTICE.title}</DialogTitle>
+            <DialogDescription>{ENTERPRISE_EBOD_NOTICE.description}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button onClick={() => setEbodOpen(false)}>
+              Okay
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

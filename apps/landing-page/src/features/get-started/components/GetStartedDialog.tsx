@@ -438,6 +438,15 @@ export function GetStartedDialog({
         setPhase("status");
         return;
       }
+      // Enterprise onboards on EBOD: an enterprise draft goes back to the picker, which says so.
+      if (type === "enterprise") {
+        setCustomerType(null);
+        writeDraft(
+          "customerType",
+          null,
+        );
+        return;
+      }
       const detailsDone = Boolean(application.m2mPlanCode) && isIndemnitySigned(application);
       const firstUnfinished = !detailsDone
         ? 1

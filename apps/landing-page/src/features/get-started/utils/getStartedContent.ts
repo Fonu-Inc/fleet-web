@@ -20,10 +20,12 @@ export const CUSTOMER_TYPES: {
   {
     id: "enterprise",
     title: "Enterprise Customer",
-    description: "For businesses and organizations managing a Large company fleet.",
+    description: "For companies or organisations looking to track and manage their business vehicles.",
     points: [
+      "You operate as a registered company or organization",
+      "Your vehicles are used for business, such as haulage or deliveries",
       "No limit on the number of vehicles",
-      "Manage company vehicles",
+      "Manage company vehicles, drivers and jobs",
       "Manage fleet devices",
       "Manage SIM cards and connectivity",
       "Request and purchase fleet services",
@@ -37,13 +39,15 @@ export const CUSTOMER_TYPES: {
   {
     id: "owner_operator",
     title: "Owner Operator / Individual Customer",
-    description: "For individuals, companies and organisations with 10 vehicles or fewer.",
+    description: "For individuals who want tracking devices for their own vehicles.",
     points: [
+      "Track your own vehicles, for example your four cars",
       "Maximum of 10 vehicles",
+      "Request up to 10 devices",
       "Manage personal vehicles",
-      "Manage fleet devices",
+      "Manage your tracking devices",
       "Manage SIM cards and connectivity",
-      "Request and purchase fleet services",
+      "Request and purchase tracking services",
       "Track vehicle, device, and installation status",
     ],
     illustration: truckIllustration,

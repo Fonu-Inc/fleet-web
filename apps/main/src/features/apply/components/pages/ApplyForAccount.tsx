@@ -387,6 +387,15 @@ export default function ApplyForAccount() {
         setPhase("status");
         return;
       }
+      // Enterprise onboards on EBOD: an enterprise draft goes back to the picker, which says so.
+      if (type === "enterprise") {
+        setCustomerType(null);
+        writeDraft(
+          "customerType",
+          null,
+        );
+        return;
+      }
       // An unsent signature doesn't survive leaving the page: say so rather than silently asking again.
       if (!isIndemnitySigned(application) && !useApplyDraftStore.getState().pendingSignature)
         setIndemnityNotice("Your indemnity form isn't signed yet. If you signed it before leaving, please sign it again, as unsent signatures aren't kept.");

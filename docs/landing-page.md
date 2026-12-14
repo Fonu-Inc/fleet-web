@@ -29,7 +29,7 @@ src/
     page.tsx              home
     not-found.tsx
     product/[slug]/  solutions/[slug]/  stalkholder/[slug]/  roles/[slug]/  resources/*/
-    sitemap.ts  robots.ts  manifest.ts  opengraph-image.tsx  apple-icon.tsx  icon.jpg
+    sitemap.ts  robots.ts  manifest.ts  opengraph-image.tsx  apple-icon.tsx  icon.png
   proxy.ts                dev-only 404 guard for unknown [slug] URLs
   features/<feature>/
     page/<X>Page.tsx      the page body (one per page type)
@@ -175,6 +175,8 @@ step component names the main component it mirrors. The look follows the Figma G
 
 Behaviour worth knowing (all shared with main through `@truckmoov/app-core/apply/applyTypes` where marked):
 
+- **Enterprise customers onboard on EBOD, not here.** The customer-type step always shows the Enterprise card, whatever the `enterprise` public flag says. Picking it opens the "Enterprise onboarding is on EBOD" dialog (`ENTERPRISE_EBOD_NOTICE`, shared) instead of selecting it, in both the new and the returning entry. Only Owner Operator can continue, and its card still follows the `owner_operator` flag. A saved enterprise draft (the stored type, or a resumed application still in `draft` / `changes_requested`) goes back to the picker. A submitted enterprise application still opens its status, payment or installation screen.
+
 - Continue on Customer Details shows a spinner and what is being saved ("Saving your details…", then "Saving your signature…"). The email code is sent as soon as the application exists, in parallel with the signature upload, and the code screen says "Sending a code…" while it is in flight.
 - The application is created from the form's own values, so the dialog does not rehydrate the form from the server after creating it (that would reset the picked address to "needs to be verified"). Rehydration only runs for a resumed draft.
 - Editing a picked address clears the State and City the pick filled in, each only while it still holds the picked value, so a City chosen by hand survives. The Enter-key search is aborted by typing, and a stray space keeps the suggestions. The main app's `AddressField` / `MapLocationInput` do the same.
@@ -299,7 +301,12 @@ Demo checkout settles server-side (see `PaymentGatewayDialog.md`).
   `homeFaqs`.
 - Metadata routes in `src/app` produce `/sitemap.xml`, `/robots.txt`,
   `/manifest.webmanifest`, `/opengraph-image` (1200×630) and `/apple-icon` (180×180). The
-  generated images draw the logo tile with `shared/seo/BrandMark.tsx`.
+  generated images draw the FleetPro mark (`public/brand/fleetpro-mark.png`) with
+  `shared/seo/BrandMark.tsx`.
+- The icons are the design app's: `src/app/icon.png` is its 64×64 favicon, and so is
+  `public/favicon.png` in main, admin and installer (linked as `/favicon.png?v=fleetpro-mtn`,
+  with a matching `favicon.ico`). The manifest's 512px icon, `public/brand/icon-512.png`, is
+  the mark scaled up onto black, as no vector version exists yet.
 
 ## Environment
 

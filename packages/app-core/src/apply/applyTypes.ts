@@ -123,6 +123,15 @@ export function documentsForApplicant(type: ApplicantCustomerType, returning: bo
   return returning ? RETURNING_DOCUMENTS : documentsForCustomerType(type);
 }
 
+/**
+ * Enterprise customers onboard on EBOD, not here. Picking Enterprise on the customer-type step
+ * opens this notice instead of selecting it, and a saved enterprise draft goes back to the picker.
+ */
+export const ENTERPRISE_EBOD_NOTICE = {
+  title: "Enterprise onboarding is on EBOD",
+  description: "Enterprise customers are to onboard on the EBOD platform. Please complete your onboarding there. To continue here, choose Owner Operator / Individual Customer instead.",
+} as const;
+
 /** `?returning=1` — the "Returning Customers" entry: an existing MTN customer. */
 export function isReturningSearch(search: string) {
   return new URLSearchParams(search).get("returning") === "1";

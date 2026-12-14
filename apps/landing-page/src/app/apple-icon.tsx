@@ -14,7 +14,7 @@ export default function AppleIcon() {
   return new ImageResponse(
     <BrandMark
       size={180}
-      rounded={false}
+      background="#000000"
     />,
     size,
   );

@@ -3,17 +3,21 @@
 import type { ApplicantCustomerType } from "@truckmoov/app-core/apply/applyTypes";
 import { useQuery } from "@tanstack/react-query";
 import { getPublicFeaturesQueryOptions } from "@truckmoov/api/auth";
+import { ENTERPRISE_EBOD_NOTICE } from "@truckmoov/app-core/apply/applyTypes";
 import { Check } from "lucide-react";
 import { useState } from "react";
 import { ApplicantTypeCard } from "@/features/get-started/components/ApplicantTypeCard";
 import { DialogFooter } from "@/features/get-started/components/DialogFooter";
 import {
   LoadingBlock,
-  Notice,
   StepHeading,
   StepLayout,
 } from "@/features/get-started/components/StepParts";
-import { CUSTOMER_TYPES } from "@/features/get-started/utils/getStartedContent";
+import { SubDialog } from "@/features/get-started/components/SubDialog";
+import {
+  CUSTOMER_TYPES,
+  PRIMARY_BUTTON_CLASS,
+} from "@/features/get-started/utils/getStartedContent";
 
 // First screen (main app: CustomerTypeStep). The type decides the fields and documents asked for.
 export function CustomerTypeStep({
@@ -29,39 +33,18 @@ export function CustomerTypeStep({
     selection,
     setSelection,
   ] = useState<ApplicantCustomerType | null>(value);
+  const [
+    ebodOpen,
+    setEbodOpen,
+  ] = useState(false);
   const featuresQuery = useQuery(getPublicFeaturesQueryOptions());
   const roots = featuresQuery.data?.data;
-  const types = CUSTOMER_TYPES.filter(type => roots?.[type.id] === true);
-  const selected = types.find(type => type.id === selection);
+  // Enterprise always shows: picking it explains that enterprise onboarding is on EBOD.
+  const types = CUSTOMER_TYPES.filter(type => type.id === "enterprise" || roots?.[type.id] === true);
+  const selected = types.find(type => type.id === selection && type.id === "owner_operator");
 
   if (featuresQuery.isLoading)
     return <StepLayout><LoadingBlock /></StepLayout>;
-
-  if (types.length === 0) {
-    return (
-      <StepLayout footer={(
-        <DialogFooter
-          onBack={onBack}
-          backMuted
-          {...(featuresQuery.isError
-            ? {
-                continueLabel: "Retry",
-                continueArrow: false,
-                continueLoading: featuresQuery.isFetching,
-                continueLoadingLabel: "Checking…",
-                onContinue: () => void featuresQuery.refetch(),
-              }
-            : {})}
-        />
-      )}
-      >
-        <StepHeading
-          title="Sign-ups are closed right now"
-          description="We're not taking new applications at the moment. Please check back soon."
-        />
-      </StepLayout>
-    );
-  }
 
   return (
     <StepLayout
@@ -77,19 +60,9 @@ export function CustomerTypeStep({
     >
       <StepHeading
         title="What type of customer are you?"
-        description="Select the option that matches how you operate. Owner Operator / Individual accounts are limited to 10 vehicles. Choose Enterprise Customer if you run more than 10."
+        description="Select the option that best describes you to get started with the right onboarding process."
       />
-      {types.length < CUSTOMER_TYPES.length && (
-        <Notice
-          tone="info"
-          className="mt-6"
-        >
-          {types[0].title}
-          {" "}
-          is the only account type open for sign-up right now.
-        </Notice>
-      )}
-      <div className="mt-[30px] grid gap-[9px] sm:grid-cols-2">
+      <div className={types.length > 1 ? "mt-[30px] grid gap-[9px] sm:grid-cols-2" : "mt-[30px] grid gap-[9px]"}>
         {types.map(type => (
           <ApplicantTypeCard
             key={type.id}
@@ -99,8 +72,8 @@ export function CustomerTypeStep({
             illustrationWidth={type.illustrationWidth}
             illustrationHeight={type.illustrationHeight}
             illustrationClassName={type.illustrationClassName}
-            selected={selection === type.id}
-            onSelect={() => setSelection(type.id)}
+            selected={selected?.id === type.id}
+            onSelect={() => type.id === "enterprise" ? setEbodOpen(true) : setSelection(type.id)}
           />
         ))}
       </div>
@@ -120,6 +93,22 @@ export function CustomerTypeStep({
           ))}
         </ul>
       )}
+      <SubDialog
+        open={ebodOpen}
+        onOpenChange={setEbodOpen}
+        title={ENTERPRISE_EBOD_NOTICE.title}
+        description={ENTERPRISE_EBOD_NOTICE.description}
+        className="sm:max-w-md"
+        footer={(
+          <button
+            type="button"
+            className={PRIMARY_BUTTON_CLASS}
+            onClick={() => setEbodOpen(false)}
+          >
+            Okay
+          </button>
+        )}
+      />
     </StepLayout>
   );
 }
