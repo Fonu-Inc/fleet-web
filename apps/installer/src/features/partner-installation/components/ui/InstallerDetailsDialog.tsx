@@ -138,7 +138,7 @@ export function InstallerDetailsDialog({
     return null;
 
   const done = kycDone(p);
-  const currentJobs = done ? installations.filter(j => j.installerId === p.id && j.status !== "Done").length : 0;
+  const currentJobs = done ? installations.filter(j => j.installerId === p.id && j.status !== "Completed" && j.status !== "Cancelled").length : 0;
   const canEdit = p.status !== "Removed" && done;
   const [
     first,

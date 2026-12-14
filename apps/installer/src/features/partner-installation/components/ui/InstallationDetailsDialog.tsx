@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import type { Installation } from "@/shared/utils/partnerDemoSeed";
+import { useQuery } from "@tanstack/react-query";
+import { partnerInstallationQueryOptions } from "@truckmoov/api/auth/device-partner";
 import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
@@ -11,8 +13,7 @@ import {
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { usePartnerStore } from "@/shared/stores/partnerStore";
 import {
-  attentionHelp, confirmedDevices, isWaitlistedJob, JOB_STATUS_LABEL, jobDeviceCount, jobScheduleLabel,
-  waitlistJobStatus,
+  attentionHelp, JOB_STATUS_LABEL, jobScheduleLabel, waitlistJobStatus,
 } from "@/shared/utils/installations";
 
 function Item({
@@ -44,7 +45,7 @@ function Section({
   );
 }
 
-/** Installation Details: customer, installer, devices, progress and evidence for one job. */
+/** Installation Details: the job as the server records it, its installer, devices, checklist and evidence. */
 export function InstallationDetailsDialog({
   job, onOpenChange,
 }: {
@@ -53,25 +54,28 @@ export function InstallationDetailsDialog({
 }) {
   const installers = usePartnerStore(s => s.installers);
   const models = usePartnerStore(s => s.models);
-  const stock = usePartnerStore(s => s.stock);
-  const installations = usePartnerStore(s => s.installations);
-  const c = job ? installations.find(j => j.id === job.id) ?? job : null;
-  if (!c)
+  const detail = useQuery(partnerInstallationQueryOptions(job?.id ?? "")).data;
+  if (!job)
     return null;
 
-  const model = models.find(m => m.id === c.modelId);
-  const installer = installers.find(i => i.id === c.installerId);
-  const started = [
-    "In Progress",
-    "Problem",
-    "Done",
-  ].includes(c.status);
-  const waitStatus = isWaitlistedJob(c) ? waitlistJobStatus(
-    c,
+  const model = models.find(m => m.id === job.modelId);
+  const installer = installers.find(i => i.id === job.installerId);
+  const waitStatus = job.status === "Unassigned" ? waitlistJobStatus(
+    job,
     installers,
   ) : null;
-  const help = waitStatus === "Requires Attention" ? attentionHelp(c) : null;
-  const total = jobDeviceCount(c);
+  const needsHelp = waitStatus === "Requires Attention" || job.status === "Overdue" || job.status === "Issue Reported";
+  const help = needsHelp ? attentionHelp(job) : null;
+  const units = detail?.units ?? [];
+  const devices = units.filter(u => u.device);
+  const verified = devices.filter(u => u.device?.verificationStatus === "verified").length;
+  const checklist = detail?.checklist;
+  const progress = checklist?.total ? Math.round(checklist.completed / checklist.total * 100) : 0;
+  const location = [
+    detail?.customer.address,
+    job.city,
+    job.state,
+  ].filter(Boolean).join(", ");
 
   return (
     <Dialog
@@ -82,13 +86,13 @@ export function InstallationDetailsDialog({
         <DialogHeader>
           <DialogTitle>Installation Details</DialogTitle>
           <DialogDescription>
-            {c.id}
+            {job.jobNumber}
             {" · "}
-            {c.customer}
+            {job.customer}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap gap-2">
-          <StatusBadge value={waitStatus ?? JOB_STATUS_LABEL[c.status]} />
+          <StatusBadge value={waitStatus ?? JOB_STATUS_LABEL[job.status]} />
         </div>
         {help && (
           <div
@@ -96,12 +100,7 @@ export function InstallationDetailsDialog({
             className="space-y-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm text-warning"
           >
             <p>
-              {c.status === "Problem"
-                ? help.problem
-                : `No installer available in this location (${[
-                  c.city,
-                  c.state,
-                ].filter(Boolean).join(", ")}).`}
+              {help.problem}
               {" "}
               {help.solution}
             </p>
@@ -111,17 +110,17 @@ export function InstallationDetailsDialog({
           <dl className="grid gap-3 sm:grid-cols-2">
             <Item
               label="Customer / Organisation"
-              value={c.customer}
+              value={job.customer}
             />
             <Item
               label="Tenant Type"
-              value={c.tenantType || "Not recorded"}
+              value={job.tenantType}
             />
             <Item
               label="Site contact"
               value={[
-                c.siteContact,
-                c.sitePhone,
+                job.siteContact,
+                job.sitePhone,
               ].filter(Boolean).join(" · ")}
             />
             <Item
@@ -130,23 +129,19 @@ export function InstallationDetailsDialog({
             />
             <Item
               label="Vehicles included"
-              value={String(c.vehicles.length)}
+              value={String(job.vehicleCount)}
             />
             <Item
               label="Devices included"
-              value={String(total)}
+              value={String(job.deviceCount)}
             />
             <Item
               label="Installation Location"
-              value={[
-                c.address,
-                c.city,
-                c.state,
-              ].filter(Boolean).join(", ")}
+              value={location}
             />
             <Item
               label="Scheduled date"
-              value={jobScheduleLabel(c)}
+              value={jobScheduleLabel(job)}
             />
           </dl>
         </Section>
@@ -154,7 +149,7 @@ export function InstallationDetailsDialog({
           <dl className="grid gap-3 sm:grid-cols-2">
             <Item
               label="Installer"
-              value={installer?.name ?? "Awaiting assignment"}
+              value={detail?.installer?.fullName ?? job.installerName ?? "Awaiting assignment"}
             />
             <Item
               label="Phone"
@@ -180,94 +175,91 @@ export function InstallationDetailsDialog({
           </dl>
         </Section>
         <Section title="Vehicles & Devices">
-          {c.vehicles.length > 0 && <p className="text-sm">{c.vehicles.join(", ")}</p>}
-          {c.imeis.length
+          {units.length
             ? (
                 <div className="overflow-x-auto rounded-xl border">
                   <Table>
                     <TableHeader>
                       <TableRow>
+                        <TableHead>Vehicle</TableHead>
                         <TableHead>IMEI</TableHead>
                         <TableHead>Model</TableHead>
                         <TableHead>Setup Status</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {c.imeis.map((imei) => {
-                        const device = stock.find(d => d.imei === imei);
-                        return (
-                          <TableRow key={imei}>
-                            <TableCell className="font-mono text-xs">{imei}</TableCell>
-                            <TableCell>{model?.model ?? "-"}</TableCell>
-                            <TableCell>
-                              {/* ponytail: the design reads per-device setup state from the installer's setup run. */}
-                              <StatusBadge value={c.status === "Done" ? "Installed" : device?.status ?? "Reserved"} />
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
+                      {units.map(u => (
+                        <TableRow key={u.index}>
+                          <TableCell>{u.vehicle?.registrationNumber ?? "—"}</TableCell>
+                          <TableCell className="font-mono text-xs">{u.device?.imei ?? "—"}</TableCell>
+                          <TableCell>{u.device ? `${u.device.manufacturer} ${u.device.model}` : "—"}</TableCell>
+                          <TableCell>
+                            {u.device ? <StatusBadge value={u.device.statusLabel} /> : "Not yet reserved"}
+                          </TableCell>
+                        </TableRow>
+                      ))}
                     </TableBody>
                   </Table>
                 </div>
               )
-            : <p className="text-sm text-muted-foreground">Individual device identifiers have not been recorded yet. Devices are reserved when an installer accepts the job.</p>}
+            : <p className="text-sm text-muted-foreground">{detail ? "No vehicles or devices are recorded on this installation." : "Loading vehicles and devices…"}</p>}
         </Section>
         <Section title="Progress & Checklist">
-          {started
+          {checklist?.total
             ? (
                 <>
                   <div className="flex items-center gap-3">
                     <Progress
-                      value={c.progress}
+                      value={progress}
                       className="flex-1"
                     />
                     <span className="text-sm tabular-nums">
-                      {c.progress}
+                      {progress}
                       %
                     </span>
                   </div>
                   <p className="text-sm text-muted-foreground">
-                    {confirmedDevices(
-                      c.progress,
-                      total,
-                    )}
-                    {" of "}
-                    {total}
-                    {" devices confirmed"}
+                    {`${checklist.completed} of ${checklist.total} checklist items done · ${verified} of ${devices.length} devices verified`}
                   </p>
-                  {c.logs.length > 0 && (
-                    <ul className="space-y-2 text-sm">
-                      {c.logs.map(log => (
-                        <li
-                          key={`${log.at}-${log.text}`}
-                          className="flex items-start justify-between gap-3"
-                        >
-                          <span>{log.text}</span>
-                          <span className="whitespace-nowrap text-xs text-muted-foreground">{formatDayMonthYearTime(log.at)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                  <ul className="space-y-2 text-sm">
+                    {checklist.groups.flatMap(g => g.items).filter(i => i.checked).map(i => (
+                      <li
+                        key={i.key}
+                        className="flex items-start justify-between gap-3"
+                      >
+                        <span>{i.label}</span>
+                        <span className="whitespace-nowrap text-xs text-muted-foreground">{formatDayMonthYearTime(i.checkedAt)}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </>
               )
-            : (
-                <p className="text-sm text-muted-foreground">
-                  {installer
-                    ? "The progress checklist has not been included yet. It will appear once the installation is in progress."
-                    : "No installer has been assigned yet, so the progress checklist has not been included. It will appear once the installation is in progress."}
-                </p>
-              )}
+            : <p className="text-sm text-muted-foreground">{detail ? "No checklist is recorded for this installation yet." : "Loading the checklist…"}</p>}
         </Section>
-        {c.problem && !help && (
+        {job.problem && (
           <Section
             title="Requires Attention"
             className="text-base font-semibold text-destructive"
           >
-            <p className="text-sm">{c.problem}</p>
+            <p className="text-sm">{job.problem}</p>
           </Section>
         )}
         <Section title="Completion Evidence">
-          <p className="text-sm text-muted-foreground">No uploaded completion evidence is recorded.</p>
+          {detail?.evidence.length
+            ? (
+                <ul className="space-y-2 text-sm">
+                  {detail.evidence.map(e => (
+                    <li
+                      key={e.id}
+                      className="flex items-start justify-between gap-3"
+                    >
+                      <span>{`${e.label} · ${e.fileName}`}</span>
+                      <span className="whitespace-nowrap text-xs text-muted-foreground">{formatDayMonthYearTime(e.createdAt)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )
+            : <p className="text-sm text-muted-foreground">{detail ? "No uploaded completion evidence is recorded." : "Loading evidence…"}</p>}
         </Section>
       </DialogContent>
     </Dialog>

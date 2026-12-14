@@ -1,4 +1,3 @@
-import type { InstallerJobListItem } from "@truckmoov/api/auth";
 import {
   useInstallerDisplayPreferences,
   useInstallerJobs,
@@ -9,7 +8,9 @@ import {
   CalendarClock,
   CheckCircle2,
   ClipboardList,
+  Clock,
   Cpu,
+  FileText,
   Inbox,
   Loader,
   MapPin,
@@ -31,8 +32,7 @@ import { useOnboardingStore } from "@/shared/stores/onboardingStore";
 
 // Display Preferences default (TRU-FE-21) until the installer picks another zone.
 const DEFAULT_ZONE = "Africa/Lagos";
-// ponytail: each list loads one page of up to 100 jobs and filters on the client, like the
-// design. Page on the server once the jobs API takes a status list.
+// The offers table filters on the client; offerSummary carries the totals across every offer.
 const LIST_LIMIT = 100;
 
 type TopTab = "installations" | "offers";
@@ -53,12 +53,6 @@ const HEADINGS: Record<TopTab, [string, string]> = {
     "Review new installation offers and accept or reject them.",
   ],
 };
-
-const ACTIVE_STATUSES = new Set([
-  "scheduled",
-  "in_progress",
-  "overdue",
-]);
 
 function useZone() {
   return useInstallerDisplayPreferences().data?.data.timezone ?? DEFAULT_ZONE;
@@ -100,6 +94,8 @@ export default function JobsPage() {
   });
   const offerRows = offers.data?.data.items ?? [];
   const counters = offers.data?.data.counters;
+  const summary = offers.data?.data.offerSummary;
+  const offerCount = summary?.offers ?? offers.data?.data.total ?? 0;
 
   const open = (next: {
     tab?: TopTab;
@@ -135,18 +131,20 @@ export default function JobsPage() {
           <TabsTrigger
             value="installations"
             className="gap-2"
+            aria-label="Installations"
           >
             <CalendarClock className="h-4 w-4" />
-            Installations
+            <span className="hidden sm:inline">Installations</span>
           </TabsTrigger>
           <TabsTrigger
             value="offers"
             className="gap-2"
+            aria-label={offerCount > 0 ? `Installation Offers (${offerCount})` : "Installation Offers"}
           >
             <Inbox className="h-4 w-4" />
-            Installation Offers
-            {offerRows.length > 0 && (
-              <span className="rounded-full bg-primary/15 px-1.5 text-xs font-semibold text-primary">{offerRows.length}</span>
+            <span className="hidden sm:inline">Installation Offers</span>
+            {offerCount > 0 && (
+              <span className="rounded-full bg-primary/15 px-1.5 text-xs font-semibold text-primary">{offerCount}</span>
             )}
           </TabsTrigger>
         </TabsList>
@@ -160,7 +158,7 @@ export default function JobsPage() {
         value="installations"
         className="space-y-6"
       >
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 2xl:grid-cols-7">
           <StatCard
             title="Total Installations"
             value={counters?.total ?? 0}
@@ -178,6 +176,13 @@ export default function JobsPage() {
             value={counters?.inProgress ?? 0}
             icon={Loader}
             variant="warning"
+            loading={offers.isLoading}
+          />
+          <StatCard
+            title="Overdue"
+            value={counters?.overdue ?? 0}
+            icon={Clock}
+            variant="danger"
             loading={offers.isLoading}
           />
           <StatCard
@@ -231,31 +236,25 @@ export default function JobsPage() {
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatCard
             title="Total Installation Offers"
-            value={offerRows.length}
+            value={offerCount}
             icon={Inbox}
             loading={offers.isLoading}
           />
           <StatCard
             title="Vehicles to Install"
-            value={sum(
-              offerRows,
-              j => j.vehicleCount,
-            )}
+            value={summary?.vehicles ?? 0}
             icon={Truck}
             loading={offers.isLoading}
           />
           <StatCard
             title="Devices to Install"
-            value={sum(
-              offerRows,
-              j => j.deviceCount,
-            )}
+            value={summary?.devices ?? 0}
             icon={Cpu}
             loading={offers.isLoading}
           />
           <StatCard
             title="Installation Locations"
-            value={new Set(offerRows.map(j => `${j.city}|${j.state}`)).size}
+            value={summary?.locations ?? 0}
             icon={MapPin}
             loading={offers.isLoading}
           />
@@ -271,29 +270,15 @@ export default function JobsPage() {
   );
 }
 
-function sum(jobs: InstallerJobListItem[], pick: (j: InstallerJobListItem) => number) {
-  return jobs.reduce(
-    (total, j) => total + pick(j),
-    0,
-  );
-}
-
-/** Scheduled and in-progress jobs: the active scope minus offers and reported issues. */
+/** Scheduled, in-progress and overdue jobs. */
 function ActiveList({ zone }: { zone: string }) {
-  const query = useInstallerJobs({
-    scope: "active",
-    limit: LIST_LIMIT,
-  });
-  const jobs = (query.data?.data.items ?? []).filter(j => ACTIVE_STATUSES.has(j.status));
   return (
     <JobsTableCard
       title="Installations List"
-      description="Scheduled and in-progress installations assigned to you."
+      description="Scheduled, in-progress and overdue installations assigned to you."
       filename="installer-active-installations"
-      jobs={jobs}
-      loading={query.isLoading}
-      error={query.isError ? query.error?.message || "Unable to load your installations." : undefined}
-      statusOptions={[
+      scope="active"
+      statuses={[
         {
           value: "scheduled",
           label: "Scheduled",
@@ -301,6 +286,10 @@ function ActiveList({ zone }: { zone: string }) {
         {
           value: "in_progress",
           label: "In Progress",
+        },
+        {
+          value: "overdue",
+          label: "Overdue",
         },
       ]}
       searchPlaceholder="Search company, job, location or vehicle"
@@ -311,52 +300,36 @@ function ActiveList({ zone }: { zone: string }) {
 }
 
 function IssuesList({ zone }: { zone: string }) {
-  const query = useInstallerJobs({
-    status: "issue_reported",
-    limit: LIST_LIMIT,
-  });
   return (
     <JobsTableCard
       title="Issues Reported"
       description="Installations where a problem was reported and still needs attention."
       filename="installer-issues-reported"
-      jobs={query.data?.data.items ?? []}
-      loading={query.isLoading}
-      error={query.isError ? query.error?.message || "Unable to load your installations." : undefined}
-      statusOptions={[
+      scope="active"
+      statuses={[
         {
           value: "issue_reported",
           label: "Issue Reported",
         },
-        // ponytail: the API has no unable_to_complete status yet, so this option matches nothing.
-        {
-          value: "unable_to_complete",
-          label: "Unable to Complete",
-        },
       ]}
       searchPlaceholder="Search installations with issues"
+      rowIcon={FileText}
       empty="No installations with reported issues."
       zone={zone}
     />
   );
 }
 
-/** Completed and cancelled jobs, newest first: the history scope. */
+/** Completed and cancelled jobs, newest first. */
 function HistoryList({ zone }: { zone: string }) {
-  const history = useInstallerJobs({
-    scope: "history",
-    limit: LIST_LIMIT,
-  });
-  const jobs = history.data?.data.items ?? [];
   return (
     <JobsTableCard
       title="Installation History"
-      description="Installations that were completed or cancelled."
+      description="Installations that were completed or cancelled, newest first."
       filename="installer-history"
-      jobs={jobs}
-      loading={history.isLoading}
-      error={history.isError ? "Unable to load your installation history." : undefined}
-      statusOptions={[
+      scope="history"
+      history
+      statuses={[
         {
           value: "completed",
           label: "Completed",

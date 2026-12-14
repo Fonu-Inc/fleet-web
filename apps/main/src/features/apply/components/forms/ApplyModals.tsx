@@ -76,15 +76,21 @@ export const ADD_VEHICLE_FORM_ID = "apply-add-vehicle-form";
 
 const LICENCE_REQUIRED = "Upload the vehicle licence to add this vehicle.";
 
+/** `onSubmit` resolves to this when the vehicle check refused the licence and the applicant stays to correct it. */
+export const KEEP_VEHICLE_MODAL_OPEN = "keep-open";
+
 /** Add a vehicle, or edit one when `initial` is set. Server field errors land on their input. */
 export function VehicleModal({
   open,
   initial,
+  fieldErrors,
   onOpenChange,
   onSubmit,
 }: {
   open: boolean;
   initial?: VehicleValues | null;
+  /** Details the vehicle check found the licence contradicts. */
+  fieldErrors?: Partial<Record<keyof VehicleValues, string>> | null;
   onOpenChange: (open: boolean) => void;
   /** `licence` is required when adding and only present when replacing on edit. Rejects with the server error on failure. */
   onSubmit: (values: VehicleValues, licence: File | null) => Promise<unknown>;
@@ -136,6 +142,29 @@ export function VehicleModal({
     ],
   );
 
+  useEffect(
+    () => {
+      if (!open || !fieldErrors)
+        return;
+      for (const [
+        name,
+        message,
+      ] of Object.entries(fieldErrors)) {
+        if (message) {
+          form.setError(
+            name as keyof VehicleValues,
+            { message },
+          );
+        }
+      }
+    },
+    [
+      open,
+      fieldErrors,
+      form,
+    ],
+  );
+
   const purchaseType = form.watch("purchaseType");
 
   async function handleSubmit(values: VehicleValues) {
@@ -144,11 +173,12 @@ export function VehicleModal({
     setSaving(true);
     setFormError(null);
     try {
-      await onSubmit(
+      const result = await onSubmit(
         values,
         licence,
       );
-      onOpenChange(false);
+      if (result !== KEEP_VEHICLE_MODAL_OPEN)
+        onOpenChange(false);
     }
     catch (error) {
       const err = error as ServerErrorResponse;
@@ -174,7 +204,19 @@ export function VehicleModal({
     }
   }
 
-  const textField = (name: keyof VehicleValues, label: string, placeholder?: string, required = false) => (
+  const textField = (
+    name: keyof VehicleValues,
+    label: string,
+    placeholder: string,
+    {
+      required = false, suffix, inputMode, maxLength,
+    }: {
+      required?: boolean;
+      suffix?: string;
+      inputMode?: "numeric" | "decimal";
+      maxLength?: number;
+    } = {},
+  ) => (
     <FormField
       control={form.control}
       name={name}
@@ -186,12 +228,22 @@ export function VehicleModal({
           >
             {label}
           </FormLabel>
-          <FormControl>
-            <Input
-              placeholder={placeholder}
-              {...field}
-            />
-          </FormControl>
+          <div className="relative">
+            <FormControl>
+              <Input
+                placeholder={placeholder}
+                inputMode={inputMode}
+                maxLength={maxLength}
+                className={cn(suffix && "pr-12")}
+                {...field}
+              />
+            </FormControl>
+            {suffix && (
+              <span className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-sm text-muted-foreground">
+                {suffix}
+              </span>
+            )}
+          </div>
           <FormMessage />
         </FormItem>
       )}
@@ -226,8 +278,10 @@ export function VehicleModal({
             {textField(
               "registrationNumber",
               "Registration Number",
-              "LAG-123-ABC",
-              true,
+              "e.g. LAG-123-AB",
+              {
+                required: true, maxLength: 20,
+              },
             )}
 
             <FormField
@@ -272,44 +326,53 @@ export function VehicleModal({
             {textField(
               "make",
               "Vehicle Make",
-              "Toyota",
-              true,
+              "e.g. Toyota",
+              { required: true },
             )}
             {textField(
               "model",
               "Vehicle Model",
-              "Hilux",
-              true,
+              "e.g. Hilux",
+              { required: true },
             )}
             {textField(
               "year",
               "Vehicle Year",
-              "2021",
+              "e.g. 2021",
+              {
+                inputMode: "numeric", maxLength: 4,
+              },
             )}
             {textField(
               "engineNumber",
               "Engine Number",
-              "ENG-000123",
+              "e.g. 2GD-1234567",
             )}
             {textField(
               "chassisNumber",
               "Chassis Number",
-              "JTEBU5JR9...",
+              "e.g. AHTKB8CD402123456",
             )}
             {textField(
               "color",
               "Vehicle Color",
-              "White",
+              "e.g. White",
             )}
             {textField(
               "engineCapacity",
               "Engine Capacity",
-              "2.8L",
+              "e.g. 2.8",
+              {
+                suffix: "L", inputMode: "decimal",
+              },
             )}
             {textField(
               "odometer",
               "Odometer Reading",
-              "84,500 km",
+              "e.g. 84500",
+              {
+                suffix: "km", inputMode: "numeric",
+              },
             )}
 
             <FormField
@@ -350,7 +413,7 @@ export function VehicleModal({
               "otherPurchaseType",
               "Specify Purchase Type",
               "e.g. Company pool vehicle",
-              true,
+              { required: true },
             )}
 
             <div className="space-y-1.5 sm:col-span-2">

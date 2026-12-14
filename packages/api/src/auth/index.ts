@@ -18,7 +18,6 @@ import {
   assignSystemDevices,
   importPlatformStock,
   retryDeviceProvisioning,
-  sendTestTelemetry,
   assignSystemInstallationOrder,
   getSystemDeviceSetupSummary,
   approveSIMRequest,
@@ -39,17 +38,24 @@ import {
   reportInstallerJobIssue,
   saveInstallerJobNotes,
   setInstallerChecklistItem,
+  setOffInstallerJob,
   startInstallerJob,
   uploadInstallerEvidence,
   createSystemInstaller,
   getSystemInstallationJobs,
   getSystemInstallationJob,
   getSystemInstallers,
+  getSystemInstallerReports,
+  reportSystemInstaller,
   reactivateSystemInstaller,
   resendSystemInstallerInvite,
   suspendSystemInstaller,
   updateSystemInstaller,
   getInstallerDashboard,
+  getInstallerActivity,
+  replyInstallerSupportTicket,
+  uploadInstallerSupportTicketFiles,
+  removeInstallerProfilePhoto,
   getInstallerDisplayPreferences,
   changeInstallerPassword,
   getInstallerNotificationPreferences,
@@ -77,6 +83,9 @@ import {
   reinstateSystemDevice,
   updateSystemDevice,
   deleteOrganizationUser,
+  revokePendingInvite,
+  updatePendingInvite,
+  changePassword,
   deleteSystemAdmin,
   deleteSystemAdminInvite,
   deleteTenant,
@@ -97,6 +106,8 @@ import {
   exportSystemTenants,
   forgotPassword,
   getActivityLog,
+  getAuditEvents,
+  getAuditReport,
   getAuthHealth,
   getDispatchPreferences,
   getMe,
@@ -118,6 +129,12 @@ import {
   getSupportTicketMessages,
   getSystemActivityLog,
   getSystemAdminInvites,
+  getSupportPartners,
+  getSupportPartnerTenants,
+  setSupportPartnerTenants,
+  assignTenantSupportPartner,
+  raiseStaffSupportTicket,
+  attachStaffSupportTicketFiles,
   getSystemAdmins,
   getSystemDashboard,
   getSystemDeviceSetupRequest,
@@ -137,6 +154,9 @@ import {
   getSystemDeviceMessageRate,
   getSystemEscalatedSupportTickets,
   getSystemFeatureFlags,
+  getSystemFeatureFlagsHistory,
+  getFeatures,
+  getPublicFeatures,
   getSystemHealth,
   getSystemRefDataDeviceCatalog,
   getSystemRefDataTenantOnboarding,
@@ -398,6 +418,7 @@ import {
   getSystemOnboardingApplicationsSummary,
   getSystemTenantAuditLog,
   getSystemTenantDocuments,
+  getSystemTenantDocumentLink,
   getSystemTenantResources,
   terminateSystemTenant,
   updateMailboxMessageFlags,
@@ -409,12 +430,18 @@ import {
   verifyOnboardingApplicationPhone,
 } from './requests'
 import type {
+  RaiseStaffSupportTicketPayload,
   AdminNotificationsQuery,
   AIRequestsQuery,
   SystemInstallationJobsQuery,
   SystemInstallersQuery,
+  SystemInstallerReportsQuery,
+  SystemOnboardingApplicationsSummaryQuery,
   AIUsageQuery,
   ActivityLogQuery,
+  SystemDashboardRange,
+  AuditEventsQuery,
+  AuditReportQuery,
   CommunicationChannel,
   DataBundleLedgerQuery,
   PlatformWalletLedgerQuery,
@@ -436,6 +463,7 @@ import type {
   SupportTicketsQuery,
   SystemTenantsQuery,
   DataBundleAnalyticsRangeQuery,
+  SystemDeviceManufacturerScope,
   SystemSnapshotPeriod,
   DataBundleAllocationsQuery,
   AllocatableSimsQuery,
@@ -464,6 +492,9 @@ import type {
   DeleteInstallerEvidencePayload,
   InstallerJobsQuery,
   InstallerSupportTicketsQuery,
+  InstallerSupportTicketResponse,
+  InstallerDashboardQuery,
+  InstallerActivityQuery,
   ReportInstallerJobIssuePayload,
   SaveInstallerJobNotesPayload,
   SetInstallerChecklistItemPayload,
@@ -475,7 +506,7 @@ import type {
 export type * from './types'
 
 // Value + type export: UserRole is a const object, so it must not be type-only.
-export { canSeeOrgCard, DEVICE_CATALOG_PROTOCOLS, INSTALLER_CAPABILITIES, INSTALLER_ISSUE_TYPES, NIGERIAN_STATES, SYSTEM_TENANT_EXPORT_SCOPES, UserRole } from './types'
+export { canSeeOrgCard, DEVICE_CATALOG_PROTOCOLS, INSTALLER_CAPABILITIES, INSTALLER_ISSUE_TYPES, NIGERIAN_STATES, SESSION_TIMEOUT_MINUTES, SYSTEM_TENANT_EXPORT_SCOPES, UserRole } from './types'
 export { CITIES_BY_STATE } from './nigeriaCities'
 
 export const AUTH_QUERY_KEY = {
@@ -489,6 +520,8 @@ export const AUTH_QUERY_KEY = {
   organizationSettings: ['organizationSettings'],
 
   activityLog: (payload?: ActivityLogQuery) => ['activityLog', payload],
+  auditEvents: (payload?: AuditEventsQuery) => ['auditEvents', payload],
+  auditReport: (payload?: AuditReportQuery) => ['auditReport', payload],
 
   supportTickets: (payload?: SupportTicketsQuery) =>
     payload ? ['supportTickets', payload] : ['supportTickets'],
@@ -504,12 +537,15 @@ export const AUTH_QUERY_KEY = {
     payload ? ['supportTicketsExport', payload] : ['supportTicketsExport'],
 
   systemAdmins: ['systemAdmins'],
+  supportPartners: ['supportPartners'],
+  supportPartnerTenants: (partnerId: string) => ['supportPartnerTenants', partnerId],
   staffRoles: ['staffRoles'],
   staffPermissions: ['staffPermissions'],
   systemInstallers: ['systemInstallers'],
   systemInstallationJobs: (payload?: SystemInstallationJobsQuery) => ['systemInstallationJobs', payload],
   systemInstallationJob: (id: string) => ['systemInstallationJob', id],
   systemInstallersList: (payload?: SystemInstallersQuery) => ['systemInstallers', 'list', payload],
+  systemInstallerReports: (payload?: SystemInstallerReportsQuery) => ['systemInstallers', 'reports', payload],
   systemAdminInvites: ['systemAdminInvites'],
 
   systemSecurityOverview: ['systemSecurityOverview'],
@@ -535,7 +571,7 @@ export const AUTH_QUERY_KEY = {
     payload ? ['systemDevices', payload] : ['systemDevices'],
   systemDevice: (id: string) => ['systemDevice', id],
   systemDevicesSummary: ['systemDevicesSummary'],
-  systemDeviceManufacturers: (period?: SystemSnapshotPeriod) => ['systemDeviceManufacturers', period],
+  systemDeviceManufacturers: (period?: SystemSnapshotPeriod, scope?: SystemDeviceManufacturerScope) => ['systemDeviceManufacturers', period, scope],
   systemSimCarrierBreakdown: (period?: SystemSnapshotPeriod) => ['systemSimCarrierBreakdown', period],
   systemRevenueByMonth: ['systemRevenueByMonth'],
   systemTenantGrowth: ['systemTenantGrowth'],
@@ -558,6 +594,9 @@ export const AUTH_QUERY_KEY = {
   systemSimBatch: (id: string) => ['systemSimBatch', id],
 
   systemFeatureFlags: ['systemFeatureFlags'],
+  systemFeatureFlagsHistory: ['systemFeatureFlagsHistory'],
+  features: ['features'],
+  publicFeatures: ['publicFeatures'],
   systemSettings: ['systemSettings'],
   aiGovernance: ['aiGovernance'],
   aiUsage: (payload?: AIUsageQuery) => payload?.params ? ['aiUsage', payload.params] : ['aiUsage'],
@@ -693,8 +732,11 @@ export const AUTH_QUERY_KEY = {
   systemTenantResources: (payload: SystemTenantResourcesPayload) =>
     ['systemTenantResources', payload],
   systemTenantDocuments: (id: string) => ['systemTenantDocuments', id],
+  systemTenantDocumentLink: (id: string, documentId: string) => ['systemTenantDocumentLink', id, documentId],
   systemTenantAuditLog: (id: string) => ['systemTenantAuditLog', id],
   systemOnboardingApplicationsSummary: ['systemOnboardingApplicationsSummary'],
+  systemOnboardingApplicationsSummaryFiltered: (payload?: SystemOnboardingApplicationsSummaryQuery) =>
+    payload ? ['systemOnboardingApplicationsSummary', payload] : ['systemOnboardingApplicationsSummary'],
 } as const
 
 // Public auth/session
@@ -791,6 +833,14 @@ export function getSystemInstallersQueryOptions(payload?: SystemInstallersQuery)
   })
 }
 
+export function getSystemInstallerReportsQueryOptions(payload?: SystemInstallerReportsQuery) {
+  return queryOptions({
+    queryKey: AUTH_QUERY_KEY.systemInstallerReports(payload),
+    queryFn: () => getSystemInstallerReports(payload),
+    placeholderData: keepPreviousData,
+  })
+}
+
 export function getSystemInstallationJobQueryOptions(id: string) {
   return queryOptions({
     queryKey: AUTH_QUERY_KEY.systemInstallationJob(id),
@@ -827,18 +877,34 @@ export function useResendSystemInstallerInvite() {
   return useMutation({ mutationFn: resendSystemInstallerInvite, onSuccess: refreshInstallers })
 }
 
+export function useReportSystemInstaller() {
+  return useMutation({ mutationFn: reportSystemInstaller, onSuccess: refreshInstallers })
+}
+
 export function useCreateSystemInstaller() {
   return useMutation({ mutationFn: createSystemInstaller, onSuccess: refreshInstallers })
 }
 
 // TRU-FE-19 — installer portal dashboard.
 
-export function getInstallerDashboardQueryOptions() {
-  return queryOptions({ queryKey: AUTH_QUERY_KEY.installerDashboard, queryFn: getInstallerDashboard })
+export function getInstallerDashboardQueryOptions(params?: InstallerDashboardQuery) {
+  return queryOptions({
+    queryKey: [...AUTH_QUERY_KEY.installerDashboard, params ?? {}],
+    queryFn: () => getInstallerDashboard(params),
+    placeholderData: keepPreviousData,
+  })
 }
 
-export function useInstallerDashboard() {
-  return useQuery(getInstallerDashboardQueryOptions())
+export function useInstallerDashboard(params?: InstallerDashboardQuery) {
+  return useQuery(getInstallerDashboardQueryOptions(params))
+}
+
+export function useInstallerActivity(params?: InstallerActivityQuery) {
+  return useQuery({
+    queryKey: [...AUTH_QUERY_KEY.installerDashboard, 'activity', params ?? {}],
+    queryFn: () => getInstallerActivity(params),
+    placeholderData: keepPreviousData,
+  })
 }
 
 export function useInstallerNotifications(limit?: number) {
@@ -887,6 +953,23 @@ export function useCreateInstallerSupportTicket() {
   })
 }
 
+function ticketAnswerHandlers() {
+  return {
+    onSuccess: (res: InstallerSupportTicketResponse) => {
+      queryClient.setQueryData(AUTH_QUERY_KEY.installerSupportTicket(res.data.id), res)
+      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.installerSupportTickets() })
+    },
+  }
+}
+
+export function useReplyInstallerSupportTicket() {
+  return useMutation({ mutationFn: replyInstallerSupportTicket, ...ticketAnswerHandlers() })
+}
+
+export function useUploadInstallerSupportTicketFiles() {
+  return useMutation({ mutationFn: uploadInstallerSupportTicketFiles, ...ticketAnswerHandlers() })
+}
+
 /** Reference data (checklist, categories, tips) — changes with a deploy, not a session. */
 export function useInstallerOptions() {
   return useQuery({ queryKey: AUTH_QUERY_KEY.installerOptions, queryFn: getInstallerOptions, staleTime: Infinity })
@@ -919,6 +1002,13 @@ export function useUpdateInstallerProfile() {
 export function useUploadInstallerProfilePhoto() {
   return useMutation({
     mutationFn: uploadInstallerProfilePhoto,
+    onSuccess: res => queryClient.setQueryData(AUTH_QUERY_KEY.installerProfile, res),
+  })
+}
+
+export function useRemoveInstallerProfilePhoto() {
+  return useMutation({
+    mutationFn: removeInstallerProfilePhoto,
     onSuccess: res => queryClient.setQueryData(AUTH_QUERY_KEY.installerProfile, res),
   })
 }
@@ -1031,6 +1121,10 @@ export function useRejectInstallerJob() {
   })
 }
 
+export function useSetOffInstallerJob() {
+  return useMutation({ mutationFn: setOffInstallerJob, ...jobMutationHandlers<{ jobId: string }>() })
+}
+
 export function useStartInstallerJob() {
   return useMutation({ mutationFn: startInstallerJob, ...jobMutationHandlers<{ jobId: string }>() })
 }
@@ -1131,7 +1225,7 @@ export function useStartInstallerDeviceVerification() {
   })
 }
 
-export { exportInstallerJobs, getInstallerEvidenceLink, getInstallerSupportTicketAttachmentLink }
+export { exportInstallerJobs, getInstallerEvidenceLink, getInstallerJobs, getInstallerSupportTicketAttachmentLink }
 
 export function useLogout() {
   return useMutation({
@@ -1259,6 +1353,32 @@ export function useDeleteOrganizationUser() {
   })
 }
 
+export function useUpdatePendingInvite() {
+  return useMutation({
+    mutationFn: updatePendingInvite,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.organizationUsers() })
+    },
+  })
+}
+
+export function useRevokePendingInvite() {
+  return useMutation({
+    mutationFn: revokePendingInvite,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.organizationUsers() })
+    },
+  })
+}
+
+/** Every earlier session ends on the server, so the new one is stored straight away. */
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: changePassword,
+    onSuccess: res => useAuthStore.getState().setSession(res.data),
+  })
+}
+
 export function useUpdateOrganizationUserStatus() {
   return useMutation({
     mutationFn: updateOrganizationUserStatus,
@@ -1283,6 +1403,23 @@ export function getActivityLogQueryOptions(payload?: ActivityLogQuery) {
   return queryOptions({
     queryKey: AUTH_QUERY_KEY.activityLog(payload),
     queryFn: () => getActivityLog(payload),
+  })
+}
+
+export function getAuditEventsQueryOptions(payload?: AuditEventsQuery) {
+  return queryOptions({
+    queryKey: AUTH_QUERY_KEY.auditEvents(payload),
+    queryFn: () => getAuditEvents(payload),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function getAuditReportQueryOptions(payload?: AuditReportQuery) {
+  return queryOptions({
+    queryKey: AUTH_QUERY_KEY.auditReport(payload),
+    queryFn: () => getAuditReport(payload),
+    gcTime: 0,
+    staleTime: 0,
   })
 }
 
@@ -1340,6 +1477,46 @@ export function getSystemSecurityEventsQueryOptions(payload?: SystemSecurityEven
   return queryOptions({
     queryKey: AUTH_QUERY_KEY.systemSecurityEvents(payload),
     queryFn: () => getSystemSecurityEvents(payload),
+  })
+}
+
+export function getSupportPartnersQueryOptions() {
+  return queryOptions({ queryKey: AUTH_QUERY_KEY.supportPartners, queryFn: getSupportPartners })
+}
+
+export function getSupportPartnerTenantsQueryOptions(partnerId: string) {
+  return queryOptions({
+    queryKey: AUTH_QUERY_KEY.supportPartnerTenants(partnerId),
+    queryFn: () => getSupportPartnerTenants(partnerId),
+    enabled: !!partnerId,
+  })
+}
+
+function invalidateSupportPartners() {
+  queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.supportPartners })
+  queryClient.invalidateQueries({ queryKey: ['supportPartnerTenants'] })
+  queryClient.invalidateQueries({ queryKey: ['systemTenants'] })
+}
+
+export function useAssignTenantSupportPartner() {
+  return useMutation({ mutationFn: assignTenantSupportPartner, onSuccess: invalidateSupportPartners })
+}
+
+export function useSetSupportPartnerTenants() {
+  return useMutation({ mutationFn: setSupportPartnerTenants, onSuccess: invalidateSupportPartners })
+}
+
+export function useRaiseStaffSupportTicket() {
+  return useMutation({
+    mutationFn: async ({ files, ...body }: RaiseStaffSupportTicketPayload & { files?: File[] }) => {
+      const raised = await raiseStaffSupportTicket(body)
+      if (files?.length)
+        await attachStaffSupportTicketFiles({ ticketId: raised.data.ticket.id, files })
+      return raised
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['systemSupportTickets'] })
+    },
   })
 }
 
@@ -1542,10 +1719,10 @@ export function getSystemDeviceQueryOptions(id: string) {
   })
 }
 
-export function getSystemDeviceManufacturersQueryOptions(period?: SystemSnapshotPeriod) {
+export function getSystemDeviceManufacturersQueryOptions(period?: SystemSnapshotPeriod, scope?: SystemDeviceManufacturerScope) {
   return queryOptions({
-    queryKey: AUTH_QUERY_KEY.systemDeviceManufacturers(period),
-    queryFn: () => getSystemDeviceManufacturers(period),
+    queryKey: AUTH_QUERY_KEY.systemDeviceManufacturers(period, scope),
+    queryFn: () => getSystemDeviceManufacturers(period, scope),
   })
 }
 
@@ -1725,17 +1902,6 @@ export function useImportPlatformStock() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.systemDevices() })
       queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.systemDevicesSummary })
-    },
-  })
-}
-
-export function useSendTestTelemetry() {
-  return useMutation({
-    mutationFn: sendTestTelemetry,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.systemDevices() })
-      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.systemDevicesSummary })
-      queryClient.invalidateQueries({ queryKey: ['systemInstallationJobs'] })
     },
   })
 }
@@ -1966,11 +2132,38 @@ export function getSystemSettingsQueryOptions() {
   return queryOptions({ queryKey: AUTH_QUERY_KEY.systemSettings, queryFn: getSystemSettings })
 }
 
+export function getSystemFeatureFlagsHistoryQueryOptions(limit = 50) {
+  return queryOptions({
+    queryKey: [...AUTH_QUERY_KEY.systemFeatureFlagsHistory, limit],
+    queryFn: () => getSystemFeatureFlagsHistory(limit),
+  })
+}
+
+/** Keys on for the signed-in user. Realtime `features.changed` invalidates it. */
+export function getFeaturesQueryOptions() {
+  return queryOptions({
+    queryKey: AUTH_QUERY_KEY.features,
+    queryFn: getFeatures,
+    staleTime: 5 * 60 * 1000,
+  })
+}
+
+export function getPublicFeaturesQueryOptions() {
+  return queryOptions({
+    queryKey: AUTH_QUERY_KEY.publicFeatures,
+    queryFn: getPublicFeatures,
+    staleTime: 60 * 1000,
+  })
+}
+
 export function useUpdateFeatureFlag() {
   return useMutation({
     mutationFn: updateFeatureFlag,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.systemFeatureFlags })
+      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.systemFeatureFlagsHistory })
+      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.features })
+      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.publicFeatures })
     },
   })
 }
@@ -2038,8 +2231,11 @@ export function useDisableTwoFactor() {
 
 // Dashboard, reference data, and subscription plans
 
-export function getSystemDashboardQueryOptions() {
-  return queryOptions({ queryKey: AUTH_QUERY_KEY.systemDashboard, queryFn: getSystemDashboard })
+export function getSystemDashboardQueryOptions(range?: SystemDashboardRange) {
+  return queryOptions({
+    queryKey: [...AUTH_QUERY_KEY.systemDashboard, range ?? null],
+    queryFn: () => getSystemDashboard(range),
+  })
 }
 
 export function getSystemHealthQueryOptions() {
@@ -2501,6 +2697,7 @@ export function useTopUpDataBundleWallet() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.dataBundleWalletBalance })
       queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.dataBundleDashboardSummary })
+      queryClient.invalidateQueries({ queryKey: ['dataBundleLedger'] })
     },
   })
 }
@@ -3186,12 +3383,32 @@ function applicationMutation<TVars extends { id: string }, TRes extends Onboardi
 }
 
 export const useUpdateOnboardingApplication = applicationMutation(updateOnboardingApplication)
-export const useUploadOnboardingApplicationDocument = applicationMutation(uploadOnboardingApplicationDocument)
+// A refused ID card is kept on the application as rejected, so a failure reloads it too.
+export function useUploadOnboardingApplicationDocument() {
+  return useMutation({
+    mutationFn: uploadOnboardingApplicationDocument,
+    onSuccess: (res, variables) => writeOnboardingApplication(variables.id, res),
+    onError: (_error, variables) => queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.onboardingApplication(variables.id) }),
+  })
+}
 export const useDeleteOnboardingApplicationDocument = applicationMutation(deleteOnboardingApplicationDocument)
 export const useVerifyOnboardingApplicationEmail = applicationMutation(verifyOnboardingApplicationEmail)
 export const useVerifyOnboardingApplicationPhone = applicationMutation(verifyOnboardingApplicationPhone)
-export const useAddOnboardingVehicle = applicationMutation(addOnboardingVehicle)
-export const useUpdateOnboardingVehicle = applicationMutation(updateOnboardingVehicle)
+// A licence the checks refused stays on the vehicle, so a failure reloads the application too.
+export function useAddOnboardingVehicle() {
+  return useMutation({
+    mutationFn: addOnboardingVehicle,
+    onSuccess: (res, variables) => writeOnboardingApplication(variables.id, res),
+    onError: (_error, variables) => queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.onboardingApplication(variables.id) }),
+  })
+}
+export function useUpdateOnboardingVehicle() {
+  return useMutation({
+    mutationFn: updateOnboardingVehicle,
+    onSuccess: (res, variables) => writeOnboardingApplication(variables.id, res),
+    onError: (_error, variables) => queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.onboardingApplication(variables.id) }),
+  })
+}
 export const useDeleteOnboardingVehicle = applicationMutation(deleteOnboardingVehicle)
 export const useDeleteOnboardingDeviceRequest = applicationMutation(deleteOnboardingDeviceRequest)
 export const useSetOnboardingFulfilment = applicationMutation(setOnboardingFulfilment)
@@ -3660,6 +3877,17 @@ export function getSystemTenantDocumentsQueryOptions(id: string) {
   })
 }
 
+/** A fresh link to one tenant document, for anyone who can see the tenant (back-office staff included). */
+export function getSystemTenantDocumentLinkQueryOptions(id: string, documentId: string) {
+  return queryOptions({
+    queryKey: AUTH_QUERY_KEY.systemTenantDocumentLink(id, documentId),
+    queryFn: () => getSystemTenantDocumentLink({ id, documentId }),
+    enabled: Boolean(id && documentId),
+    staleTime: 0,
+    gcTime: 0,
+  })
+}
+
 export function getSystemTenantAuditLogQueryOptions(id: string) {
   return queryOptions({
     queryKey: AUTH_QUERY_KEY.systemTenantAuditLog(id),
@@ -3668,10 +3896,10 @@ export function getSystemTenantAuditLogQueryOptions(id: string) {
   })
 }
 
-export function getSystemOnboardingApplicationsSummaryQueryOptions() {
+export function getSystemOnboardingApplicationsSummaryQueryOptions(payload?: SystemOnboardingApplicationsSummaryQuery) {
   return queryOptions({
-    queryKey: AUTH_QUERY_KEY.systemOnboardingApplicationsSummary,
-    queryFn: getSystemOnboardingApplicationsSummary,
+    queryKey: AUTH_QUERY_KEY.systemOnboardingApplicationsSummaryFiltered(payload),
+    queryFn: () => getSystemOnboardingApplicationsSummary(payload),
   })
 }
 
@@ -3821,3 +4049,6 @@ export function useSubmitInstallationFeedback() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: INSTALLATION_STATUS_KEY }),
   })
 }
+
+export { acceptTenantPriceChange, getTenantAutoRenew, getTenantPriceChanges, setTenantAutoRenew } from './requests'
+export type { TenantAutoRenew, TenantPriceChange } from './types'

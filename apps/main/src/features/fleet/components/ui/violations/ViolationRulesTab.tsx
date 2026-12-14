@@ -4,7 +4,6 @@ import type {
 import {
   useDeleteViolationRule, useUpdateViolationRule, useViolationRules,
 } from "@truckmoov/api/fleet";
-import { format } from "date-fns";
 import {
   Ellipsis, Pencil, Plus, Power, Search, Trash2,
 } from "lucide-react";
@@ -24,7 +23,7 @@ import { useAuthStore } from "@/features/auth/stores/authStore";
 import { ViolationRuleDialog } from "@/features/fleet/components/ui/violations/ViolationRuleDialog";
 import { ViolationsTableState } from "@/features/fleet/components/ui/violations/ViolationsTableState";
 import {
-  capitalize, CARD_CLASS, INPUT_CLASS, PILL_BASE_CLASS, QUOTA_PERIOD_UNIT, SEARCH_ICON_CLASS, SEVERITY_CLASS, TABLE_CLASS, TBODY_CLASS, TD_CLASS, TH_CLASS, TH_RIGHT_CLASS, THEAD_CLASS, TR_CLASS, violationTypeLabel,
+  capitalize, CARD_CLASS, formatViolationDateCompact, INPUT_CLASS, PILL_BASE_CLASS, QUOTA_PERIOD_UNIT, SEARCH_ICON_CLASS, SEVERITY_CLASS, TABLE_CLASS, TBODY_CLASS, TD_CLASS, TH_CLASS, TH_RIGHT_CLASS, THEAD_CLASS, TR_CLASS, violationTypeLabel,
 } from "@/features/fleet/components/ui/violations/violationsUi";
 
 const COLUMNS = [
@@ -37,7 +36,7 @@ const COLUMNS = [
   "Quota",
   "Rule Violations",
   "Status",
-  "Created",
+  "Date Created",
 ];
 
 const MANAGER_ROLES = new Set([
@@ -48,17 +47,14 @@ const MANAGER_ROLES = new Set([
 
 function appliesTo(r: ViolationRule) {
   return r.scope === "all_drivers"
-    ? "All drivers"
+    ? "All Drivers"
     : r.scope === "all_vehicles"
-      ? "All vehicles"
+      ? "All Vehicles"
       : `${r.scopeIds.length} selected`;
 }
 const quotaLabel = (r: ViolationRule) => `${r.quota} / ${QUOTA_PERIOD_UNIT[r.quotaPeriod]}`;
 function createdLabel(r: ViolationRule) {
-  return format(
-    new Date(r.createdAt),
-    "d MMM yyyy, h:mm a",
-  );
+  return formatViolationDateCompact(r.createdAt);
 }
 
 /** Violation Rules sub-tab — the rules for one entity, with the design app's wizard and row actions. */
@@ -91,6 +87,7 @@ export function ViolationRulesTab({ entity }: { entity: ViolationRuleEntity }) {
     setDeleting,
   ] = useState<ViolationRule | null>(null);
 
+  const statusLabel = (r: ViolationRule) => (r.status === "active" ? "Active" : "Paused");
   const typeLabel = (type: ViolationType) =>
     entity === "drivers" && type === "harsh_cornering" ? "Harsh Cornering" : violationTypeLabel(type);
   const openDialog = (rule: ViolationRule | null) => setDialog(d => ({
@@ -131,7 +128,7 @@ export function ViolationRulesTab({ entity }: { entity: ViolationRuleEntity }) {
       <div className="p-6 pb-4 flex flex-row items-start justify-between gap-3 space-y-0">
         <div>
           <h3 className="font-semibold tracking-tight text-foreground font-display text-base">Violation Rules</h3>
-          <p className="text-sm text-muted-foreground mt-1.5">Recorded driving incidents, affected drivers and vehicles, and their current status.</p>
+          <p className="text-sm text-muted-foreground mt-1.5">{`Thresholds that raise a violation when a ${entity === "drivers" ? "driver" : "vehicle"} breaks them, with each rule's severity, scope and quota.`}</p>
         </div>
         <div className="flex items-center gap-2">
           <ExportButton
@@ -163,10 +160,10 @@ export function ViolationRulesTab({ entity }: { entity: ViolationRuleEntity }) {
                 header: "Rule Violations", accessor: r => r.violationCount,
               },
               {
-                header: "Status", accessor: r => capitalize(r.status),
+                header: "Status", accessor: statusLabel,
               },
               {
-                header: "Created", accessor: createdLabel,
+                header: "Date Created", accessor: createdLabel,
               },
             ]}
           />
@@ -201,7 +198,7 @@ export function ViolationRulesTab({ entity }: { entity: ViolationRuleEntity }) {
             <SelectContent>
               <SelectItem value="all">All Statuses</SelectItem>
               <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="inactive">Inactive</SelectItem>
+              <SelectItem value="inactive">Paused</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -247,7 +244,7 @@ export function ViolationRulesTab({ entity }: { entity: ViolationRuleEntity }) {
                     <td className={TD_CLASS}>{r.violationCount}</td>
                     <td className={TD_CLASS}>
                       <div className={`${PILL_BASE_CLASS} ${r.status === "active" ? "bg-success/20 text-success border-success/30" : "bg-muted text-muted-foreground"}`}>
-                        {capitalize(r.status)}
+                        {statusLabel(r)}
                       </div>
                     </td>
                     <td className={`${TD_CLASS} whitespace-nowrap text-sm`}>{createdLabel(r)}</td>

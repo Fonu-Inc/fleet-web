@@ -17,13 +17,13 @@ const TIMEZONES: Record<string, string> = {
   "UTC": "Coordinated Universal Time (GMT+0)",
 };
 
-const LANGUAGES = [
-  "English",
-  "Hausa",
-  "Yoruba",
-  "Igbo",
-  "Nigerian Pidgin",
-];
+const LANGUAGES: Record<InstallerDisplayPreferences["language"], string> = {
+  en: "English",
+  ha: "Hausa",
+  yo: "Yoruba",
+  ig: "Igbo",
+  pcm: "Nigerian Pidgin",
+};
 
 /**
  * Default Timezone and Default Language, as in fleetflow: no Save button, a
@@ -35,11 +35,10 @@ export function DisplayPreferencesForm({ preferences }: { preferences: Installer
     timezone,
     setTimezone,
   ] = useState(preferences.timezone);
-  // ponytail: no language field on the installer display-preferences API yet; held on screen only.
   const [
     language,
     setLanguage,
-  ] = useState("English");
+  ] = useState(preferences.language);
   const zones = timezone in TIMEZONES || !timezone
     ? TIMEZONES
     : {
@@ -59,6 +58,21 @@ export function DisplayPreferencesForm({ preferences }: { preferences: Installer
         onSuccess: () => toast.success("Display preferences saved."),
         onError: (error) => {
           setTimezone(previous);
+          toast.error(error.message);
+        },
+      },
+    );
+  }
+
+  function changeLanguage(next: InstallerDisplayPreferences["language"]) {
+    const previous = language;
+    setLanguage(next);
+    update.mutate(
+      { data: { language: next } },
+      {
+        onSuccess: () => toast.success("Display preferences saved."),
+        onError: (error) => {
+          setLanguage(previous);
           toast.error(error.message);
         },
       },
@@ -96,18 +110,22 @@ export function DisplayPreferencesForm({ preferences }: { preferences: Installer
         <Label htmlFor="installer-language">Default Language</Label>
         <Select
           value={language}
-          onValueChange={setLanguage}
+          onValueChange={v => changeLanguage(v as InstallerDisplayPreferences["language"])}
+          disabled={update.isPending}
         >
           <SelectTrigger id="installer-language">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {LANGUAGES.map(l => (
+            {Object.entries(LANGUAGES).map(([
+              value,
+              label,
+            ]) => (
               <SelectItem
-                key={l}
-                value={l}
+                key={value}
+                value={value}
               >
-                {l}
+                {label}
               </SelectItem>
             ))}
           </SelectContent>

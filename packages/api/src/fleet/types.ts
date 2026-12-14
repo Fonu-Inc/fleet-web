@@ -70,6 +70,11 @@ export type VehiclesQuery = {
     type?: VehicleType
     yearFrom?: number
     yearTo?: number
+    /** Comma-separated vehicle ids, at most 100. */
+    ids?: string
+    /** With page or limit the server pages the list and returns meta. */
+    page?: number
+    limit?: number
   }
 }
 
@@ -120,18 +125,25 @@ export type CapacityUnitsResponse = ServerResponse<{
   default: CapacityUnit
 }>
 
+export type VehiclePurchaseType = 'new' | 'used'
+
 export type VehicleInput = {
   model: string
   plateNumber?: string
   registrationNumber?: string
   vin?: string
   make?: string
-  year?: number
+  /** null clears a stored value. */
+  year?: number | null
   type?: VehicleType
   fuelType?: FuelType
-  capacity?: number
+  capacity?: number | null
   capacityUnit?: CapacityUnit
   status?: VehicleStatus
+  engineNumber?: string | null
+  color?: string | null
+  engineCapacityCc?: number | null
+  purchaseType?: VehiclePurchaseType | null
 }
 
 export type CreateVehiclePayload = {
@@ -190,12 +202,16 @@ export type RegisterGpsDevicePayload = {
 export type DevicesQuery = {
   params?: {
     query?: string
-    manufacturer?: string
-    /** Includes the two non-lifecycle statuses from TRU-FE-4 § 3: `unassigned` = vehicleId is null; `unregistered` = provisionStatus != "registered". */
-    status?: DeviceStatus | 'unassigned' | 'unregistered'
+    /** Several are sent comma-separated and match any of them. */
+    manufacturer?: string | string[]
+    /** `online` / `offline` read the heartbeat; `unassigned` = vehicleId is null; `unregistered` = provisionStatus != "registered". */
+    status?: DeviceStatus | 'online' | 'offline' | 'suspended' | 'unassigned' | 'unregistered'
     lifecycleStatus?: DeviceLifecycleStatus
     assigned?: boolean
-    lastSeenBucket?: DeviceLastSeenBucket
+    /** Several are sent comma-separated and match a device in any of them. */
+    lastSeenBucket?: DeviceLastSeenBucket | DeviceLastSeenBucket[]
+    page?: number
+    limit?: number
   }
 }
 
@@ -489,7 +505,22 @@ export type DriversSummary = {
   available: number
   offline: number
   suspended: number
+  /** Drivers with a job under way now. */
+  onJob: number
   allowance?: VehicleAllowance | null
+}
+
+export type DriverLicenceState = 'valid' | 'expiring' | 'expired' | 'unknown'
+
+/** GET /fleet/drivers/licences/summary. complianceRate is valid over drivers with an expiry on file; null when none has one. */
+export type DriverLicenceSummary = {
+  total: number
+  valid: number
+  expiring: number
+  expired: number
+  noExpiry: number
+  complianceRate: number | null
+  expiringWithinDays: number
 }
 
 // § 3
@@ -541,7 +572,7 @@ export type SendDriverMessageResult = {
 // § 8
 export type DriverLicenseState = 'valid' | 'expiring' | 'expired' | 'unknown'
 export type DriverLicense = {
-  number: string | null
+  licenseNumber: string
   expiryDate: string | null
   daysUntilExpiry: number | null
   state: DriverLicenseState
@@ -550,6 +581,7 @@ export type DriverScoreDimension = {
   key: string
   label: string
   weightPercent: number
+  /** Null when the driver has no events in the window. */
   score: number | null
   events: number
 }
@@ -559,34 +591,72 @@ export type DriverScoreBreakdown = {
   windowDays: number
   dimensions: DriverScoreDimension[]
 }
+/** A dispatch job assigned to the driver, newest first. */
 export type DriverDetailTrip = {
-  id: string
-  startedAt: string
-  endedAt: string | null
-  distanceKm: number | null
+  jobId: string
+  reference: string
+  status: string
+  pickupAddress: string | null
+  dropoffAddress: string | null
+  amountNgn: number
+  completedAt: string | null
   onTime: boolean | null
+  createdAt: string
+}
+export type DriverDetailEvent = {
+  id: string
+  type: string
+  severity: DriverBehaviorSeverity
+  speedKph: number | null
+  occurredAt: string
 }
 export type DriverDetail = {
-  driver: FleetDriver
+  driver: {
+    id: string
+    name: string
+    phone: string | null
+    email: string | null
+    status: string
+    preferredChannel: string
+    /** Assigned jobs that were not cancelled. */
+    totalTrips: number
+    /** Assigned jobs that were delivered. */
+    completedTrips: number
+  }
   header: {
     behaviorScore: number | null
     fatigueScore: number | null
-    alertCount: number
+    openAlerts: number
   }
   scoreBreakdown: DriverScoreBreakdown
+  recentEvents: DriverDetailEvent[]
+  /** On-time delivery across the driver's completed trips; null percent until one is timed. */
+  punctuality: {
+    tripsTimed: number
+    onTime: number
+    onTimePercent: number | null
+  }
   contact: {
-    consent: DriverConsent
+    phone: string | null
+    email: string | null
+    preferredChannel: string
+    consent: Record<'whatsapp' | 'sms', { channel: string, state: string, canSend: boolean, requestedAt: string | null, respondedAt: string | null }>
   }
   license: DriverLicense
-  safety: Record<string, unknown>
+  safety: {
+    behaviorScore: number | null
+    criticalEvents: number
+    fatigueScore: number | null
+    fatigueRisk: string | null
+    fatigueDataQuality: string | null
+  }
   trips: DriverDetailTrip[]
 }
 
 // § 9
 export type DriverBehaviorSeverity = 'low' | 'medium' | 'high' | 'critical'
 // ponytail: the spec documents no response bodies for /fleet/drivers/behavior/*;
-// these shapes are from dev responses (2026-10-01). Geofence alerts were empty there,
-// so DriverGeofenceAlert is unverified.
+// these shapes are from dev responses (2026-10-01). DriverGeofenceAlert follows the fleet feed's own schema.
 export type DriverBehaviorSummary = {
   averageScore: number | null
   eventsLast24h: number
@@ -658,11 +728,12 @@ export type DriverBehaviorEventsQuery = {
 }
 export type DriverGeofenceAlert = {
   id: string
-  vehicleId: string
-  driverId: string | null
-  geofenceId: string
-  type: 'entry' | 'exit' | 'dwell'
-  at: string
+  type: 'geofence_entry' | 'geofence_exit' | 'geofence_dwell' | 'geofence_speeding'
+  direction: 'entry' | 'exit' | 'dwell' | 'speeding'
+  severity: DriverBehaviorSeverity
+  vehicleId: string | null
+  details: { zoneId?: string; zoneName?: string; zoneCategory?: string; lat?: number; lng?: number; at?: string }
+  triggeredAt: string
   read: boolean
 }
 export type DriverGeofenceAlertsResult = {
@@ -743,6 +814,7 @@ export type RecommendDriversQuery = {
     /** Tonnes. Prefer requiredWeightKg, which wins when both are sent. */
     requiredCapacity?: number
     requiredWeightKg?: number
+    requiredVolumeM3?: number
     vehicleType?: VehicleType
     pickupLat?: number
     pickupLng?: number
@@ -752,7 +824,12 @@ export type RecommendDriversQuery = {
 
 export type RecommendVehiclesQuery = {
   params?: {
+    /** 1-based; with it the answer is one page of the ranking, plus meta. */
+    page?: number
+    /** Matches plate, make or model. */
+    query?: string
     requiredWeightKg?: number
+    requiredVolumeM3?: number
     vehicleType?: VehicleType
     fuelType?: string
     pickupLat?: number
@@ -761,24 +838,34 @@ export type RecommendVehiclesQuery = {
   }
 }
 
-/** GET /fleet/dispatch/recommend-vehicles row. Vehicles on an active job or in maintenance are ranked low, not left out. */
+/** GET /fleet/dispatch/recommend-vehicles row. Vehicles on an active job, in the workshop or not active come last with available false, not left out. */
 export type RecommendedVehicle = {
   vehicleId: string
   plateNumber: string
   make: string | null
   model: string | null
+  year: number | null
   type: string | null
   fuelType: string | null
   status: string
   capacityWeightKg: number | null
+  capacityVolumeM3: number | null
+  available: boolean
+  unavailableReason: string | null
   score: number
   distanceKm: number | null
   reasons: string[]
 }
 
+/** GET /fleet/dispatch/recommend-drivers row. Suspended drivers are left out; expired licence, active job or offline come last with available false. */
 export type RecommendedDriver = {
   driverId: string
   driverName: string
+  phone: string | null
+  /** 30-day behaviour score, as on the roster; null when unscored. */
+  behaviorScore: number | null
+  /** Assigned jobs that were delivered. */
+  completedTrips: number
   status: string
   assignedVehicleId: string | null
   vehicle: {
@@ -788,6 +875,9 @@ export type RecommendedDriver = {
     capacity: number | null
     status: string
   } | null
+  licenseExpiryDate: string | null
+  available: boolean
+  unavailableReason: string | null
   score: number
   distanceKm: number | null
   reasons: string[]
@@ -980,6 +1070,8 @@ export type MaintenanceRecordsQuery = {
     priority?: MaintenanceRecordPriority
     maintenanceType?: string
     search?: string
+    costMin?: number
+    costMax?: number
   }
 }
 
@@ -987,6 +1079,8 @@ export type CreateMaintenanceRecordPayload = {
   data: {
     vehicleId: string
     maintenanceType: string
+    serviceCategory?: string | null
+    workshop?: string | null
     description?: string | null
     status?: MaintenanceRecordStatus
     priority: MaintenanceRecordPriority
@@ -995,7 +1089,7 @@ export type CreateMaintenanceRecordPayload = {
     technician?: string | null
     notes?: string | null
     cost?: number | null
-    currency?: string
+    currency?: 'NGN'
   }
 }
 
@@ -1023,6 +1117,7 @@ export type MaintenanceProfilesQuery = {
     nextDueDateTo?: string
     currentMileageMin?: number
     currentMileageMax?: number
+    search?: string
   }
 }
 
@@ -1046,6 +1141,11 @@ export type CreateMaintenanceProfilePayload = {
 
 export type MaintenanceProfileActionPayload = {
   id: string
+}
+
+export type UpdateMaintenanceProfilePayload = {
+  id: string
+  data: Partial<CreateMaintenanceProfilePayload['data']>
 }
 
 // ─── Documents ────────────────────────────────────────────────────────────────
@@ -1247,7 +1347,14 @@ export type Vehicle = {
   status: VehicleStatus
   assignedDriverId: string | null
   assignedDriverName?: string | null
+  /** Latest fuel level the tracker reported, 0-100. */
   fuelLevelPercent?: number | null
+  /** Latest odometer reading the tracker reported, in km. */
+  odometerKm?: number | null
+  engineNumber?: string | null
+  color?: string | null
+  engineCapacityCc?: number | null
+  purchaseType?: VehiclePurchaseType | null
   /** When the vehicle was added (ISO 8601). */
   createdAt?: string
   gpsDevice: VehicleGpsDevice | null
@@ -1308,8 +1415,16 @@ export type FleetDriver = {
   // TRU-FE-3 § 1 — server-driven enrichment fields. Null on legacy rows / no telemetry.
   behaviorScore?: number | null
   scoreBand?: DriverScoreBand | null
+  /** Assigned jobs that were not cancelled. */
   trips?: number | null
+  /** Assigned jobs that were delivered; tripBand bands this count. */
+  completedTrips?: number
   tripBand?: DriverTripBand | null
+  /** True while one of the driver's jobs is under way (en-route, arrived or loaded). */
+  onJob?: boolean
+  /** Negative once lapsed, null with no expiry on file. Same rule as the detail endpoint. */
+  licenseDaysUntilExpiry?: number | null
+  licenseState?: DriverLicenceState
   preferredChannel?: DriverCommunicationPreference | null
   performanceScore?: number | null
   createdAt: string
@@ -1330,9 +1445,12 @@ export type FleetDevice = {
   status: DeviceStatus
   lifecycleStatus: DeviceLifecycleStatus
   vehicleId: string | null
+  /** Percent, null when the tracker does not report it. */
   signalStrength: number | null
   batteryLevel: number | null
   lastSeen: string | null
+  /** lastSeen against the tracking status timeout; set on listed devices. */
+  heartbeat?: 'online' | 'offline' | 'never_reported'
   assignedAt: string | null
   traccarDeviceId: string | null
   provisionStatus: DeviceProvisionStatus
@@ -1363,6 +1481,8 @@ export type DevicesSummary = {
   unassigned: number
   configured: number
   suspended: number
+  /** online, offline, suspended and decommissioned partition total. */
+  decommissioned?: number
   allowance?: VehicleAllowance | null
 }
 
@@ -1518,7 +1638,9 @@ export type MaintenanceRecord = {
   tenantId: string
   vehicleId: string
   vehicleRegistrationNumber?: string | null
+  vehiclePlateNumber?: string | null
   maintenanceType: string
+  serviceCategory?: string | null
   description: string | null
   status: MaintenanceRecordStatus
   priority: MaintenanceRecordPriority
@@ -1527,6 +1649,7 @@ export type MaintenanceRecord = {
   cost: number | null
   currency: string
   technician: string | null
+  workshop?: string | null
   notes: string | null
   createdAt: string
   updatedAt: string
@@ -1638,6 +1761,8 @@ export type DeviceSetupRequestTimelineItem = {
 export type DeviceSetupRequest = {
   id: string
   tenantId: string
+  /** DVR-NNNNNN, the reference billing history and the platform queue show. */
+  referenceNumber: string
   requestedByUserId: string
   organisationName: string
   requestingEmail: string
@@ -1878,14 +2003,35 @@ import type { ServerResponse } from '../lib/types'
 // ─── Response envelopes ───────────────────────────────────────────────────────
 
 export type VehicleResponse = ServerResponse<Vehicle>
-export type VehicleListResponse = ServerResponse<Vehicle[]>
+export type VehicleListResponse = ServerResponse<Vehicle[]> & {
+  meta?: {
+    total: number
+    page: number
+    limit: number
+    totalPages: number
+  }
+}
 export type GeofenceResponse = ServerResponse<Geofence>
 export type GeofenceListResponse = ServerResponse<Geofence[]>
 export type VehicleSummaryResponse = ServerResponse<VehicleSummary>
 export type FleetDriverResponse = ServerResponse<FleetDriver>
-export type FleetDriverListResponse = ServerResponse<FleetDriver[]>
+export type FleetDriverListResponse = ServerResponse<FleetDriver[]> & {
+  meta?: {
+    total: number
+    page: number
+    limit: number
+    totalPages: number
+  }
+}
 export type FleetDeviceResponse = ServerResponse<FleetDevice>
-export type FleetDeviceListResponse = ServerResponse<FleetDevice[]>
+export type FleetDeviceListResponse = ServerResponse<FleetDevice[]> & {
+  meta?: {
+    total: number
+    page: number
+    limit: number
+    totalPages: number
+  }
+}
 export type DevicesSummaryResponse = ServerResponse<DevicesSummary>
 export type DevicesFiltersResponse = ServerResponse<DevicesFilters>
 export type DeviceImportColumnsResponse = ServerResponse<DeviceImportColumns>
@@ -1980,6 +2126,7 @@ export type BulkVehicleImportResponse = ServerResponse<BulkImportResult<Vehicle>
 export type BulkDriverImportResponse = ServerResponse<BulkImportResult<FleetDriver>>
 // TRU-FE-3 pre-wire response envelopes.
 export type DriversSummaryResponse = ServerResponse<DriversSummary>
+export type DriverLicenceSummaryResponse = ServerResponse<DriverLicenceSummary>
 export type DriversFiltersResponse = ServerResponse<DriversFilters>
 export type DriverConsentResponse = ServerResponse<DriverConsent>
 export type DriverConsentEntryResponse = ServerResponse<DriverConsentEntry>
@@ -2199,8 +2346,13 @@ export type ComplianceDocument = {
   id: string
   tenantId: string
   vehicleId: string | null
+  /** Registration of the vehicle, resolved by the server; null when the document has no vehicle. */
+  vehicleRegistrationNumber?: string | null
+  vehiclePlateNumber?: string | null
   documentType: string
   documentName: string
+  /** Licence or certificate number printed on the document. */
+  documentNumber?: string | null
   issueDate: string | null
   expiryDate: string | null
   reminderDays: number
@@ -2246,6 +2398,7 @@ export type CreateComplianceDocumentPayload = {
   vehicleId?: string | null
   documentName: string
   documentType: string
+  documentNumber?: string | null
   issueDate?: string | null
   expiryDate?: string | null
   reminderDays?: number
@@ -2264,6 +2417,7 @@ export type RenewComplianceDocumentPayload = {
 
 export type ComplianceDocumentResponse = ServerResponse<ComplianceDocument>
 export type ComplianceDocumentListResponse = ServerResponse<ComplianceDocument[]>
+export type ComplianceDocumentTypesResponse = ServerResponse<string[]>
 export type ComplianceDocumentSummaryResponse = ServerResponse<ComplianceDocumentSummary>
 
 export type FleetStorageCategory = 'pod' | 'waybill' | 'compliance'
@@ -2281,7 +2435,12 @@ export type FleetStorageUsageResponse = ServerResponse<{ categories: StorageCate
 
 export type FleetOverviewCards = {
   totalVehicles: number
+  /** Every vehicle but the decommissioned ones. */
+  totalVehiclesInService: number
+  /** Jobs created in the requested period (all time without one). */
   totalJobs: number
+  /** False when dispatch could not be read: totalJobs and the jobs list are not real figures then. */
+  jobsAvailable: boolean
   totalDrivers: number
   revenueThisMonthNgn: number
 }
@@ -2323,6 +2482,8 @@ export type FleetOverviewJobItem = {
   dropoffAddress: string
   amountNgn: number
   createdAt: string
+  /** Start of the planned pickup window. */
+  pickupStart: string | null
 }
 
 export type FleetOverviewVehicleItem = {
@@ -2335,6 +2496,10 @@ export type FleetOverviewVehicleItem = {
 }
 
 export type FleetOverviewOperationalVehicle = {
+  /** job: on an active dispatch job; tracking: driving with no job. */
+  source: 'job' | 'tracking'
+  /** The active job's dispatch status, null when source is tracking. */
+  jobStatus: string | null
   vehicleId: string
   plateNumber: string
   driverId: string | null
@@ -2415,6 +2580,8 @@ export type FleetOverview = {
 }
 
 export type FleetOverviewResponse = ServerResponse<FleetOverview>
+/** ISO bounds of the report period; jobs and activity are narrowed to [from, to). */
+export type FleetOverviewQuery = { from?: string, to?: string }
 
 // ─── Live tracking (TRU-FE-6) ─────────────────────────────────────────────────
 // ponytail: typed from the ticket spec — every /fleet/tracking/* route 404s on dev-api
@@ -2474,12 +2641,15 @@ export type TrackingSnapshotResponse = ServerResponse<TrackingSnapshot>
 
 export type TrackingVehiclesQuery = { params?: { query?: string } }
 
-export type TrackingAlertsQuery = { params?: { limit?: number } }
+/** status: comma list of open, acknowledged, resolved, escalated. */
+export type TrackingAlertsQuery = { params?: { limit?: number, status?: string } }
 
 export type TrackingAlert = {
   id: string
   type: string
   severity: string
+  /** open, acknowledged, resolved or escalated; absent on socket frames (always open then). */
+  status?: string
   vehicleId?: string | null
   geofenceId?: string | null
   message?: string | null
@@ -2494,7 +2664,14 @@ export type TrackingAlert = {
   createdAt?: string
 }
 
+/** total counts every matching alert, not just this page. */
 export type TrackingAlertsResponse = ServerResponse<{ total: number, items: TrackingAlert[] }>
+
+/** Socket "tracking.vehicle_jobs": a vehicle started, changed or finished its active job. */
+export type TrackingVehicleJobEvent = {
+  vehicle_id: string
+  job: TrackingVehicle['job']
+}
 
 export type ShareVehicleLocationPayload = { id: string }
 
@@ -2682,26 +2859,48 @@ export type FleetViolation = {
   status: ViolationStatus
 }
 
+/** A violation as the summary lists it, with names as they are now. */
+export type ViolationListItem = FleetViolation & {
+  driverName: string | null
+  vehiclePlate: string | null
+  /** Make and model. */
+  vehicleName: string | null
+  /** Nearest city hub, null when none is within 150 km. */
+  placeName: string | null
+}
+
+export type ViolationSeverityCounts = Record<ViolationSeverity, number>
+
 export type ViolationSubject = {
   /** Driver id on the drivers page, vehicle id on the vehicles page. */
   subjectId: string
+  /** Driver name, or vehicle make and model. */
+  name: string | null
+  /** Vehicle plate; null for drivers. */
+  plate: string | null
   total: number
   critical: number
+  bySeverity: ViolationSeverityCounts
+  /** Distinct vehicles among the subject's violations. */
+  vehiclesInvolved: number
   mostFrequent: ViolationType
   lastAt: string
   /** Use of the quota of the rule they last broke. */
-  quota: { ruleId: string, used: number, quota: number, period: ViolationQuotaPeriod, exceeded: boolean } | null
+  quota: { ruleId: string, ruleName: string, used: number, quota: number, period: ViolationQuotaPeriod, exceeded: boolean } | null
   repeatOffender: boolean
 }
 
 export type ViolationSummary = {
+  /** Every violation in the window, not just this page of items. */
   total: number
   criticalCount: number
   subjectsWithViolations: number
   repeatOffenders: number
   subjects: ViolationSubject[]
-  /** Newest first, at most 500. */
-  items: FleetViolation[]
+  /** One page, newest first. */
+  items: ViolationListItem[]
+  /** Items matching severity and search. */
+  itemsMeta: { total: number, page: number, limit: number, totalPages: number }
 }
 
 export type ViolationRuleListResponse = ServerResponse<ViolationRule[]>
@@ -2710,7 +2909,25 @@ export type ViolationSummaryResponse = ServerResponse<ViolationSummary>
 export type ViolationResponse = ServerResponse<FleetViolation>
 export type CreateViolationRulePayload = { data: ViolationRuleBody }
 export type UpdateViolationRulePayload = { id: string, data: Partial<ViolationRuleBody> }
-export type ViolationsQuery = { entity: ViolationRuleEntity, periodDays?: number }
+export type ViolationsQuery = {
+  /** Required unless vehicleId or driverId is given; without it both kinds count. */
+  entity?: ViolationRuleEntity
+  /** Ignored when from or to is given. Default 30. */
+  periodDays?: number
+  /** ISO, inclusive. Omitted while `to` is set: since the first violation. */
+  from?: string
+  /** ISO, exclusive. */
+  to?: string
+  vehicleId?: string
+  driverId?: string
+  /** Narrows items only. */
+  severity?: ViolationSeverity
+  /** Narrows items only: event id, rule, driver name or plate. */
+  search?: string
+  page?: number
+  /** At most 500. */
+  limit?: number
+}
 export type SetViolationStatusPayload = { id: string, status: ViolationStatus }
 
 // ─── Installer device verification ───────────────────────────────────────────

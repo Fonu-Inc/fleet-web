@@ -1,4 +1,9 @@
 import { ErrorBoundary } from "@truckmoov/reusables/components/ErrorBoundary";
+import { FeaturesLoadError } from "@truckmoov/reusables/components/feature/FeaturesLoadError";
+import NotFound from "@truckmoov/reusables/components/pages/NotFound";
+import {
+  useFeatures, useFeaturesLiveUpdates,
+} from "@truckmoov/reusables/hooks/useFeatures";
 import {
   Outlet, useLocation, useNavigation,
 } from "react-router";
@@ -13,6 +18,8 @@ import {
   matchNavEntry, resolveLabel,
 } from "@/features/dashboard/utils/sidebarNav";
 import { cn } from "@/lib/utils";
+import { PageLoader } from "@/shared/components/ui/PageLoader";
+import { featureKeysFor } from "@/shared/lib/featureRoutes";
 
 /**
  * The dashboard shell, mounted as a pathless layout route (see
@@ -32,6 +39,23 @@ export function DashboardLayout() {
   const { pathname } = useLocation();
   const navigating = useNavigation().state !== "idle";
   const entry = matchNavEntry(pathname);
+  useFeaturesLiveUpdates();
+  const {
+    features, isEnabled, isError: featuresFailed, isFetching: featuresFetching, refetch: refetchFeatures,
+  } = useFeatures();
+  const featureOff = !featureKeysFor(pathname).every(isEnabled);
+  const content = !features
+    ? featuresFailed
+      ? (
+          <FeaturesLoadError
+            onRetry={refetchFeatures}
+            retrying={featuresFetching}
+          />
+        )
+      : <PageLoader />
+    : featureOff
+      ? <NotFound />
+      : <OnboardingRouteGate><Outlet /></OnboardingRouteGate>;
 
   return (
     <div className="min-h-screen bg-background">
@@ -40,11 +64,12 @@ export function DashboardLayout() {
       <div
         role="presentation"
         className={cn(
-          "fixed inset-x-0 top-0 z-50 h-0.5 bg-primary transition-opacity duration-150 motion-reduce:transition-none",
-          navigating ? "animate-pulse opacity-100" : "opacity-0",
+          "fixed inset-x-0 top-0 z-50 h-0.5 origin-left bg-primary transition-opacity duration-200 motion-reduce:animate-none",
+          navigating ? "animate-nav-progress opacity-100" : "opacity-0",
         )}
       />
-      <ErrorBoundary><DashboardSidebar /></ErrorBoundary>
+      {/* The shell stays off paper, so a printed page (the P&L statement) is the page alone. */}
+      <div className="contents print:hidden"><ErrorBoundary><DashboardSidebar /></ErrorBoundary></div>
       <TableRowIcons />
       <div
         className={cn(
@@ -53,24 +78,28 @@ export function DashboardLayout() {
           // content column takes the full width. `md:` is the same 768px cutoff
           // useIsMobile flips on.
           collapsed ? "md:ml-20" : "md:ml-64",
+          "print:ml-0",
         )}
       >
-        <ErrorBoundary>
-          <DashboardHeader title={entry && !entry.manualTitle ? resolveLabel(
-            entry,
-            role,
-          ) : ""}
-          />
-        </ErrorBoundary>
+        <div className="contents print:hidden">
+          <ErrorBoundary>
+            <DashboardHeader title={entry && !entry.manualTitle ? resolveLabel(
+              entry,
+              role,
+            ) : ""}
+            />
+          </ErrorBoundary>
+        </div>
         <TrialBanner />
         <main className={cn(
           "min-w-0 flex-1 p-4 pb-24 md:p-6 md:pb-24", // bottom room so the floating support bubble never covers the last row
           entry?.fullWidth && "p-0 md:p-0",
+          "print:p-0",
         )}
         >
           {/* Keyed so a crash on one page doesn't follow you to the next. */}
           <ErrorBoundary key={pathname}>
-            <OnboardingRouteGate><Outlet /></OnboardingRouteGate>
+            {content}
           </ErrorBoundary>
         </main>
       </div>

@@ -28,6 +28,7 @@ export const organizationSettingsSchema = z.object({
     1,
     "Contact email is required.",
   ).email("Enter a valid email address."),
+  billingEmail: z.string().trim().email("Enter a valid email address.").or(z.literal("")),
   phoneNumber: z.string().trim(),
   address: z.string().trim(),
   logoUrl: z.string().url().or(z.literal("")),
@@ -47,6 +48,7 @@ export type OrganizationSettingsFormValues = z.infer<typeof organizationSettings
 export const EMPTY_ORGANIZATION_SETTINGS: OrganizationSettingsFormValues = {
   organizationName: "",
   contactEmail: "",
+  billingEmail: "",
   phoneNumber: "",
   address: "",
   logoUrl: "",
@@ -59,6 +61,7 @@ export function organizationSettingsToFormValues(settings?: OrgSettingsData): Or
   return {
     organizationName: settings?.branding?.organizationName ?? "",
     contactEmail: settings?.branding?.contactEmail ?? "",
+    billingEmail: settings?.branding?.billingEmail ?? "",
     phoneNumber: settings?.branding?.phoneNumber ?? "",
     address: settings?.branding?.address ?? "",
     logoUrl: settings?.branding?.logoUrl ?? "",
@@ -74,6 +77,7 @@ export function organizationSettingsToPayload(values: OrganizationSettingsFormVa
       branding: {
         organizationName: values.organizationName,
         contactEmail: values.contactEmail,
+        billingEmail: values.billingEmail || null,
         phoneNumber: values.phoneNumber,
         address: values.address,
         logoUrl: values.logoUrl,

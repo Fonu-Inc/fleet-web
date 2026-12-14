@@ -215,7 +215,7 @@ markup. Roles:
 
 | Role | Home | Sidebar flavor |
 |------|------|----------------|
-| `ENTERPRISE_ADMIN` | `/` | Overview, Jobs, My Vehicles, My Drivers, My Devices, Live Tracking, M2M IoT Bundles, Communications, Payouts & Invoicing, Reports, Analytics, Billing, Settings |
+| `ENTERPRISE_ADMIN` | `/` | Overview, Jobs, My Vehicles, My Drivers, My Devices, Live Tracking, M2M IoT Bundles, Reports, Analytics, Billing, Settings |
 | `AGGREGATOR_ADMIN` | `/aggregator` | Network Overview, Jobs, Fleet, Drivers |
 | `OWNER_OPERATOR` | `/` | Overview, My Vehicles, no Jobs or My Drivers (`/driver-insights`, their own Driver Insights, is routed but off the sidebar until the API serves daily driving history), My Devices, Live Tracking, M2M IoT Bundles, Reports, Analytics, Billing, Settings |
 | `OPERATIONS_MANAGER` | see config | Operations subset |
@@ -242,6 +242,10 @@ each subject has a `history`.
 `/devices` has two tabs (`devicesNav.ts`): **Devices** (`/devices`, the tracker list) and
 **Device Requests** (`/devices/requests`, KPIs + the "My Device Requests" table, and the
 Request Device button in its heading). A request link is `/devices/requests?request=<id>`.
+Requests show the design's five stages (Under Review, Schedule Installation, Installation
+In Progress, Rejected, Cancelled); `STATUS_STAGE` in `DeviceRequestsTracker.tsx` maps every
+backend status onto one, and completed requests leave the list (their devices are in the
+Devices tab). There is no payment step: the subscription covers every device.
 Aggregator admins have no device list: the Devices tab is `hiddenFor` them and `/devices`
 redirects them to `/devices/requests`.
 
@@ -376,7 +380,7 @@ chunk loads.
   supervisor tree, `/help`, the architecture docs, detail pages — stay
   open, same as before. Settings tabs are guarded a second time by their
   own `hasPermissions` list.
-- **Admin app.** Every route shares the four `ADMIN_ROLES`, so a single
+- **Admin app.** Every route shares the six `ADMIN_ROLES`, so a single
   `withGuard(ADMIN_ROLES, DashboardLayout)` at the shell covers the whole
   tree; the settings layout gets the same wrapper.
 
@@ -386,11 +390,12 @@ chunk loads.
 | App | Roles |
 |---|---|
 | admin | SUPER_ADMIN (9), SYSTEM_ADMIN (10), PLATFORM_ADMIN (4), GOVERNANCE_OFFICER (11) |
+| admin, back-office (scoped view) | ORDER_MANAGER, CUSTOMER_SUPPORT_PARTNER |
 | installer | INSTALLER (12), DEVICE_PARTNER (13) |
 | main, top role per org type | ENTERPRISE_ADMIN (1), AGGREGATOR_ADMIN (2), OWNER_OPERATOR (3) |
-| main, sub-roles under ENTERPRISE_ADMIN | OPERATIONS_MANAGER (6), DISPATCHER (7), FINANCE_VIEWER (8) |
+| main, sub-roles under ENTERPRISE_ADMIN (OWNER_OPERATOR: all but DISPATCHER) | OPERATIONS_MANAGER (6), DISPATCHER (7), FINANCE_VIEWER (8) |
 
-Only ENTERPRISE_ADMIN invites and manages the sub-roles (`/settings/users`).
+ENTERPRISE_ADMIN and OWNER_OPERATOR (behind the `invites_owner_operator` flag) invite and manage the sub-roles (`/settings/users`); OWNER_OPERATOR cannot invite a DISPATCHER.
 
 `AuthGuard` still only checks for a session — role gating is the wrapper's
 job. `/not-authorized` is reached three ways now: `getPostLoginRedirectPath`
@@ -532,7 +537,9 @@ For a `page` + `limit` endpoint, use `useServerPagination`
 (`packages/reusables/src/hooks/useServerPagination.ts`). Pass the filters as its
 argument and it returns to page 1 when one changes, in the same render, so the
 stale page is never requested. Keep `page`/`limit` out of any export payload — an
-export takes every matching row. `keepPreviousData` stops the skeleton flashing
+export takes every matching row. Without a server export endpoint, give
+`ExportButton` a `loadRows` that walks every page (`getAllJobs`, `getAllDrivers`)
+instead of passing the visible page as `rows`. `keepPreviousData` stops the skeleton flashing
 between pages:
 
 ```tsx

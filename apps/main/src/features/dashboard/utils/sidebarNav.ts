@@ -10,6 +10,7 @@ import {
   Inbox,
   LayoutDashboard,
   Leaf,
+  Lightbulb,
   LineChart,
   MapPin,
   Package,
@@ -123,6 +124,12 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
     ],
   },
 
+  {
+    // The owner's own driving across their vehicles: one person, so no driver list or ranking.
+    label: "Driver Insights", href: "/driver-insights", icon: Lightbulb, manualTitle: true,
+    hasPermission: ["OWNER_OPERATOR"],
+  },
+
   // ─── Drivers ───────────────────────────────────────────────────
   {
     label: "Drivers", href: "/drivers", icon: Users, manualTitle: true,
@@ -180,7 +187,7 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
     ],
   },
   {
-    label: "M2M IoT Bundles", href: "/data-bundles", icon: Database,
+    label: "M2M IoT Bundles", href: "/data-bundles", icon: Database, manualTitle: true,
     hasPermission: [
       "ENTERPRISE_ADMIN",
       "AGGREGATOR_ADMIN",
@@ -233,9 +240,6 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
   {
     label: "Payouts & Invoicing", href: "/waybill-invoices", icon: Receipt,
     hasPermission: ["AGGREGATOR_ADMIN"],
-  },
-  {
-    label: "Wallet & Billing", href: "/wallet", icon: CreditCard, hasPermission: ["FINANCE_VIEWER"],
   },
 
   // ─── Reports & analytics ───────────────────────────────────────

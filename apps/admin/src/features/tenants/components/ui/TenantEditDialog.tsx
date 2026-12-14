@@ -35,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
+import { useAccountTypes } from "@/shared/hooks/useAccountTypes";
 
 const organizationRoleOptions = [
   {
@@ -125,6 +126,7 @@ export function TenantEditDialog({
   isSubscriptionPlansLoading = false,
 }: Props) {
   const updateTenantMutation = useUpdateTenant();
+  const { visible } = useAccountTypes();
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -305,7 +307,10 @@ export function TenantEditDialog({
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      {organizationRoleOptions.map(option => (
+                      {visible(
+                        organizationRoleOptions,
+                        field.value,
+                      ).map(option => (
                         <SelectItem
                           key={option.value}
                           value={option.value}

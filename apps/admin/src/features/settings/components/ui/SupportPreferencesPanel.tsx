@@ -6,7 +6,9 @@ import {
   useUpdateSystemSettings,
 } from "@truckmoov/api/auth";
 import {
-  Mail, Save,
+  ExternalLink,
+  Mail,
+  Save,
 } from "lucide-react";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
@@ -100,7 +102,20 @@ export function SupportPreferencesPanel() {
           <Mail className="h-5 w-5 text-primary" />
           Support Preferences
         </h3>
-        <p className="text-sm text-muted-foreground">How tenants reach platform support and how quickly you respond.</p>
+        <p className="text-sm text-muted-foreground">
+          How tenants reach platform support and how quickly you respond. Shown in the
+          {" "}
+          <a
+            href="https://truckmoov.com/#support"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 font-medium text-primary underline-offset-2 hover:underline"
+          >
+            landing page support section
+            <ExternalLink className="h-3 w-3" />
+          </a>
+          .
+        </p>
       </div>
       <div className="p-6 pt-0 space-y-4">
         <Form {...form}>

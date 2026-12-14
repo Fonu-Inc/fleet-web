@@ -125,7 +125,7 @@ export function MessagePreview({
     )
     .replace(
       "{phone}",
-      "+27 82 123 4567",
+      "+234 801 234 5678",
     );
 
   // SMS segment calculation (160 chars for GSM-7, 70 for Unicode)

@@ -1,16 +1,18 @@
 import type { Vehicle as FleetApiVehicle } from "@truckmoov/api/fleet";
 import type { VehiclesFilterValue } from "@/features/fleet/components/ui/VehiclesFilterDialog";
-import type { Vehicle } from "@/types";
+import type { VehicleFormValues } from "@/features/fleet/utils/vehicleForm";
+import {
+  keepPreviousData, useQuery,
+} from "@tanstack/react-query";
 import {
   exportVehicles,
-
+  getVehiclesQueryOptions,
   useCreateVehicle,
-  useDeleteVehicle,
   useFleetGroups,
   useUpdateVehicle,
-  useVehicles,
   useVehiclesSummary,
 } from "@truckmoov/api/fleet";
+import { useFeature } from "@truckmoov/reusables/hooks/useFeatures";
 import {
   Download,
   Edit,
@@ -21,7 +23,7 @@ import {
   Search,
   Shield,
   SlidersHorizontal,
-  Trash2,
+  TriangleAlert,
   Truck,
   Upload,
   Wrench,
@@ -43,6 +45,9 @@ import {
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/shadcn/dialog";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -57,20 +62,22 @@ import {
   SelectValue,
 } from "@/components/shadcn/select";
 import { Skeleton } from "@/components/shadcn/skeleton";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { useAuthStore } from "@/features/auth/stores/authStore";
 import { BulkUploadDialog } from "@/features/fleet/components/ui/BulkUploadDialog";
 import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager";
 import { GeofenceManagementDialog } from "@/features/fleet/components/ui/GeofenceManagementDialog";
-import { VehicleDetailsSheet } from "@/features/fleet/components/ui/VehicleDetailsSheet";
+import { VehicleDetailsDialog } from "@/features/fleet/components/ui/vehicle-details/VehicleDetailsDialog";
 import { VehicleFormDialog } from "@/features/fleet/components/ui/VehicleFormDialog";
 import {
   buildDefaultVehiclesFilterValue,
   countActiveVehicleFilters,
 } from "@/features/fleet/components/ui/vehiclesFilter";
 import { VehiclesFilterDialog } from "@/features/fleet/components/ui/VehiclesFilterDialog";
-import { useClientPage } from "@/features/fleet/utils/useClientPage";
+import { getFleetTabsForRole } from "@/features/fleet/utils/fleetNav";
+import { FLEET_PAGE_SIZE } from "@/features/fleet/utils/useClientPage";
 import {
-  toVehicleFormValue, toVehicleUpdate,
+  toVehicleCreate, toVehicleFormValue, toVehicleUpdate,
 } from "@/features/fleet/utils/vehicleForm";
 import { useRequireSubscription } from "@/hooks/useRequireSubscription";
 import { cn } from "@/lib/utils";
@@ -104,6 +111,12 @@ export default function VehiclesPage() {
   const { requireSubscription } = useRequireSubscription();
   // ponytail: single-role check inline; extract to a helper if a third role or fourth page needs it
   const role = useAuthStore(s => s.user?.role);
+  // The Fuel column goes wherever the Fuel tab does (customer accounts).
+  const fuelOn = useFeature("fuel");
+  const showFuel = getFleetTabsForRole(
+    role,
+    useIsOwnerOperatorAccount(),
+  ).some(t => t.to === "/fleet/fuel") && fuelOn;
   const isAggregatorAdmin = role === "AGGREGATOR_ADMIN";
   const navigate = useNavigate();
   const [
@@ -152,10 +165,6 @@ export default function VehiclesPage() {
     setIsGeofenceDialogOpen,
   ] = useState(false);
   const [
-    deleteConfirmId,
-    setDeleteConfirmId,
-  ] = useState<string | null>(null);
-  const [
     isExporting,
     setIsExporting,
   ] = useState(false);
@@ -193,9 +202,29 @@ export default function VehiclesPage() {
     yearTo: filterValue.yearEnabled && yearTo > 0 ? yearTo : undefined,
   };
 
+  const filterKey = JSON.stringify(vehicleQueryParams);
+  const [
+    pageState,
+    setPageState,
+  ] = useState({
+    page: 1, filterKey,
+  });
+  // A filter change goes back to the first page.
+  const page = pageState.filterKey === filterKey ? pageState.page : 1;
+  const setPage = (next: number) => setPageState({
+    page: next, filterKey,
+  });
   const {
     data: vehiclesResp, isLoading,
-  } = useVehicles({ params: vehicleQueryParams });
+  } = useQuery({
+    ...getVehiclesQueryOptions({
+      params: {
+        ...vehicleQueryParams, page, limit: FLEET_PAGE_SIZE,
+      },
+    }),
+    placeholderData: keepPreviousData,
+  });
+  const matchingTotal = vehiclesResp?.meta?.total ?? 0;
   const {
     data: vehiclesSummaryResp, isLoading: summaryLoading,
   } = useVehiclesSummary();
@@ -215,34 +244,17 @@ export default function VehiclesPage() {
   const whenUnderLimit = (open: () => void) => () => (atVehicleLimit ? setLimitReachedOpen(true) : open());
   const createVehicleMutation = useCreateVehicle();
   const updateVehicleMutation = useUpdateVehicle();
-  const deleteVehicleMutation = useDeleteVehicle();
 
   const vehicles = vehiclesResp?.data ?? [];
 
-  const selectedVehicleFormValue = useMemo<Vehicle | null>(
+  const selectedVehicleFormValue = useMemo<VehicleFormValues | null>(
     () => (selectedVehicle ? toVehicleFormValue(selectedVehicle) : null),
     [selectedVehicle],
   );
 
-  const filteredVehicles = vehicles;
-  const vehiclePage = useClientPage(filteredVehicles);
-
-  const handleAddVehicle = async (newVehicle: Partial<Vehicle>) => {
+  const handleAddVehicle = async (newVehicle: VehicleFormValues) => {
     try {
-      await createVehicleMutation.mutateAsync({
-        data: {
-          plateNumber: newVehicle.plateNumber!,
-          registrationNumber: newVehicle.registrationNumber!,
-          vin: newVehicle.vin!,
-          make: newVehicle.make!,
-          model: newVehicle.model!,
-          year: newVehicle.year!,
-          type: newVehicle.type!,
-          capacity: newVehicle.capacity,
-          capacityUnit: newVehicle.capacityUnit,
-          status: "active",
-        },
-      });
+      await createVehicleMutation.mutateAsync({ data: toVehicleCreate(newVehicle) });
       toast.success("Vehicle added");
       setIsAddDialogOpen(false);
     }
@@ -263,13 +275,16 @@ export default function VehiclesPage() {
     }
   };
 
-  const handleEditVehicle = async (updatedVehicle: Partial<Vehicle>) => {
+  const handleEditVehicle = async (updatedVehicle: VehicleFormValues) => {
     if (!selectedVehicle)
       return;
     try {
       await updateVehicleMutation.mutateAsync({
         id: selectedVehicle.id,
-        data: toVehicleUpdate(updatedVehicle),
+        data: toVehicleUpdate(
+          updatedVehicle,
+          selectedVehicle,
+        ),
       });
       toast.success("Vehicle updated");
       setIsEditDialogOpen(false);
@@ -280,31 +295,12 @@ export default function VehiclesPage() {
     }
   };
 
-  const handleDeleteVehicle = async (vehicleId: string) => {
-    try {
-      await deleteVehicleMutation.mutateAsync({ id: vehicleId });
-      toast.success("Vehicle deleted");
-      setDeleteConfirmId(null);
-    }
-    catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to delete vehicle");
-    }
-  };
-
-  const localStatusCounts = {
-    all: vehicles.length,
-    active: vehicles.filter(v => v.status === "active").length,
-    inactive: vehicles.filter(v => v.status === "inactive").length,
-    maintenance: vehicles.filter(v => v.status === "maintenance").length,
-    decommissioned: vehicles.filter(v => v.status === "decommissioned").length,
-  };
-
   const statusCounts = {
-    all: vehiclesSummaryResp?.data?.total ?? localStatusCounts.all,
-    active: vehiclesSummaryResp?.data?.active ?? localStatusCounts.active,
-    inactive: vehiclesSummaryResp?.data?.inactive ?? localStatusCounts.inactive,
-    maintenance: vehiclesSummaryResp?.data?.maintenance ?? localStatusCounts.maintenance,
-    decommissioned: vehiclesSummaryResp?.data?.decommissioned ?? localStatusCounts.decommissioned,
+    all: vehiclesSummaryResp?.data?.total ?? 0,
+    active: vehiclesSummaryResp?.data?.active ?? 0,
+    inactive: vehiclesSummaryResp?.data?.inactive ?? 0,
+    maintenance: vehiclesSummaryResp?.data?.maintenance ?? 0,
+    decommissioned: vehiclesSummaryResp?.data?.decommissioned ?? 0,
   };
 
   const handleExportVehicles = async () => {
@@ -338,7 +334,7 @@ export default function VehiclesPage() {
   const hasActiveFilters = !!debouncedSearch || activeFilterCount > 0;
 
   const tileClass = "rounded-2xl surface-sleek text-card-foreground";
-  const statusLabel = (status: string) => (status === "maintenance" ? "In maintenance" : status);
+  const statusLabel = (status: string) => (status === "maintenance" ? "In maintenance" : status.charAt(0).toUpperCase() + status.slice(1));
 
   return (
     <>
@@ -375,6 +371,9 @@ export default function VehiclesPage() {
                   {kpiPending
                     ? <Skeleton className="mt-1 h-7 w-12" />
                     : <p className="text-xl font-bold mt-1 truncate">{statusCounts.all}</p>}
+                  {!kpiPending && statusCounts.decommissioned > 0 && (
+                    <p className="text-xs text-muted-foreground">{`incl. ${statusCounts.decommissioned} decommissioned`}</p>
+                  )}
                 </div>
               </div>
             </div>
@@ -433,9 +432,13 @@ export default function VehiclesPage() {
                 <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
                   <Truck className="h-5 w-5 text-primary" />
                   Vehicles
-                  {isLoading ? <Skeleton className="h-4 w-8" /> : ` (${filteredVehicles.length})`}
+                  {isLoading ? <Skeleton className="h-4 w-8" /> : ` (${matchingTotal})`}
                 </h3>
-                <p className="text-sm text-muted-foreground mt-1">All vehicles in your fleet: registration, assigned driver, and operational status at a glance.</p>
+                <p className="text-sm text-muted-foreground mt-1">
+                  {role === "OWNER_OPERATOR"
+                    ? "All your vehicles, with registration and status at a glance."
+                    : "All vehicles in your fleet: registration, assigned driver, and operational status at a glance."}
+                </p>
               </div>
               <Button
                 variant="outline"
@@ -514,7 +517,7 @@ export default function VehiclesPage() {
                     <th className="pb-3 pr-6 font-medium">Type</th>
                     <th className="pb-3 pr-6 font-medium">Year</th>
                     <th className="pb-3 pr-6 font-medium">Status</th>
-                    <th className="pb-3 pr-6 font-medium">Fuel</th>
+                    {showFuel && <th className="pb-3 pr-6 font-medium">Fuel</th>}
                     <th className="pb-3 pr-6 font-medium">Fleet</th>
                     <th className="pb-3 pr-6 font-medium">Date Added</th>
                     <th className="pb-3 font-medium text-right">Actions</th>
@@ -525,25 +528,25 @@ export default function VehiclesPage() {
                     ? LOADING_ROWS.map(key => (
                         <tr key={key}>
                           <td
-                            colSpan={10}
+                            colSpan={showFuel ? 10 : 9}
                             className="py-4"
                           >
                             <Skeleton className="h-4 w-full" />
                           </td>
                         </tr>
                       ))
-                    : filteredVehicles.length === 0
+                    : vehicles.length === 0
                       ? (
                           <tr>
                             <td
-                              colSpan={10}
+                              colSpan={showFuel ? 10 : 9}
                               className="py-8 text-center text-muted-foreground"
                             >
                               {hasActiveFilters ? "No vehicles match your search or filters." : "No vehicles have been added yet."}
                             </td>
                           </tr>
                         )
-                      : vehiclePage.pageRows.map((vehicle) => {
+                      : vehicles.map((vehicle) => {
                           const pct = vehicle.fuelLevelPercent;
                           return (
                             <tr
@@ -575,24 +578,26 @@ export default function VehiclesPage() {
                                   {statusLabel(vehicle.status)}
                                 </span>
                               </td>
-                              <td className="py-4 pr-6">
-                                {pct === null || pct === undefined
-                                  ? <span className="text-[11px] text-muted-foreground">-</span>
-                                  : (
-                                      <div className="flex items-center gap-2">
-                                        <div className="h-2 w-14 rounded-full bg-secondary">
-                                          <div
-                                            className={cn(
-                                              "h-full rounded-full",
-                                              pct > 50 ? "bg-success" : pct > 25 ? "bg-warning" : "bg-destructive",
-                                            )}
-                                            style={{ width: `${pct}%` }}
-                                          />
+                              {showFuel && (
+                                <td className="py-4 pr-6">
+                                  {pct === null || pct === undefined
+                                    ? <span className="text-[11px] text-muted-foreground">-</span>
+                                    : (
+                                        <div className="flex items-center gap-2">
+                                          <div className="h-2 w-14 rounded-full bg-secondary">
+                                            <div
+                                              className={cn(
+                                                "h-full rounded-full",
+                                                pct > 50 ? "bg-success" : pct > 25 ? "bg-warning" : "bg-destructive",
+                                              )}
+                                              style={{ width: `${pct}%` }}
+                                            />
+                                          </div>
+                                          <span className="text-[11px] text-muted-foreground">{`${pct}%`}</span>
                                         </div>
-                                        <span className="text-[11px] text-muted-foreground">{`${pct}%`}</span>
-                                      </div>
-                                    )}
-                              </td>
+                                      )}
+                                </td>
+                              )}
                               <td className="py-4 pr-6">
                                 <span className="text-sm text-foreground">{fleetNameByVehicle.get(vehicle.id) ?? "-"}</span>
                               </td>
@@ -630,13 +635,6 @@ export default function VehiclesPage() {
                                           <Edit className="mr-2 h-4 w-4" />
                                           Edit
                                         </DropdownMenuItem>
-                                        <DropdownMenuItem
-                                          className="text-destructive focus:text-destructive"
-                                          onClick={() => setDeleteConfirmId(vehicle.id)}
-                                        >
-                                          <Trash2 className="mr-2 h-4 w-4" />
-                                          Delete
-                                        </DropdownMenuItem>
                                       </>
                                     )}
                                   </DropdownMenuContent>
@@ -649,10 +647,10 @@ export default function VehiclesPage() {
               </table>
             </div>
             <FleetTablePager
-              page={vehiclePage.page}
-              pageSize={vehiclePage.pageSize}
-              total={vehiclePage.total}
-              onPageChange={vehiclePage.setPage}
+              page={page}
+              pageSize={FLEET_PAGE_SIZE}
+              total={matchingTotal}
+              onPageChange={setPage}
             />
           </div>
         </div>
@@ -675,11 +673,10 @@ export default function VehiclesPage() {
         isSubmitting={updateVehicleMutation.isPending}
       />
 
-      <VehicleDetailsSheet
+      <VehicleDetailsDialog
         open={isDetailsOpen}
         onOpenChange={setIsDetailsOpen}
         vehicle={selectedVehicle}
-        driverName={selectedVehicle?.assignedDriverName ?? null}
       />
 
       <BulkUploadDialog
@@ -687,17 +684,36 @@ export default function VehiclesPage() {
         onOpenChange={setIsBulkUploadOpen}
       />
 
+      {/* Owner-Operators can't upgrade in place: past the cap they onboard as Enterprise (the design's own dialog). */}
+      <Dialog
+        open={limitReachedOpen && role === "OWNER_OPERATOR"}
+        onOpenChange={setLimitReachedOpen}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <TriangleAlert className="h-4 w-4 text-warning" />
+              Vehicle limit reached
+            </DialogTitle>
+            <DialogDescription>
+              {`Your Owner-Operator plan allows ${allowance?.limit} active vehicles and all ${allowance?.limit} are active. To run more than ${allowance?.limit} active vehicles, you will need to onboard as an Enterprise customer.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="pt-2">
+            <Button onClick={() => setLimitReachedOpen(false)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <AlertDialog
-        open={limitReachedOpen}
+        open={limitReachedOpen && role !== "OWNER_OPERATOR"}
         onOpenChange={setLimitReachedOpen}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Vehicle limit reached</AlertDialogTitle>
             <AlertDialogDescription>
-              {role === "OWNER_OPERATOR"
-                ? `Owner Operator / Individual accounts can have a maximum of ${allowance?.limit ?? 10} vehicles. Upgrade to an Enterprise Customer account to add more than ${allowance?.limit ?? 10} vehicles.`
-                : `Your plan allows ${allowance?.limit ?? 0} active vehicles and all of them are in use. Upgrade your plan to add more.`}
+              {`Your plan allows ${allowance?.limit ?? 0} active vehicles and all of them are in use. Upgrade your plan to add more.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -718,35 +734,6 @@ export default function VehiclesPage() {
         onOpenChange={setIsGeofenceDialogOpen}
       />
 
-      <AlertDialog
-        open={!!deleteConfirmId}
-        onOpenChange={o => !o && setDeleteConfirmId(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete vehicle?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This action cannot be undone. This will permanently remove the vehicle from your fleet.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteVehicleMutation.isPending}>Cancel</AlertDialogCancel>
-            <Button
-              type="button"
-              loading={deleteVehicleMutation.isPending}
-              disabled={deleteVehicleMutation.isPending}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={async () => {
-                if (deleteConfirmId) {
-                  await handleDeleteVehicle(deleteConfirmId);
-                }
-              }}
-            >
-              Delete
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   );
 }

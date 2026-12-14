@@ -20,6 +20,7 @@ import type {
 import type { ApplicantCustomerType } from "@truckmoov/app-core/apply/applyTypes";
 import type { AddressVerification } from "@/features/apply/utils/addressVerification";
 
+import { CITIES_BY_STATE } from "@truckmoov/api/auth";
 import { MAX_DOCUMENT_BYTES } from "@truckmoov/app-core/apply/applyTypes";
 
 import * as z from "zod";
@@ -28,6 +29,7 @@ import {
   ADDRESS_NOT_SELECTED,
   isAddressVerified,
   MAX_ADDRESS_LENGTH,
+  savedAddressVerification,
 } from "@/features/apply/utils/addressVerification";
 
 export const IDENTIFICATION_TYPES = [
@@ -39,6 +41,9 @@ export const IDENTIFICATION_TYPES = [
   },
   {
     value: "passport", label: "International passport",
+  },
+  {
+    value: "voters_card", label: "Permanent Voter's Card",
   },
 ] as const;
 
@@ -128,6 +133,34 @@ function refineAddressVerified(
 
 const NG_PHONE = /^(?:\+234|234|0)[789][01]\d{8}$/;
 
+/** A town or area: listed or typed, so any place name. */
+function townField(required: string) {
+  return z.string().trim().min(
+    2,
+    required,
+  ).max(
+    80,
+    "City or town is too long.",
+  ).refine(
+    v => /\p{L}/u.test(v),
+    "City or town must contain letters.",
+  );
+}
+
+/** An LGA left blank is checked by its own field rule; a filled one must belong to the state. */
+function refineLga(values: {
+  state?: string;
+  lga?: string;
+}, ctx: z.RefinementCtx) {
+  if (values.lga && !(CITIES_BY_STATE[values.state ?? ""] ?? []).includes(values.lga)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["lga"],
+      message: "Select an LGA of the chosen state.",
+    });
+  }
+}
+
 const phoneField = z
   .string()
   .trim()
@@ -211,10 +244,9 @@ const businessDetailsBase = z.object({
     "Address must contain letters.",
   ),
   addressVerification: addressVerificationField,
-  city: z.string().trim().min(
-    2,
-    "Enter your city.",
-  ),
+  /** Enterprise only: the owner-operator form has no LGA. */
+  lga: z.string().trim().default(""),
+  city: townField("Enter your city or town."),
   state: stateField,
   /**
    * Optional server-side, but automated approval cannot run without them (TRU-FE-11):
@@ -226,6 +258,7 @@ const businessDetailsBase = z.object({
     "nin",
     "drivers_licence",
     "passport",
+    "voters_card",
     "",
   ]).default(""),
   identificationNumber: z.string().trim().default(""),
@@ -251,8 +284,18 @@ export type BusinessDetailsValues = z.infer<typeof businessDetailsBase>;
  */
 export function businessDetailsSchemaFor(customerType: "enterprise" | "owner_operator") {
   if (customerType === "enterprise") {
-    return businessDetailsBase.extend({ contactName: personNameField }).superRefine((values, ctx) => {
+    return businessDetailsBase.extend({
+      contactName: personNameField,
+      lga: z.string().trim().min(
+        1,
+        "Select your LGA.",
+      ),
+    }).superRefine((values, ctx) => {
       refineAddressVerified(
+        values,
+        ctx,
+      );
+      refineLga(
         values,
         ctx,
       );
@@ -262,7 +305,9 @@ export function businessDetailsSchemaFor(customerType: "enterprise" | "owner_ope
       );
     });
   }
+  // An owner operator's organisation is named after them: see detailsToPayload.
   return businessDetailsBase.extend({
+    organizationName: z.string().trim().default(""),
     firstName: nameWordField,
     middleName: optionalNameField,
     lastName: nameWordField,
@@ -316,6 +361,7 @@ export const EMPTY_BUSINESS_DETAILS: BusinessDetailsValues = {
   lastName: "",
   streetAddress: "",
   addressVerification: null,
+  lga: "",
   city: "",
   state: "",
   rcNumber: "",
@@ -341,14 +387,23 @@ export function detailsToPayload(
   return {
     applicantType: customerType,
     returningCustomer,
-    organizationName: values.organizationName.trim(),
+    organizationName: enterprise
+      ? values.organizationName.trim()
+      : toContactFullName(
+          values,
+          customerType,
+        ),
     businessEmail: values.businessEmail.trim(),
     organizationPhone: normalizePhone(values.phoneNumber),
     contactFullName: toContactFullName(
       values,
       customerType,
     ),
+    contactFirstName: enterprise ? undefined : values.firstName.trim(),
+    contactMiddleName: enterprise ? undefined : optional(values.middleName),
+    contactLastName: enterprise ? undefined : values.lastName.trim(),
     streetAddress: values.streetAddress.trim(),
+    lga: enterprise ? optional(values.lga) : undefined,
     city: values.city.trim(),
     state: values.state,
     m2mPlanCode: optional(m2mPlanCode),
@@ -370,15 +425,19 @@ export function applicationToDetails(app: OnboardingApplication): BusinessDetail
     businessEmail: app.organization.businessEmail,
     phoneNumber: app.organization.organizationPhone,
     contactName: app.contact.fullName,
-    firstName: parts[0] ?? "",
-    middleName: parts.slice(
-      1,
-      -1,
-    ).join(" "),
-    lastName: parts.length > 1 ? parts[parts.length - 1] : "",
+    firstName: app.contact.firstName ?? parts[0] ?? "",
+    middleName: app.contact.firstName
+      ? app.contact.middleName ?? ""
+      : parts.slice(
+          1,
+          -1,
+        ).join(" "),
+    lastName: app.contact.lastName ?? (parts.length > 1 ? parts[parts.length - 1] : ""),
     streetAddress: app.organization.streetAddress,
-    // A saved address was typed before lookups existed or elsewhere: it is verified again.
-    addressVerification: null,
+    // Saved addresses were checked before saving: going back or reloading must not ask again.
+    addressVerification: savedAddressVerification(app.organization.streetAddress),
+    // Before the LGA had its own field, the city held it.
+    lga: app.organization.lga ?? ((CITIES_BY_STATE[app.organization.state] ?? []).includes(app.organization.city) ? app.organization.city : ""),
     city: app.organization.city,
     state: app.organization.state as BusinessDetailsValues["state"],
     rcNumber: app.registry.rcNumber ?? "",
@@ -399,6 +458,7 @@ export const SERVER_FIELD_TO_FORM_FIELD: Record<string, keyof BusinessDetailsVal
   organizationPhone: "phoneNumber",
   contactFullName: "contactName",
   streetAddress: "streetAddress",
+  lga: "lga",
   city: "city",
   state: "state",
   rcNumber: "rcNumber",
@@ -415,7 +475,12 @@ export const CLAIM_TYPE_LABELS: Record<string, string> = {
   tax_identification_number: "Tax Identification Number",
   identification_number: "ID number",
   document_hash: "one of your uploaded files",
+  organization_name: "company name",
 };
+
+export const DUPLICATE_COMPANY_NAME_MESSAGE = "A company with this name already has an account or application. Contact support if this is your business.";
+
+export const DUPLICATE_PERSON_NAME_MESSAGE = "An account with this name already exists.";
 
 export function describeClaims(claimTypes?: string[]) {
   const labels = (claimTypes ?? []).map(type => CLAIM_TYPE_LABELS[type] ?? type);
@@ -426,7 +491,7 @@ export function describeClaims(claimTypes?: string[]) {
 
 /** The full name the server stores, derived from whichever branch is in use. */
 export function toContactFullName(
-  values: BusinessDetailsValues,
+  values: Pick<BusinessDetailsValues, "contactName" | "firstName" | "middleName" | "lastName">,
   customerType: "enterprise" | "owner_operator",
 ) {
   if (customerType === "enterprise")
@@ -453,11 +518,71 @@ export const verifyCodeSchema = z.object({
 
 export type VerifyCodeValues = z.infer<typeof verifyCodeSchema>;
 
+const MAX_ODOMETER_KM = 10_000_000;
+
+/** "84,500", "84 500 km" -> 84500. Null unless whole kilometres. */
+export function parseOdometer(value: string): number | null {
+  const digits = value.trim().replace(
+    /\s*(?:km|kms|kilometres?|kilometers?)\.?$/i,
+    "",
+  ).replace(
+    /[,\s]/g,
+    "",
+  );
+  if (!/^\d+$/.test(digits))
+    return null;
+  const km = Number(digits);
+  return km <= MAX_ODOMETER_KM ? km : null;
+}
+
+/** "2.8", "2.8 L", "2,800cc", "2800" -> "2.8L", the litres form the server documents. Null when unreadable. */
+export function parseEngineCapacity(value: string): string | null {
+  const text = value.trim().toLowerCase().replace(
+    /\s+/g,
+    "",
+  ).replace(
+    /,(?=\d{3}(?!\d))/g,
+    "",
+  ).replace(
+    ",",
+    ".",
+  );
+  const match = /^(\d+(?:\.\d+)?)(l|litres?|liters?|cc|cm3)?$/.exec(text);
+  if (!match)
+    return null;
+  const amount = Number(match[1]);
+  // A bare number of 50 or more is cc; nothing on the road has a 50-litre engine.
+  const cc = match[2] ? match[2] === "cc" || match[2] === "cm3" : amount >= 50;
+  const litres = cc ? amount / 1000 : amount;
+  if (litres < 0.05 || litres > 30)
+    return null;
+  return `${Number(litres.toFixed(3))}L`;
+}
+
+function collapseSpaces(value: string) {
+  return value.replace(
+    /\s+/g,
+    " ",
+  ).trim();
+}
+
+const maxYear = () => new Date().getFullYear() + 1;
+
+function optionalText(max: number, label: string) {
+  return z.string().trim().max(
+    max,
+    `${label} can be at most ${max} characters.`,
+  ).optional();
+}
+
 export const vehicleSchema = z
   .object({
     registrationNumber: z.string().trim().min(
       1,
       "Registration number is required.",
+    ).refine(
+      value => !value || (collapseSpaces(value).length >= 4 && collapseSpaces(value).length <= 20 && /^[a-z0-9][a-z0-9 -]*$/i.test(value)),
+      "Use 4 to 20 letters, digits, spaces or hyphens, e.g. LAG-123-AB.",
     ),
     vehicleType: z.string().min(
       1,
@@ -466,22 +591,40 @@ export const vehicleSchema = z
     make: z.string().trim().min(
       1,
       "Vehicle make is required.",
+    ).max(
+      80,
+      "Vehicle make can be at most 80 characters.",
     ),
     model: z.string().trim().min(
       1,
       "Vehicle model is required.",
+    ).max(
+      80,
+      "Vehicle model can be at most 80 characters.",
     ),
     year: z.string().trim().refine(
-      value => !value || (/^\d{4}$/.test(value) && Number(value) >= 1950),
-      "Four digits, 1950 or later.",
+      value => !value || (/^\d{4}$/.test(value) && Number(value) >= 1950 && Number(value) <= maxYear()),
+      () => ({ message: `Enter a year from 1950 to ${maxYear()}, e.g. 2021.` }),
     ).optional(),
-    engineNumber: z.string().trim().optional(),
-    chassisNumber: z.string().trim().optional(),
-    color: z.string().trim().optional(),
-    engineCapacity: z.string().trim().optional(),
+    engineNumber: optionalText(
+      64,
+      "Engine number",
+    ),
+    chassisNumber: optionalText(
+      64,
+      "Chassis number",
+    ),
+    color: optionalText(
+      40,
+      "Colour",
+    ),
+    engineCapacity: z.string().trim().refine(
+      value => !value || parseEngineCapacity(value) !== null,
+      "Enter litres (e.g. 2.8) or cc (e.g. 2800cc).",
+    ).optional(),
     odometer: z.string().trim().refine(
-      value => !value || /^\d+$/.test(value),
-      "Whole kilometres only.",
+      value => !value || parseOdometer(value) !== null,
+      "Enter whole kilometres, e.g. 84500.",
     ).optional(),
     purchaseType: z.string().optional(),
     otherPurchaseType: z.string().trim().optional(),
@@ -499,16 +642,16 @@ export type VehicleValues = z.infer<typeof vehicleSchema>;
 export function vehicleToPayload(values: VehicleValues): OnboardingVehicleInput {
   const optional = (value?: string) => value?.trim() || undefined;
   return {
-    registrationNumber: values.registrationNumber.trim(),
+    registrationNumber: collapseSpaces(values.registrationNumber).toUpperCase(),
     vehicleType: values.vehicleType as OnboardingVehicleInput["vehicleType"],
     make: values.make.trim(),
     model: values.model.trim(),
     year: values.year ? Number(values.year) : undefined,
-    engineNumber: optional(values.engineNumber),
-    chassisNumber: optional(values.chassisNumber),
+    engineNumber: optional(values.engineNumber)?.toUpperCase(),
+    chassisNumber: optional(values.chassisNumber)?.toUpperCase(),
     color: optional(values.color),
-    engineCapacity: optional(values.engineCapacity),
-    odometerReading: values.odometer ? Number(values.odometer) : undefined,
+    engineCapacity: values.engineCapacity ? parseEngineCapacity(values.engineCapacity) ?? undefined : undefined,
+    odometerReading: values.odometer ? parseOdometer(values.odometer) ?? undefined : undefined,
     purchaseType: (values.purchaseType || undefined) as OnboardingVehicleInput["purchaseType"],
     purchaseTypeOther: values.purchaseType === "other" ? optional(values.otherPurchaseType) : undefined,
   };
@@ -524,7 +667,11 @@ export function vehicleToValues(vehicle: OnboardingApplicationVehicle): VehicleV
     engineNumber: vehicle.engineNumber ?? "",
     chassisNumber: vehicle.chassisNumber ?? "",
     color: vehicle.color ?? "",
-    engineCapacity: vehicle.engineCapacity ?? "",
+    // The input carries the "L" itself.
+    engineCapacity: (vehicle.engineCapacity ?? "").replace(
+      /^(\d+(?:\.\d+)?)\s*l$/i,
+      "$1",
+    ),
     odometer: vehicle.odometerReading != null ? String(vehicle.odometerReading) : "",
     purchaseType: vehicle.purchaseType ?? "",
     otherPurchaseType: vehicle.purchaseTypeOther ?? "",
@@ -577,10 +724,11 @@ export const installationSchema = z.object({
     "Address must contain letters.",
   ),
   addressVerification: addressVerificationField,
-  city: z.string().trim().min(
-    2,
-    "Enter the city.",
+  lga: z.string().trim().min(
+    1,
+    "Select the LGA.",
   ),
+  city: townField("Enter the city or town."),
   state: stateField,
   date: z.string()
     .min(
@@ -605,7 +753,16 @@ export const installationSchema = z.object({
   contactName: personNameField,
   contactPhone: phoneField,
   notes: z.string().trim().optional(),
-}).superRefine(refineAddressVerified);
+}).superRefine((values, ctx) => {
+  refineAddressVerified(
+    values,
+    ctx,
+  );
+  refineLga(
+    values,
+    ctx,
+  );
+});
 
 export type InstallationValues = z.infer<typeof installationSchema>;
 
@@ -663,4 +820,7 @@ export function checkFile(file: File, pdfOnly = false): string | null {
   return null;
 }
 
-export { companyNameMatches } from "@truckmoov/app-core/apply/companyName";
+export {
+  companyNameMatches,
+  indemnityCompanyNameMessage,
+} from "@truckmoov/app-core/apply/companyName";

@@ -40,8 +40,10 @@ export function DataUsageCard() {
   });
   const dataUsageTrend = (data?.data.days ?? []).map(entry => ({
     day: formatWeekdayLabel(entry.day),
-    usage: Math.round((entry.usageMb / MB_PER_GB) * 1000) / 1000,
+    // A day missing a snapshot is a gap, not zero usage.
+    usage: entry.hasData === false ? null : Math.round((entry.usageMb / MB_PER_GB) * 1000) / 1000,
   }));
+  const noReadings = dataUsageTrend.length > 0 && dataUsageTrend.every(d => d.usage === null);
 
   return (
     <Card>
@@ -62,6 +64,8 @@ export function DataUsageCard() {
           isLoading={isLoading}
           isError={isError}
           onRetry={refetch}
+          isEmpty={noReadings}
+          emptyMessage="No usage readings recorded for these days yet."
           skeletonClassName="h-[200px] w-full"
         >
           <ResponsiveContainer
@@ -104,8 +108,8 @@ export function DataUsageCard() {
               />
               <Tooltip
                 contentStyle={CHART_TOOLTIP_STYLE}
-                formatter={(value: number) => [
-                  `${value} GB`,
+                formatter={(value: number | null) => [
+                  value == null ? "No data" : `${value} GB`,
                   "Data Usage",
                 ]}
               />

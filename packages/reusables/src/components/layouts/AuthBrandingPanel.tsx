@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { HelpCircle, Truck } from "lucide-react";
+import { HelpCircle } from "lucide-react";
 
 import { Button } from "@/components/shadcn/button";
 import { AuthHelpDialog, type AuthHelpMode } from "../app/AuthHelpDialog";
 import { MobileLogo } from "../app/MobileLogo";
 import mtnLogoDark from "../../assets/mtn-logo-dark.svg";
+import { FleetProMark } from "../app/FleetProMark";
 
 const features = [
   "10+ GPS Device Brands",
@@ -47,11 +48,12 @@ export function AuthBrandingPanel({ children, subtitle, helpMode, topRightAction
         <div className="relative z-10">
           <div className="mb-10 inline-flex flex-col gap-2">
             <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary shadow-mtn">
-                <Truck className="h-6 w-6 text-primary-foreground" />
-              </div>
+              <FleetProMark className="h-12 w-12" />
               <div className="flex flex-col">
-                <span className="text-2xl font-bold text-sidebar-foreground">FleetPro</span>
+                <span className="text-2xl font-bold text-sidebar-foreground">
+                  Fleet
+                  <span className="text-primary">Pro</span>
+                </span>
                 <span className="text-[10px] font-semibold text-primary uppercase tracking-widest">
                   Enterprise Fleet Platform
                 </span>

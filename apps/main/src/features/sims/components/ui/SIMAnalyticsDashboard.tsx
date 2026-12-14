@@ -40,6 +40,7 @@ import {
 import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/shadcn/tabs";
+import { formatCompactNgn } from "@/lib/currency";
 
 type Currency = "NGN" | "USD";
 
@@ -373,7 +374,7 @@ export function SIMAnalyticsDashboard({ sims }: SIMAnalyticsDashboardProps) {
                   />
                   <YAxis
                     className="text-xs"
-                    tickFormatter={v => currency === "USD" ? `$${(v / EXCHANGE_RATE).toFixed(0)}` : `₦${(v / 1000).toFixed(0)}k`}
+                    tickFormatter={v => currency === "USD" ? `$${(v / EXCHANGE_RATE).toFixed(0)}` : formatCompactNgn(v)}
                   />
                   <ChartTooltip
                     content={({

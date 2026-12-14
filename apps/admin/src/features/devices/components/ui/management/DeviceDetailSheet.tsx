@@ -27,6 +27,8 @@ import {
 import { Progress } from "@/components/shadcn/progress";
 import { DeviceLifecycleBadge } from "../DeviceLifecycleBadge";
 
+const NOT_REPORTED = "Not reported";
+
 type DeviceDetailSheetProps = {
   device: PlatformDevice | null;
   sim: SystemSimItem | undefined;
@@ -91,25 +93,29 @@ function SimCardContent({
         <div className="flex items-center justify-between text-sm">
           <span className="text-muted-foreground">Data Usage</span>
           <span className="font-medium">
-            {`${(dataUsedMb / 1024).toFixed(2)} GB of ${(dataLimitMb / 1024).toFixed(2)} GB`}
+            {sim.usageReportedAt
+              ? `${(dataUsedMb / 1024).toFixed(2)} GB of ${(dataLimitMb / 1024).toFixed(2)} GB`
+              : `${NOT_REPORTED} (limit ${(dataLimitMb / 1024).toFixed(2)} GB)`}
           </span>
         </div>
-        <Progress
-          value={dataLimitMb > 0 ? Math.min(
-            100,
-            Math.round((dataUsedMb / dataLimitMb) * 100),
-          ) : 0}
-        />
+        {sim.usageReportedAt && (
+          <Progress
+            value={dataLimitMb > 0 ? Math.min(
+              100,
+              Math.round((dataUsedMb / dataLimitMb) * 100),
+            ) : 0}
+          />
+        )}
       </div>
       <div className="space-y-3 rounded-xl border p-3">
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Connection</p>
         <div className="flex justify-between text-sm">
           <span className="text-muted-foreground">Signal Strength</span>
-          <span className="font-medium">{`${sim.signalStrength ?? 0}%`}</span>
+          <span className="font-medium">{sim.signalStrength == null ? NOT_REPORTED : `${sim.signalStrength}%`}</span>
         </div>
         <div className="flex justify-between text-sm">
           <span className="text-muted-foreground">Network Type</span>
-          <span>{sim.networkType ?? "—"}</span>
+          <span>{sim.networkType ?? NOT_REPORTED}</span>
         </div>
         <div className="flex justify-between text-sm">
           <span className="text-muted-foreground">Last Active</span>
@@ -117,6 +123,7 @@ function SimCardContent({
             {formatWithPattern(
               sim.lastActivity,
               "M/d/yyyy, h:mm:ss a",
+              NOT_REPORTED,
             )}
           </span>
         </div>
@@ -204,8 +211,8 @@ export function DeviceDetailSheet({
                   </div>
                   <div>
                     <p className="text-sm text-muted-foreground">Protocol</p>
-                    <p className="text-sm font-medium mt-1 uppercase">
-                      {selectedDevice.protocol || "HTTP"}
+                    <p className={`text-sm font-medium mt-1 ${selectedDevice.protocol ? "uppercase" : "text-muted-foreground"}`}>
+                      {selectedDevice.protocol || "Unknown"}
                     </p>
                   </div>
                 </div>
@@ -239,13 +246,15 @@ export function DeviceDetailSheet({
                       <span>Signal Strength</span>
                     </div>
                     <span className="font-medium">
-                      {`${selectedDevice.signalStrength ?? 0}%`}
+                      {selectedDevice.signalStrength == null ? NOT_REPORTED : `${selectedDevice.signalStrength}%`}
                     </span>
                   </div>
-                  <Progress
-                    value={selectedDevice.signalStrength ?? 0}
-                    className="h-2"
-                  />
+                  {selectedDevice.signalStrength != null && (
+                    <Progress
+                      value={selectedDevice.signalStrength}
+                      className="h-2"
+                    />
+                  )}
                 </div>
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-sm">
@@ -254,13 +263,15 @@ export function DeviceDetailSheet({
                       <span>Battery Level</span>
                     </div>
                     <span className="font-medium">
-                      {`${selectedDevice.batteryLevel ?? 0}%`}
+                      {selectedDevice.batteryLevel == null ? NOT_REPORTED : `${selectedDevice.batteryLevel}%`}
                     </span>
                   </div>
-                  <Progress
-                    value={selectedDevice.batteryLevel ?? 0}
-                    className="h-2"
-                  />
+                  {selectedDevice.batteryLevel != null && (
+                    <Progress
+                      value={selectedDevice.batteryLevel}
+                      className="h-2"
+                    />
+                  )}
                 </div>
               </CardContent>
             </Card>

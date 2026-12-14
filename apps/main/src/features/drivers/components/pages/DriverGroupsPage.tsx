@@ -1,13 +1,14 @@
 import type { DriverGroup } from "@truckmoov/api/fleet";
+import { useQuery } from "@tanstack/react-query";
 import {
+  getAllDriversQueryOptions,
   useCreateDriverGroup,
   useDeleteDriverGroup,
   useDriverGroups,
-  useDrivers,
   useUpdateDriverGroup,
 } from "@truckmoov/api/fleet";
 import {
-  Eye, Pencil, Plus, Search, SlidersHorizontal, Trash2, UserCheck, Users, UsersRound,
+  Eye, MoreHorizontal, Pencil, Plus, Search, SlidersHorizontal, Trash2, UserCheck, Users, UsersRound,
 } from "lucide-react";
 import {
   useMemo, useState,
@@ -19,6 +20,9 @@ import { Checkbox } from "@/components/shadcn/checkbox";
 import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/shadcn/dialog";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from "@/components/shadcn/dropdown-menu";
 import { ExportButton } from "@/components/shadcn/export-button";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
@@ -65,7 +69,8 @@ export default function DriverGroupsPage() {
   const mayManage = role === "ENTERPRISE_ADMIN" || role === "OWNER_OPERATOR" || role === "OPERATIONS_MANAGER";
 
   const groupsQuery = useDriverGroups();
-  const driversQuery = useDrivers();
+  // Members and the pickers need every driver, not the first page.
+  const driversQuery = useQuery(getAllDriversQueryOptions());
   const createGroup = useCreateDriverGroup();
   const updateGroup = useUpdateDriverGroup();
   const deleteGroup = useDeleteDriverGroup();
@@ -75,7 +80,7 @@ export default function DriverGroupsPage() {
     [groupsQuery.data],
   );
   const drivers = useMemo(
-    () => driversQuery.data?.data ?? [],
+    () => driversQuery.data ?? [],
     [driversQuery.data],
   );
 
@@ -250,7 +255,7 @@ export default function DriverGroupsPage() {
     <>
       <PageHeader
         title="Driver Groups"
-        description="Driver records, contact details, and driving activity."
+        description="Organise drivers into groups to dispatch, message and report on them together."
         align="start"
         actions={mayManage && (
           <Button
@@ -456,25 +461,30 @@ export default function DriverGroupsPage() {
                                   View Details
                                 </Button>
                                 {mayManage && (
-                                  <>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon-sm"
-                                      aria-label={`Edit ${group.name}`}
-                                      onClick={() => openEdit(group)}
-                                    >
-                                      <Pencil className="h-4 w-4" />
-                                    </Button>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon-sm"
-                                      aria-label={`Delete ${group.name}`}
-                                      className="text-destructive hover:text-destructive"
-                                      onClick={() => setDeleteTarget(group)}
-                                    >
-                                      <Trash2 className="h-4 w-4" />
-                                    </Button>
-                                  </>
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        aria-label={`Actions for ${group.name}`}
+                                      >
+                                        <MoreHorizontal className="h-4 w-4" />
+                                      </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                      <DropdownMenuItem onClick={() => openEdit(group)}>
+                                        <Pencil className="mr-2 h-4 w-4" />
+                                        Edit Group
+                                      </DropdownMenuItem>
+                                      <DropdownMenuItem
+                                        className="text-destructive"
+                                        onClick={() => setDeleteTarget(group)}
+                                      >
+                                        <Trash2 className="mr-2 h-4 w-4" />
+                                        Delete Group
+                                      </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
                                 )}
                               </div>
                             </TableCell>
@@ -493,6 +503,14 @@ export default function DriverGroupsPage() {
         drivers={drivers}
         mayManage={mayManage}
         onClose={() => setDetailsId(null)}
+        onEditGroup={(group) => {
+          setDetailsId(null);
+          openEdit(group);
+        }}
+        onDeleteGroup={(group) => {
+          setDetailsId(null);
+          setDeleteTarget(group);
+        }}
       />
 
       <Dialog

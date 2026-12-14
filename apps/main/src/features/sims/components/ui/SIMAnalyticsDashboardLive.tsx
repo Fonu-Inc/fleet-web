@@ -43,6 +43,7 @@ import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/shadcn/tabs";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { formatCompactNgn } from "@/lib/currency";
 
 // Local type alias (hook deleted)
 type IoTSIM = {
@@ -396,7 +397,7 @@ export function SIMAnalyticsDashboardLive({
                   />
                   <YAxis
                     className="text-xs"
-                    tickFormatter={v => currency === "USD" ? `$${(v / EXCHANGE_RATE).toFixed(0)}` : `₦${(v / 1000).toFixed(0)}k`}
+                    tickFormatter={v => currency === "USD" ? `$${(v / EXCHANGE_RATE).toFixed(0)}` : formatCompactNgn(v)}
                   />
                   <ChartTooltip content={<ChartTooltipContent />} />
                   <Area

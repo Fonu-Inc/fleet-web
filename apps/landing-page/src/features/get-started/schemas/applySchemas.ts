@@ -20,6 +20,7 @@ import type {
 import type { ApplicantCustomerType } from "@truckmoov/app-core/apply/applyTypes";
 import type { AddressVerification } from "@/features/get-started/utils/addressVerification";
 
+import { CITIES_BY_STATE } from "@truckmoov/api/auth";
 import { MAX_DOCUMENT_BYTES } from "@truckmoov/app-core/apply/applyTypes";
 
 import * as z from "zod";
@@ -28,6 +29,7 @@ import {
   ADDRESS_NOT_SELECTED,
   isAddressVerified,
   MAX_ADDRESS_LENGTH,
+  savedAddressVerification,
 } from "@/features/get-started/utils/addressVerification";
 
 export const IDENTIFICATION_TYPES = [
@@ -39,6 +41,9 @@ export const IDENTIFICATION_TYPES = [
   },
   {
     value: "passport", label: "International passport",
+  },
+  {
+    value: "voters_card", label: "Permanent Voter's Card",
   },
 ] as const;
 
@@ -128,6 +133,34 @@ const stateField = z
   )
   .transform(value => normalizeState(value) ?? value);
 
+/** A town or area: listed or typed, so any place name. */
+function townField(required: string) {
+  return z.string().trim().min(
+    2,
+    required,
+  ).max(
+    80,
+    "City or town is too long.",
+  ).refine(
+    v => /\p{L}/u.test(v),
+    "City or town must contain letters.",
+  );
+}
+
+/** An LGA left blank is checked by its own field rule; a filled one must belong to the state. */
+function refineLga(values: {
+  state?: string;
+  lga?: string;
+}, ctx: z.RefinementCtx) {
+  if (values.lga && !(CITIES_BY_STATE[values.state ?? ""] ?? []).includes(values.lga)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["lga"],
+      message: "Select an LGA of the chosen state.",
+    });
+  }
+}
+
 const phoneField = z
   .string()
   .trim()
@@ -211,10 +244,9 @@ const businessDetailsBase = z.object({
     "Address must contain letters.",
   ),
   addressVerification: addressVerificationField,
-  city: z.string().trim().min(
-    2,
-    "Enter your city.",
-  ),
+  /** Enterprise only: the owner-operator form has no LGA. */
+  lga: z.string().trim().default(""),
+  city: townField("Enter your city or town."),
   state: stateField,
   /**
    * Optional server-side, but automated approval cannot run without them (TRU-FE-11):
@@ -226,6 +258,7 @@ const businessDetailsBase = z.object({
     "nin",
     "drivers_licence",
     "passport",
+    "voters_card",
     "",
   ]).default(""),
   identificationNumber: z.string().trim().default(""),
@@ -251,8 +284,18 @@ export type BusinessDetailsValues = z.infer<typeof businessDetailsBase>;
  */
 export function businessDetailsSchemaFor(customerType: "enterprise" | "owner_operator") {
   if (customerType === "enterprise") {
-    return businessDetailsBase.extend({ contactName: personNameField }).superRefine((values, ctx) => {
+    return businessDetailsBase.extend({
+      contactName: personNameField,
+      lga: z.string().trim().min(
+        1,
+        "Select your LGA.",
+      ),
+    }).superRefine((values, ctx) => {
       refineAddressVerified(
+        values,
+        ctx,
+      );
+      refineLga(
         values,
         ctx,
       );
@@ -262,7 +305,9 @@ export function businessDetailsSchemaFor(customerType: "enterprise" | "owner_ope
       );
     });
   }
+  // An owner operator's organisation is named after them: see detailsToPayload.
   return businessDetailsBase.extend({
+    organizationName: z.string().trim().default(""),
     firstName: nameWordField,
     middleName: optionalNameField,
     lastName: nameWordField,
@@ -316,6 +361,7 @@ export const EMPTY_BUSINESS_DETAILS: BusinessDetailsValues = {
   lastName: "",
   streetAddress: "",
   addressVerification: null,
+  lga: "",
   city: "",
   state: "",
   rcNumber: "",
@@ -341,14 +387,23 @@ export function detailsToPayload(
   return {
     applicantType: customerType,
     returningCustomer,
-    organizationName: values.organizationName.trim(),
+    organizationName: enterprise
+      ? values.organizationName.trim()
+      : toContactFullName(
+          values,
+          customerType,
+        ),
     businessEmail: values.businessEmail.trim(),
     organizationPhone: normalizePhone(values.phoneNumber),
     contactFullName: toContactFullName(
       values,
       customerType,
     ),
+    contactFirstName: enterprise ? undefined : values.firstName.trim(),
+    contactMiddleName: enterprise ? undefined : optional(values.middleName),
+    contactLastName: enterprise ? undefined : values.lastName.trim(),
     streetAddress: values.streetAddress.trim(),
+    lga: enterprise ? optional(values.lga) : undefined,
     city: values.city.trim(),
     state: values.state,
     m2mPlanCode: optional(m2mPlanCode),
@@ -370,15 +425,19 @@ export function applicationToDetails(app: OnboardingApplication): BusinessDetail
     businessEmail: app.organization.businessEmail,
     phoneNumber: app.organization.organizationPhone,
     contactName: app.contact.fullName,
-    firstName: parts[0] ?? "",
-    middleName: parts.slice(
-      1,
-      -1,
-    ).join(" "),
-    lastName: parts.length > 1 ? parts[parts.length - 1] : "",
+    firstName: app.contact.firstName ?? parts[0] ?? "",
+    middleName: app.contact.firstName
+      ? app.contact.middleName ?? ""
+      : parts.slice(
+          1,
+          -1,
+        ).join(" "),
+    lastName: app.contact.lastName ?? (parts.length > 1 ? parts[parts.length - 1] : ""),
     streetAddress: app.organization.streetAddress,
-    // A saved address was typed before lookups existed or elsewhere: it is verified again.
-    addressVerification: null,
+    // Saved addresses were checked before saving: going back or reloading must not ask again.
+    addressVerification: savedAddressVerification(app.organization.streetAddress),
+    // Before the LGA had its own field, the city held it.
+    lga: app.organization.lga ?? ((CITIES_BY_STATE[app.organization.state] ?? []).includes(app.organization.city) ? app.organization.city : ""),
     city: app.organization.city,
     state: app.organization.state as BusinessDetailsValues["state"],
     rcNumber: app.registry.rcNumber ?? "",
@@ -399,6 +458,7 @@ export const SERVER_FIELD_TO_FORM_FIELD: Record<string, keyof BusinessDetailsVal
   organizationPhone: "phoneNumber",
   contactFullName: "contactName",
   streetAddress: "streetAddress",
+  lga: "lga",
   city: "city",
   state: "state",
   rcNumber: "rcNumber",
@@ -415,7 +475,12 @@ export const CLAIM_TYPE_LABELS: Record<string, string> = {
   tax_identification_number: "Tax Identification Number",
   identification_number: "ID number",
   document_hash: "one of your uploaded files",
+  organization_name: "company name",
 };
+
+export const DUPLICATE_COMPANY_NAME_MESSAGE = "A company with this name already has an account or application. Contact support if this is your business.";
+
+export const DUPLICATE_PERSON_NAME_MESSAGE = "An account with this name already exists.";
 
 export function describeClaims(claimTypes?: string[]) {
   const labels = (claimTypes ?? []).map(type => CLAIM_TYPE_LABELS[type] ?? type);
@@ -426,7 +491,7 @@ export function describeClaims(claimTypes?: string[]) {
 
 /** The full name the server stores, derived from whichever branch is in use. */
 export function toContactFullName(
-  values: BusinessDetailsValues,
+  values: Pick<BusinessDetailsValues, "contactName" | "firstName" | "middleName" | "lastName">,
   customerType: "enterprise" | "owner_operator",
 ) {
   if (customerType === "enterprise")
@@ -577,10 +642,11 @@ export const installationSchema = z.object({
     "Address must contain letters.",
   ),
   addressVerification: addressVerificationField,
-  city: z.string().trim().min(
-    2,
-    "Enter the city.",
+  lga: z.string().trim().min(
+    1,
+    "Select the LGA.",
   ),
+  city: townField("Enter the city or town."),
   state: stateField,
   date: z.string()
     .min(
@@ -605,7 +671,16 @@ export const installationSchema = z.object({
   contactName: personNameField,
   contactPhone: phoneField,
   notes: z.string().trim().optional(),
-}).superRefine(refineAddressVerified);
+}).superRefine((values, ctx) => {
+  refineAddressVerified(
+    values,
+    ctx,
+  );
+  refineLga(
+    values,
+    ctx,
+  );
+});
 
 export type InstallationValues = z.infer<typeof installationSchema>;
 
@@ -663,4 +738,7 @@ export function checkFile(file: File, pdfOnly = false): string | null {
   return null;
 }
 
-export { companyNameMatches } from "@truckmoov/app-core/apply/companyName";
+export {
+  companyNameMatches,
+  indemnityCompanyNameMessage,
+} from "@truckmoov/app-core/apply/companyName";

@@ -80,6 +80,9 @@ export const ADMIN_ROLES: UserRole[] = [
   "SYSTEM_ADMIN",
   "PLATFORM_ADMIN",
   "GOVERNANCE_OFFICER",
+  // Back-office staff: their persona's entries and route allow-list apply.
+  "ORDER_MANAGER",
+  "CUSTOMER_SUPPORT_PARTNER",
 ];
 
 /**

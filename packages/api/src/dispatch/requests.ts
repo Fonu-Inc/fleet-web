@@ -22,7 +22,11 @@ import type {
   DeleteJobPayload,
   LegacyStatusPayload,
   OptimizeRoutePayload,
+  RouteMatrixPayload,
+  RouteMatrixResponse,
   RoutePlan,
+  RoutePreviewPayload,
+  RoutePreviewResponse,
   SendWhatsappInstructionPayload,
   UpdateJobDetailsPayload,
   UpdateJobSchedulingPayload,
@@ -34,6 +38,20 @@ import type {
 export async function getJobs(payload?: JobsQuery) {
   const { data } = await axiosInstance.get<DispatchJobListResponse>('/dispatch/jobs', { params: payload?.params })
   return data
+}
+
+/** Every job matching the filters, for exports: walks GET /dispatch/jobs at the server's max page size. */
+export async function getAllJobs(payload?: JobsQuery) {
+  const jobs: DispatchJobListResponse['data'] = []
+  for (let page = 1, totalPages = 1; page <= totalPages; page++) {
+    const { data } = await axiosInstance.get<DispatchJobListResponse>(
+      '/dispatch/jobs',
+      { params: { ...payload?.params, page, limit: 100 } },
+    )
+    jobs.push(...data.data)
+    totalPages = data.meta?.totalPages ?? 1
+  }
+  return jobs
 }
 
 export async function getJobsSummary() {
@@ -105,6 +123,33 @@ export async function resendDriverInstruction({ jobId }: { jobId: string }) {
   return res
 }
 
+export type DriverTripStop = { address: string, contact_name?: string, contact_phone?: string, notes?: string }
+export type DriverTrip = {
+  reference: string
+  status: string
+  next?: string
+  pickup: DriverTripStop
+  stops?: DriverTripStop[]
+  dropoff: DriverTripStop
+  cargo?: string
+}
+
+/** A signed link the assigned driver opens to move the trip forward without an account. */
+export async function getDriverTripLink({ jobId }: { jobId: string }) {
+  const { data: res } = await axiosInstance.get<{ status: boolean, data: { token: string } }>(`/dispatch/jobs/${jobId}/driver-link`)
+  return res.data.token
+}
+
+export async function getDriverTrip(token: string) {
+  const { data: res } = await axiosInstance.get<{ status: boolean, data: DriverTrip }>(`/dispatch/driver-trips/${encodeURIComponent(token)}`)
+  return res.data
+}
+
+export async function advanceDriverTrip({ token, status }: { token: string, status: string }) {
+  const { data: res } = await axiosInstance.post<{ status: boolean, data: DriverTrip }>(`/dispatch/driver-trips/${encodeURIComponent(token)}/status`, { status })
+  return res.data
+}
+
 export async function addJobNote({ jobId, data }: AddJobNotePayload) {
   const { data: res } = await axiosInstance.post<DispatchJobResponse>(`/dispatch/jobs/${jobId}/notes`, data)
   return res
@@ -154,6 +199,18 @@ export async function confirmDriverStatusRequest({
 
 export async function legacyUpdateJobStatus({ data }: LegacyStatusPayload) {
   const { data: res } = await axiosInstance.post<EventPublishedResponse>('/dispatch/jobs/status', data)
+  return res
+}
+
+/** Truck route through the points in the order given, with optional alternatives. */
+export async function previewRoute({ data }: RoutePreviewPayload) {
+  const { data: res } = await axiosInstance.post<RoutePreviewResponse>('/dispatch/routes/preview', data)
+  return res
+}
+
+/** Truck distance and time between every pair of points (at most 12). */
+export async function getRouteMatrix({ data }: RouteMatrixPayload) {
+  const { data: res } = await axiosInstance.post<RouteMatrixResponse>('/dispatch/routes/matrix', data)
   return res
 }
 

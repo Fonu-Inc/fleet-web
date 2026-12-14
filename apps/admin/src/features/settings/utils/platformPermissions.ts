@@ -57,6 +57,9 @@ const RESOURCES: Record<string, {
   devices: {
     label: "Devices", description: "Device inventory and provisioning",
   },
+  device_requests: {
+    label: "Device Requests", description: "Customers' device provisioning requests",
+  },
   sims: {
     label: "SIMs", description: "SIM inventory and bundles",
   },
@@ -112,6 +115,12 @@ const ROLE_TEXT: Record<string, {
   },
   GOVERNANCE_OFFICER: {
     label: "Governance Officer", description: "Reviews tenant permissions and manages staff.",
+  },
+  ORDER_MANAGER: {
+    label: "Order management", description: "Reviews enterprise applications and manages customer accounts and support partner assignments.",
+  },
+  CUSTOMER_SUPPORT_PARTNER: {
+    label: "Customer Support Partner", description: "Looks after assigned enterprise customers and raises support tickets.",
   },
 };
 

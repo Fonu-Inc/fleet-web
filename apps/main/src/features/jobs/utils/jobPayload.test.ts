@@ -24,7 +24,7 @@ function formData(overrides: Partial<JobFormSubmitData> = {}, metadata: Record<s
     cargoDescription: "",
     amount: 5000,
     deadline: "2026-03-02T10:00",
-    priority: "medium",
+    priority: "normal",
     cargoUnit: "kg",
     vehicleType: "Any Available Vehicle",
     stops: [],
@@ -129,11 +129,49 @@ describe(
             address: "Ibadan", latitude: 7.4, longitude: 3.9, contact_name: "Chi",
           },
           {
-            address: "Ore", latitude: 6.7, longitude: 4.8, contact_phone: "0801",
+            address: "Ore", latitude: 6.7, longitude: 4.8, contact_phone: "0801", kind: "pickup", group: "pair-2",
           },
           {
-            address: "Benin", latitude: 6.3, longitude: 5.6,
+            address: "Benin", latitude: 6.3, longitude: 5.6, kind: "delivery", group: "pair-2",
           },
+        ]);
+      },
+    );
+
+    it(
+      "sends the stops in the optimised visiting order",
+      () => {
+        const { stops } = buildStopsPayload(formData(
+          {},
+          {
+            stops: [
+              {
+                kind: "pickup-delivery", pickupAddress: "Ibadan", deliveryAddress: "Lokoja",
+              },
+              {
+                kind: "pickup-delivery", pickupAddress: "Ogbomosho", deliveryAddress: "Ilorin",
+              },
+            ],
+            stopOrder: [
+              0,
+              2,
+              3,
+              1,
+            ],
+          },
+        ));
+
+        expect(stops.map(stop => stop.address)).toEqual([
+          "Ibadan",
+          "Ogbomosho",
+          "Ilorin",
+          "Lokoja",
+        ]);
+        expect(stops.map(stop => `${stop.kind}/${stop.group}`)).toEqual([
+          "pickup/pair-1",
+          "pickup/pair-2",
+          "delivery/pair-2",
+          "delivery/pair-1",
         ]);
       },
     );
@@ -148,7 +186,7 @@ describe(
       () => {
         const cargo = buildCargoPayload(formData(
           {
-            packagesCount: 4, cargoValue: 250000, cargoUnit: "pallets",
+            cargoWeight: 4, cargoValue: 250000, cargoUnit: "pallets",
           },
           {
             cargoCategory: "Electronics",
@@ -247,7 +285,7 @@ describe(
 
         expect(prefill).toMatchObject({
           cargoCategory: "Electronics",
-          packagesCount: 4,
+          packagesCount: undefined,
           cargoUnit: "pallets",
           cargoValue: 250000,
           vehicleType: "Flatbed",
@@ -283,6 +321,48 @@ describe(
         expect(prefill.cargoCategory).toBe("Other");
         expect(prefill.cargoCategoryOther).toBe("Live plants");
         expect(prefill.cargoUnit).toBe("kg");
+      },
+    );
+
+    it(
+      "rebuilds pickup & delivery pairs and keeps the saved visiting order",
+      () => {
+        const prefill = readJobPrefill({
+          stops: [
+            {
+              address: "Ibadan", kind: "pickup", group: "pair-1",
+            },
+            {
+              address: "Ogbomosho", kind: "pickup", group: "pair-2",
+            },
+            { address: "Ore" },
+            {
+              address: "Ilorin", kind: "delivery", group: "pair-2",
+            },
+            {
+              address: "Lokoja", kind: "delivery", group: "pair-1",
+            },
+          ],
+        });
+
+        expect(prefill.stops).toMatchObject([
+          {
+            kind: "pickup-delivery", pickup: { address: "Ibadan" }, delivery: { address: "Lokoja" },
+          },
+          {
+            kind: "pickup-delivery", pickup: { address: "Ogbomosho" }, delivery: { address: "Ilorin" },
+          },
+          {
+            kind: "simple", address: "Ore",
+          },
+        ]);
+        expect(prefill.stopVisitOrder).toEqual([
+          "0:pickup",
+          "1:pickup",
+          "2",
+          "1:delivery",
+          "0:delivery",
+        ]);
       },
     );
 

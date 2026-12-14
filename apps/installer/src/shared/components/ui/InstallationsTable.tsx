@@ -1,6 +1,4 @@
-import type {
-  Installation, Installer,
-} from "@/shared/utils/partnerDemoSeed";
+import type { Installation } from "@/shared/utils/partnerDemoSeed";
 import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
 import {
   Eye, HardHat,
@@ -12,7 +10,7 @@ import {
 import { IconCell } from "@/shared/components/ui/IconCell";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import {
-  JOB_STATUS_LABEL, jobDeviceCount, jobScheduleLabel,
+  JOB_STATUS_LABEL, jobScheduleLabel,
 } from "@/shared/utils/installations";
 
 export type DateColumn = {
@@ -37,11 +35,10 @@ const ACTIVE_DATE_COLUMNS: DateColumn[] = [
  * it without actions; the Installation page passes `onView`.
  */
 export function InstallationsTable({
-  jobs, installers, dateColumns = ACTIVE_DATE_COLUMNS, onView, emptyText, showInstaller = true,
+  jobs, dateColumns = ACTIVE_DATE_COLUMNS, onView, emptyText, showInstaller = true,
   statusLabel = job => JOB_STATUS_LABEL[job.status], minWidth = "min-w-[1000px]", tenantWidth = "max-w-[220px]",
 }: {
   jobs: Installation[];
-  installers: Installer[];
   dateColumns?: DateColumn[];
   onView?: (job: Installation) => void;
   emptyText: string;
@@ -52,7 +49,6 @@ export function InstallationsTable({
   /** The waitlist's Tenant column is narrower (`max-w-[200px]`). */
   tenantWidth?: string;
 }) {
-  const installerName = (job: Installation) => installers.find(i => i.id === job.installerId)?.name ?? "Not assigned";
   const headers = [
     "Tenant",
     "Tenant Type",
@@ -81,10 +77,10 @@ export function InstallationsTable({
               >
                 {job.customer}
               </IconCell>
-              <TableCell>{job.tenantType || "Not recorded"}</TableCell>
-              <TableCell>{job.vehicles.length}</TableCell>
-              <TableCell>{jobDeviceCount(job)}</TableCell>
-              {showInstaller && <TableCell className="max-w-[190px] whitespace-normal">{installerName(job)}</TableCell>}
+              <TableCell>{job.tenantType}</TableCell>
+              <TableCell>{job.vehicleCount}</TableCell>
+              <TableCell>{job.deviceCount}</TableCell>
+              {showInstaller && <TableCell className="max-w-[190px] whitespace-normal">{job.installerName ?? "Not assigned"}</TableCell>}
               <TableCell><StatusBadge value={statusLabel(job)} /></TableCell>
               {dateColumns.map(c => (
                 <TableCell

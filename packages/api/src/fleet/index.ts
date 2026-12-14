@@ -19,9 +19,9 @@ import {
   deleteDriver,
   deleteFuelTransaction,
   deleteMaintenanceProfile,
+  updateMaintenanceProfile,
   deleteMaintenanceRecord,
   deleteMaintenanceReminderSchedule,
-  deleteVehicle,
   downloadDeviceImportTemplate,
   downloadDriverImportTemplate,
   downloadVehicleImportTemplate,
@@ -63,6 +63,7 @@ import {
   getDriverBehaviorById,
   getDriverBehaviorEvents,
   getDriverBehaviorRanking,
+  getFleetInsights,
   getDriverBehaviorSummary,
   getDriverConsent,
   getDriverDetail,
@@ -74,6 +75,7 @@ import {
   getDrivers,
   getDriversFilters,
   getDriversSummary,
+  getDriverLicenceSummary,
   markGeofenceAlertsRead,
   patchDriverConsent,
   reinstateDriver,
@@ -165,6 +167,7 @@ import {
   uploadDocument,
   getVehicleImportColumns,
   getComplianceDocs,
+  getComplianceDocumentTypes,
   getComplianceSummary,
   getFleetStorageUsage,
   createComplianceDoc,
@@ -210,6 +213,7 @@ import type {
   AlertsQuery,
   ViolationRuleEntity,
   ViolationsQuery,
+  FleetOverviewQuery,
   AuditLogQuery,
   ComplianceDocumentHistoryQuery,
   DeviceSetupRequestsQuery,
@@ -287,12 +291,14 @@ export const FLEET_QUERY_KEY = {
   // TRU-FE-3 pre-wire query keys.
   driversRoot: ['fleet', 'drivers'],
   driversSummary: ['fleet', 'driversSummary'],
+  driverLicenceSummary: ['fleet', 'driverLicenceSummary'],
   driversFilters: ['fleet', 'driversFilters'],
   driverImportColumns: ['fleet', 'driverImportColumns'],
   driverConsent: (id: string) => ['fleet', 'driver', id, 'consent'],
   driverDetail: (id: string) => ['fleet', 'driver', id, 'detail'],
   driverBehaviorSummary: (periodDays?: number) => ['fleet', 'driversBehavior', 'summary', periodDays],
   driverBehaviorRanking: ['fleet', 'driversBehavior', 'ranking'],
+  insights: (kind: string) => ['fleet', 'insights', kind] as const,
   driverBehaviorEvents: (payload?: DriverBehaviorEventsQuery) => ['fleet', 'driversBehavior', 'events', payload],
   driverGeofenceAlerts: (periodDays?: number) => ['fleet', 'driversBehavior', 'geofenceAlerts', periodDays],
   driverBehaviorById: (id: string, periodDays?: number) => ['fleet', 'driver', id, 'behavior', periodDays],
@@ -374,19 +380,34 @@ export const FLEET_QUERY_KEY = {
   deviceSetupRequestTrackerTypes: ['fleet', 'deviceSetupRequestTrackerTypes'],
 } as const
 
+// Mutations fire invalidation without awaiting it: returning the promise from onSuccess keeps the
+// mutation pending until every matching list has refetched, and fleet lists are slow at scale.
 function invalidateVehicles() {
-  return Promise.all([
-    queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.vehiclesRoot }),
-    queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.vehiclesSummary }),
-  ])
+  void queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.vehiclesRoot })
+  void queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.vehiclesSummary })
+}
+
+// Applies a change to every cached `{ data: Row[] }` list under `root`, so the UI moves before the refetch lands.
+function patchCachedRows<T extends { id: string }>(root: readonly unknown[], patch: (rows: T[]) => T[]) {
+  queryClient.setQueriesData<{ data?: unknown }>({ queryKey: root }, (old) => {
+    if (!old || !Array.isArray(old.data))
+      return old
+    return { ...old, data: patch(old.data as T[]) }
+  })
+}
+
+function replaceCachedRow<T extends { id: string }>(root: readonly unknown[], row: T | undefined) {
+  if (row?.id)
+    patchCachedRows<T>(root, rows => rows.map(r => (r.id === row.id ? { ...r, ...row } : r)))
 }
 
 // ─── queryOptions factories ───────────────────────────────────────────────────
 
-export function getFleetOverviewQueryOptions() {
+export function getFleetOverviewQueryOptions(query?: FleetOverviewQuery) {
   return queryOptions({
-    queryKey: FLEET_QUERY_KEY.overview,
-    queryFn: getFleetOverview,
+    queryKey: [...FLEET_QUERY_KEY.overview, query?.from ?? '', query?.to ?? ''],
+    queryFn: () => getFleetOverview(query),
+    placeholderData: keepPreviousData,
   })
 }
 
@@ -572,6 +593,12 @@ export function getDriversSummaryQueryOptions() {
   return queryOptions({
     queryKey: FLEET_QUERY_KEY.driversSummary,
     queryFn: getDriversSummary,
+  })
+}
+export function getDriverLicenceSummaryQueryOptions() {
+  return queryOptions({
+    queryKey: FLEET_QUERY_KEY.driverLicenceSummary,
+    queryFn: getDriverLicenceSummary,
   })
 }
 export function getDriversFiltersQueryOptions() {
@@ -844,6 +871,7 @@ export function getFleetFinancialSummaryQueryOptions(payload?: FleetFinancialSum
   return queryOptions({
     queryKey: FLEET_QUERY_KEY.financialSummary(payload),
     queryFn: () => getFleetFinancialSummary(payload),
+    staleTime: 5 * 60_000,
   })
 }
 
@@ -859,6 +887,8 @@ export function getFleetProfitabilityQueryOptions(payload: FleetProfitabilityPay
   return queryOptions({
     queryKey: FLEET_QUERY_KEY.profitability(payload),
     queryFn: () => computeFleetProfitability(payload),
+    // The layout and its tabs read the same period: one fetch serves them all instead of a refetch per mount.
+    staleTime: 5 * 60_000,
   })
 }
 
@@ -1031,8 +1061,8 @@ export function getAuditChainVerificationQueryOptions() {
 
 // ─── useQuery hooks ────────────────────────────────────────────────────────────
 
-export function useFleetOverview() {
-  return useQuery(getFleetOverviewQueryOptions())
+export function useFleetOverview(query?: FleetOverviewQuery) {
+  return useQuery(getFleetOverviewQueryOptions(query))
 }
 
 export function useVehicles(payload?: VehiclesQuery) {
@@ -1142,11 +1172,15 @@ export function useDriver(id: string) {
 
 // TRU-FE-3 pre-wire hooks (queries).
 export function useDriversSummary() { return useQuery(getDriversSummaryQueryOptions()) }
+export function useDriverLicenceSummary() { return useQuery(getDriverLicenceSummaryQueryOptions()) }
 export function useDriversFilters() { return useQuery(getDriversFiltersQueryOptions()) }
 export function useDriverImportColumns() { return useQuery(getDriverImportColumnsQueryOptions()) }
 export function useDriverConsent(id: string) { return useQuery(getDriverConsentQueryOptions(id)) }
 export function useDriverDetail(id: string) { return useQuery(getDriverDetailQueryOptions(id)) }
 export function useDriverBehaviorSummary(periodDays?: number) { return useQuery(getDriverBehaviorSummaryQueryOptions(periodDays)) }
+export function useFleetInsights(kind: 'drivers' | 'vehicles') {
+  return useQuery({ queryKey: FLEET_QUERY_KEY.insights(kind), queryFn: () => getFleetInsights(kind), staleTime: 5 * 60_000 })
+}
 export function useDriverBehaviorRanking() { return useQuery(getDriverBehaviorRankingQueryOptions()) }
 export function useDriverBehaviorEvents(payload?: DriverBehaviorEventsQuery) { return useQuery(getDriverBehaviorEventsQueryOptions(payload)) }
 export function useDriverGeofenceAlerts(periodDays?: number) { return useQuery(getDriverGeofenceAlertsQueryOptions(periodDays)) }
@@ -1158,6 +1192,7 @@ export function useDriverFatigueById(id: string) { return useQuery(getDriverFati
 function invalidateDriverRoots(id?: string) {
   queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driversRoot })
   queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driversSummary })
+  queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driverLicenceSummary })
   if (id)
     queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driver(id) })
 }
@@ -1165,28 +1200,38 @@ function invalidateDriverRoots(id?: string) {
 export function useSuspendDriver() {
   return useMutation({
     mutationFn: suspendDriver,
-    onSuccess: (_, vars) => invalidateDriverRoots(vars.id),
+    onSuccess: (res, vars) => {
+      replaceCachedRow(FLEET_QUERY_KEY.driversRoot, res?.data)
+      invalidateDriverRoots(vars.id)
+    },
   })
 }
 
 export function useReinstateDriver() {
   return useMutation({
     mutationFn: reinstateDriver,
-    onSuccess: (_, vars) => invalidateDriverRoots(vars.id),
+    onSuccess: (res, vars) => {
+      replaceCachedRow(FLEET_QUERY_KEY.driversRoot, res?.data)
+      invalidateDriverRoots(vars.id)
+    },
   })
 }
 
 export function useRequestDriverConsent() {
   return useMutation({
     mutationFn: requestDriverConsent,
-    onSuccess: (_, vars) => queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driverConsent(vars.id) }),
+    onSuccess: (_, vars) => {
+      void queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driverConsent(vars.id) })
+    },
   })
 }
 
 export function usePatchDriverConsent() {
   return useMutation({
     mutationFn: patchDriverConsent,
-    onSuccess: (_, vars) => queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driverConsent(vars.id) }),
+    onSuccess: (_, vars) => {
+      void queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driverConsent(vars.id) })
+    },
   })
 }
 
@@ -1197,14 +1242,18 @@ export function useSendDriverMessage() {
 export function useMarkGeofenceAlertsRead() {
   return useMutation({
     mutationFn: markGeofenceAlertsRead,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['fleet', 'driversBehavior'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'driversBehavior'] })
+    },
   })
 }
 
 export function useRunDriverFatigue() {
   return useMutation({
     mutationFn: runDriverFatigue,
-    onSuccess: (_, vars) => queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driverFatigueById(vars.id) }),
+    onSuccess: (_, vars) => {
+      void queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driverFatigueById(vars.id) })
+    },
   })
 }
 
@@ -1420,7 +1469,7 @@ export function useCreateVehicle() {
   return useMutation({
     mutationFn: createVehicle,
     onSuccess: () => {
-      return invalidateVehicles()
+      invalidateVehicles()
     },
   })
 }
@@ -1428,41 +1477,37 @@ export function useCreateVehicle() {
 export function useCreateGeofence() {
   return useMutation({
     mutationFn: createGeofence,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['fleet', 'geofences'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'geofences'] })
+    },
   })
 }
 
 export function useUpdateGeofence() {
   return useMutation({
     mutationFn: updateGeofence,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['fleet', 'geofences'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'geofences'] })
+    },
   })
 }
 
 export function useArchiveGeofence() {
   return useMutation({
     mutationFn: archiveGeofence,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['fleet', 'geofences'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'geofences'] })
+    },
   })
 }
 
 export function useUpdateVehicle() {
   return useMutation({
     mutationFn: updateVehicle,
-    onSuccess: (_, { id }) => {
-      return Promise.all([
-        invalidateVehicles(),
-        queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.vehicle(id) }),
-      ])
-    },
-  })
-}
-
-export function useDeleteVehicle() {
-  return useMutation({
-    mutationFn: deleteVehicle,
-    onSuccess: () => {
-      return invalidateVehicles()
+    onSuccess: (res, { id }) => {
+      replaceCachedRow(FLEET_QUERY_KEY.vehiclesRoot, res?.data)
+      invalidateVehicles()
+      void queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.vehicle(id) })
     },
   })
 }
@@ -1471,7 +1516,7 @@ export function useImportVehicles() {
   return useMutation({
     mutationFn: importVehicles,
     onSuccess: () => {
-      return invalidateVehicles()
+      invalidateVehicles()
     },
   })
 }
@@ -1479,11 +1524,10 @@ export function useImportVehicles() {
 export function useUpdateVehicleStatus() {
   return useMutation({
     mutationFn: updateVehicleStatus,
-    onSuccess: (_, { id }) => {
-      return Promise.all([
-        invalidateVehicles(),
-        queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.vehicle(id) }),
-      ])
+    onSuccess: (res, { id }) => {
+      replaceCachedRow(FLEET_QUERY_KEY.vehiclesRoot, res?.data)
+      invalidateVehicles()
+      void queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.vehicle(id) })
     },
   })
 }
@@ -1627,37 +1671,28 @@ export function useUnassignDevice() {
 export function useCreateDriver() {
   return useMutation({
     mutationFn: createDriver,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.drivers() })
-    },
+    onSuccess: () => invalidateDriverRoots(),
   })
 }
 
 export function useUpdateDriver() {
   return useMutation({
     mutationFn: updateDriver,
-    onSuccess: (_, { id }) => {
-      queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.drivers() })
-      queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.driver(id) })
-    },
+    onSuccess: (_, { id }) => invalidateDriverRoots(id),
   })
 }
 
 export function useDeleteDriver() {
   return useMutation({
     mutationFn: deleteDriver,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.drivers() })
-    },
+    onSuccess: () => invalidateDriverRoots(),
   })
 }
 
 export function useImportDrivers() {
   return useMutation({
     mutationFn: importDrivers,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.drivers() })
-    },
+    onSuccess: () => invalidateDriverRoots(),
   })
 }
 
@@ -1785,6 +1820,15 @@ export function useCreateMaintenanceProfile() {
     mutationFn: createMaintenanceProfile,
     onSuccess: () => {
       invalidateMaintenanceProfiles()
+    },
+  })
+}
+
+export function useUpdateMaintenanceProfile() {
+  return useMutation({
+    mutationFn: updateMaintenanceProfile,
+    onSuccess: (_, { id }) => {
+      void invalidateMaintenanceProfiles(id)
     },
   })
 }
@@ -1923,6 +1967,14 @@ export function useFleetStorageUsage() {
   return useQuery({
     queryKey: FLEET_QUERY_KEY.storageUsage,
     queryFn: () => getFleetStorageUsage(),
+  })
+}
+
+// Under complianceDocs so every document change refreshes it.
+export function useComplianceDocumentTypes() {
+  return useQuery({
+    queryKey: ['fleet', 'complianceDocs', 'types'],
+    queryFn: () => getComplianceDocumentTypes(),
   })
 }
 
@@ -2199,17 +2251,23 @@ export function useDeleteViolationRule() {
 }
 
 export function getViolationsQueryOptions(query: ViolationsQuery) {
-  return queryOptions({ queryKey: [...FLEET_QUERY_KEY.violations, query.entity, query.periodDays ?? 30], queryFn: () => getViolations(query) })
+  return queryOptions({
+    queryKey: [...FLEET_QUERY_KEY.violations, query],
+    queryFn: () => getViolations(query),
+    placeholderData: keepPreviousData,
+  })
 }
 
-export function useViolations(query: ViolationsQuery) {
-  return useQuery(getViolationsQueryOptions(query))
+export function useViolations(query: ViolationsQuery, enabled = true) {
+  return useQuery({ ...getViolationsQueryOptions(query), enabled })
 }
 
 export function useSetViolationStatus() {
   return useMutation({
     mutationFn: setViolationStatus,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.violations }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.violations })
+    },
   })
 }
 
@@ -2223,4 +2281,4 @@ export function useInstallerDeviceVerification({ enabled, refetchInterval }: { e
   })
 }
 
-export { reviewDeviceSetupStock } from "./requests"
+export { recommendVehicles, reviewDeviceSetupStock } from "./requests"

@@ -1,9 +1,15 @@
 import { useLoginTwoFactor } from "@truckmoov/api/auth";
+import {
+  ACCOUNT_TYPE_DISABLED, ACCOUNT_TYPE_DISABLED_MESSAGE, isAccountTypeDisabled, takeSignOutReason,
+} from "@truckmoov/api/lib/http-errors";
 import { TwoFactorCodeForm } from "@truckmoov/reusables/components/auth/TwoFactorCodeForm";
-import { useState } from "react";
+import {
+  useEffect, useState,
+} from "react";
 import {
   Link, useLocation, useNavigate,
 } from "react-router";
+import { toast } from "sonner";
 
 import { SignInForm } from "@/features/auth/components/forms/SignInForm";
 import { useAuthStore } from "@/features/auth/stores/authStore";
@@ -21,6 +27,18 @@ export default function AuthPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const verify = useLoginTwoFactor();
+  const showAccountTypeDisabled = () => toast.error(
+    ACCOUNT_TYPE_DISABLED_MESSAGE,
+    { id: ACCOUNT_TYPE_DISABLED },
+  );
+
+  useEffect(
+    () => {
+      if (takeSignOutReason() === ACCOUNT_TYPE_DISABLED)
+        showAccountTypeDisabled();
+    },
+    [],
+  );
 
   return (
     <div className="w-full max-w-sm space-y-6">
@@ -43,6 +61,12 @@ export default function AuthPage() {
                   data: {
                     challengeToken, code,
                   },
+                }).catch((error: unknown) => {
+                  if (isAccountTypeDisabled(error)) {
+                    showAccountTypeDisabled();
+                    setChallengeToken(null);
+                  }
+                  throw error;
                 });
                 // Resolve before syncing, same reason as SignInForm.
                 const to = await resolvePostLoginPath(
@@ -58,7 +82,12 @@ export default function AuthPage() {
               onRestart={() => setChallengeToken(null)}
             />
           )
-        : <SignInForm onChallenge={setChallengeToken} />}
+        : (
+            <SignInForm
+              onChallenge={setChallengeToken}
+              onAccountTypeDisabled={showAccountTypeDisabled}
+            />
+          )}
 
       {challengeToken
         ? null

@@ -6,13 +6,14 @@ import type {
   TrackingSnapshotResponse,
   TrackingStatus,
   TrackingVehicle,
+  TrackingVehicleJobEvent,
 } from "@truckmoov/api/fleet";
 import type L from "leaflet";
 import type {
   MapAlertPin, MapRoute,
 } from "@/features/map/components/ui/LiveTrackingMap";
 import {
-  useQueries, useQueryClient,
+  useQuery, useQueryClient,
 } from "@tanstack/react-query";
 import {
   FLEET_QUERY_KEY,
@@ -23,7 +24,7 @@ import {
   useTrackingLive,
   useTrackingVehicles,
 } from "@truckmoov/api/fleet";
-import { getVehicleLocationHistoryQueryOptions } from "@truckmoov/api/tracking";
+import { getVehicleTrailsQueryOptions } from "@truckmoov/api/tracking";
 import { debounce } from "@truckmoov/app-core/utils/general-utils";
 import {
   formatDateTime,
@@ -53,6 +54,7 @@ import { Switch } from "@/components/shadcn/switch";
 import {
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
 } from "@/components/shadcn/tooltip";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { EmptyState } from "@/features/dashboard/components/ui/EmptyState";
 import { GeofenceManagementDialog } from "@/features/fleet/components/ui/GeofenceManagementDialog";
 import {
@@ -86,9 +88,17 @@ const STATUS_META: Record<TrackingStatus, {
 };
 
 const ALERT_LIMIT = 50;
-const ROUTE_POINTS = 100;
-// shortcut: one history request per vehicle, so routes are drawn for at most this many; upgrade to a batch history endpoint for big fleets.
-const ROUTE_VEHICLE_LIMIT = 25;
+/** Acknowledged and resolved alerts are not live, so the map lists and pins only these. */
+const ALERTS_QUERY = {
+  params: {
+    limit: ALERT_LIMIT, status: "open,escalated",
+  },
+};
+/** The batch trail endpoint takes at most 500 vehicles. */
+const ROUTE_VEHICLE_LIMIT = 500;
+const TRAIL_WINDOW_MS = 60 * 60_000;
+/** The trail window start moves in steps so the request is not new on every render. */
+const TRAIL_STEP_MS = 5 * 60_000;
 
 function WhatsAppIcon() {
   return (
@@ -117,6 +127,10 @@ const REFUSED_COPY: Record<string, string> = {
   tenant_suspended: "Live updates are paused while this account is suspended",
   app_check_failed: "Live updates couldn't verify this app",
 };
+
+function trailWindowStart() {
+  return new Date(Math.floor(Date.now() / TRAIL_STEP_MS) * TRAIL_STEP_MS - TRAIL_WINDOW_MS).toISOString();
+}
 
 function vehicleLabel(v: TrackingVehicle) {
   return v.plateNumber || v.registrationNumber || v.vehicleId.slice(
@@ -149,6 +163,8 @@ const OFFLINE_SWEEP_MS = 30_000;
 
 export default function LiveMap() {
   const queryClient = useQueryClient();
+  // Owner-operators are individuals: no driver or job details on their vehicles.
+  const individual = useIsOwnerOperatorAccount();
   const liveQuery = useTrackingLive();
   const snapshot = liveQuery.data?.data;
   const vehicles = useMemo(
@@ -253,9 +269,10 @@ export default function LiveMap() {
   const listedVehicles = vehicles.filter(v => (!searchIds || searchIds.has(v.vehicleId)) && (!fleetIds || fleetIds.has(v.vehicleId)));
 
   const alertsQuery = useTrackingAlerts(
-    { params: { limit: ALERT_LIMIT } },
+    ALERTS_QUERY,
     panel === "alerts" || showAlerts,
   );
+  const alertsTotal = alertsQuery.data?.data?.total;
   const alerts = useMemo(
     () => alertsQuery.data?.data?.items ?? [],
     [alertsQuery.data],
@@ -299,19 +316,35 @@ export default function LiveMap() {
     0,
     ROUTE_VEHICLE_LIMIT,
   );
-  const historyQueries = useQueries({
-    queries: routeVehicles.map(v => ({
-      ...getVehicleLocationHistoryQueryOptions(
-        v.vehicleId,
-        ROUTE_POINTS,
-      ),
-      enabled: showRoutes,
-      staleTime: 60_000,
-    })),
+  const [
+    trailSince,
+    setTrailSince,
+  ] = useState(trailWindowStart);
+  useEffect(
+    () => {
+      const id = setInterval(
+        () => setTrailSince(trailWindowStart()),
+        TRAIL_STEP_MS,
+      );
+      return () => clearInterval(id);
+    },
+    [],
+  );
+  const trailsQuery = useQuery({
+    ...getVehicleTrailsQueryOptions({
+      vehicleIds: routeVehicles.map(v => v.vehicleId).sort(),
+      since: trailSince,
+    }),
+    enabled: showRoutes && routeVehicles.length > 0,
+    staleTime: 60_000,
   });
+  const trailsByVehicle = new Map((trailsQuery.data?.items ?? []).map(t => [
+    t.vehicle_id,
+    t.history,
+  ]));
   const routes: MapRoute[] = showRoutes
-    ? routeVehicles.map((v, i) => {
-        const history = [...(historyQueries[i]?.data?.history ?? [])]
+    ? routeVehicles.map((v) => {
+        const history = [...(trailsByVehicle.get(v.vehicleId) ?? [])]
           .filter(p => p.latitude != null && p.longitude != null)
           .sort((a, b) => Date.parse(a.observed_at ?? a.fix_time ?? "") - Date.parse(b.observed_at ?? b.fix_time ?? ""))
           .map(p => [
@@ -463,6 +496,31 @@ export default function LiveMap() {
     },
   );
 
+  // Jobs are not on position frames; this keeps a marker's "in progress" and job card in step with the status bar.
+  useRealtimeEvent<TrackingVehicleJobEvent>(
+    "tracking.vehicle_jobs",
+    (event) => {
+      patchSnapshot(s => ({
+        ...s,
+        vehicles: s.vehicles.map((v) => {
+          if (v.vehicleId !== event.vehicle_id)
+            return v;
+          const next = {
+            ...v, job: event.job,
+          };
+          return {
+            ...next,
+            status: resolveStatus(
+              next,
+              s.activeJobStatuses,
+              s.offlineAfterMinutes,
+            ),
+          };
+        }),
+      }));
+    },
+  );
+
   useRealtimeEvent<TrackingAlertFrame>(
     "alert.triggered",
     (frame) => {
@@ -472,7 +530,7 @@ export default function LiveMap() {
           total: number; items: TrackingAlert[];
         };
       }>(
-        FLEET_QUERY_KEY.trackingAlerts({ params: { limit: ALERT_LIMIT } }),
+        FLEET_QUERY_KEY.trackingAlerts(ALERTS_QUERY),
         old => (old?.data ? {
           ...old,
           data: {
@@ -560,14 +618,6 @@ export default function LiveMap() {
       },
     );
   };
-
-  if (liveQuery.isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
 
   if (snapshot && vehicles.length === 0) {
     return (
@@ -660,6 +710,7 @@ export default function LiveMap() {
         : (
             <LiveTrackingMap
               vehicles={vehicles}
+              individual={individual}
               geofences={geofences}
               showGeofences={showGeofences}
               tileStyle={mapStyle}
@@ -690,6 +741,13 @@ export default function LiveMap() {
         )}
       </div>
 
+      {liveQuery.isLoading && (
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[1000] flex items-center gap-2 rounded-full border border-border bg-card/95 px-3 py-1.5 shadow-lg backdrop-blur-sm">
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+          <span className="text-xs font-medium">Loading vehicles...</span>
+        </div>
+      )}
+
       {trackedVehicle && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[1000] flex items-center gap-2 rounded-full border border-primary/30 bg-card/95 px-3 py-1.5 shadow-lg backdrop-blur-md">
           <span className="relative flex h-2 w-2">
@@ -719,7 +777,7 @@ export default function LiveMap() {
             <p className="text-sm font-semibold">
               {panel === "settings" && "Map layers"}
               {panel === "vehicles" && `Vehicles (${listedVehicles.length})`}
-              {panel === "alerts" && "Alerts"}
+              {panel === "alerts" && `Open alerts${alertsTotal === undefined ? "" : ` (${alertsTotal})`}`}
             </p>
             <Button
               variant="ghost"
@@ -785,7 +843,7 @@ export default function LiveMap() {
                     className="text-sm flex items-center gap-2"
                   >
                     <Route className="h-4 w-4 text-muted-foreground" />
-                    Routes
+                    Routes (last hour)
                   </Label>
                   <Switch
                     id="routes"
@@ -838,7 +896,7 @@ export default function LiveMap() {
                     }}
                   />
                   {search && searchQuery.isFetching && (
-                    <Loader2 className="absolute right-2.5 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
+                    <Loader2 className="absolute right-2.5 inset-y-0 my-auto h-4 w-4 animate-spin text-muted-foreground" />
                   )}
                 </div>
                 <Select
@@ -890,8 +948,8 @@ export default function LiveMap() {
                             {meta.label}
                           </Badge>
                         </div>
-                        <p className="text-xs text-muted-foreground mb-1.5 truncate">{vehicle.driverName || "Unassigned"}</p>
-                        {vehicle.job && (
+                        {!individual && <p className="text-xs text-muted-foreground mb-1.5 truncate">{vehicle.driverName || "Unassigned"}</p>}
+                        {!individual && vehicle.job && (
                           <div className="mb-1.5 rounded-lg bg-primary/5 border border-primary/20 px-2 py-1.5">
                             <div className="flex items-center gap-1.5 text-[11px] font-medium text-primary">
                               <Package className="h-3 w-3" />
@@ -923,7 +981,7 @@ export default function LiveMap() {
 
                         {isSelected && (
                           <div className="mt-2 pt-2 border-t border-border/30 space-y-2">
-                            {vehicle.driverId && (
+                            {!individual && vehicle.driverId && (
                               <DriverCommunicationActions
                                 driverId={vehicle.driverId}
                                 driverName={vehicle.driverName ?? ""}
@@ -982,11 +1040,18 @@ export default function LiveMap() {
                       </div>
                     );
                   })}
-                  {listedVehicles.length === 0 && (
-                    <p className="text-xs text-muted-foreground text-center py-6">
-                      {search || fleetIds ? "No vehicles match your search" : "No vehicles yet"}
-                    </p>
-                  )}
+                  {listedVehicles.length === 0 && (liveQuery.isLoading || (search && (searchQuery.isPending || searchQuery.isPlaceholderData))
+                    ? (
+                        <div className="flex items-center justify-center gap-2 py-6 text-xs text-muted-foreground">
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          {liveQuery.isLoading ? "Loading vehicles..." : "Searching..."}
+                        </div>
+                      )
+                    : (
+                        <p className="text-xs text-muted-foreground text-center py-6">
+                          {search || fleetIds ? "No vehicles match your search" : "No vehicles yet"}
+                        </p>
+                      ))}
                 </div>
               </>
             )}
@@ -997,7 +1062,7 @@ export default function LiveMap() {
                 : alertsQuery.isError
                   ? <p className="text-xs text-destructive text-center py-6">Unable to load alerts.</p>
                   : alerts.length === 0
-                    ? <p className="text-xs text-muted-foreground text-center py-6">No recent alerts</p>
+                    ? <p className="text-xs text-muted-foreground text-center py-6">No open alerts</p>
                     : (
                         <div className="space-y-1.5">
                           {alerts.map(alert => (

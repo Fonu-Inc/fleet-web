@@ -1,25 +1,30 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import type { FleetDevice } from "@truckmoov/api/fleet";
+import type {
+  DeviceLastSeenBucket, FleetDevice,
+} from "@truckmoov/api/fleet";
 import type {
   IoTDevice, SIMCard,
 } from "@/types";
-import { useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData, useQuery,
+} from "@tanstack/react-query";
 import { getSimsQueryOptions } from "@truckmoov/api/auth";
 import {
   exportDevices,
+  getDevicesQueryOptions,
+  getVehiclesQueryOptions,
   useDevice,
-  useDevices,
   useDevicesFilters,
   useDevicesSummary,
   useReinstateDevice,
   useSuspendDevice,
   useUpdateDevice,
   useUpdateDeviceFirmware,
-  useVehicles,
 } from "@truckmoov/api/fleet";
 import {
   formatRelative, formatWithPattern,
 } from "@truckmoov/app-core/utils/time-utils";
+import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
 import {
   CheckCircle2,
   Cpu,
@@ -90,42 +95,57 @@ import { cn } from "@/lib/utils";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
 
 type DeviceState = "active" | "offline" | "suspended";
+type DeviceBadge = "online" | "offline" | "never_reported" | "suspended" | "decommissioned";
 
-// ponytail: /fleet/devices/summary has no online/offline counts, so Active/Offline are
-// derived from each device's real lastSeen — "online" = seen in the last 10 minutes, the
-// same rule fleetflow uses. Switch to server counts once the summary carries them.
-const ONLINE_WINDOW_MS = 10 * 60 * 1000;
-
-function deviceState(device: FleetDevice, now: number): DeviceState {
+/** The server's heartbeat for the device, the same rule as the summary cards, unless its lifecycle overrides it. */
+function deviceBadge(device: FleetDevice): DeviceBadge {
+  if (device.lifecycleStatus === "decommissioned")
+    return "decommissioned";
   if (device.lifecycleStatus === "suspended" || String(device.status) === "suspended")
     return "suspended";
-  const seen = device.lastSeen ? new Date(device.lastSeen).getTime() : 0;
-  return seen && now - seen < ONLINE_WINDOW_MS ? "active" : "offline";
+  return device.heartbeat ?? (device.lastSeen ? "offline" : "never_reported");
 }
 
-const STATE_BADGE: Record<DeviceState, string> = {
-  active: "bg-success/10 text-success",
+const BADGE_STYLE: Record<DeviceBadge, string> = {
+  online: "bg-success/10 text-success",
   offline: "bg-muted text-muted-foreground",
+  never_reported: "bg-muted text-muted-foreground",
   suspended: "bg-warning/10 text-warning",
+  decommissioned: "bg-destructive/10 text-destructive",
+};
+const BADGE_LABEL: Record<DeviceBadge, string> = {
+  online: "Online",
+  offline: "Offline",
+  never_reported: "Never reported",
+  suspended: "Suspended",
+  decommissioned: "Decommissioned",
 };
 
-const LAST_SEEN_OPTIONS = [
+const LAST_SEEN_OPTIONS: Array<{
+  v: DeviceLastSeenBucket; l: string;
+}> = [
   {
-    v: "5m", l: "Last 5 minutes", ms: 5 * 60 * 1000,
+    v: "5min", l: "Last 5 minutes",
   },
   {
-    v: "1h", l: "Last hour", ms: 60 * 60 * 1000,
+    v: "1hr", l: "Last hour",
   },
   {
-    v: "24h", l: "Last 24 hours", ms: 24 * 60 * 60 * 1000,
+    v: "24hr", l: "Last 24 hours",
   },
   {
-    v: "7d", l: "Last 7 days", ms: 7 * 24 * 60 * 60 * 1000,
+    v: "7day", l: "Last 7 days",
   },
   {
-    v: "never", l: "Never seen", ms: 0,
+    v: "never", l: "Never seen",
   },
 ];
+
+const STATUS_PARAM: Record<DeviceState, "online" | "offline" | "suspended"> = {
+  active: "online",
+  offline: "offline",
+  suspended: "suspended",
+};
 
 function toIoTDevice(device: FleetDevice): IoTDevice {
   return {
@@ -166,7 +186,7 @@ export default function DeviceManagement() {
   const [
     draftLastSeen,
     setDraftLastSeen,
-  ] = useState<string[]>([]);
+  ] = useState<DeviceLastSeenBucket[]>([]);
   const [
     manufacturerFilters,
     setManufacturerFilters,
@@ -174,7 +194,7 @@ export default function DeviceManagement() {
   const [
     lastSeenFilters,
     setLastSeenFilters,
-  ] = useState<string[]>([]);
+  ] = useState<DeviceLastSeenBucket[]>([]);
   const [
     isFilterOpen,
     setIsFilterOpen,
@@ -220,17 +240,54 @@ export default function DeviceManagement() {
     [searchQuery],
   );
 
-  const apiManufacturer = manufacturerFilters.length === 1 ? manufacturerFilters[0] : undefined;
-  const devicesQuery = useDevices({
-    params: {
-      query: debouncedSearch.trim() || undefined,
-      manufacturer: apiManufacturer,
-    },
+  const deviceFilterParams = {
+    query: debouncedSearch.trim() || undefined,
+    status: statusFilter === "all" ? undefined : STATUS_PARAM[statusFilter],
+    manufacturer: manufacturerFilters.length > 0 ? manufacturerFilters : undefined,
+    lastSeenBucket: lastSeenFilters.length > 0 ? lastSeenFilters : undefined,
+  };
+  const {
+    page, pageSize, pagination,
+  } = useServerPagination([
+    debouncedSearch,
+    statusFilter,
+    manufacturerFilters,
+    lastSeenFilters,
+  ]);
+  const devicesQuery = useQuery({
+    ...getDevicesQueryOptions({
+      params: {
+        ...deviceFilterParams,
+        page,
+        limit: pageSize,
+      },
+    }),
+    placeholderData: keepPreviousData,
   });
   const devicesSummaryQuery = useDevicesSummary();
   const devicesFiltersQuery = useDevicesFilters();
-  const { data: vehiclesResponse } = useVehicles();
-  const simsQuery = useQuery(getSimsQueryOptions({ params: { limit: 200 } }));
+  const pageDeviceIds = (devicesQuery.data?.data ?? []).map(device => device.id);
+  // Only this page's vehicles, by id, so every fitted device shows its vehicle however big the fleet.
+  const pageVehicleIds = [...new Set((devicesQuery.data?.data ?? []).map(device => device.vehicleId).filter(Boolean))].sort().join(",");
+  const { data: vehiclesResponse } = useQuery({
+    ...getVehiclesQueryOptions({
+      params: {
+        ids: pageVehicleIds, limit: 100,
+      },
+    }),
+    enabled: !!pageVehicleIds,
+  });
+  const simsQuery = useQuery({
+    ...getSimsQueryOptions({
+      params: {
+        deviceIds: pageDeviceIds, limit: Math.max(
+          pageDeviceIds.length,
+          1,
+        ),
+      },
+    }),
+    enabled: pageDeviceIds.length > 0,
+  });
   const { data: deviceResponse } = useDevice(selectedDevice?.id ?? "");
   const updateDevice = useUpdateDevice();
   const suspendDevice = useSuspendDevice();
@@ -273,22 +330,7 @@ export default function DeviceManagement() {
     [simsQuery.data?.data?.items],
   );
 
-  const now = Date.now();
-  const filteredDevices = devices.filter((device) => {
-    const matchesStatus = statusFilter === "all" || deviceState(
-      device,
-      now,
-    ) === statusFilter;
-    const matchesManufacturer = manufacturerFilters.length === 0 || manufacturerFilters.includes(device.manufacturer);
-    const seen = device.lastSeen ? new Date(device.lastSeen).getTime() : 0;
-    const matchesLastSeen = lastSeenFilters.length === 0 || lastSeenFilters.some((value) => {
-      if (value === "never")
-        return !seen;
-      const window = LAST_SEEN_OPTIONS.find(o => o.v === value)?.ms ?? 0;
-      return Boolean(seen) && now - seen <= window;
-    });
-    return matchesStatus && matchesManufacturer && matchesLastSeen;
-  });
+  const totalDevices = devicesQuery.data?.meta?.total ?? devices.length;
 
   const manufacturers = [
     ...new Set([
@@ -297,15 +339,11 @@ export default function DeviceManagement() {
     ]),
   ];
 
-  const states = devices.map(device => deviceState(
-    device,
-    now,
-  ));
   const stats = {
-    total: summary?.total ?? devices.length,
-    active: summary?.online ?? states.filter(s => s === "active").length,
-    offline: summary?.offline ?? states.filter(s => s === "offline").length,
-    suspended: summary?.suspended ?? states.filter(s => s === "suspended").length,
+    total: summary?.total ?? totalDevices,
+    active: summary?.online,
+    offline: summary?.offline,
+    suspended: summary?.suspended,
   };
 
   const handleEditDevice = async (updatedDevice: Partial<IoTDevice>) => {
@@ -369,12 +407,7 @@ export default function DeviceManagement() {
   const handleExportDevices = async () => {
     try {
       setIsExporting(true);
-      const blob = await exportDevices({
-        params: {
-          query: debouncedSearch.trim() || undefined,
-          manufacturer: apiManufacturer,
-        },
-      });
+      const blob = await exportDevices({ params: deviceFilterParams });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -391,7 +424,7 @@ export default function DeviceManagement() {
     }
   };
 
-  const toggle = (list: string[], value: string, on: boolean) => on
+  const toggle = <T extends string>(list: T[], value: T, on: boolean) => on
     ? [
         ...list,
         value,
@@ -419,14 +452,11 @@ export default function DeviceManagement() {
   const deviceColumns: ColumnDef<FleetDevice>[] = [
     {
       id: "model",
-      header: "Manufacturer / Model",
+      header: "Device",
       accessorFn: device => device.name || device.manufacturer,
       cell: ({ row }) => {
         const device = row.original;
-        const state = deviceState(
-          device,
-          now,
-        );
+        const state = deviceBadge(device) === "online" ? "active" : "other";
         return (
           <div className="flex items-center gap-3">
             <div className={cn(
@@ -473,7 +503,11 @@ export default function DeviceManagement() {
                 </p>
               </>
             )
-          : <span className="text-muted-foreground">-</span>;
+          : (
+              <span className="text-xs text-muted-foreground">
+                {row.original.vehicleId ? "Loading…" : deviceBadge(row.original) === "decommissioned" ? "Retired" : "Awaiting installation"}
+              </span>
+            );
       },
     },
     {
@@ -495,23 +529,17 @@ export default function DeviceManagement() {
     {
       id: "status",
       header: "Status",
-      accessorFn: device => deviceState(
-        device,
-        now,
-      ),
+      accessorFn: device => deviceBadge(device),
       cell: ({ row }) => {
-        const state = deviceState(
-          row.original,
-          now,
-        );
+        const badge = deviceBadge(row.original);
         return (
           <>
             <span className={cn(
-              "rounded-full px-2.5 py-1 text-xs font-medium capitalize",
-              STATE_BADGE[state],
+              "rounded-full px-2.5 py-1 text-xs font-medium",
+              BADGE_STYLE[badge],
             )}
             >
-              {state}
+              {BADGE_LABEL[badge]}
             </span>
             <DeviceProvisionBadge
               device={row.original}
@@ -568,10 +596,7 @@ export default function DeviceManagement() {
       meta: { className: "text-right" },
       cell: ({ row }) => {
         const device = row.original;
-        const state = deviceState(
-          device,
-          now,
-        );
+        const suspended = deviceBadge(device) === "suspended";
         return (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -609,7 +634,7 @@ export default function DeviceManagement() {
                 Update Firmware
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              {state === "suspended"
+              {suspended
                 ? device.suspendedBy !== "platform" && (
                   <DropdownMenuItem onClick={() => setSuspended(
                     device,
@@ -682,7 +707,7 @@ export default function DeviceManagement() {
                             k.tone,
                           )}
                           >
-                            {k.value}
+                            {k.value ?? "-"}
                           </p>
                         )}
                   </div>
@@ -691,6 +716,18 @@ export default function DeviceManagement() {
             </div>
           ))}
         </div>
+        {devicesSummaryQuery.isError && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm">
+            <span className="text-destructive">Couldn&apos;t load the device counts.</span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => devicesSummaryQuery.refetch()}
+            >
+              Retry
+            </Button>
+          </div>
+        )}
 
         <div className="rounded-2xl surface-sleek text-card-foreground">
           <div className="flex flex-col p-6 pb-4 space-y-4">
@@ -699,7 +736,7 @@ export default function DeviceManagement() {
                 <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
                   <Cpu className="h-5 w-5 text-primary" />
                   Devices
-                  {devicesQuery.isLoading ? <Skeleton className="h-4 w-8" /> : ` (${filteredDevices.length})`}
+                  {devicesQuery.isLoading ? <Skeleton className="h-4 w-8" /> : ` (${totalDevices.toLocaleString()})`}
                 </h3>
                 <p className="text-sm text-muted-foreground mt-1">All trackers in your fleet, monitor lifecycle status, signal health, and last-seen timestamps.</p>
               </div>
@@ -850,7 +887,8 @@ export default function DeviceManagement() {
             <div className="overflow-x-auto">
               <DataTable
                 columns={deviceColumns}
-                data={filteredDevices}
+                data={devices}
+                pagination={pagination(totalDevices)}
                 isLoading={devicesQuery.isLoading}
                 isError={devicesQuery.isError}
                 errorMessage={devicesQuery.error?.message}

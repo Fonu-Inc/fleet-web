@@ -10,6 +10,7 @@ import {
   useInstallerOptions,
   useInstallerSupportTicket,
   useSetInstallerChecklistItem,
+  useSetOffInstallerJob,
   useStartInstallerJob,
 } from "@truckmoov/api/auth";
 import {
@@ -96,6 +97,7 @@ export default function JobDetailPage() {
   const zone = useZone();
 
   const accept = useAcceptInstallerJob();
+  const setOff = useSetOffInstallerJob();
   const start = useStartInstallerJob();
   const complete = useCompleteInstallerJob();
 
@@ -161,7 +163,7 @@ export default function JobDetailPage() {
   }
 
   const { actions } = job;
-  const run = (label: string, mutation: typeof start | typeof accept | typeof complete, done: string, after?: () => void) =>
+  const run = (label: string, mutation: typeof setOff | typeof start | typeof accept | typeof complete, done: string, after?: () => void) =>
     mutation.mutate(
       { jobId: job.id },
       {
@@ -181,7 +183,8 @@ export default function JobDetailPage() {
   );
   const plate = job.units[0]?.vehicle?.registrationNumber ?? job.jobNumber;
   const offer = actions.canAccept;
-  const scheduled = job.status === "scheduled" || job.status === "overdue";
+  const canSetOff = job.status === "scheduled" || job.status === "overdue";
+  const scheduled = canSetOff || job.status === "en_route";
   const inProgress = job.status === "in_progress";
   const { checklist } = job;
   const allTicked = checklist.total > 0 && checklist.completed === checklist.total;
@@ -229,6 +232,20 @@ export default function JobDetailPage() {
                 : (
                     <>
                       <InstallerJobStatusBadge status={job.status} />
+                      {canSetOff && (
+                        <Button
+                          variant="outline"
+                          loading={setOff.isPending}
+                          disabled={start.isPending}
+                          onClick={() => run(
+                            "On my way",
+                            setOff,
+                            "The customer has been told you are on the way.",
+                          )}
+                        >
+                          I'm on my way
+                        </Button>
+                      )}
                       {scheduled && (
                         <Button
                           loading={start.isPending}

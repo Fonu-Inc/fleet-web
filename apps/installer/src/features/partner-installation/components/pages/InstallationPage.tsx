@@ -9,6 +9,7 @@ import { InstallationsTab } from "@/features/partner-installation/components/ui/
 import { InstallersTab } from "@/features/partner-installation/components/ui/InstallersTab";
 import { WaitlistTab } from "@/features/partner-installation/components/ui/WaitlistTab";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
+import { usePlatformInvites } from "@/shared/hooks/usePlatformInvites";
 
 type Tab = "installers" | "installations" | "waitlist";
 
@@ -38,6 +39,7 @@ export default function InstallationPage() {
   ] = useSearchParams();
   const raw = params.get("tab");
   const tab: Tab = raw === "installations" || raw === "waitlist" ? raw : "installers";
+  const invitesOn = usePlatformInvites("invites_installers");
   const [
     adding,
     setAdding,
@@ -77,7 +79,7 @@ export default function InstallationPage() {
       <PageTitle
         title={title}
         description={description}
-        actions={tab === "installers"
+        actions={tab === "installers" && invitesOn
           ? (
               <Button onClick={() => setAdding(true)}>
                 <Plus className="mr-1 h-4 w-4" />

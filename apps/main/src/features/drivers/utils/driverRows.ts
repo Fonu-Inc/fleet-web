@@ -1,14 +1,17 @@
 import type {
-  DriverCommunicationPreference, DriverStatus, FleetDriver,
+  DriverCommunicationPreference, DriverInput, DriverStatus, FleetDriver,
 } from "@truckmoov/api/fleet";
+import type { DriverFormData } from "@/components/drivers/DriverFormDialog";
 import type { Driver } from "@/types";
+import { scoreBandFor } from "@/features/drivers/utils/driverPerformance";
 
-export const DRIVER_STATUSES: DriverStatus[] = [
+export const DRIVER_STATUSES = [
   "active",
   "available",
   "offline",
   "suspended",
-];
+] as const satisfies readonly DriverStatus[];
+export type KnownDriverStatus = (typeof DRIVER_STATUSES)[number];
 export const COMMUNICATION_PREFERENCES: DriverCommunicationPreference[] = [
   "whatsapp",
   "sms",
@@ -17,7 +20,7 @@ export const COMMUNICATION_PREFERENCES: DriverCommunicationPreference[] = [
 ];
 
 export type DriverRow = Omit<FleetDriver, "status" | "communicationPreference"> & {
-  status?: DriverStatus;
+  status?: KnownDriverStatus;
   communicationPreference?: DriverCommunicationPreference;
 };
 
@@ -62,23 +65,18 @@ export function formatScore(score: number | null) {
   return score === null ? "Unscored" : `${Math.round(score)}%`;
 }
 
-/** Behaviour score (0–100, last 30 days of events); performanceScore is on-time delivery and is usually null. */
+/** Behaviour score (0–100, last 30 days of events), null when no events. performanceScore is on-time delivery, a different metric. */
 export function driverScore(row: DriverRow): number | null {
-  return row.behaviorScore ?? row.performanceScore ?? null;
+  return row.behaviorScore ?? null;
 }
 
-// Legacy `Driver` shape for DriverDetailsSheet. Values come from the server only —
-// unscored drivers get rating 0 rather than an invented one.
+export function driverScoreBand(row: DriverRow) {
+  return row.scoreBand ?? scoreBandFor(row.behaviorScore);
+}
+
+// Legacy `Driver` shape for DriverDetailsSheet; scores and trip history come from the detail endpoint.
 export function toLocalDriver(row: DriverRow): Driver {
-  const score = driverScore(row);
-  const rating = score === null ? 0 : Math.max(
-    0,
-    Math.min(
-      5,
-      score / 20,
-    ),
-  ); // 0–100 → 0–5
-  const totalTrips = row.trips ?? 0;
+  const totalTrips = row.completedTrips ?? 0;
   return {
     id: row.id,
     name: row.name,
@@ -86,9 +84,33 @@ export function toLocalDriver(row: DriverRow): Driver {
     email: row.email ?? undefined,
     licenseNumber: row.licenseNumber,
     licenseExpiry: row.licenseExpiryDate ? new Date(row.licenseExpiryDate) : new Date(),
-    status: (row.status ?? "available") as Driver["status"],
-    rating,
+    status: row.status,
     totalTrips,
     communicationPreference: (row.preferredChannel ?? row.communicationPreference ?? "whatsapp") as Driver["communicationPreference"],
+  };
+}
+
+export function toDriverInput(data: DriverFormData): DriverInput {
+  return {
+    firstName: data.firstName,
+    lastName: data.lastName,
+    phone: data.phone,
+    email: data.email || undefined,
+    licenseNumber: data.licenseNumber,
+    licenseExpiryDate: data.licenseExpiry,
+    status: data.status,
+    communicationPreference: data.communicationPreference,
+  };
+}
+
+export function toDriverFormValues(driver: DriverRow) {
+  return {
+    name: driver.name,
+    phone: driver.phone,
+    email: driver.email,
+    licenseNumber: driver.licenseNumber,
+    licenseExpiry: driver.licenseExpiryDate,
+    status: driver.status,
+    communicationPreference: driver.communicationPreference,
   };
 }

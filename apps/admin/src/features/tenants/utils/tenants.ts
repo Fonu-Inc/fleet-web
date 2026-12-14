@@ -41,19 +41,6 @@ export function tenantTypeOf(tenant: Pick<SystemTenant, "organizationTypes" | "o
   return tenantOrgTypes(tenant).includes("OWNER_OPERATOR") ? "OWNER_OPERATOR" : "ENTERPRISE";
 }
 
-/**
- * Prepaid vs postpaid, from the tenant's plan entitlements. Returns null when
- * the plan has no payment model rather than inventing one.
- */
-export function getBillingModel(tenant: { billingModel?: string | null }): "prepaid" | "postpaid" | null {
-  const raw = (tenant.billingModel || "").toLowerCase();
-  if (raw === "postpaid")
-    return "postpaid";
-  if (raw === "prepaid" || raw === "subscription")
-    return "prepaid";
-  return null;
-}
-
 /** Epoch ms for sorting; 0 when missing, so undated rows sort first ascending. */
 export function toTime(value: string | null | undefined): number {
   return toDate(value)?.getTime() ?? 0;

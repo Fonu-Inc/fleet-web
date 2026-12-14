@@ -154,6 +154,10 @@ export function TransactionHistoryPage() {
   };
 
   const exportTopupsCsv = () => {
+    if (!transactionsQuery.data?.data.total) {
+      toast.info("Nothing to export");
+      return;
+    }
     exportDataBundleTransactions(transactionQueryPayload)
       .then(blob => downloadBlob(
         blob,

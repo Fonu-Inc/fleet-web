@@ -49,7 +49,8 @@ const CURRENT_JOB_STATUSES: JobStatus[] = [
   "Offered",
   "Scheduled",
   "In Progress",
-  "Problem",
+  "Overdue",
+  "Issue Reported",
 ];
 
 /** An installer has finished KYC unless they are still only invited. */

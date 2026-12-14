@@ -44,6 +44,11 @@ export type InsightSummary = {
   scoreChange: number | null;
   distanceChangePct: number | null;
   trend: InsightTrend;
+  /** Days in the current window, and its bounds with the previous one: [previousFrom, from) and [from, to). */
+  spanDays: number;
+  previousFrom: string;
+  from: string;
+  to: string;
 };
 
 export type InsightTrendPoint = {
@@ -325,8 +330,59 @@ export function usageOf(t: InsightTotals, days: number, units = 1) {
   };
 }
 
-/** This period (ending today) against the one before it. */
-export function summarize(history: InsightDay[], period: InsightPeriod, now = new Date()): InsightSummary {
+/**
+ * Calendar window for the Vehicle Insights filter: today, this week from Monday or this
+ * month from the 1st, up to and including today, against the same number of days at the
+ * start of the previous day, week or month.
+ */
+export function periodWindow(period: InsightPeriod, now = new Date()) {
+  const today = startOfDay(now);
+  const end = addDays(
+    today,
+    1,
+  );
+  const start = period === "day"
+    ? today
+    : period === "week"
+      ? addDays(
+          today,
+          -((today.getDay() + 6) % 7),
+        )
+      : new Date(
+          today.getFullYear(),
+          today.getMonth(),
+          1,
+        );
+  const spanDays = Math.round((end.getTime() - start.getTime()) / DAY_MS);
+  const previousStart = period === "day"
+    ? addDays(
+        start,
+        -1,
+      )
+    : period === "week"
+      ? addDays(
+          start,
+          -7,
+        )
+      : new Date(
+          start.getFullYear(),
+          start.getMonth() - 1,
+          1,
+        );
+  const previousEnd = new Date(Math.min(
+    addDays(
+      previousStart,
+      spanDays,
+    ).getTime(),
+    start.getTime(),
+  ));
+  return {
+    start, end, previousStart, previousEnd, spanDays,
+  };
+}
+
+/** The last n days (ending today) against the n before them. */
+function rollingWindow(period: InsightPeriod, now: Date) {
   const n = PERIOD_DAYS[period];
   const end = addDays(
     startOfDay(now),
@@ -336,6 +392,31 @@ export function summarize(history: InsightDay[], period: InsightPeriod, now = ne
     end,
     -n,
   );
+  return {
+    start,
+    end,
+    previousStart: addDays(
+      start,
+      -n,
+    ),
+    previousEnd: start,
+    spanDays: n,
+  };
+}
+
+/** This period (ending today) against the one before it; `calendar` uses `periodWindow`. */
+export function summarize(history: InsightDay[], period: InsightPeriod, now = new Date(), calendar = false): InsightSummary {
+  const {
+    start, end, previousStart, previousEnd, spanDays,
+  } = calendar
+    ? periodWindow(
+        period,
+        now,
+      )
+    : rollingWindow(
+        period,
+        now,
+      );
   const current = tally(
     history,
     start,
@@ -343,11 +424,8 @@ export function summarize(history: InsightDay[], period: InsightPeriod, now = ne
   );
   const previous = tally(
     history,
-    addDays(
-      start,
-      -n,
-    ),
-    start,
+    previousStart,
+    previousEnd,
   );
   const scores = habitScores(current);
   const previousScores = habitScores(previous);
@@ -366,6 +444,10 @@ export function summarize(history: InsightDay[], period: InsightPeriod, now = ne
       ? Math.round((current.distanceKm - previous.distanceKm) / previous.distanceKm * 100)
       : null,
     trend,
+    spanDays,
+    previousFrom: isoDay(previousStart),
+    from: isoDay(start),
+    to: isoDay(end),
   };
 }
 
@@ -564,6 +646,56 @@ export function highlights(s: InsightSummary, kind: InsightKind = "vehicle"): In
   return items;
 }
 
+/** An owner-operator's own summary sentences and advice, worded for one person and independent of jobs. */
+export function personalInsights(s: InsightSummary) {
+  const {
+    current: c, distanceChangePct, period,
+  } = s;
+  const when = PERIOD_PHRASE[period];
+  const engine = c.drivingMinutes + c.idleMinutes;
+  const idlePct = engine > 0 ? Math.round(c.idleMinutes / engine * 100) : null;
+  const avgTripKm = c.trips > 0 ? c.distanceKm / c.trips : null;
+  const nightPct = c.trips > 0 ? Math.round(c.nightTrips / c.trips * 100) : null;
+  const sentences = c.trips > 0
+    ? [
+        `You covered ${formatKm(c.distanceKm)} across ${plural(
+          c.trips,
+          "trip",
+        )} ${when}.`,
+        `You drove for ${formatMinutes(c.drivingMinutes)} and spent ${formatMinutes(c.idleMinutes)} stationary with the engine on.`,
+      ]
+    : [`No personal trips were recorded ${when}.`];
+  if (distanceChangePct != null)
+    sentences.push(`Your distance is ${Math.abs(distanceChangePct)}% ${distanceChangePct >= 0 ? "higher" : "lower"} than the same span of the previous period.`);
+  const advice: InsightItem[] = [];
+  if (idlePct != null && c.trips > 0) {
+    advice.push(idlePct >= 15
+      ? {
+          id: "personal-idle", tone: "improve", title: "Reduce time spent idling", detail: `${idlePct}% of your engine time was spent stationary. Switch off during long stops when safe to save fuel.`,
+        }
+      : {
+          id: "personal-idle", tone: "positive", title: "Little time spent idling", detail: `${idlePct}% of your engine time was spent stationary ${when}.`,
+        });
+  }
+  if (avgTripKm != null) {
+    advice.push(avgTripKm < 5
+      ? {
+          id: "personal-short-trips", tone: "improve", title: "Combine short trips into one run", detail: `Your trips averaged ${Math.round(avgTripKm * 10) / 10} km ${when}. Short runs use more fuel per kilometre and drain the battery; group nearby errands together.`,
+        }
+      : {
+          id: "personal-short-trips", tone: "positive", title: "Keep planning trips this way", detail: `Your trips averaged ${Math.round(avgTripKm)} km ${when}, long enough for the engine to warm up fully.`,
+        });
+  }
+  if (nightPct != null && c.trips >= 5 && nightPct >= 30) {
+    advice.push({
+      id: "personal-night", tone: "improve", title: "Check your lights before driving at night", detail: `${nightPct}% of your trips were at night ${when}. Make sure headlights, brake lights and reflectors are working.`,
+    });
+  }
+  return {
+    sentences, advice,
+  };
+}
+
 /** The table's Focus column: the first thing to improve, else the first good habit. */
 export function focusOf(items: InsightItem[]) {
   return items.find(i => i.tone === "improve")?.title ?? items.find(i => i.tone === "positive")?.title ?? "—";
@@ -699,4 +831,236 @@ export function usagePatterns(history: InsightDay[], s: InsightSummary, kind: In
     });
   }
   return items;
+}
+
+// ─── Vehicle Insights story (the design's glance card and highlight lists) ─
+
+export type VehicleSignal = {
+  id: "in-use" | "idling" | "trip-length" | "speed" | "engine-hours" | "night" | "workload";
+  tone: "good" | "watch";
+  title: string;
+  detail: string;
+};
+
+/** What the previous window is called next to a figure. */
+export const PERIOD_BEFORE: Record<InsightPeriod, string> = {
+  day: "yesterday", week: "the same days last week", month: "the same days last month",
+};
+
+/**
+ * Each usage check as a good sign or one to watch; every check has both sides so a
+ * problem is never left out. Empty when nothing was recorded.
+ */
+export function vehicleSignals(s: InsightSummary, vehicles = 1): VehicleSignal[] {
+  const {
+    current: c, period, distanceChangePct,
+  } = s;
+  if (c.trips === 0)
+    return [];
+  const u = usageOf(
+    c,
+    s.spanDays,
+    vehicles,
+  );
+  const fleet = vehicles > 1;
+  const subject = fleet ? "Your vehicles" : "This vehicle";
+  const when = PERIOD_PHRASE[period];
+  const out: VehicleSignal[] = [];
+
+  out.push(u.utilisationPct >= 60
+    ? {
+        id: "in-use", tone: "good", title: fleet ? "Vehicles on the road regularly" : "On the road regularly", detail: fleet ? `Most of your vehicles made trips ${when}, so the work is being shared.` : `This vehicle made trips on most days ${when}.`,
+      }
+    : {
+        id: "in-use", tone: "watch", title: fleet ? "Vehicles sitting parked" : "Sitting parked", detail: `${fleet ? "Many of your vehicles went without a trip" : "This vehicle had few days with a trip"} ${when}. Long spells parked drain the battery and flat-spot tyres.`,
+      });
+
+  if (u.idlePct != null) {
+    out.push(u.idlePct < 15
+      ? {
+          id: "idling", tone: "good", title: `Low engine idling: ${u.idlePct}%`, detail: `${subject} spent almost all engine time moving, which keeps fuel use down.`,
+        }
+      : {
+          id: "idling", tone: "watch", title: `High engine idling: ${u.idlePct}%`, detail: `${formatMinutes(c.idleMinutes)} with the engine on while stationary. Idling burns fuel and adds engine hours without covering distance.`,
+        });
+  }
+
+  if (u.avgTripKm != null) {
+    out.push(u.avgTripKm >= 10
+      ? {
+          id: "trip-length", tone: "good", title: `Healthy trip length: ${formatKm(u.avgTripKm)} on average`, detail: "Trips are long enough for the engine to reach working temperature and the battery to recharge.",
+        }
+      : {
+          id: "trip-length", tone: "watch", title: `Mostly short trips: ${formatKm(u.avgTripKm)} on average`, detail: "Short runs stop the engine warming up fully and drain the battery. Combine nearby trips where possible.",
+        });
+  }
+
+  if (u.avgSpeedKmh != null) {
+    out.push(u.avgSpeedKmh > 80
+      ? {
+          id: "speed", tone: "watch", title: `High running speed: ${u.avgSpeedKmh} km/h on average`, detail: "Sustained high speed raises fuel use and tyre heat. Check tyre pressure and tread more often.",
+        }
+      : u.avgSpeedKmh < 20
+        ? {
+            id: "speed", tone: "watch", title: `Stop-start running: ${u.avgSpeedKmh} km/h on average`, detail: "Slow, congested running wears the clutch and brakes faster and uses more fuel per kilometre.",
+          }
+        : {
+            id: "speed", tone: "good", title: `Steady running speed: ${u.avgSpeedKmh} km/h on average`, detail: "A moderate average speed is easier on fuel, tyres and brakes.",
+          });
+  }
+
+  const hoursPerDay = c.activeUnitDays > 0 ? u.engineMinutes / c.activeUnitDays / 60 : 0;
+  const perDay = `${Math.round(hoursPerDay * 10) / 10} hours ${fleet ? "per vehicle " : ""}on each day in use`;
+  out.push(hoursPerDay > 10
+    ? {
+        id: "engine-hours", tone: "watch", title: "Long engine hours", detail: `The engine ran ${perDay}. Check oil and coolant levels more often, and expect the next service sooner.`,
+      }
+    : {
+        id: "engine-hours", tone: "good", title: "Engine hours within a normal working day", detail: `The engine ran ${perDay}.`,
+      });
+
+  const nightPct = Math.round(c.nightTrips / c.trips * 100);
+  out.push(nightPct >= 30
+    ? {
+        id: "night", tone: "watch", title: `Heavy night use: ${nightPct}% of trips`, detail: `Check headlights, brake lights and reflectors on ${fleet ? "these vehicles" : "this vehicle"} regularly.`,
+      }
+    : {
+        id: "night", tone: "good", title: `Mostly daytime running: ${nightPct}% of trips at night`, detail: "Daytime use puts less strain on lights and the battery.",
+      });
+
+  if (distanceChangePct != null) {
+    const before = PERIOD_BEFORE[period];
+    out.push(distanceChangePct >= 40
+      ? {
+          id: "workload", tone: "watch", title: `Workload up ${distanceChangePct}%`, detail: `${formatKm(c.distanceKm)} covered ${when}, well above ${before}. Service and tyre checks will come round sooner.`,
+        }
+      : distanceChangePct <= -40
+        ? {
+            id: "workload", tone: "watch", title: `Workload down ${Math.abs(distanceChangePct)}%`, detail: `${formatKm(c.distanceKm)} covered ${when}, well below ${before}. Confirm ${fleet ? "the vehicles are" : "the vehicle is"} available and the tracking device is powered.`,
+          }
+        : {
+            id: "workload", tone: "good", title: "Steady workload", detail: `${formatKm(c.distanceKm)} covered ${when}, within ${Math.abs(distanceChangePct)}% of ${before}.`,
+          });
+  }
+  return out;
+}
+
+/** The glance card's headline and the activity behind it. */
+export function vehicleHeadline(s: InsightSummary, good: number, watch: number) {
+  const {
+    current: c, period, distanceChangePct,
+  } = s;
+  const when = PERIOD_PHRASE[period];
+  if (c.trips === 0) {
+    return {
+      title: `No trips recorded ${when}`, detail: "Insights appear here as soon as a trip is recorded.",
+    };
+  }
+  const title = watch === 0
+    ? `Activity looks healthy ${when}`
+    : good > watch
+      ? `A good ${PERIOD_NOUN[period]}, with ${plural(
+        watch,
+        "thing",
+      )} to look at`
+      : `${plural(
+        watch,
+        "thing",
+      )} ${watch === 1 ? "needs" : "need"} your attention ${when}`;
+  const change = !distanceChangePct
+    ? ""
+    : `, ${Math.abs(distanceChangePct)}% ${distanceChangePct > 0 ? "more" : "less"} distance than ${PERIOD_BEFORE[period]}`;
+  const days = period === "day"
+    ? ""
+    : ` on ${plural(
+      c.activeDays,
+      "day",
+    )}`;
+  return {
+    title, detail: `${formatKm(c.distanceKm)} covered across ${plural(
+      c.trips,
+      "trip",
+    )}${days}${change}.`,
+  };
+}
+
+export type PeriodComparison = {
+  id: "distance" | "trips" | "engine" | "idle";
+  label: string;
+  now: string;
+  /** The previous window's figure; null when it had no trips. */
+  before: string | null;
+  /** Signed change; null when there is nothing to compare with. */
+  change: number | null;
+  unit: "%" | "";
+  /** Whether the change is welcome; null when neither good nor bad, or flat. */
+  good: boolean | null;
+};
+
+/** The glance card's four figures beside the previous window. Only more idling is bad. */
+export function vehicleComparisons(s: InsightSummary): PeriodComparison[] {
+  const {
+    current: c, previous: p,
+  } = s;
+  const had = p.trips > 0;
+  // `|| 0` turns a rounded -0 into 0 so a flat figure never reads "-0%".
+  const pct = (now: number, before: number) => (had && before > 0 ? Math.round((now - before) / before * 100) || 0 : null);
+  const row = (id: PeriodComparison["id"], label: string, now: string, before: string, change: number | null, unit: PeriodComparison["unit"], higherIsBetter: boolean | null): PeriodComparison => ({
+    id,
+    label,
+    now,
+    before: had ? before : null,
+    change,
+    unit,
+    good: change == null || change === 0 || higherIsBetter == null ? null : (change > 0) === higherIsBetter,
+  });
+  const engineNow = c.drivingMinutes + c.idleMinutes;
+  const engineBefore = p.drivingMinutes + p.idleMinutes;
+  return [
+    row(
+      "distance",
+      "Total Distance Covered",
+      formatKm(c.distanceKm),
+      formatKm(p.distanceKm),
+      pct(
+        c.distanceKm,
+        p.distanceKm,
+      ),
+      "%",
+      null,
+    ),
+    row(
+      "trips",
+      "Total Trips Completed",
+      c.trips.toLocaleString("en-NG"),
+      p.trips.toLocaleString("en-NG"),
+      had ? c.trips - p.trips : null,
+      "",
+      null,
+    ),
+    row(
+      "engine",
+      "Total Engine Hours",
+      formatMinutes(engineNow),
+      formatMinutes(engineBefore),
+      pct(
+        engineNow,
+        engineBefore,
+      ),
+      "%",
+      null,
+    ),
+    row(
+      "idle",
+      "Total Idle Time",
+      formatMinutes(c.idleMinutes),
+      formatMinutes(p.idleMinutes),
+      pct(
+        c.idleMinutes,
+        p.idleMinutes,
+      ),
+      "%",
+      false,
+    ),
+  ];
 }

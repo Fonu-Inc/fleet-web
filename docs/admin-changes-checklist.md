@@ -112,7 +112,7 @@ Reference moved to `fleetflow-pro-fork-main` (`src/pages/platform/*`). Ported fr
 - [x] **Application review — full replica** of `ApplicationReview` (`OnboardingApplicationPage.tsx`): `<PageTitle>` org name + "Enterprise · Customer", Back + Approve / Request More Information / Reject (shown while the application is in review), Returning-customer + decision badge + "Submitted …", Business Details (`applicationFormSections`), Fleet Requirements (`FleetRequirementsReview`), Submitted Documents card (View Documents opens the fresh signed link), Rejection Reason / Information Requested, Review Notes, Device & SIM Allocation on approved apps (`TenantHardwareAllocation`), "Decision recorded …". The fork's decision dialog (Area + Reason) calls the live hook (`reject` / `requestChanges` / `approve`); the area prefixes the reason
 - [~] Truckmoov-only, kept because the live workflow needs them: Mark provisioned / Resend changes-requested / payment / setup link in a `MoreHorizontal` menu beside Back; Approve / Reject per document on the Submitted Documents rows (approval is refused while a document is rejected or missing); payment-mismatch notices; the provisioning hint. Dropped (not in the fork): registry verifications card, onboarding progress stepper, applicant card, activity timeline, application reference
 - [x] **Dashboard/tenant mock values removed:** Total Tenants growth is live; overdue-row tint uses `SystemTenant.overdueInvoices`; `getBillingModel` uses `SystemTenant.billingModel`; the returning-customer/application-kind placeholders, sheet `demoAudit`, KYC demo documents, notification demo feed and audit demo fallback are gone. Remaining non-mock placeholders: "Business location" / "State" read "—" (one address line); missing vehicle fields "—" (`FleetRequirementsReview.tsx`); `TenantHardwareAllocation` shows requested devices only; vehicle VIN/year/type/load and device firmware/protocol "—"; document View/Download only toast (no tenant-document download link)
-- [x] IoT SIMs — controlled tabs, `<PageTitle>` "SIM Inventory" / "SIMs Activation"; Import SIM / Register New SIM moved into `<PageActions>` — `PlatformSIMs.tsx`, `SimInventoryTab.tsx`. Fork's mock `deviceId` edits skipped (SIMs are live)
+- [x] IoT SIMs — (10 Dec: the design dropped the Activation tab, so the page is SIM Inventory only, no tab bar, no row checkboxes or SIM ID column) `<PageTitle>` "SIM Inventory"; Import SIM / Register New SIM moved into `<PageActions>` — `PlatformSIMs.tsx`, `SimInventoryTab.tsx`. Fork's mock `deviceId` edits skipped (SIMs are live)
 - [x] Devices — `TAB_HEADINGS` + `<PageTitle>` under the tabs, wrapping `TabsList`; tabs renamed to the fork's Assigned Devices / Device Request / Device Inventory (card titles too); Add Device Model in `<PageActions>` — `PlatformDevices.tsx`, `PlatformDeviceManagement.tsx`, `DeviceCatalogManager.tsx`. (8 Dec 2026: the design dropped the Device Inventory tab; tabs are now Assigned Devices / Device Approval / Device Request / Stock Waitlist. Device inventory belongs to the device partner app, so `DeviceCatalogManager`, `DeviceInventoryModels`, `ui/catalog/*` and `ImportPlatformStockDialog` are deleted.)
 - [x] Devices — fork's **Record Assignment** dialog in `<PageActions>` (`management/RecordDeviceAssignmentDialog.tsx`) wired to `POST /auth/system/devices/assign`; the platform moves stock devices to a tenant and records the assigned date
 - [x] Devices — **Edit Device Details** dialog (`management/EditDeviceDialog.tsx`) from the row menu, wired to `PATCH /auth/system/devices/:deviceId` for manufacturer, model, firmware, protocol and service state
@@ -142,9 +142,9 @@ Reference moved to `fleetflow-pro-fork-main` (`src/pages/platform/*`). Ported fr
 - [x] Waitlist tab (`?tab=waitlist`, design app 25 Nov 2026) — `PlatformWaitlistTab`: every `unassigned` installation order (`status=unassigned`, one 100-row page), flagged **Requires Attention** when no active installer covers its state (`waitlistRecords` in `utils/platformInstallations.ts`, client-side; nothing flagged until the installer list loads). Stat cards Total / Awaiting Assignment / Requires Attention / Scheduled Within 7 Days (counts overdue bookings too, as the design app does); search, Tenant type / Status / Date created filters and Export are client-side; View opens `PlatformInstallationDetails` without the assign button. `InstallationStatusBadge` is now `rounded-full px-2.5` and the details field reads "Installation Location", both matching the design app
 - [x] Installations — Tenant Type, Customer email, Date Created and Date Started now come from `SystemInstallationJob` (`applicantType`, `customerEmail`, `createdAt`, `startedAt`); the tenant-type and date filters match live rows
 - [x] Installation details — the dialog reads `GET /auth/system/installation-orders/:id` and renders the live Vehicles / Devices / SIMs tabs, checklist progress and completion evidence; the vehicles/devices/sims tabs fall back to "not recorded" when the booking has no units
-- [x] Installation Assignment — `InstallerAssignmentList` + the details dialog's assign action now persist through `POST /auth/system/installation-orders/:id/assign`. An unassigned booking moves straight to Scheduled; reassigning a scheduled or overdue booking keeps its status; work that has started is refused. `assigned` now renders as **Awaiting Acceptance** instead of being folded into "Awaiting Assignment"
+- [x] Installation Assignment — (10 Dec: removed; the design assigns installers automatically and its details dialog has no assign / reassign action, so `InstallerAssignmentList` and the dialog are gone. The API hook remains in `packages/api`.) Previously `InstallerAssignmentList` + the details dialog's assign action persisted through `POST /auth/system/installation-orders/:id/assign`. An unassigned booking moves straight to Scheduled; reassigning a scheduled or overdue booking keeps its status; work that has started is refused. `assigned` now renders as **Awaiting Acceptance** instead of being folded into "Awaiting Assignment"
 - [x] Badge variants `installationScheduled/Awaiting/Completed/Cancelled/Progress/Attention` — `packages/reusables/.../badge.tsx`; `--installation-scheduled` token on the fork's line numbers in `packages/reusables/src/index.css`; colour mapped in both apps' `tailwind.config.ts`
-- [x] Dashboard is now a **full replica** of the fork's `PlatformDashboard` (user override of page-parity.md's "keep the existing label" rule): `<PageTitle>` with the This Week / Last Week / Overall `PeriodSelect` → Quick Actions (Manage Tenants · Manage Devices · Manage IoT SIMs · Assign Installer to Job · Audit & Compliance, fork copy and CTAs) → five fork KPI `StatCard`s (Total Tenants · Active Tenants (success) · Total Vehicles by Tenant · Total Drivers by Tenant · Total Devices by Tenant, each `changeLabel="vs last month"`) → tabs **System Overview** (Revenue & Tenant Growth area chart + Platform Totals bar chart, Recent Platform Activity) / **Tenants** (`StakeholderOverviewTab`: Enterprises / Owner-Operators cards, Tenant Distribution pie, Assets by Tenants, Top Organizations by Assets; then Vehicles per Tenant bar chart) / **Devices & SIMs** (Device Distribution by Manufacturer, Weekly Data Usage (GB)) — `PlatformDashboard.tsx`, `features/dashboard/components/overview/*`, `features/dashboard/hooks/useDashboardTotals.ts`
+- [x] Dashboard is now a **full replica** of the fork's `PlatformDashboard` (user override of page-parity.md's "keep the existing label" rule): `<PageTitle>` with the full report-period `PeriodSelect` (Overall … Last Year, as of 10 Dec) → Quick Actions (Manage Tenants · Manage Devices · Manage IoT SIMs · Audit & Compliance; Assign Installer to Job dropped 10 Dec) → five fork KPI `KpiTile`s (Total Tenants · Active Tenants (success) · Total Vehicles by Tenant · Total Drivers by Tenant · Total Devices by Tenant, each `changeLabel="vs last month"`) → tabs **System Overview** (Revenue & Tenant Growth area chart + Platform Totals bar chart, Recent Platform Activity) / **Tenants** (`StakeholderOverviewTab`: Enterprises / Owner-Operators cards, Tenant Distribution pie, Assets by Tenants, Top Organizations by Assets; then Vehicles per Tenant bar chart) / **Devices & SIMs** (Device Distribution by Manufacturer, Weekly Data Usage (GB)) — `PlatformDashboard.tsx`, `features/dashboard/components/overview/*`, `features/dashboard/hooks/useDashboardTotals.ts`
 - [x] Removed truckmoov-only pieces the fork doesn't have: GPS Messages/hr and Collected This Month KPIs, the IoT stats row (Total IoT SIMs / Devices, Data Usage Today, Total Data Bought), System Health, SIM carrier, Top Tenants This Month, Tenants by Plan, the tenant-growth line and the `RangeFilter` controls. Deleted `IotStats`, `MetricCard`, `SimCarrierCard`, `SystemHealthCard`, `TenantsByPlanCard`, `TopTenantsCard`, `RangeFilter` and the unused stub `components/platform/StakeholderOverviewTab.tsx` (rebuilt live under `overview/`)
 - [x] Live data: KPIs + Platform Totals (overall → `getSystemDashboard` / `getSystemTenantsSummary` (active) / `getSystemDevicesSummary`; This/Last Week → tenants onboarded in the period from `getSystemTenants`, summed, as the fork), revenue (`getSystemRevenueByMonth(12)`, NGN/USD via `useCurrency`), Recent Activity (`getSystemActivityLog`, period filters a 100-entry window by `occurredAt`; icon bucketed from service/entity/action; tenant name from the tenant list, else "System"), Tenants tab (`getSystemTenants`; tenant type = fork rule — owner-operator wins, else Enterprise), Vehicles per Tenant (period tenants), manufacturers (`getSystemDeviceManufacturers`, wired to the chart's range control), data usage (`getSystemSimDataUsage(7)`)
 - [x] The five KPI `change` percentages are live from `GET /auth/system/dashboard` (`changes.totalTenants`, `activeTenants`, `totalVehicles`, `totalDrivers`, `totalDevices`); no fallback constants. No demo chart series remain
@@ -217,8 +217,7 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
   `bucket=active|inactive` or `lifecycleStatus=suspended`; the API has no "not active" filter, so
   Inactive shows the `inactive` bucket only
 - [~] Removed with the design: the scope select (assigned / stock / all — the tab lists assigned
-  devices only). Send test telemetry shows only in local dev or when the build sets
-  `VITE_TEST_TELEMETRY=true`; the API refuses it unless the environment enables test telemetry. Kept, shown only when needed: Retry failed registrations (when the summary counts
+  devices only) and Send test telemetry (installers fit real devices now). Kept, shown only when needed: Retry failed registrations (when the summary counts
   failures), the row's Retry registration and the provisioning message under the badge
 - [x] Record Assignment and Edit Device Details dialogs follow the design's classes and copy
   ("Select all" / "Clear selection", "Assign N devices", submit disabled until tenant, devices
@@ -248,7 +247,7 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
 - [~] 🔌 The API's waitlist is offer-and-pay, not reserve-before-approval: Reserved is `offered`,
   Requests Fully Reserved counts rows with nothing still waiting, statuses are the API's eight.
   Dropped: the Offers Awaiting Payment and Units Needing Manual Assignment KPIs and the Offered /
-  Paid and Email Status columns (email status, resend and manual assignment stay in the dialog)
+  Paid and Email Status columns (email status and resend stay in the dialog; the device partner app does manual assignment)
 
 ## 12. KYC Review — design app `/platform/kyc` (9 Dec 2026)
 
@@ -256,12 +255,17 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
   `features/kyc/components/pages/KycReviewPage.tsx`. KPIs, KYC Review / Completed KYC Review tabs
   (`?tab=completed`), search, status and Submitted by / Date submitted filters, Export, and the
   review dialog (`?view=<type>:<id>`) with Approve and Reject (reason required).
-- [~] 🔌 No KYC submissions endpoint: `hooks/useKycSubmissions.ts` builds the list from the
-  device partners list (submitted ones load their KYC) and the installers list (every installer's
-  KYC loads, one request each), 100 of each at most. Channel partners have no API, so no rows.
-- [~] 🔌 Shown as "-": installer company, Decided By, Company Logo. The API has no "Failed" state,
-  so manual review reads "Under Review" and the Failed status option matches nothing. Only
-  `manual_review`, `verified` and `rejected` appear; `verifying` is still being checked automatically.
+- [x] The list is `GET /auth/system/device-partners/kyc` (`adminKycQueryOptions`), server-paged,
+  with search, status and Submitted by (`subjectType`) sent to the server. KPIs come from its
+  `summary`. Failed (`status=failed`: rejected by the registry checks) sits in the KYC Review tab
+  and can still be approved; the dialog lists each check's label and verdict, Decided By reads
+  System or the admin's email, and the partner logo is the detail's `logoUrl`. The dialog loads
+  the partner detail or installer KYC for the fields and documents.
+- [x] "All Status" sends both of the tab's statuses (`status=manual_review,failed` or
+  `verified,rejected`); Date submitted goes to the server as `dateFrom`/`dateTo`; the phone is
+  the list's `phone`.
+- [~] 🔌 Channel partners have no API, so that Submitted by choice lists nothing. A pasted
+  `?view=` link opens only when that row is on the loaded page.
 - [~] Document file names open the document (the design has no way to); the installer ID document
   drops the design's "(Optional)" because the API requires it.
 
@@ -273,13 +277,13 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
 - [x] Assigned Devices: five KPIs (adds **Failed** = `summary.failedProvision`), design card,
   Cpu row icon, Failed status (tracking-network registration failed; the reason is the badge
   tooltip), dates as `dd/MM/yyyy, HH:mm:ss`. Removed: Record Assignment (and its dialog), Retry
-  failed registrations, Retry registration. Send test telemetry stays, dev builds only.
-- [~] 🔌 No failed-registration filter in the API: the Failed status option loads one 100-row page
-  and filters it in the browser.
+  failed registrations, Retry registration, Send test telemetry.
+- [x] The Failed status option sends `provisionStatus=failed` and pages on the server.
 - [x] Device Approval: KPIs, card and `DataTable`; Manufacturer / Model in one column
-  (`model · vN`), Cpu row icon, IMEI Number shows "-" (a model has no IMEI).
+  (`model · vN`), Cpu row icon, IMEI Number is the model's `sampleImei`.
 - [x] Stock Waitlist: five KPIs (adds Failed Assignments), a **Failed Automatic Assignments** card
-  (rows with status "Auto-assignment failed"; Device Partner shows "-") above the Stock Waitlist
+  (rows with status "Auto-assignment failed"; Device Partner is the `supplier`, else the
+  `partners` that could supply the model) above the Stock Waitlist
   card, both on `DataTable`. The design's "sample records are labelled" wording is dropped
   (no sample records).
 
@@ -298,8 +302,8 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
   updated) and Edit dialog (rhf + zod; name, description, what is included, validity, status;
   price read-only) in `SubscriptionPlanDialogs.tsx`.
 - [~] 🔌 A plan has one name, description, inclusion list and active flag for both cycles, so an
-  edit or toggle on one row changes both. Monthly validity is not in the API: it shows a fixed
-  30 days and its input is disabled.
+  edit or toggle on one row changes both. The monthly row's validity is the plan's
+  `monthlyValidityDays` (1-366), edited as "Monthly validity (days)".
 - [x] Installation Price card: Enterprise Customer and Owner-Operator prices only, saved directly
   with "Save installation price" and a "Last updated" date. The Telecom Master SIM price field
   and the reason / effective-date dialog are removed (the SIM price is left unchanged on save).
@@ -310,7 +314,7 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
   linked quotation, delivery, totals and "Payment Method used"; payments add amount, date,
   method and linked quotation. Customer type, billing email, line-item table, tax totals and the
   payment provider / reconciliation fields are no longer shown.
-- [~] 🔌 A payment's breakdown has no validity, so its "charged per device for … days" shows "-".
+- [x] A payment's "charged per device for … days" reads the breakdown's `validityDays`.
 
 ## 15. Settings matched exactly — design app `/platform/settings` (9 Dec 2026)
 
@@ -323,6 +327,5 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
 - [x] Team & Access: Account & Security gains **Portal Session Timeout** (15 minutes … 8 hours),
   saved to the platform-wide `security.sessionTimeoutMinutes`. Permission rows carry the design's
   shield row icon; cell tooltips use its wording ("Granted, role can perform this action").
-- [~] 🔌 The API has no 4-hour session timeout, so that option is shown disabled.
 - [x] Notifications: the Device Approvals event category is removed (not in the design).
 - [x] My Profile description uses the design's wording.

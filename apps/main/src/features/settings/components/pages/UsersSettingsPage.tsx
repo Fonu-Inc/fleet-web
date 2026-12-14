@@ -1,7 +1,9 @@
 import type { OrganizationUser } from "@truckmoov/api/auth";
+import type { CustomTenantRole } from "@truckmoov/api/auth/organization-roles";
 import type {
   FilterField, FilterValues,
 } from "@/components/shadcn/table-toolbar";
+import type { MatrixRole } from "@/features/settings/utils/roleAccess";
 import { useQuery } from "@tanstack/react-query";
 import {
   getOrganizationUsersQueryOptions,
@@ -9,16 +11,25 @@ import {
   useDeleteOrganizationUser,
   useInviteUser,
   useResendOrgInvite,
+  useRevokePendingInvite,
   UserRole,
   useUpdateOrganizationUser,
   useUpdateOrganizationUserStatus,
+  useUpdatePendingInvite,
 } from "@truckmoov/api/auth";
+import {
+  getOrganizationRolePermissionsQueryOptions,
+  getOrganizationRolesQueryOptions,
+  useAssignOrganizationCustomRole,
+  useDeleteOrganizationRole,
+} from "@truckmoov/api/auth/organization-roles";
 import {
   debounce, getInitials,
 } from "@truckmoov/app-core/utils/general-utils";
 import { formatRelative } from "@truckmoov/app-core/utils/time-utils";
+import { useFeatures } from "@truckmoov/reusables/hooks/useFeatures";
 import {
-  ChevronDown, Clock, Mail, MoreHorizontal, Pencil, Plus, Shield, Trash2, UserCheck, UserX,
+  ChevronDown, ChevronUp, Clock, Mail, MoreHorizontal, Pencil, Plus, Shield, Trash2, UserCheck, UserX,
 } from "lucide-react";
 import {
   useEffect, useMemo, useState,
@@ -57,11 +68,14 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/shadcn/table";
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { useAuthStore } from "@/features/auth/stores/authStore";
 import { getRoleLabel } from "@/features/auth/utils/role-label";
 import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager";
 import { useClientPage } from "@/features/fleet/utils/useClientPage";
 import { RolePermissionsMatrix } from "@/features/settings/components/ui/RolePermissionsMatrix";
+import { TenantRoleEditorDialog } from "@/features/settings/components/ui/TenantRoleEditorDialog";
+import { permissionAreas } from "@/features/settings/utils/roleAccess";
 import { canManageOrganizationUsers } from "@/features/settings/utils/userManagementPermissions";
 
 type RoleOption = {
@@ -84,20 +98,27 @@ const TEAM_ROLES: RoleOption[] = [
 /**
  * Who each admin role may invite. `/settings` is admin-only (see sidebarNav),
  * so the signed-in role is the whole org context — no separate org-type axis.
- * The sub-roles (OPERATIONS_MANAGER, DISPATCHER, FINANCE_VIEWER) belong to
- * enterprise organisations only, so ENTERPRISE_ADMIN is the only role here.
+ * ENTERPRISE_ADMIN hands out every sub-role (OPERATIONS_MANAGER, DISPATCHER,
+ * FINANCE_VIEWER); OWNER_OPERATOR gets all but DISPATCHER, behind the
+ * `invites_owner_operator` flag. AGGREGATOR_ADMIN does not invite.
  *
  * ponytail: the old "Maintenance Supervisor" and "Analyst" options are gone —
  * the backend has no matching role, so those invites silently landed as
  * something else. Add them back when `UserRole` gains SUPERVISOR / ANALYST.
  */
-const INVITE_ROLES_BY_ADMIN_ROLE: Partial<Record<UserRole, RoleOption[]>> = { ENTERPRISE_ADMIN: TEAM_ROLES };
+const INVITE_ROLES_BY_ADMIN_ROLE: Partial<Record<UserRole, RoleOption[]>> = {
+  ENTERPRISE_ADMIN: TEAM_ROLES,
+  OWNER_OPERATOR: TEAM_ROLES.filter(o => o.value !== UserRole.DISPATCHER),
+};
 
 type TenantUser = {
   id: string;
+  /** Set on a pending invite: there is no account yet, so the invite routes apply. */
+  inviteId: string | null;
   name: string;
   email: string;
   role: UserRole;
+  customRoleId: string | null;
   status: string;
   lastActive: string;
   accountStatus: string;
@@ -121,12 +142,13 @@ const OWNER_ROLES: UserRole[] = [
   UserRole.OWNER_OPERATOR,
 ];
 
-/** The Roles card: the backend's team roles (no roles endpoint lists custom ones). */
-const TEAM_ROLE_OPTIONS: {
-  key: string; label: string;
-}[] = TEAM_ROLES.map(r => ({
-  key: r.value, label: getRoleLabel(r.value),
-}));
+/** Predefined roles shown beside the admin's own: the team roles any organisation can hold. */
+const TEAM_ROLE_KEYS: string[] = [
+  UserRole.OPERATIONS_MANAGER,
+  UserRole.DISPATCHER,
+  UserRole.FINANCE_VIEWER,
+];
+const NO_CUSTOM_ROLE = "none";
 
 const USER_COLUMN_COUNT = 5;
 
@@ -138,8 +160,12 @@ const inviteEmailSchema = z.string().trim().min(
 const statusColors: Record<string, string> = {
   active: "bg-success/20 text-success border-success/30",
   invited: "bg-warning/20 text-warning border-warning/30",
-  suspended: "bg-destructive/20 text-destructive border-destructive/30",
   inactive: "bg-destructive/20 text-destructive border-destructive/30",
+};
+const STATUS_LABELS: Record<string, string> = {
+  active: "Active",
+  invited: "Invited",
+  inactive: "Disabled",
 };
 
 /**
@@ -153,7 +179,10 @@ export default function UsersSettingsPage() {
   const currentRole = user?.role;
   const canManage = canManageOrganizationUsers(currentRole);
   const inviteRoleOptions = (currentRole && INVITE_ROLES_BY_ADMIN_ROLE[currentRole]) || [];
-  const canInviteUsers = canManage && inviteRoleOptions.length > 0;
+  const ownerOperatorAccount = useIsOwnerOperatorAccount();
+  const { isEnabled } = useFeatures();
+  const invitesOn = isEnabled(ownerOperatorAccount ? "invites_owner_operator" : "invites_enterprise");
+  const canInviteUsers = canManage && invitesOn && inviteRoleOptions.length > 0;
   const defaultInviteRole: UserRole = inviteRoleOptions[0]?.value ?? UserRole.FINANCE_VIEWER;
 
   const [
@@ -167,6 +196,14 @@ export default function UsersSettingsPage() {
   const [
     inviteEmailError,
     setInviteEmailError,
+  ] = useState<string | null>(null);
+  const [
+    inviteName,
+    setInviteName,
+  ] = useState("");
+  const [
+    inviteNameError,
+    setInviteNameError,
   ] = useState<string | null>(null);
   const [
     inviteRole,
@@ -200,6 +237,26 @@ export default function UsersSettingsPage() {
     editRole,
     setEditRole,
   ] = useState<UserRole>(UserRole.FINANCE_VIEWER);
+  const [
+    editCustomRole,
+    setEditCustomRole,
+  ] = useState<string>(NO_CUSTOM_ROLE);
+  const [
+    rolesExpanded,
+    setRolesExpanded,
+  ] = useState(false);
+  const [
+    roleEditor,
+    setRoleEditor,
+  ] = useState<{
+    open: boolean; role: CustomTenantRole | null;
+  }>({
+    open: false, role: null,
+  });
+  const [
+    deletingRole,
+    setDeletingRole,
+  ] = useState<CustomTenantRole | null>(null);
 
   /**
    * Roles offered when editing a member: the signed-in admin's own role + the
@@ -295,30 +352,64 @@ export default function UsersSettingsPage() {
   const deleteUserMutation = useDeleteOrganizationUser();
   const updateStatusMutation = useUpdateOrganizationUserStatus();
   const resendInviteMutation = useResendOrgInvite();
+  const updateInviteMutation = useUpdatePendingInvite();
+  const revokeInviteMutation = useRevokePendingInvite();
+  const assignCustomRoleMutation = useAssignOrganizationCustomRole();
+  const deleteRoleMutation = useDeleteOrganizationRole();
+  const rolesQuery = useQuery(getOrganizationRolesQueryOptions());
+  const permissionsQuery = useQuery(getOrganizationRolePermissionsQueryOptions());
+  const customRoles = rolesQuery.data?.data.custom ?? [];
+  const customRoleNames = new Map(customRoles.map(r => [
+    r.id,
+    r.name,
+  ]));
+  const areas = useMemo(
+    () => permissionAreas(permissionsQuery.data?.data.permissions ?? []),
+    [permissionsQuery.data],
+  );
+  const matrixRoles: MatrixRole[] = [
+    ...(rolesQuery.data?.data.predefined ?? [])
+      .filter(r => r.role === currentRole || TEAM_ROLE_KEYS.includes(r.role))
+      .map(r => ({
+        key: r.role, label: getRoleLabel(r.role as UserRole), permissions: new Set(r.permissions),
+      })),
+    ...customRoles.map(r => ({
+      key: r.id, label: r.name, permissions: new Set(r.permissions),
+    })),
+  ];
+  const rolesError = rolesQuery.isError
+    ? rolesQuery.error.message
+    : permissionsQuery.isError ? permissionsQuery.error.message : null;
 
   const tenantUsers: TenantUser[] = (organizationUsersQuery.data?.data.users ?? []).map(
     (organizationUser: OrganizationUser) => ({
-      id: organizationUser.userId,
+      id: organizationUser.userId ?? organizationUser.inviteId ?? organizationUser.email,
+      inviteId: organizationUser.inviteId ?? null,
       name: organizationUser.profile?.fullName || organizationUser.email,
       email: organizationUser.email,
       role: organizationUser.role,
-      status:
-        organizationUser.accountStatus === "disabled"
-          ? "inactive"
-          : organizationUser.status,
-      lastActive: formatRelative(
-        organizationUser.lastActiveAt,
-        "Never",
-      ),
+      customRoleId: organizationUser.customRoleId ?? null,
+      status: organizationUser.status,
+      lastActive: organizationUser.online
+        ? "Online now"
+        : formatRelative(
+            organizationUser.lastActiveAt,
+            "Never",
+          ),
       accountStatus: organizationUser.accountStatus,
     }),
   );
   const isLoadingUsers = organizationUsersQuery.isLoading;
   const isInviting = inviteUserMutation.isPending;
-  const isUpdatingUser = updateUserMutation.isPending || changeRoleMutation.isPending;
-  const isRemovingUser = deleteUserMutation.isPending;
+  const isUpdatingUser = updateUserMutation.isPending || changeRoleMutation.isPending || updateInviteMutation.isPending || assignCustomRoleMutation.isPending;
+  const isRemovingUser = deleteUserMutation.isPending || revokeInviteMutation.isPending;
 
   const handleInviteUser = async () => {
+    const fullName = inviteName.trim();
+    if (fullName.length < 2) {
+      setInviteNameError("Enter the full name.");
+      return;
+    }
     const parsed = inviteEmailSchema.safeParse(inviteEmail);
     if (!parsed.success) {
       setInviteEmailError(parsed.error.issues[0].message);
@@ -329,12 +420,14 @@ export default function UsersSettingsPage() {
         data: {
           email: parsed.data,
           role: inviteRole,
+          fullName,
         },
       },
       {
         onSuccess: () => {
           toast.success("Invitation sent");
           setInviteEmail("");
+          setInviteName("");
           setIsInviteDialogOpen(false);
         },
         onError: error => toast.error(error.message),
@@ -347,6 +440,7 @@ export default function UsersSettingsPage() {
     setEditingUser(tenantUser);
     setEditName(tenantUser.name);
     setEditRole(tenantUser.role);
+    setEditCustomRole(tenantUser.customRoleId ?? NO_CUSTOM_ROLE);
     setIsEditDialogOpen(true);
   };
 
@@ -356,6 +450,27 @@ export default function UsersSettingsPage() {
       return;
     const nextRole = editRole;
     const currentRole = editingUser.role;
+
+    if (editingUser.inviteId) {
+      if (nextRole === currentRole) {
+        toast.success("No changes to save");
+        setIsEditDialogOpen(false);
+        return;
+      }
+      updateInviteMutation.mutate(
+        {
+          id: editingUser.inviteId, data: { role: nextRole },
+        },
+        {
+          onSuccess: () => {
+            toast.success("Invitation updated");
+            setIsEditDialogOpen(false);
+          },
+          onError: error => toast.error(error.message),
+        },
+      );
+      return;
+    }
 
     try {
       const updates: Promise<unknown>[] = [];
@@ -368,11 +483,18 @@ export default function UsersSettingsPage() {
         );
       }
       if (nextRole !== currentRole) {
+        await changeRoleMutation.mutateAsync({
+          data: {
+            targetUserId: editingUser.id, newRole: nextRole,
+          },
+        });
+        updates.push(Promise.resolve());
+      }
+      const nextCustomRole = editCustomRole === NO_CUSTOM_ROLE ? null : editCustomRole;
+      if (nextCustomRole !== editingUser.customRoleId) {
         updates.push(
-          changeRoleMutation.mutateAsync({
-            data: {
-              targetUserId: editingUser.id, newRole: nextRole,
-            },
+          assignCustomRoleMutation.mutateAsync({
+            userId: editingUser.id, customRoleId: nextCustomRole,
           }),
         );
       }
@@ -395,17 +517,26 @@ export default function UsersSettingsPage() {
   const handleRemoveUser = async () => {
     if (!removingUser)
       return;
-    deleteUserMutation.mutate(
-      { id: removingUser.id },
-      {
-        onSuccess: () => {
-          toast.success("User removed");
-          setIsRemoveDialogOpen(false);
-          setRemovingUser(null);
-        },
-        onError: error => toast.error(error.message),
+    const callbacks = {
+      onSuccess: () => {
+        toast.success(removingUser.inviteId ? "Invitation revoked" : "User removed");
+        setIsRemoveDialogOpen(false);
+        setRemovingUser(null);
       },
-    );
+      onError: (error: { message: string }) => toast.error(error.message),
+    };
+    if (removingUser.inviteId) {
+      revokeInviteMutation.mutate(
+        { id: removingUser.inviteId },
+        callbacks,
+      );
+    }
+    else {
+      deleteUserMutation.mutate(
+        { id: removingUser.id },
+        callbacks,
+      );
+    }
   };
 
   const handleToggleUserStatus = (tenantUser: TenantUser) => {
@@ -452,7 +583,7 @@ export default function UsersSettingsPage() {
             <Pencil className="h-4 w-4 mr-2" />
             Edit User
           </DropdownMenuItem>
-          {tenantUser.status === "invited" && (
+          {tenantUser.status === "invited" && invitesOn && (
             <DropdownMenuItem
               onClick={() => handleResendInvite(tenantUser)}
               disabled={resendInviteMutation.isPending}
@@ -461,9 +592,10 @@ export default function UsersSettingsPage() {
               Resend Invite
             </DropdownMenuItem>
           )}
+          {/* A pending invite has no account to disable yet: revoke it with Remove instead. */}
           <DropdownMenuItem
             onClick={() => handleToggleUserStatus(tenantUser)}
-            disabled={updateStatusMutation.isPending}
+            disabled={updateStatusMutation.isPending || !!tenantUser.inviteId}
           >
             {tenantUser.accountStatus === "disabled"
               ? <UserCheck className="h-4 w-4 mr-2" />
@@ -531,6 +663,34 @@ export default function UsersSettingsPage() {
                 <DialogDescription>Send an invitation to join your organization</DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-4">
+                <div className="space-y-2">
+                  <Label
+                    htmlFor="inviteName"
+                    required
+                    className={inviteNameError ? "text-destructive" : undefined}
+                  >
+                    Full Name
+                  </Label>
+                  <Input
+                    id="inviteName"
+                    placeholder="Jane Doe"
+                    value={inviteName}
+                    onChange={(e) => {
+                      setInviteName(e.target.value);
+                      setInviteNameError(null);
+                    }}
+                    aria-invalid={Boolean(inviteNameError)}
+                    aria-describedby={inviteNameError ? "inviteName-error" : undefined}
+                  />
+                  {inviteNameError && (
+                    <p
+                      id="inviteName-error"
+                      className="text-sm font-medium text-destructive"
+                    >
+                      {inviteNameError}
+                    </p>
+                  )}
+                </div>
                 <div className="space-y-2">
                   <Label
                     htmlFor="inviteEmail"
@@ -622,7 +782,7 @@ export default function UsersSettingsPage() {
                 value: "active", label: "Active",
               },
               {
-                value: "inactive", label: "Inactive",
+                value: "inactive", label: "Disabled",
               },
               {
                 value: "invited", label: "Invited",
@@ -708,12 +868,12 @@ export default function UsersSettingsPage() {
                         <TableCell>
                           <div className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 gap-1 font-medium ${roleColors[tenantUser.role] ?? DEFAULT_ROLE_COLOR}`}>
                             <Shield className="h-3 w-3" />
-                            {getRoleLabel(tenantUser.role)}
+                            {(tenantUser.customRoleId && customRoleNames.get(tenantUser.customRoleId)) || getRoleLabel(tenantUser.role)}
                           </div>
                         </TableCell>
                         <TableCell>
                           <div className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 shadow-sm hover:bg-primary/90 ${statusColors[tenantUser.status] ?? ""}`}>
-                            {tenantUser.status}
+                            {STATUS_LABELS[tenantUser.status] ?? tenantUser.status}
                           </div>
                         </TableCell>
                         <TableCell>
@@ -753,9 +913,12 @@ export default function UsersSettingsPage() {
               <Input
                 id="editName"
                 placeholder="Enter full name"
-                value={editName}
+                value={editingUser?.inviteId ? "" : editName}
                 onChange={e => setEditName(e.target.value)}
+                disabled={!!editingUser?.inviteId}
+                className={editingUser?.inviteId ? "bg-muted" : undefined}
               />
+              {editingUser?.inviteId && <p className="text-xs text-muted-foreground">They add their name when they accept the invite</p>}
             </div>
             <div className="space-y-2">
               <Label htmlFor="editEmail">Email</Label>
@@ -788,6 +951,31 @@ export default function UsersSettingsPage() {
                 </SelectContent>
               </Select>
             </div>
+            {!editingUser?.inviteId && customRoles.length > 0 && (
+              <div className="space-y-2">
+                <Label htmlFor="editCustomRole">Custom Role</Label>
+                <Select
+                  value={editCustomRole}
+                  onValueChange={setEditCustomRole}
+                >
+                  <SelectTrigger id="editCustomRole">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_CUSTOM_ROLE}>None: use the role above</SelectItem>
+                    {customRoles.map(role => (
+                      <SelectItem
+                        key={role.id}
+                        value={role.id}
+                      >
+                        {role.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">A custom role replaces the permissions of the role above</p>
+              </div>
+            )}
           </div>
           <div className="flex justify-end gap-3">
             <Button
@@ -815,14 +1003,11 @@ export default function UsersSettingsPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Remove User</DialogTitle>
+            <DialogTitle>{removingUser?.inviteId ? "Revoke Invitation" : "Remove User"}</DialogTitle>
             <DialogDescription>
-              Are you sure you want to remove
-              {" "}
-              {removingUser?.name}
-              {" "}
-              from your organization?
-              They will lose access to all resources.
+              {removingUser?.inviteId
+                ? `Revoke the invitation sent to ${removingUser.email}? The invite link will stop working.`
+                : `Are you sure you want to remove ${removingUser?.name} from your organization? They will lose access to all resources.`}
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-3 pt-4">
@@ -841,7 +1026,9 @@ export default function UsersSettingsPage() {
               onClick={handleRemoveUser}
               disabled={isRemovingUser}
             >
-              {isRemovingUser ? "Removing..." : "Remove User"}
+              {isRemovingUser
+                ? (removingUser?.inviteId ? "Revoking..." : "Removing...")
+                : (removingUser?.inviteId ? "Revoke Invitation" : "Remove User")}
             </Button>
           </div>
         </DialogContent>
@@ -854,31 +1041,133 @@ export default function UsersSettingsPage() {
               <div>
                 <h3 className="font-semibold tracking-tight text-foreground font-display flex items-center gap-2 text-base">
                   <Shield className="h-4 w-4 text-primary" />
-                  {`Roles (${TEAM_ROLE_OPTIONS.length})`}
+                  {rolesQuery.isPending ? "Roles" : `Roles (${matrixRoles.length})`}
                 </h3>
                 <p className="text-sm text-muted-foreground">Your organisation&apos;s roles, what they do, and the permissions assigned to each.</p>
               </div>
-              {/* ponytail: no roles endpoint (list / create custom roles), so both stay disabled until packages/api has one. */}
               <div className="flex items-center gap-2">
                 <Button
                   variant="outline"
-                  disabled
+                  disabled={matrixRoles.length === 0}
+                  onClick={() => setRolesExpanded(v => !v)}
                 >
-                  <ChevronDown className="h-4 w-4 mr-2" />
-                  View all roles
+                  {rolesExpanded ? <ChevronUp className="h-4 w-4 mr-2" /> : <ChevronDown className="h-4 w-4 mr-2" />}
+                  {rolesExpanded ? "Hide roles" : "View all roles"}
                 </Button>
-                <Button
-                  variant="outline"
-                  disabled
-                >
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create New Role
-                </Button>
+                {canManage && (
+                  <Button
+                    variant="outline"
+                    disabled={areas.length === 0}
+                    onClick={() => setRoleEditor({
+                      open: true, role: null,
+                    })}
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Create New Role
+                  </Button>
+                )}
               </div>
             </div>
           </div>
+          {rolesExpanded && (
+            <div className="px-6 pb-6 divide-y divide-border/50">
+              {matrixRoles.map((role) => {
+                const custom = customRoles.find(r => r.id === role.key);
+                return (
+                  <div
+                    key={role.key}
+                    className="flex items-center justify-between gap-3 py-3"
+                  >
+                    <div>
+                      <p className="text-sm font-medium">
+                        {role.label}
+                        <span className="ml-2 text-xs text-muted-foreground">{custom ? "Custom" : "Predefined"}</span>
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {custom?.description ? `${custom.description} · ` : ""}
+                        {`${role.permissions.size} permission${role.permissions.size === 1 ? "" : "s"}`}
+                      </p>
+                    </div>
+                    {custom && canManage && (
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Edit ${custom.name}`}
+                          onClick={() => setRoleEditor({
+                            open: true, role: custom,
+                          })}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Delete ${custom.name}`}
+                          onClick={() => setDeletingRole(custom)}
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
-        <RolePermissionsMatrix />
+        <RolePermissionsMatrix
+          roles={matrixRoles}
+          areas={areas}
+          loading={rolesQuery.isPending || permissionsQuery.isPending}
+          error={rolesError}
+        />
+        <TenantRoleEditorDialog
+          open={roleEditor.open}
+          role={roleEditor.role}
+          areas={areas}
+          onOpenChange={open => setRoleEditor(current => ({
+            ...current, open,
+          }))}
+        />
+        <Dialog
+          open={!!deletingRole}
+          onOpenChange={open => !open && setDeletingRole(null)}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Delete Role</DialogTitle>
+              <DialogDescription>
+                {`Delete ${deletingRole?.name ?? "this role"}? A role somebody still holds cannot be deleted.`}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex justify-end gap-3 pt-4">
+              <Button
+                variant="outline"
+                onClick={() => setDeletingRole(null)}
+                disabled={deleteRoleMutation.isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={deleteRoleMutation.isPending}
+                onClick={() => deletingRole && deleteRoleMutation.mutate(
+                  { id: deletingRole.id },
+                  {
+                    onSuccess: () => {
+                      toast.success(`${deletingRole.name} deleted`);
+                      setDeletingRole(null);
+                    },
+                    onError: error => toast.error(error.message),
+                  },
+                )}
+              >
+                {deleteRoleMutation.isPending ? "Deleting..." : "Delete Role"}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );

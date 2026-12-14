@@ -13,6 +13,7 @@ import {
 import { DeviceModelApprovalTab } from "@/features/devices/components/ui/DeviceModelApprovalTab";
 import { DeviceStockWaitlist } from "@/features/devices/components/ui/DeviceStockWaitlist";
 import { PlatformDeviceManagement } from "@/features/devices/components/ui/PlatformDeviceManagement";
+import { UnpaidStockHolds } from "@/features/devices/components/ui/UnpaidStockHolds";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 
 const TAB_HEADINGS: Record<string, {
@@ -96,8 +97,9 @@ export default function PlatformDevices() {
 
         <TabsContent
           value="waitlist"
-          className="mt-4"
+          className="mt-4 space-y-4"
         >
+          <UnpaidStockHolds />
           <DeviceStockWaitlist />
         </TabsContent>
       </Tabs>

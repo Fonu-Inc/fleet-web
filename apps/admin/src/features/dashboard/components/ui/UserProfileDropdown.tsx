@@ -17,11 +17,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/shadcn/dropdown-menu";
 import { getRoleLabel } from "@/features/auth/utils/role-label";
+import { useBackOfficePersona } from "@/shared/hooks/useBackOfficePersona";
 import { useProfileName } from "@/shared/hooks/useProfileName";
-import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
-import {
-  BACK_OFFICE_IDENTITY, personaLabel,
-} from "@/shared/utils/backOffice";
+import { personaLabel } from "@/shared/utils/backOffice";
 import { useAuthStore } from "@/stores/authStore";
 
 /**
@@ -34,11 +32,10 @@ export function UserProfileDropdown() {
     user,
     logout,
   } = useAuthStore();
-  const persona = useBackOfficeStore(s => s.persona);
+  const persona = useBackOfficePersona();
   const profileName = useProfileName();
-  // A back-office persona shows its demo identity, as in the design app.
-  const name = persona ? BACK_OFFICE_IDENTITY[persona].name : profileName;
-  const email = persona ? BACK_OFFICE_IDENTITY[persona].email : user?.email;
+  const name = profileName;
+  const email = user?.email;
   const navigate = useNavigate();
   const {
     theme,

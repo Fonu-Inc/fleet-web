@@ -1,6 +1,5 @@
 import type { SimRow } from "./simInventoryShared";
 import {
-  ArrowUpDown,
   CheckCircle,
   Eye,
   MoreHorizontal,
@@ -26,7 +25,6 @@ export type SimRowActions = {
   suspensionPending: boolean;
   onView: (sim: SimRow) => void;
   onEdit: (sim: SimRow) => void;
-  onAssign: (sim: SimRow) => void;
   onSuspend: (sim: SimRow) => void;
   onReinstate: (sim: SimRow) => void;
   onDelete: (sim: SimRow) => void;
@@ -61,10 +59,6 @@ export function SimRowMenu({
         <DropdownMenuItem onClick={() => options.onEdit(sim)}>
           <Pencil className="h-4 w-4 mr-2" />
           Edit
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => options.onAssign(sim)}>
-          <ArrowUpDown className="h-4 w-4 mr-2" />
-          {sim.tenantId ? "Reassign" : "Assign"}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         {showSuspend && (

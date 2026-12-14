@@ -27,7 +27,8 @@ export function KpiTile({
   value: number | string;
   icon: LucideIcon;
   tone?: KpiTone;
-  change?: number;
+  /** Null or undefined hides the chip (no previous-period base). */
+  change?: number | null;
   changeLabel?: string;
   loading?: boolean;
 }) {
@@ -49,7 +50,7 @@ export function KpiTile({
           {loading
             ? <Skeleton className="h-7 w-16" />
             : <p className="truncate font-display text-xl font-semibold tabular-nums text-foreground">{value}</p>}
-          {change !== undefined && !loading && (
+          {change != null && !loading && (
             <div className="flex items-center gap-1.5 pt-1">
               <span className={cn(
                 "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold",

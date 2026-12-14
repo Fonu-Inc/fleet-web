@@ -1,11 +1,10 @@
 import type {
-  SupportCategory, TicketAttachment, TicketPriority,
+  SupportCategory, TicketPriority,
 } from "@/features/partner-support/utils/support";
 import {
   ArrowLeft, Lightbulb,
 } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
@@ -13,22 +12,24 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
 import { Textarea } from "@/components/shadcn/textarea";
-import { useTicketStore } from "@/features/partner-support/stores/ticketStore";
+import { RelatedInstallationSelect } from "@/features/partner-support/components/ui/RelatedInstallationSelect";
+import { TicketFilesInput } from "@/features/partner-support/components/ui/TicketFilesInput";
+import { useRaiseTicket } from "@/features/partner-support/hooks/useRaiseTicket";
 import {
-  DETAILS_PLACEHOLDER, filesToAttachments, SUPPORT_CATEGORIES, SUPPORT_TIPS, URGENCY_OPTIONS,
+  DETAILS_PLACEHOLDER, SUPPORT_CATEGORIES, SUPPORT_TIPS, URGENCY_OPTIONS,
 } from "@/features/partner-support/utils/support";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/shared/components/ui/Card";
 import { ToneBadge } from "@/shared/components/ui/ToneBadge";
 import { usePartnerProfileStore } from "@/shared/stores/partnerProfileStore";
-import { usePartnerStore } from "@/shared/stores/partnerStore";
 
 /** Support → Report an Issue: pick a category, then describe the problem. */
 export function ReportIssue({ onSubmitted }: { onSubmitted: () => void }) {
   const callbackNumber = usePartnerProfileStore(st => st.profile.phone);
-  const jobs = usePartnerStore(s => s.installations).filter(j => j.status !== "Done");
-  const createTicket = useTicketStore(s => s.createTicket);
+  const {
+    raise, pending,
+  } = useRaiseTicket();
   const [
     category,
     setCategory,
@@ -44,7 +45,7 @@ export function ReportIssue({ onSubmitted }: { onSubmitted: () => void }) {
   const [
     jobId,
     setJobId,
-  ] = useState("none");
+  ] = useState<string | undefined>();
   const [
     urgency,
     setUrgency,
@@ -54,34 +55,38 @@ export function ReportIssue({ onSubmitted }: { onSubmitted: () => void }) {
     setDetails,
   ] = useState("");
   const [
-    attachments,
-    setAttachments,
-  ] = useState<TicketAttachment[]>([]);
+    files,
+    setFiles,
+  ] = useState<File[]>([]);
 
   const reset = () => {
     setCategory(null);
     setIssue("");
     setSubject("");
-    setJobId("none");
+    setJobId(undefined);
     setUrgency("medium");
     setDetails("");
-    setAttachments([]);
+    setFiles([]);
   };
 
-  const submit = () => {
-    if (!category || !subject.trim() || !details.trim())
+  const ready = subject.trim().length >= 3 && !!details.trim();
+
+  const submit = async () => {
+    if (!category || !ready)
       return;
-    createTicket({
-      subject: subject.trim(),
-      description: details.trim(),
-      category: category.ticketCategory,
-      priority: urgency,
-      installationId: jobId === "none" ? undefined : jobId,
-      partnerCategory: category.label,
-      issueType: issue,
-      attachments,
-    });
-    toast.success("Ticket submitted to partner support.");
+    const ok = await raise(
+      {
+        title: subject.trim(),
+        description: details.trim(),
+        category: category.id,
+        priority: urgency,
+        issueType: issue || undefined,
+        installationId: jobId,
+      },
+      files,
+    );
+    if (!ok)
+      return;
     reset();
     onSubmitted();
   };
@@ -136,30 +141,15 @@ export function ReportIssue({ onSubmitted }: { onSubmitted: () => void }) {
                     <Input
                       id="report-subject"
                       value={subject}
+                      maxLength={120}
                       onChange={e => setSubject(e.target.value)}
                       placeholder="Briefly describe what you need help with"
                     />
                   </div>
-                  <div className="space-y-2">
-                    <Label>Related installation (optional)</Label>
-                    <Select
-                      value={jobId}
-                      onValueChange={setJobId}
-                    >
-                      <SelectTrigger><SelectValue placeholder="Select a job" /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">Not related to a job</SelectItem>
-                        {jobs.map(j => (
-                          <SelectItem
-                            key={j.id}
-                            value={j.id}
-                          >
-                            {`${j.id} · ${j.customer}`}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+                  <RelatedInstallationSelect
+                    value={jobId}
+                    onChange={setJobId}
+                  />
                   <div className="space-y-2">
                     <Label>Urgency</Label>
                     <Select
@@ -190,28 +180,11 @@ export function ReportIssue({ onSubmitted }: { onSubmitted: () => void }) {
                     onChange={e => setDetails(e.target.value)}
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="report-files">Attachments</Label>
-                  <Input
-                    id="report-files"
-                    type="file"
-                    multiple
-                    accept="image/*,.pdf,.doc,.docx,.txt"
-                    onChange={e => setAttachments(filesToAttachments(e.target.files))}
-                  />
-                  {attachments.length > 0 && (
-                    <div className="space-y-1">
-                      {attachments.map(a => (
-                        <p
-                          key={a.name}
-                          className="rounded-lg border px-3 py-2 text-xs"
-                        >
-                          {`${a.name} · ${Math.ceil(a.size / 1024)} KB`}
-                        </p>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <TicketFilesInput
+                  id="report-files"
+                  files={files}
+                  onChange={setFiles}
+                />
                 <div className="space-y-2">
                   <Label htmlFor="report-callback">Your callback number</Label>
                   <Input
@@ -230,7 +203,7 @@ export function ReportIssue({ onSubmitted }: { onSubmitted: () => void }) {
                   </Button>
                   <Button
                     onClick={submit}
-                    disabled={!subject.trim() || !details.trim()}
+                    disabled={!ready || pending}
                   >
                     Submit to partner support
                   </Button>

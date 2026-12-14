@@ -5,6 +5,9 @@ import type { JobFormSubmitData } from "@/components/jobs/JobFormDialog";
 import {
   ANY_VEHICLE_TYPE, CARGO_CATEGORIES, EQUIPMENT_OPTIONS, NON_WEIGHT_UNITS, SPECIAL_HANDLING,
 } from "@/components/jobs/jobFormOptions";
+import {
+  cargoMeasures, isPackageUnit,
+} from "@/features/jobs/utils/jobCargo";
 
 /** What the wizard's "include details" panel holds for one location. */
 export type WizardLocationDetails = {
@@ -18,12 +21,18 @@ export type WizardLocationDetails = {
   instructions?: string;
 };
 
-export type WizardStopPrefill = {
+export type WizardPlacePrefill = {
   address: string;
   lat: number;
   lng: number;
   details: WizardLocationDetails;
 };
+
+export type WizardStopPrefill
+  = | ({ kind: "simple" } & WizardPlacePrefill)
+    | {
+      kind: "pickup-delivery"; pickup: WizardPlacePrefill; delivery: WizardPlacePrefill;
+    };
 
 /** Everything the wizard needs to show a saved job again, so an edit does not wipe what it cannot see. */
 export type JobFormPrefill = {
@@ -45,6 +54,11 @@ export type JobFormPrefill = {
   pickupDetails: WizardLocationDetails;
   deliveryDetails: WizardLocationDetails;
   stops: WizardStopPrefill[];
+  /**
+   * The saved visiting order of the in-between stops, as keys into `stops`: "2" for a plain stop,
+   * "0:pickup" / "0:delivery" for the halves of a pair. Optimisation can interleave pairs.
+   */
+  stopVisitOrder: string[];
 };
 
 type Coordinates = {
@@ -108,40 +122,66 @@ type WizardStopMetadata = {
   deliveryDetails?: unknown;
 };
 
+/** The flat stops in metadata.stopOrder (the optimised visiting order) when it covers each exactly once. */
+function inVisitingOrder<T>(stops: T[], order: unknown): T[] {
+  if (!Array.isArray(order) || order.length !== stops.length)
+    return stops;
+  const seen = new Set(order);
+  if (seen.size !== stops.length || !order.every(i => Number.isInteger(i) && i >= 0 && i < stops.length))
+    return stops;
+  return order.map(i => stops[i as number]);
+}
+
 function intermediateStops(metadata: Record<string, unknown>): CreateJobStopPayload[] {
   const rows = Array.isArray(metadata.stops) ? metadata.stops as WizardStopMetadata[] : [];
-  return rows.flatMap((row) => {
-    if (row.kind === "pickup-delivery") {
-      return [
-        row.pickupAddress?.trim()
-          ? stopPayload(
+  return inVisitingOrder(
+    rows.flatMap((row, index) => {
+      if (row.kind === "pickup-delivery") {
+        const halves = [
+          row.pickupAddress?.trim()
+            ? stopPayload(
+                {
+                  address: row.pickupAddress, latitude: row.pickupLat, longitude: row.pickupLng,
+                },
+                readDetails(row.pickupDetails),
+              )
+            : undefined,
+          row.deliveryAddress?.trim()
+            ? stopPayload(
+                {
+                  address: row.deliveryAddress, latitude: row.deliveryLat, longitude: row.deliveryLng,
+                },
+                readDetails(row.deliveryDetails),
+              )
+            : undefined,
+        ].filter((stop): stop is CreateJobStopPayload => stop !== undefined);
+        // The group keeps the pair together on the server, so route optimisation keeps this
+        // pickup before its delivery; a pair missing a half travels as a plain stop.
+        if (halves.length < 2)
+          return halves;
+        const group = `pair-${index + 1}`;
+        return [
+          {
+            ...halves[0], kind: "pickup" as const, group,
+          },
+          {
+            ...halves[1], kind: "delivery" as const, group,
+          },
+        ];
+      }
+      return row.address?.trim()
+        ? [
+            stopPayload(
               {
-                address: row.pickupAddress, latitude: row.pickupLat, longitude: row.pickupLng,
+                address: row.address, latitude: row.lat, longitude: row.lng,
               },
-              readDetails(row.pickupDetails),
-            )
-          : undefined,
-        row.deliveryAddress?.trim()
-          ? stopPayload(
-              {
-                address: row.deliveryAddress, latitude: row.deliveryLat, longitude: row.deliveryLng,
-              },
-              readDetails(row.deliveryDetails),
-            )
-          : undefined,
-      ].filter((stop): stop is CreateJobStopPayload => stop !== undefined);
-    }
-    return row.address?.trim()
-      ? [
-          stopPayload(
-            {
-              address: row.address, latitude: row.lat, longitude: row.lng,
-            },
-            readDetails(row.details),
-          ),
-        ]
-      : [];
-  });
+              readDetails(row.details),
+            ),
+          ]
+        : [];
+    }),
+    metadata.stopOrder,
+  );
 }
 
 /** Pickup, drop-off and in-between stops, each with the contact details typed for it. */
@@ -190,7 +230,11 @@ export function buildCargoPayload(data: JobFormSubmitData): JobCargoPayload {
   const metadata = data.metadata ?? {};
   return {
     category: trimmed(typeof metadata.cargoCategory === "string" ? metadata.cargoCategory : undefined),
-    packages_count: data.packagesCount || undefined,
+    packages_count: cargoMeasures(
+      data.cargoWeight,
+      data.cargoUnit,
+      data.packagesCount,
+    ).packages_count,
     unit: trimmed(data.cargoUnit),
     value_ngn: data.cargoValue || undefined,
     dimensions: dimensionsPayload(metadata.dimensions),
@@ -266,7 +310,7 @@ export function readJobPrefill(job: DispatchJob): JobFormPrefill {
     startDate: job.time_window?.pickup_start,
     cargoCategory: !category || known ? category : OTHER,
     cargoCategoryOther: category && !known ? category : "",
-    packagesCount: job.packages_count || undefined,
+    packagesCount: isPackageUnit(job.cargo_unit) ? undefined : job.packages_count || undefined,
     cargoUnit: unit,
     cargoValue: job.cargo_value_ngn || undefined,
     vehicleType: job.required_vehicle_type || ANY_VEHICLE_TYPE,
@@ -281,12 +325,67 @@ export function readJobPrefill(job: DispatchJob): JobFormPrefill {
     equipmentOther: equipment.other,
     pickupDetails: prefillDetails(job.pickup),
     deliveryDetails: prefillDetails(job.dropoff),
-    stops: (job.stops ?? []).map(stop => ({
-      address: stop.address,
-      lat: stop.latitude ?? 0,
-      lng: stop.longitude ?? 0,
-      details: prefillDetails(stop),
-    })),
+    ...prefillStops(job.stops ?? []),
+  };
+}
+
+function prefillPlace(stop: DispatchStop): WizardPlacePrefill {
+  return {
+    address: stop.address,
+    lat: stop.latitude ?? 0,
+    lng: stop.longitude ?? 0,
+    details: prefillDetails(stop),
+  };
+}
+
+/** Saved stops back into wizard rows: a group of exactly one pickup and one delivery is a pair again. */
+function prefillStops(saved: DispatchStop[]): Pick<JobFormPrefill, "stops" | "stopVisitOrder"> {
+  const members = new Map<string, DispatchStop[]>();
+  for (const stop of saved) {
+    if (stop.group) {
+      members.set(
+        stop.group,
+        [
+          ...(members.get(stop.group) ?? []),
+          stop,
+        ],
+      );
+    }
+  }
+  const pairOf = (stop: DispatchStop) => {
+    const group = stop.group ? members.get(stop.group) : undefined;
+    return group?.length === 2 && group.some(s => s.kind === "pickup") && group.some(s => s.kind === "delivery")
+      ? group
+      : undefined;
+  };
+
+  const stops: WizardStopPrefill[] = [];
+  const rowOfGroup = new Map<string, number>();
+  const stopVisitOrder = saved.map((stop) => {
+    const pair = pairOf(stop);
+    if (!pair) {
+      stops.push({
+        kind: "simple", ...prefillPlace(stop),
+      });
+      return String(stops.length - 1);
+    }
+    let row = rowOfGroup.get(stop.group!);
+    if (row === undefined) {
+      row = stops.length;
+      rowOfGroup.set(
+        stop.group!,
+        row,
+      );
+      stops.push({
+        kind: "pickup-delivery",
+        pickup: prefillPlace(pair.find(s => s.kind === "pickup")!),
+        delivery: prefillPlace(pair.find(s => s.kind === "delivery")!),
+      });
+    }
+    return `${row}:${stop.kind}`;
+  });
+  return {
+    stops, stopVisitOrder,
   };
 }
 

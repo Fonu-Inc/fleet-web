@@ -59,22 +59,27 @@ type PendingUpload = {
 
 const PENDING_PREFIX = "doc:";
 
-/** The only identification cards accepted, as the design lists them. */
-/** The design accepts these two; saved as the application's `identificationType`. */
+/** Every Nigerian ID card the checks accept; saved as the application's `identificationType`. */
 const ID_CARD_TYPES: Array<{
   value: OnboardingIdentificationType; label: string;
 }> = [
   {
-    value: "nin", label: "National Identification Card",
+    value: "nin", label: "National Identity (NIN slip or ID card)",
   },
   {
-    value: "drivers_licence", label: "Driver's License",
+    value: "drivers_licence", label: "Driver's Licence",
+  },
+  {
+    value: "passport", label: "International Passport",
+  },
+  {
+    value: "voters_card", label: "Permanent Voter's Card",
   },
 ];
 
 const ID_TYPE_FIELD_ID = "identification-card-type";
 
-const ID_TYPE_REQUIRED = "Select your identification card type first. Only a National Identification Card or Driver's License is accepted. Any other card will be rejected.";
+const ID_TYPE_REQUIRED = "Select your identification card type first. We accept a National Identity card or NIN slip, a Driver's Licence, an International Passport or a Permanent Voter's Card. The name on the card must match the name on your application word for word.";
 
 function uploadError(error: unknown, pdfOnly: boolean) {
   const err = error as ServerErrorResponse;
@@ -123,7 +128,7 @@ export function DocumentsStep({
   const [
     idType,
     setIdType,
-  ] = useState<string>(savedIdType === "nin" || savedIdType === "drivers_licence" ? savedIdType : "");
+  ] = useState<string>(ID_CARD_TYPES.some(type => type.value === savedIdType) ? savedIdType! : "");
 
   /** PATCH replaces the details, so the application's own are resent with the ID type. */
   async function saveIdType(value: string) {

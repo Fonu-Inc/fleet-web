@@ -63,7 +63,7 @@ export default function SettingsPage() {
       )}
       className="space-y-6"
     >
-      <TabsList className="mx-auto flex w-fit rounded-xl">
+      <TabsList className="mx-auto flex h-auto w-fit max-w-full flex-wrap justify-center gap-1 rounded-xl">
         <TabsTrigger
           value="profile"
           className={TRIGGER}

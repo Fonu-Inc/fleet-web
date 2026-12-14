@@ -15,7 +15,7 @@ import {
   formatDayMonthYear, nowIso,
 } from "@truckmoov/app-core/utils/time-utils";
 import {
-  CheckCircle2, FileText, Upload,
+  AlertCircle, CheckCircle2, FileText, Upload,
 } from "lucide-react";
 import {
   useEffect, useRef, useState,
@@ -29,6 +29,9 @@ import { Button } from "@/components/shadcn/button";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
 import { Progress } from "@/components/shadcn/progress";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/shadcn/select";
 import {
   DOCUMENT_TYPES,
   isKycDone,
@@ -46,8 +49,9 @@ import {
 } from "@/shared/components/ui/LocationSelects";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { useOnboardingStore } from "@/shared/stores/partnerOnboardingStore";
+import { ID_TYPE_LABELS } from "@/shared/utils/kyc";
 
-type TextField = "company" | "contact" | "email" | "phone" | "registrationNumber" | "taxId";
+type TextField = "company" | "contactFirstName" | "contactMiddleName" | "contactLastName" | "contactIdNumber" | "email" | "phone" | "registrationNumber" | "taxId";
 
 /** The form's document keys and the API's document types. */
 const DOCUMENT_TYPE: Record<string, PartnerKycDocumentType> = {
@@ -59,6 +63,26 @@ const DOCUMENT_TYPE: Record<string, PartnerKycDocumentType> = {
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
+/** The invite's single contact name as first, middle and last, until the partner saves the parts. */
+function contactParts(f: Record<string, unknown>, invitedName = "") {
+  if (str(f.contactFirstName) || str(f.contactLastName)) {
+    return {
+      contactFirstName: str(f.contactFirstName), contactMiddleName: str(f.contactMiddleName), contactLastName: str(f.contactLastName),
+    };
+  }
+  const words = (str(f.contactName) || invitedName).trim().split(/\s+/).filter(Boolean);
+  return {
+    contactFirstName: words[0] ?? "",
+    contactMiddleName: words.length > 2 ? words.slice(
+      1,
+      -1,
+    ).join(" ") : "",
+    contactLastName: words.length > 1 ? words[words.length - 1] : "",
+  };
+}
+
+const ID_TYPE_OPTIONS = Object.entries(ID_TYPE_LABELS);
+
 /** The saved KYC as the form's draft; the partner's invite details fill what KYC has not stored yet. */
 function draftFromKyc(kyc: KycView, partner?: {
   companyName: string; contactName: string; email: string; phoneNumber: string;
@@ -66,7 +90,12 @@ function draftFromKyc(kyc: KycView, partner?: {
   const f = kyc.fields;
   return {
     company: str(f.companyName) || partner?.companyName || "",
-    contact: str(f.contactName) || partner?.contactName || "",
+    ...contactParts(
+      f,
+      partner?.contactName,
+    ),
+    contactIdType: str(f.contactIdType),
+    contactIdNumber: str(f.contactIdNumber),
     email: str(f.companyEmail) || partner?.email || "",
     phone: str(f.companyPhone) || partner?.phoneNumber || "",
     address: str(f.address),
@@ -139,11 +168,16 @@ function VerificationFormBody({
   const submittedAt = kyc.submittedAt;
   const submitted = isKycDone(kyc.status);
 
-  const initial = () => ({
-    ...seed,
-    ...(submitted ? {} : savedDraft),
-    documents: seed.documents,
-  });
+  // A draft saved by an older form can lack fields or hold them in another shape: those come from the server.
+  const initial = (): VerificationDraft => {
+    const draft = (submitted ? {} : savedDraft ?? {}) as Record<string, unknown>;
+    const merged = { ...seed } as Record<string, unknown>;
+    for (const key of Object.keys(seed)) {
+      if (key !== "documents" && typeof draft[key] === typeof merged[key])
+        merged[key] = draft[key];
+    }
+    return merged as VerificationDraft;
+  };
   const [
     form,
     setForm,
@@ -249,7 +283,14 @@ function VerificationFormBody({
     try {
       await saveKyc.mutateAsync({
         companyName: form.company.trim(),
-        contactName: form.contact.trim(),
+        contactFirstName: form.contactFirstName.trim(),
+        contactMiddleName: form.contactMiddleName.trim(),
+        contactLastName: form.contactLastName.trim(),
+        contactIdType: form.contactIdType,
+        contactIdNumber: form.contactIdNumber.replace(
+          /\s+/g,
+          "",
+        ).toUpperCase(),
         companyEmail: form.email.trim(),
         companyPhone: form.phone.trim(),
         address: form.address.trim(),
@@ -300,7 +341,7 @@ function VerificationFormBody({
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <StatusBadge value={kyc.status === "verified" ? "Verified" : kyc.status === "rejected" ? "Rejected" : submitted ? "Submitted" : "Not Started"} />
-            {submitted && !editing && (
+            {submitted && !editing && kyc.status !== "verified" && (
               <Button
                 variant="outline"
                 onClick={() => setEditing(true)}
@@ -330,6 +371,15 @@ function VerificationFormBody({
             value={progress.percent}
             aria-label="Verification completion"
           />
+          {(kyc.status === "rejected" || kyc.status === "manual_review") && kyc.decisionReason && (
+            <p
+              role="status"
+              className={`flex items-start gap-2 text-sm ${kyc.status === "rejected" ? "text-destructive" : "text-warning"}`}
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              {kyc.decisionReason}
+            </p>
+          )}
           {submitted && submittedAt && (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <CheckCircle2 className="h-4 w-4 text-success" />
@@ -391,16 +441,58 @@ function VerificationFormBody({
               "Company Name",
             )}
             {field(
-              "contact",
-              "Contact Person's Name",
-            )}
-            {field(
               "email",
               "Company Email Address",
             )}
             {field(
               "phone",
               "Company Phone Number",
+            )}
+            {field(
+              "contactFirstName",
+              "Contact Person's First Name",
+            )}
+            {field(
+              "contactMiddleName",
+              "Contact Person's Middle Name",
+              false,
+            )}
+            {field(
+              "contactLastName",
+              "Contact Person's Surname",
+            )}
+            <div className="space-y-1.5">
+              <Label htmlFor="kyc-contactIdType">Contact Person's Form of Identification (Required)</Label>
+              <Select
+                value={form.contactIdType}
+                onValueChange={contactIdType => update({ contactIdType })}
+                disabled={!editing}
+              >
+                <SelectTrigger
+                  id="kyc-contactIdType"
+                  aria-label="Contact person's form of identification"
+                >
+                  <SelectValue placeholder="Select identification" />
+                </SelectTrigger>
+                <SelectContent>
+                  {ID_TYPE_OPTIONS.map(([
+                    value,
+                    label,
+                  ]) => (
+                    <SelectItem
+                      key={value}
+                      value={value}
+                    >
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {fieldError("contactIdType")}
+            </div>
+            {field(
+              "contactIdNumber",
+              "Contact Person's ID Number",
             )}
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="kyc-address">Company Address (Required)</Label>
@@ -452,7 +544,7 @@ function VerificationFormBody({
             {field(
               "taxId",
               "Tax Identification Number",
-              false,
+              !!form.documents.tin,
             )}
           </div>
         </CardContent>

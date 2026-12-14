@@ -233,6 +233,22 @@ Tenant-facing support uses the auth service through `@truckmoov/api/auth`:
 
 The attachment endpoint accepts images, PDF, DOC/DOCX, TXT, CSV, XLS/XLSX up to 10 MB per file. Create the ticket first, then use the returned ticket id for its attachments.
 
+### Tenant settings (users, audit log, storage, password)
+
+- **Pending invites** come back from `GET /auth/organization/users` with `userId: null` and an
+  `inviteId`. Remove on such a row is `useRevokePendingInvite()` (`DELETE /auth/organization/invites/{id}`,
+  the link stops working); Edit changes only its role (`useUpdatePendingInvite()`, `PATCH` same path).
+  There is no account to disable until they accept.
+- **Audit log** (`AuditLogPanel`) reads `GET /auth/activity-log/events` (`search`, `verb`
+  create | update | delete, `entityType`, `from` / `to`, `page`, `limit`), which returns
+  `{ items, total, counts, categories }` for the filters across every page. Generate Report downloads
+  `GET /auth/activity-log/report` (same filters plus `timezone`) as a readable CSV.
+- **Storage** (`StoragePanel`): `GET /auth/storage/usage` returns `categories` (pod, waybill, compliance,
+  kyc, other) whose bytes add up to `usedBytes`; the panel no longer calls fleet itself.
+- **Change password**: `useChangePassword()` (`POST /auth/profile/change-password`) stores the new session;
+  every other session ends. A wrong current password is a 400 with `field: "currentPassword"`.
+- Server CSV exports meant for people (audit report, support tickets) take `timezone: browserTimeZone()`.
+
 ### Installer settings
 
 The installer Settings page (TRU-FE-21) uses `@truckmoov/api/auth` hooks for
@@ -290,15 +306,22 @@ devDependencies so its peers don't resolve to the landing page's React 19.
 `apps/main/src/features/jobs/` — behaviour verified against dev, where it differs from the spec:
 
 - Every job response carries `assigned_driver_name` / `assigned_vehicle_reg` / `_make` / `_model`
-  (null when unassigned or fleet can't be read). The page still prefers `useDrivers()` /
-  `useVehicles()` by id and falls back to these.
+  (null when unassigned or fleet can't be read). The page shows the driver name from the job;
+  plates fall back to `useVehicles()` by id.
 - `POST /dispatch/jobs/{id}/assign` takes `driver_id`, `vehicle_id` or both (400 if neither).
   The side not sent keeps its current value; a vehicle alone leaves the job's status unchanged.
   The page sends only the side that was picked.
 - Ranking comes from `GET /fleet/dispatch/recommend-drivers` and `/recommend-vehicles` (`score`,
   `reasons`, `distanceKm`). Vehicles on an active job or in maintenance are returned ranked low.
+  Driver ranks also carry `phone`, `behaviorScore` and `completedTrips`; both take
+  `requiredWeightKg` and `requiredVolumeM3`, and `vehicleType` is the fleet class (`truck` / `van` /
+  `trailer`) mapped from the job's body type by `fleetVehicleClass`.
 - Weights are **kg** everywhere (`cargoWeight`, `load_weight_kg`, `weight_from` / `weight_to`).
-  The filter slider is tonnes, so `toJobsQueryParams` multiplies by 1000.
+  The filter slider is tonnes, so `toJobsQueryParams` multiplies by 1000. The form's quantity goes
+  where its unit says (`cargoMeasures`): kg/tons/lbs to `load_weight_kg`, cbm to `load_volume_m3`,
+  pallets/boxes to `cargo.packages_count`.
+- The deadline filter sends `deadline_from` / `deadline_to` (RFC 3339 instants) for the picked day in
+  the viewer's time zone; the plain `deadline` date matches the UTC day.
 - `PATCH /dispatch/jobs/{id}` is a partial update; `stops`, when sent, replaces the list and
   `deadline: ""` clears it. The edit form still sends the full body.
 
@@ -308,7 +331,11 @@ devDependencies so its peers don't resolve to the landing page's React 19.
 
 - **Trips** (`/fleet/schedules`) is built from `GET /dispatch/jobs` plus `useVehicles()` /
   `useDrivers()` for names; progress follows the dispatch status (en-route 25 → delivered 100).
-  `MaintenanceProfilesTab` is unmounted (the design has no Schedules tab).
+- **Maintenance** (`/fleet/maintenance`) holds the records table and, below it, the
+  Maintenance Profiles section (`MaintenanceProfilesTab`): edit is `PATCH /fleet/maintenance/profiles/:id`
+  (partial), delete is `DELETE` on the same path.
+- **Fuel** transactions are edited with `PATCH /fleet/fuel/:id` and soft-deleted with `DELETE /fleet/fuel/:id`
+  (enterprise admin and owner operator only, audit-logged).
 - `GET /fleet/vehicles` with a `tabs` header (`useVehiclesByTab`) is no longer rendered — its
   summary payload isn't part of the design.
 - Compliance "Set Reminder" is `PATCH /fleet/compliance/documents/:id/reminder` (`reminderDays`
@@ -322,9 +349,20 @@ devDependencies so its peers don't resolve to the landing page's React 19.
 
 `apps/main/src/features/drivers/` — NavLink tabs from `utils/driversNav.ts`.
 
-- **Drivers**: performance comes from the server (`performanceScore ?? behaviorScore`); `null`
-  renders "Unscored" — nothing is derived client-side. Suspend/reinstate use the dedicated
+- **Drivers**: the list is paged on the server (`page`, `limit`, with `query`, `status`,
+  `scoreBand`, `tripBand`, `preferredChannel` filters); KPIs come from `/fleet/drivers/summary`
+  (including `onJob`). The score shown is `behaviorScore` (30 days) and its band is the server's
+  `scoreBand`; `null` renders "Unscored". Rows carry `completedTrips`, `onJob`,
+  `licenseState` and `licenseDaysUntilExpiry`. Screens that need every driver use
+  `getAllDriversQueryOptions` (walks pages of 100).
+- **Compliance**: KPIs come from `GET /fleet/drivers/licences/summary` (`total`, `valid`, `expiring`,
+  `expired`, `noExpiry`, `complianceRate`, `expiringWithinDays`). Suspend/reinstate use the dedicated
   `POST /fleet/drivers/:id/suspend|reinstate` routes, not a status PATCH.
+  The row menu also edits (`PATCH /fleet/drivers/:id`, enterprise admin and owner operator) and
+  deletes (`DELETE`, enterprise admin only) a driver; the group details dialog offers the same plus
+  Remove from Group, which PATCHes the group's `driverIds`.
+- **Bulk import** (drivers and vehicles): each `skipped` entry is one CSV line; `message` lists every
+  problem on that line joined with `"; "`.
 - **Behaviour**: `/fleet/drivers/behavior/{summary,ranking,events,geofence-alerts}`. The spec has
   no response bodies for these; `types.ts` follows the dev payloads. Geofence alerts carry ids only
   — zone names come from `/fleet/geofences`, plates from `/fleet/vehicles`.

@@ -20,7 +20,7 @@ import {
 import { Switch } from "@/components/shadcn/switch";
 import { cn } from "@/lib/utils";
 
-/** The design app's options. ponytail: the API has no 4-hour timeout, so that option is shown disabled. */
+/** The design app's options. */
 const SESSION_TIMEOUTS: {
   minutes: number; label: string;
 }[] = [
@@ -43,13 +43,12 @@ const SESSION_TIMEOUTS: {
     minutes: 480, label: "8 hours",
   },
 ];
-const UNSUPPORTED_TIMEOUT = 240;
 
 /** `security.sessionTimeoutMinutes`: platform-wide, checked by the server on every token refresh. */
 function SessionTimeoutSelect() {
   const settings = useQuery(getSystemSettingsQueryOptions());
   const update = useUpdateSystemSettings();
-  const current = settings.data?.data?.security?.sessionTimeoutMinutes ?? 60;
+  const current = settings.data?.data?.security?.sessionTimeoutMinutes;
   const save = (value: string) => update.mutate(
     {
       data: {
@@ -65,7 +64,7 @@ function SessionTimeoutSelect() {
   );
   return (
     <Select
-      value={String(current)}
+      value={current === undefined ? undefined : String(current)}
       onValueChange={save}
       disabled={settings.isLoading || update.isPending}
     >
@@ -73,14 +72,13 @@ function SessionTimeoutSelect() {
         className="h-10 w-[150px] rounded-xl"
         aria-label="Portal Session Timeout"
       >
-        <SelectValue />
+        <SelectValue placeholder="-" />
       </SelectTrigger>
       <SelectContent>
         {SESSION_TIMEOUTS.map(t => (
           <SelectItem
             key={t.minutes}
             value={String(t.minutes)}
-            disabled={t.minutes === UNSUPPORTED_TIMEOUT}
           >
             {t.label}
           </SelectItem>

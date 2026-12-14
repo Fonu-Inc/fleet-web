@@ -1,13 +1,13 @@
 import type {
-  DispatchJob, DispatchJobPriority, JobsQuery,
+  DispatchJob, JobsQuery,
 } from "@truckmoov/api/dispatch";
 import type { JobFormSubmitData } from "@/components/jobs/JobFormDialog";
 import type { AssignResourceKind } from "@/features/jobs/components/ui/AssignResourceDialog";
 import type {
   JobsFilterBounds, JobsFilterValue,
 } from "@/features/jobs/components/ui/JobsFilterDialog";
-import type { JobStatusTone } from "@/features/jobs/utils/jobStatus";
 import {
+  getAllJobs,
   useAddJobAttachment,
   useAssignJob,
   useCreateJob,
@@ -19,8 +19,9 @@ import {
   useUpdateJobScheduling,
 } from "@truckmoov/api/dispatch";
 import {
-  useDrivers, useFleetGroups, useVehicles,
+  useFleetGroups, useVehicles,
 } from "@truckmoov/api/fleet";
+import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
 import { format } from "date-fns";
 import {
   ArrowRight,
@@ -32,6 +33,7 @@ import {
   MapPin,
   MoreHorizontal,
   Package,
+  Pencil,
   Plus,
   Search,
   SlidersHorizontal,
@@ -59,6 +61,7 @@ import {
 } from "@/components/shadcn/alert-dialog";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
+import { PaginationBar } from "@/components/shadcn/data-table";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -91,6 +94,9 @@ import { CancelJobDialog } from "@/features/jobs/components/ui/CancelJobDialog";
 import { JobDetailsDialog } from "@/features/jobs/components/ui/JobDetailsDialog";
 import { JobsFilterDialog } from "@/features/jobs/components/ui/JobsFilterDialog";
 import {
+  cargoMeasures, quantityFromJob,
+} from "@/features/jobs/utils/jobCargo";
+import {
   buildCargoPayload, buildStopsPayload, readFileAsBase64, readJobPrefill, requiredVehicleType, timeWindowPayload,
 } from "@/features/jobs/utils/jobPayload";
 import {
@@ -111,16 +117,10 @@ type JobStatusFilter = NonNullable<NonNullable<JobsQuery["params"]>["status"]>;
 /** The design app splits the list: open work under "Jobs", finished work under "Job History". */
 type JobsTab = "jobs" | "history";
 
-const TAB_TONES: Record<JobsTab, JobStatusTone[]> = {
-  jobs: [
-    "created",
-    "assigned",
-    "in_progress",
-  ],
-  history: [
-    "completed",
-    "cancelled",
-  ],
+// Sent as dispatch's status filter, so each tab pages over its own jobs.
+const TAB_STATUSES: Record<JobsTab, NonNullable<JobsQuery["params"]>["status"]> = {
+  jobs: "created,assigned,in_progress",
+  history: "completed,cancelled",
 };
 
 const TAB_CARD: Record<JobsTab, {
@@ -186,9 +186,11 @@ function formatCreatedDate(iso?: string | null) {
   );
 }
 
+// Every address the truck calls at, pickup and delivery included, the way the
+// create form's "N stops" badge counts them.
 function stopsLabel(job: DispatchJob) {
-  const n = job.stops?.length ?? 0;
-  return n > 0 ? `${n} stop${n === 1 ? "" : "s"}` : null;
+  const n = 2 + (job.stops?.length ?? 0);
+  return `${n} stops`;
 }
 
 const KPI_TONE = {
@@ -241,34 +243,15 @@ function useDebouncedValue<T>(value: T, delayMs = 400) {
   return debouncedValue;
 }
 
-// The form offers fleetflow's "medium"; the dispatch API calls it "normal".
-function toApiPriority(priority: JobFormSubmitData["priority"]): DispatchJobPriority {
-  return priority === "medium" ? "normal" : priority;
-}
-
-// The API takes kg (`cargoWeight` / `load_weight_kg`); the form lets the user pick a unit.
-// ponytail: cbm/pallets/boxes aren't weights; sent as-is.
-const KG_PER_UNIT: Record<string, number> = {
-  kg: 1, tons: 1000, lbs: 0.453592,
-};
-function toKg(weight: number, unit?: string) {
-  return Math.round(weight * (KG_PER_UNIT[unit ?? "kg"] ?? 1));
-}
-
 function toNumber(value: unknown, fallback = 0) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
 }
 
-// The wizard shows "medium" where the dispatch API says "normal".
-function toFormPriority(priority?: DispatchJobPriority): JobFormSubmitData["priority"] | undefined {
-  return priority === "normal" ? "medium" : priority;
-}
-
 // JobFormDialog still takes the legacy `Job` shape, plus what that shape cannot hold.
 function mapToLegacyJob(job: DispatchJob, driverName?: string) {
   return {
-    priority: toFormPriority(job.priority),
+    priority: job.priority,
     prefill: readJobPrefill(job),
     id: job.id ?? "",
     reference: job.reference || job.id || "Unreferenced",
@@ -280,10 +263,10 @@ function mapToLegacyJob(job: DispatchJob, driverName?: string) {
       address: job.dropoff?.address || "", lat: toNumber(job.dropoff?.latitude), lng: toNumber(job.dropoff?.longitude),
     },
     cargo: {
-      type: job.cargo_type || "", weight: job.load_weight_kg ?? 0, description: job.cargo_description || "",
+      type: job.cargo_type || "", weight: quantityFromJob(job), description: job.cargo_description || "",
     },
     amount: job.amount_ngn || 0,
-    deadline: new Date(job.deadline || job.time_window?.dropoff_end || Date.now()),
+    deadline: job.deadline || job.time_window?.dropoff_end || undefined,
     createdAt: new Date(job.created_at || Date.now()),
     driverId: job.assigned_driver_id,
     driverName,
@@ -300,9 +283,6 @@ function mapToLegacyJob(job: DispatchJob, driverName?: string) {
 export default function JobsPage() {
   const role = useAuthStore(s => s.user?.role);
   const isAggregatorAdmin = role === "AGGREGATOR_ADMIN";
-  // The design app labels the enterprise admin's assign actions "Recommend …".
-  // Wording only: AssignResourceDialog still assigns the driver/vehicle directly.
-  const recommendOnly = role === "ENTERPRISE_ADMIN";
   const navEntry = matchNavEntry("/jobs");
   const pageTitle = navEntry ? resolveLabel(
     navEntry,
@@ -364,29 +344,37 @@ export default function JobsPage() {
 
   const activeFilterCount = countActiveFilters(filterValue);
 
-  const jobsQueryPayload = useMemo<JobsQuery | undefined>(
+  const jobsQueryPayload = useMemo<JobsQuery>(
     () => {
       const params: NonNullable<JobsQuery["params"]> = toJobsQueryParams(filterValue);
       const query = debouncedSearchQuery.trim();
-      if (statusFilter !== "all")
-        params.status = statusFilter;
+      params.status = statusFilter !== "all" ? statusFilter : TAB_STATUSES[tab];
       if (query)
         params.query = query;
-      return Object.keys(params).length > 0 ? { params } : undefined;
+      return { params };
     },
     [
       debouncedSearchQuery,
       filterValue,
       statusFilter,
+      tab,
     ],
   );
 
+  const {
+    page, pageSize, pagination,
+  } = useServerPagination([jobsQueryPayload]);
   const jobsQuery = useJobs(
-    jobsQueryPayload,
+    {
+      params: {
+        ...jobsQueryPayload.params,
+        page,
+        limit: pageSize,
+      },
+    },
     { refetchInterval: JOBS_REFRESH_MS },
   );
-  const jobsSummaryQuery = useJobsSummary();
-  const driversQuery = useDrivers();
+  const jobsSummaryQuery = useJobsSummary({ refetchInterval: JOBS_REFRESH_MS });
   const vehiclesQuery = useVehicles();
   // Enterprise accounts see each vehicle's fleet under its plate, as the design app does; owner operators don't.
   const showFleet = role === "ENTERPRISE_ADMIN";
@@ -402,25 +390,12 @@ export default function JobsPage() {
     ],
   );
   const selectedJobDetailsQuery = useJob(isFormOpen ? selectedJob?.id ?? "" : "");
-  const allJobs = jobsQuery.data?.data;
-  // The API takes one status at a time, so "All Statuses" fetches everything
-  // and each tab keeps only its own stages.
   const jobs = useMemo(
-    () => (allJobs ?? []).filter(j => TAB_TONES[tab].includes(jobStatusTone(j.status || "created"))),
-    [
-      allJobs,
-      tab,
-    ],
+    () => jobsQuery.data?.data ?? [],
+    [jobsQuery.data?.data],
   );
+  const jobsTotal = jobsQuery.data?.meta?.total ?? jobs.length;
 
-  // The job only carries assigned_* ids — names and plates come from the fleet lists.
-  const driverById = useMemo(
-    () => new Map((driversQuery.data?.data ?? []).map(d => [
-      d.id,
-      d,
-    ])),
-    [driversQuery.data?.data],
-  );
   const vehicleById = useMemo(
     () => new Map((vehiclesQuery.data?.data ?? []).map(v => [
       v.id,
@@ -493,6 +468,11 @@ export default function JobsPage() {
     const {
       pickup, dropoff, stops,
     } = buildStopsPayload(data);
+    const measures = cargoMeasures(
+      data.cargoWeight,
+      data.cargoUnit,
+      data.packagesCount,
+    );
     createJobMutation.mutate(
       {
         data: {
@@ -506,14 +486,12 @@ export default function JobsPage() {
           cargoDescription: data.cargoDescription,
           cargo: buildCargoPayload(data),
           required_vehicle_type: requiredVehicleType(data),
-          load_weight_kg: toKg(
-            data.cargoWeight,
-            data.cargoUnit,
-          ),
+          load_weight_kg: measures.load_weight_kg,
+          load_volume_m3: measures.load_volume_m3,
           amount: data.amount,
           deadline: new Date(data.deadline).toISOString(),
           time_window: timeWindowPayload(data),
-          priority: toApiPriority(data.priority),
+          priority: data.priority,
         },
       },
       {
@@ -544,6 +522,11 @@ export default function JobsPage() {
     const {
       pickup, dropoff, stops,
     } = buildStopsPayload(data);
+    const measures = cargoMeasures(
+      data.cargoWeight,
+      data.cargoUnit,
+      data.packagesCount,
+    );
     try {
       await updateJobDetailsMutation.mutateAsync({
         jobId,
@@ -555,10 +538,8 @@ export default function JobsPage() {
           cargo_description: data.cargoDescription,
           cargo: buildCargoPayload(data),
           required_vehicle_type: requiredVehicleType(data) ?? "",
-          load_weight_kg: toKg(
-            data.cargoWeight,
-            data.cargoUnit,
-          ),
+          load_weight_kg: measures.load_weight_kg,
+          load_volume_m3: measures.load_volume_m3,
           amount: data.amount,
           deadline: new Date(data.deadline).toISOString(),
         },
@@ -572,7 +553,7 @@ export default function JobsPage() {
       await updateJobSchedulingMutation.mutateAsync({
         jobId,
         data: {
-          priority: toApiPriority(data.priority),
+          priority: data.priority,
           time_window: timeWindowPayload(
             data,
             selectedJobDetailsQuery.data?.data?.time_window,
@@ -612,7 +593,7 @@ export default function JobsPage() {
   const isJobActionPending = deleteJobMutation.isPending;
 
   // POST /dispatch/jobs/{id}/assign takes either side alone; the server keeps the other.
-  const handleAssignResource = (kind: AssignResourceKind, resourceId: string) => {
+  const handleAssignResource = (kind: AssignResourceKind, resourceId: string, phone?: string) => {
     if (!selectedJob?.id)
       return;
     assignJobMutation.mutate(
@@ -620,19 +601,17 @@ export default function JobsPage() {
         jobId: selectedJob.id,
         data: kind === "driver"
           ? {
-              driver_id: resourceId, driver_phone: driverById.get(resourceId)?.phone,
+              driver_id: resourceId, driver_phone: phone,
             }
           : { vehicle_id: resourceId },
       },
       {
         onSuccess: () => {
           const what = kind === "driver" ? "Driver" : "Vehicle";
-          toast.success(recommendOnly ? `${what} recommended for job` : `${what} assigned to job`);
+          toast.success(`${what} assigned to job`);
           setMatchingKind(null);
-          // Names/plates in the table come from the fleet lists, so refresh those with the jobs.
           jobsQuery.refetch();
           jobsSummaryQuery.refetch();
-          driversQuery.refetch();
           vehiclesQuery.refetch();
         },
         onError: error => toast.error(error.message),
@@ -645,17 +624,24 @@ export default function JobsPage() {
     setIsDetailsOpen(true);
   };
 
+  const openEdit = (job: DispatchJob) => {
+    setSelectedJob(job);
+    setIsDetailsOpen(false);
+    setIsFormOpen(true);
+  };
+
   const openMatching = (job: DispatchJob, kind: AssignResourceKind) => {
     setSelectedJob(job);
     setMatchingKind(kind);
   };
 
-  const assignLabel = recommendOnly ? "Recommend" : "Assign";
+  const assignLabel = "Assign";
 
-  // Ref menu: View Details always; Cancel Job only while unassigned/assigned;
-  // Delete Job Record once completed. In-progress and cancelled jobs are view-only.
+  // Ref menu: View Details always; Edit Job until completed or cancelled;
+  // Cancel Job only while unassigned/assigned; Delete Job Record once completed.
   const renderActions = (job: DispatchJob) => {
     const tone = jobStatusTone(job.status || "created");
+    const canEdit = !isAggregatorAdmin && tone !== "completed" && tone !== "cancelled";
     const canCancel = !isAggregatorAdmin && (tone === "created" || tone === "assigned");
     const canDelete = !isAggregatorAdmin && tone === "completed";
     return (
@@ -675,6 +661,12 @@ export default function JobsPage() {
             <Eye className="h-4 w-4 mr-2" />
             View Details
           </DropdownMenuItem>
+          {canEdit && (
+            <DropdownMenuItem onClick={() => openEdit(job)}>
+              <Pencil className="h-4 w-4 mr-2" />
+              Edit Job
+            </DropdownMenuItem>
+          )}
           {(canCancel || canDelete) && (
             <>
               <DropdownMenuSeparator />
@@ -694,10 +686,11 @@ export default function JobsPage() {
     );
   };
 
-  // An unassigned side shows the assign/recommend button, as in the design app
-  // (aggregators only watch jobs, so they get a dash).
+  // An unassigned side shows the assign button, as in the design app
+  // (aggregators only watch jobs, and finished jobs in Job History can't be
+  // assigned, so both get a dash).
   const renderAssignButton = (job: DispatchJob, kind: AssignResourceKind) => {
-    if (isAggregatorAdmin)
+    if (isAggregatorAdmin || tab === "history")
       return <span className="text-xs text-muted-foreground">-</span>;
     const Icon = kind === "driver" ? Users : Truck;
     return (
@@ -716,16 +709,17 @@ export default function JobsPage() {
     );
   };
 
-  const driverNameFor = (job: DispatchJob) => {
-    const driver = job.assigned_driver_id ? driverById.get(job.assigned_driver_id) : undefined;
-    return driver?.name ?? job.assigned_driver_name ?? null;
-  };
+  const driverNameFor = (job: DispatchJob) => job.assigned_driver_id ? job.assigned_driver_name ?? null : null;
   const vehiclePlateFor = (job: DispatchJob) => {
-    const vehicle = job.assigned_vehicle_id ? vehicleById.get(job.assigned_vehicle_id) : undefined;
-    return vehicle?.plateNumber ?? job.assigned_vehicle_reg ?? null;
+    if (!job.assigned_vehicle_id)
+      return null;
+    return job.assigned_vehicle_reg ?? vehicleById.get(job.assigned_vehicle_id)?.plateNumber ?? null;
   };
 
   const exportColumns = [
+    {
+      header: "Job ID", accessor: (j: DispatchJob) => j.reference || "-",
+    },
     {
       header: "Pickup Address", accessor: (j: DispatchJob) => j.pickup?.address || "-",
     },
@@ -758,9 +752,12 @@ export default function JobsPage() {
     },
   ];
 
+  // The list holds one page; the export takes every job matching the filters and tab.
+  const exportAllJobs = () => getAllJobs(jobsQueryPayload);
+
   const hasActiveFilters = Boolean(debouncedSearchQuery) || statusFilter !== "all" || activeFilterCount > 0;
 
-  const selectedDriverName = selectedJob?.assigned_driver_id ? driverById.get(selectedJob.assigned_driver_id)?.name : undefined;
+  const selectedDriverName = selectedJob ? driverNameFor(selectedJob) ?? undefined : undefined;
   const formJob = selectedJobDetailsQuery.data?.data ?? selectedJob;
 
   return (
@@ -837,6 +834,7 @@ export default function JobsPage() {
               </div>
               <ExportButton
                 rows={jobs}
+                loadRows={exportAllJobs}
                 columns={exportColumns}
                 filename={tab === "jobs" ? "jobs" : "job-history"}
               />
@@ -851,7 +849,7 @@ export default function JobsPage() {
                   className="pl-10 bg-card/50 border-border/50"
                 />
                 {jobsQuery.isFetching && !jobsQuery.isLoading && (
-                  <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
+                  <Loader2 className="absolute right-3 inset-y-0 my-auto h-4 w-4 animate-spin text-muted-foreground" />
                 )}
               </div>
               <Select
@@ -903,17 +901,18 @@ export default function JobsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="min-w-[200px]">Pickup Address</TableHead>
-                  <TableHead className="min-w-[200px]">Delivery Address</TableHead>
-                  <TableHead>Stops</TableHead>
-                  <TableHead className="min-w-[180px]">Assigned Driver</TableHead>
-                  <TableHead className="min-w-[180px]">Assigned Vehicle</TableHead>
-                  <TableHead>Priority</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Start Date</TableHead>
-                  <TableHead>Deadline</TableHead>
-                  <TableHead className="whitespace-nowrap">Date Created</TableHead>
-                  <TableHead className="w-[60px] text-right">Actions</TableHead>
+                  <TableHead className="min-w-[180px]">Job ID</TableHead>
+                  <TableHead className="min-w-[320px]">Pickup Address</TableHead>
+                  <TableHead className="min-w-[320px]">Delivery Address</TableHead>
+                  <TableHead className="min-w-[100px]">Stops</TableHead>
+                  <TableHead className="min-w-[240px]">Assigned Driver</TableHead>
+                  <TableHead className="min-w-[280px]">Assigned Vehicle</TableHead>
+                  <TableHead className="min-w-[110px]">Priority</TableHead>
+                  <TableHead className="min-w-[150px]">Status</TableHead>
+                  <TableHead className="min-w-[210px]">Start Date</TableHead>
+                  <TableHead className="min-w-[210px]">Deadline</TableHead>
+                  <TableHead className="min-w-[200px] whitespace-nowrap">Date Created</TableHead>
+                  <TableHead className="min-w-[80px] text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -922,7 +921,7 @@ export default function JobsPage() {
                       { length: 5 },
                       (_, i) => (
                         <TableRow key={i}>
-                          <TableCell colSpan={11}>
+                          <TableCell colSpan={12}>
                             <Skeleton className="h-6 w-full" />
                           </TableCell>
                         </TableRow>
@@ -932,7 +931,7 @@ export default function JobsPage() {
                     ? (
                         <TableRow className="hover:bg-transparent">
                           <TableCell
-                            colSpan={11}
+                            colSpan={12}
                             className="py-10 text-center text-sm"
                           >
                             <p className="text-destructive">{jobsQuery.error?.message ?? "Unable to load jobs"}</p>
@@ -949,7 +948,7 @@ export default function JobsPage() {
                       ? (
                           <TableRow className="hover:bg-transparent">
                             <TableCell
-                              colSpan={11}
+                              colSpan={12}
                               className="py-10 text-center text-sm text-muted-foreground"
                             >
                               {hasActiveFilters
@@ -971,6 +970,17 @@ export default function JobsPage() {
                               key={job.id}
                               className="align-top"
                             >
+                              <TableCell>
+                                <div className="flex items-center gap-3">
+                                  <div
+                                    data-row-visual="true"
+                                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+                                  >
+                                    <Package className="h-5 w-5" />
+                                  </div>
+                                  <span className="whitespace-nowrap text-sm font-medium">{job.reference || "-"}</span>
+                                </div>
+                              </TableCell>
                               <TableCell>
                                 <p className="flex items-start gap-1.5 text-xs max-w-[240px]">
                                   <MapPin className="h-3.5 w-3.5 shrink-0 text-primary mt-0.5" />
@@ -1054,6 +1064,9 @@ export default function JobsPage() {
                         })}
               </TableBody>
             </Table>
+            {!jobsQuery.isLoading && !jobsQuery.isError && jobsTotal > 0 && (
+              <PaginationBar pagination={pagination(jobsTotal)} />
+            )}
           </div>
         </div>
       </div>
@@ -1080,7 +1093,12 @@ export default function JobsPage() {
         open={isDetailsOpen}
         onOpenChange={setIsDetailsOpen}
         job={selectedJob}
-        recommendOnly={recommendOnly}
+        onEdit={isAggregatorAdmin
+          ? undefined
+          : () => {
+              if (selectedJob)
+                openEdit(selectedJob);
+            }}
         onReassignDriver={isAggregatorAdmin
           ? undefined
           : () => {
@@ -1103,11 +1121,11 @@ export default function JobsPage() {
         }}
         kind={matchingKind ?? "driver"}
         job={selectedJob}
-        onAssign={id => handleAssignResource(
+        onAssign={(id, phone) => handleAssignResource(
           matchingKind ?? "driver",
           id,
+          phone,
         )}
-        recommendOnly={recommendOnly}
       />
 
       <CancelJobDialog

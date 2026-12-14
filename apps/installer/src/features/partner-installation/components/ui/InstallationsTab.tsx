@@ -1,11 +1,12 @@
+import type { PartnerInstallationsQuery } from "@truckmoov/api/auth/device-partner";
 import type { FilterValues } from "@/components/shadcn/table-toolbar";
 import type { DateColumn } from "@/shared/components/ui/InstallationsTable";
-import type {
-  Installation, JobStatus,
-} from "@/shared/utils/partnerDemoSeed";
+import type { Installation } from "@/shared/utils/partnerDemoSeed";
+import { useQuery } from "@tanstack/react-query";
+import { partnerInstallationsQueryOptions } from "@truckmoov/api/auth/device-partner";
 import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
 import {
-  Ban, Calendar, CircleCheck, ClipboardList, Clock,
+  Ban, Calendar, CircleCheck, ClipboardList, Clock, TriangleAlert,
 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/shadcn/button";
@@ -16,17 +17,18 @@ import {
 } from "@/components/shadcn/tabs";
 import { InstallationDetailsDialog } from "@/features/partner-installation/components/ui/InstallationDetailsDialog";
 import {
+  allInstallations, modelIdsOf, rangeOf, selectOf,
+} from "@/features/partner-installation/utils/installationQuery";
+import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/shared/components/ui/Card";
 import { InstallationsTable } from "@/shared/components/ui/InstallationsTable";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
-import { usePartnerStore } from "@/shared/stores/partnerStore";
 import {
-  inDateFilter, matchesFilter,
-} from "@/shared/utils/filters";
+  toInstallation, usePartnerStore,
+} from "@/shared/stores/partnerStore";
 import {
-  isActiveJob, JOB_STATUS_LABEL, jobCompletedAt, jobDeviceCount, jobScheduleLabel, jobStartedAt,
-  jobStatusGroup,
+  ACTIVE_JOB_API_STATUSES, JOB_STATUS_LABEL, jobScheduleLabel,
 } from "@/shared/utils/installations";
 
 const PAGE_SIZE = 8;
@@ -34,21 +36,53 @@ type View = "active" | "history";
 
 const TENANT_TYPES = [
   {
-    value: "Enterprise",
+    value: "enterprise",
     label: "Enterprise",
   },
   {
-    value: "Owner-Operator",
+    value: "owner_operator",
     label: "Owner-Operator",
   },
 ];
 
-const HISTORY_STATUSES: JobStatus[] = ["Done"];
-const ACTIVE_STATUSES: JobStatus[] = [
-  "Offered",
-  "Scheduled",
-  "In Progress",
-];
+/** Status filter options per view, each with the API statuses it selects. */
+const STATUS_OPTIONS: Record<View, {
+  value: string; label: string;
+}[]> = {
+  active: [
+    {
+      value: "assigned,scheduled",
+      label: "Scheduled",
+    },
+    {
+      value: "in_progress",
+      label: "In Progress",
+    },
+    {
+      value: "overdue",
+      label: "Overdue",
+    },
+    {
+      value: "issue_reported",
+      label: "Issue Reported",
+    },
+  ],
+  history: [
+    {
+      value: "completed",
+      label: "Completed",
+    },
+    {
+      value: "cancelled",
+      label: "Cancelled",
+    },
+  ],
+};
+
+const VIEW_STATUSES: Record<View, string> = {
+  active: ACTIVE_JOB_API_STATUSES.join(","),
+  history: "completed,cancelled",
+};
 
 const DATE_COLUMNS: Record<View, DateColumn[]> = {
   active: [
@@ -64,11 +98,11 @@ const DATE_COLUMNS: Record<View, DateColumn[]> = {
   history: [
     {
       header: "Date Started",
-      value: j => formatDayMonthYearTime(jobStartedAt(j)),
+      value: j => formatDayMonthYearTime(j.startedAt),
     },
     {
-      header: "Date Completed",
-      value: j => formatDayMonthYearTime(jobCompletedAt(j)),
+      header: "Date Completed / Cancelled",
+      value: j => formatDayMonthYearTime(j.completedAt),
     },
     {
       header: "Date Created",
@@ -83,7 +117,7 @@ const CARD_COPY: Record<View, {
 }> = {
   active: {
     title: "Active Installations",
-    description: "Customer bookings, installation assignments and field progress.",
+    description: "Customer bookings, installation assignments and field progress, overdue and reported issues included.",
   },
   history: {
     title: "Installation History",
@@ -91,10 +125,9 @@ const CARD_COPY: Record<View, {
   },
 };
 
-/** Installation → Installations: Active Installations and Installation History. */
+/** Installation → Installations: Active Installations and Installation History, paged on the server. */
 export function InstallationsTab() {
-  const installers = usePartnerStore(s => s.installers).filter(i => i.status !== "Removed");
-  const jobs = usePartnerStore(s => s.installations);
+  const modelIds = modelIdsOf(usePartnerStore(s => s.models));
   const [
     view,
     setView,
@@ -120,50 +153,49 @@ export function InstallationsTab() {
     setViewing,
   ] = useState<Installation | null>(null);
 
-  const installerName = (j: Installation) => installers.find(i => i.id === j.installerId)?.name ?? "Not assigned";
-  const inView = (j: Installation) => (view === "history" ? HISTORY_STATUSES.includes(j.status) : isActiveJob(j));
-  const q = search.trim().toLowerCase();
-  const rows = jobs
-    .filter(j => inView(j)
-      && (!q || `${j.id} ${j.customer} ${j.address} ${j.city} ${j.state} ${installers.find(i => i.id === j.installerId)?.name ?? ""}`.toLowerCase().includes(q))
-      && (status === "all" || jobStatusGroup(j.status) === status)
-      && matchesFilter(
-        filters.tenantType,
-        j.tenantType ?? "",
-      )
-      && inDateFilter(
-        filters.scheduledDate,
-        j.date,
-      )
-      && inDateFilter(
-        filters.startedDate,
-        jobStartedAt(j),
-      )
-      && inDateFilter(
-        filters.completedDate,
-        jobCompletedAt(j),
-      )
-      && inDateFilter(
-        filters.createdDate,
-        j.createdAt,
-      ))
-    .sort((a, b) => (b.createdAt ?? b.date).localeCompare(a.createdAt ?? a.date));
+  const scheduled = rangeOf(filters.scheduledDate);
+  const started = rangeOf(filters.startedDate);
+  const completed = rangeOf(filters.completedDate);
+  const created = rangeOf(filters.createdDate);
+  const query: PartnerInstallationsQuery = {
+    status: status === "all" ? VIEW_STATUSES[view] : status,
+    search: search.trim() || undefined,
+    tenantType: selectOf(filters.tenantType) as PartnerInstallationsQuery["tenantType"],
+    scheduledFrom: scheduled.from,
+    scheduledTo: scheduled.to,
+    startedFrom: started.from,
+    startedTo: started.to,
+    completedFrom: completed.from,
+    completedTo: completed.to,
+    createdFrom: created.from,
+    createdTo: created.to,
+    sort: view === "history" ? "completion" : "newest",
+  };
+  const list = useQuery(partnerInstallationsQueryOptions({
+    ...query, page, limit: PAGE_SIZE,
+  }));
+  const all = useQuery(partnerInstallationsQueryOptions({ limit: 1 }));
+
+  const rows = (list.data?.items ?? []).map(j => toInstallation(
+    j,
+    modelIds,
+  ));
+  const total = list.data?.total ?? 0;
   const pages = Math.max(
     1,
-    Math.ceil(rows.length / PAGE_SIZE),
+    Math.ceil(total / PAGE_SIZE),
   );
   const current = Math.min(
     page,
     pages,
   );
-  const shown = rows.slice(
-    (current - 1) * PAGE_SIZE,
-    current * PAGE_SIZE,
+  const counts = all.data?.countsByStatus;
+  const count = (...statuses: (keyof NonNullable<typeof counts>)[]) => statuses.reduce(
+    (n, s) => n + (counts?.[s] ?? 0),
+    0,
   );
-  const count = (s: JobStatus) => jobs.filter(j => j.status === s).length;
+  const filtered = status !== "all" || !!query.search || Object.values(filters).some(f => f?.enabled);
   const dateColumns = DATE_COLUMNS[view];
-  // The design lists every status of the view, whether or not a job has it yet.
-  const statusesInView = [...new Set((view === "history" ? HISTORY_STATUSES : ACTIVE_STATUSES).map(jobStatusGroup))];
   const resetPage = <T,>(fn: (v: T) => void) => (v: T) => {
     fn(v);
     setPage(1);
@@ -171,33 +203,44 @@ export function InstallationsTab() {
 
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <KpiTile
           title="Total Installations"
-          value={jobs.length}
+          value={all.data?.total ?? 0}
           icon={ClipboardList}
         />
         <KpiTile
           title="Scheduled"
-          value={count("Scheduled") + count("Offered")}
+          value={count(
+            "assigned",
+            "scheduled",
+          )}
           icon={Calendar}
         />
         <KpiTile
           title="In Progress"
-          value={count("In Progress")}
+          value={count("in_progress")}
           icon={Clock}
           variant="warning"
         />
         <KpiTile
+          title="Overdue / Issue Reported"
+          value={count(
+            "overdue",
+            "issue_reported",
+          )}
+          icon={TriangleAlert}
+          variant="danger"
+        />
+        <KpiTile
           title="Completed"
-          value={count("Done")}
+          value={count("completed")}
           icon={CircleCheck}
           variant="success"
         />
-        {/* ponytail: no cancelled status exists yet; the design shows 0 too. */}
         <KpiTile
           title="Cancelled"
-          value={0}
+          value={count("cancelled")}
           icon={Ban}
           variant="danger"
         />
@@ -235,27 +278,35 @@ export function InstallationsTab() {
             </div>
             <ExportButton
               rows={rows}
+              loadRows={async () => (await allInstallations(query)).map(j => toInstallation(
+                j,
+                modelIds,
+              ))}
               filename="installations"
               columns={[
+                {
+                  header: "Job Number",
+                  accessor: j => j.jobNumber,
+                },
                 {
                   header: "Tenant",
                   accessor: j => j.customer,
                 },
                 {
                   header: "Tenant Type",
-                  accessor: j => j.tenantType || "Not recorded",
+                  accessor: j => j.tenantType,
                 },
                 {
                   header: "Vehicles",
-                  accessor: j => String(j.vehicles.length),
+                  accessor: j => String(j.vehicleCount),
                 },
                 {
                   header: "Devices",
-                  accessor: j => String(jobDeviceCount(j)),
+                  accessor: j => String(j.deviceCount),
                 },
                 {
                   header: "Assigned Installer",
-                  accessor: installerName,
+                  accessor: j => j.installerName ?? "Not assigned",
                 },
                 {
                   header: "Status",
@@ -271,13 +322,10 @@ export function InstallationsTab() {
           <TableToolbar
             search={search}
             onSearchChange={resetPage(setSearch)}
-            searchPlaceholder="Search installation, customer, fleet or installer…"
+            searchPlaceholder="Search job number, customer, location or vehicle…"
             status={status}
             onStatusChange={resetPage(setStatus)}
-            statusOptions={statusesInView.map(s => ({
-              value: s,
-              label: JOB_STATUS_LABEL[s],
-            }))}
+            statusOptions={STATUS_OPTIONS[view]}
             filterEntity="installations"
             filterFields={[
               {
@@ -295,7 +343,7 @@ export function InstallationsTab() {
                     },
                     {
                       key: "completedDate",
-                      label: "Date completed",
+                      label: "Date completed or cancelled",
                       type: "daterange" as const,
                     },
                     {
@@ -310,6 +358,11 @@ export function InstallationsTab() {
                       label: "Scheduled date",
                       type: "daterange" as const,
                     },
+                    {
+                      key: "createdDate",
+                      label: "Date created",
+                      type: "daterange" as const,
+                    },
                   ]),
             ]}
             filterValues={filters}
@@ -318,22 +371,23 @@ export function InstallationsTab() {
         </CardHeader>
         <CardContent className="space-y-4">
           <InstallationsTable
-            jobs={shown}
-            installers={installers}
+            jobs={rows}
             dateColumns={dateColumns}
             onView={setViewing}
-            emptyText={jobs.some(inView) ? "No installations match your search or filters." : "No recorded installations yet."}
+            emptyText={list.isLoading
+              ? "Loading installations…"
+              : filtered ? "No installations match your search or filters." : "No recorded installations yet."}
           />
           <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
             <span>
-              {rows.length ? (current - 1) * PAGE_SIZE + 1 : 0}
+              {total ? (current - 1) * PAGE_SIZE + 1 : 0}
               –
               {Math.min(
                 current * PAGE_SIZE,
-                rows.length,
+                total,
               )}
               {" of "}
-              {rows.length}
+              {total}
               {" installations"}
             </span>
             {pages > 1 && (

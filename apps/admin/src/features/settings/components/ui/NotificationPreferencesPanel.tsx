@@ -8,7 +8,7 @@ import {
   useUpdatePlatformAlertSetting,
 } from "@truckmoov/api/auth";
 import {
-  AlertTriangle, Bell, CreditCard, FileCheck2, Mail, MessageSquare, Send, ServerCrash, ShieldAlert,
+  AlertTriangle, Bell, Cpu, CreditCard, FileCheck2, Mail, MessageSquare, Send, ServerCrash, ShieldAlert, Wrench,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -36,6 +36,13 @@ const CATEGORIES: Array<{
   {
     type: "security_alerts", icon: ShieldAlert, tone: "text-warning", title: "Critical Security Events", desc: "Get notified for critical and high severity events",
   },
+  // Listed so Alerts Enabled, the channels and the recipient describe every alert type, none hidden.
+  {
+    type: "installation_issues", icon: Wrench, tone: "text-muted-foreground", title: "Installation Issues", desc: "Issues installers report and installations gone overdue",
+  },
+  {
+    type: "device_approvals", icon: Cpu, tone: "text-muted-foreground", title: "Device Approvals", desc: "Device partner models waiting for review",
+  },
 ];
 
 const CHANNELS: Array<{
@@ -58,14 +65,16 @@ const CHANNELS: Array<{
  *
  * - **Alerts Enabled** is on while any alert type is enabled; flipping it sets
  *   every type's `enabled`.
- * - **Recipient Email** is the first `recipients` entry, written to every type
- *   on blur.
+ * - **Recipient Email** and **Recipient Phone** are the `recipients` entries,
+ *   written to every type on blur. Email goes to the address, SMS to the number,
+ *   so each channel can only be switched on once its recipient is saved.
  * - **Email / SMS / In-app** are on when every type routes to that channel;
  *   flipping adds or removes it from every type's `channels`. In-app alerts
  *   land in the admin notification bell.
  * - Each **event category** is its alert type's `enabled`.
  * - **Suspicious Activity** lowers `security_alerts`' `minSeverity` from high
- *   to low, so lower-severity security events are sent too.
+ *   to low, adding new-IP sign-ins (low) and near-block failed-login bursts
+ *   (medium). Unusual-location sign-ins need geo-IP (services-ts TD-25).
  * - **Test** raises a real alert through the configured routing.
  */
 export function NotificationPreferencesPanel() {
@@ -84,20 +93,32 @@ export function NotificationPreferencesPanel() {
     row.alertType,
     row,
   ]));
-  const savedRecipient = rows.find(r => r.recipients.length > 0)?.recipients[0] ?? "";
+  const allRecipients = rows.flatMap(r => r.recipients);
+  const savedRecipient = allRecipients.find(r => r.includes("@")) ?? "";
+  const savedPhone = allRecipients.find(r => !r.includes("@")) ?? "";
   const [
     recipientEmail,
     setRecipientEmail,
   ] = useState("");
-  // Follow the saved value when it changes — adjusted during render, not in an effect.
   const [
-    seededRecipient,
-    setSeededRecipient,
+    recipientPhone,
+    setRecipientPhone,
+  ] = useState("");
+  // Follow the saved values when they change — adjusted during render, not in an effect.
+  const [
+    seededRecipients,
+    setSeededRecipients,
   ] = useState<string | null>(null);
-  if (seededRecipient !== savedRecipient) {
-    setSeededRecipient(savedRecipient);
+  if (seededRecipients !== `${savedRecipient}|${savedPhone}`) {
+    setSeededRecipients(`${savedRecipient}|${savedPhone}`);
     setRecipientEmail(savedRecipient);
+    setRecipientPhone(savedPhone);
   }
+  const channelReady: Partial<Record<PlatformAlertChannel, boolean>> = {
+    email: Boolean(savedRecipient),
+    sms: Boolean(savedPhone),
+    in_app: true,
+  };
 
   const alertsEnabled = rows.some(r => r.enabled);
   const pendingType = mutation.isPending && !bulkPending ? mutation.variables?.alertType : undefined;
@@ -150,6 +171,19 @@ export function NotificationPreferencesPanel() {
     );
   }
 
+  /** Swap the saved recipient of one kind for `next`, keeping every other recipient. */
+  function replaceRecipient(previous: string, next: string, message: string) {
+    void updateAll(
+      row => ({
+        recipients: [
+          ...(next ? [next] : []),
+          ...row.recipients.filter(r => r !== previous),
+        ],
+      }),
+      message,
+    );
+  }
+
   function saveRecipient() {
     const email = recipientEmail.trim();
     if (email === savedRecipient)
@@ -158,14 +192,28 @@ export function NotificationPreferencesPanel() {
       toast.error("Enter a valid email address");
       return;
     }
-    void updateAll(
-      row => ({
-        recipients: [
-          ...(email ? [email] : []),
-          ...row.recipients.slice(1),
-        ],
-      }),
+    replaceRecipient(
+      savedRecipient,
+      email,
       "Recipient email updated",
+    );
+  }
+
+  function savePhone() {
+    const phone = recipientPhone.replace(
+      /[\s()-]/g,
+      "",
+    );
+    if (phone === savedPhone)
+      return;
+    if (phone && !/^\+\d{10,15}$/.test(phone)) {
+      toast.error("Enter the number in international format, e.g. +2348012345678");
+      return;
+    }
+    replaceRecipient(
+      savedPhone,
+      phone,
+      "Recipient phone updated",
     );
   }
 
@@ -241,25 +289,50 @@ export function NotificationPreferencesPanel() {
           </div>
           <p className="text-xs text-muted-foreground">This address receives all alerts sent by email</p>
         </div>
+        <div className="space-y-2">
+          <Label htmlFor="security_recipient_phone">Recipient Phone</Label>
+          <Input
+            id="security_recipient_phone"
+            type="tel"
+            placeholder="+2348012345678"
+            value={recipientPhone}
+            disabled={isLoading || bulkPending}
+            onChange={e => setRecipientPhone(e.target.value)}
+            onBlur={savePhone}
+            onKeyDown={e => e.key === "Enter" && savePhone()}
+          />
+          <p className="text-xs text-muted-foreground">This number receives all alerts sent by SMS</p>
+        </div>
         <Separator />
         <div className="space-y-3">
           <h4 className="font-medium">Channels</h4>
           <div className="grid gap-3 sm:grid-cols-3">
             {CHANNELS.map((c) => {
-              const on = rows.length > 0 && rows.every(r => r.channels.includes(c.key));
+              const ready = channelReady[c.key];
+              const on = ready && rows.length > 0 && rows.every(r => r.channels.includes(c.key));
               return (
                 <label
                   key={c.key}
-                  className="flex items-center justify-between gap-2 rounded-lg border p-3"
+                  className={cn(
+                    "flex items-center justify-between gap-2 rounded-lg border p-3",
+                    !ready && "opacity-60",
+                  )}
                 >
-                  <span className="flex items-center gap-2 text-sm">
-                    <c.icon className="h-4 w-4 text-muted-foreground" />
-                    {c.title}
+                  <span className="min-w-0 text-sm">
+                    <span className="flex items-center gap-2">
+                      <c.icon className="h-4 w-4 text-muted-foreground" />
+                      {c.title}
+                    </span>
+                    {!ready && (
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        {c.key === "sms" ? "Add a recipient phone first" : "Add a recipient email first"}
+                      </span>
+                    )}
                   </span>
                   <Switch
                     aria-label={c.title}
                     checked={on}
-                    disabled={controlsDisabled}
+                    disabled={controlsDisabled || !ready}
                     onCheckedChange={v => void updateAll(
                       row => ({
                         channels: v ? [
@@ -319,7 +392,7 @@ export function NotificationPreferencesPanel() {
               <AlertTriangle className="h-5 w-5 text-muted-foreground" />
               <div>
                 <p className="text-sm font-medium">Suspicious Activity</p>
-                <p className="text-xs text-muted-foreground">Get notified for suspicious and unusual-location sign-ins</p>
+                <p className="text-xs text-muted-foreground">Get notified for sign-ins from a new IP address and repeated failed sign-ins</p>
               </div>
             </div>
             <Switch

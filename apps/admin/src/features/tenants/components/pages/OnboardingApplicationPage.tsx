@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import {
+  Link,
   useNavigate,
   useParams,
 } from "react-router";
@@ -72,6 +73,7 @@ import {
 } from "@/components/shadcn/select";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { Textarea } from "@/components/shadcn/textarea";
+import { applicantKycKey } from "@/features/kyc/utils/kycSubmissions";
 import { FleetRequirementsReview } from "@/features/tenants/components/ui/FleetRequirementsReview";
 import { OnboardingReasonDialog } from "@/features/tenants/components/ui/OnboardingReasonDialog";
 import { TenantHardwareAllocation } from "@/features/tenants/components/ui/TenantHardwareAllocation";
@@ -85,26 +87,24 @@ import {
   organizationTypeOf,
   prettyDocumentType,
   prettyFileSize,
+  SECTION_API,
   SECTION_LABEL,
   toDecision,
 } from "@/features/tenants/utils/onboarding";
 import { formatCurrency } from "@/lib/currency";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
-import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
+import { useBackOfficePersona } from "@/shared/hooks/useBackOfficePersona";
 import { backOfficeAccess } from "@/shared/utils/backOffice";
 
-type DialogKind = Exclude<Decision, "pending">;
+type DialogKind = Exclude<Decision, "pending" | "not_submitted">;
 
 /** Fleetflow's applicationFormSections, filled from the live application. */
 function applicationFormSections(app: SystemOnboardingApplicationDetail) {
   const address = app.address || "-";
-  // ponytail: the application has one address line — no separate city / state for
-  // "Business location" / "State" yet.
-  const location = "-";
   if (app.applicantType === "owner_operator") {
     return [
       {
-        title: "Owner-Operator details",
+        title: "Owner-operator details",
         rows: [
           [
             "Full name",
@@ -126,17 +126,13 @@ function applicationFormSections(app: SystemOnboardingApplicationDetail) {
             "Business address",
             address,
           ],
-          [
-            "State",
-            location,
-          ],
         ] as Array<[string, string]>,
       },
     ];
   }
   return [
     {
-      title: "Enterprise details",
+      title: "Company details",
       rows: [
         [
           "Company name",
@@ -163,10 +159,6 @@ function applicationFormSections(app: SystemOnboardingApplicationDetail) {
           address,
         ],
         [
-          "Business location",
-          location,
-        ],
-        [
           "Telecom Master",
           app.telecomMaster?.numberType === "existing"
             ? `Existing MTN number +${app.telecomMaster.msisdn ?? ""}`
@@ -191,7 +183,7 @@ export default function OnboardingApplicationPage() {
   const detailQuery = useQuery(getSystemOnboardingApplicationQueryOptions(id));
   const actions = useOnboardingApplicationActions();
   const app = detailQuery.data?.data;
-  const access = backOfficeAccess(useBackOfficeStore(s => s.persona));
+  const access = backOfficeAccess(useBackOfficePersona());
   const [
     dialog,
     setDialog,
@@ -290,10 +282,10 @@ export default function OnboardingApplicationPage() {
               app,
               message.trim(),
             )
-          // ponytail: no "area" field on the request-changes endpoint — the area leads the reason.
           : await actions.requestChanges(
               app,
-              `${SECTION_LABEL[section]}: ${message.trim()}`,
+              message.trim(),
+              SECTION_API[section],
             );
       if (ok) {
         setDialog(null);
@@ -310,7 +302,8 @@ export default function OnboardingApplicationPage() {
     setViewingDocument(doc);
   };
 
-  const showProvision = app.stage === "provisioning";
+  // Provisioning and payment reviews stay with platform staff.
+  const showProvision = !access.restricted && app.stage === "provisioning";
   const showResendChanges = app.status === "changes_requested";
   const showResendPayment = app.status === "approved" && app.stage === "payment";
   const showResendSetup = app.status === "approved";
@@ -420,7 +413,8 @@ export default function OnboardingApplicationPage() {
             </div>
           )}
         />
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={decision === "rejected" ? "destructive" : "outline"}>{decisionLabel(decision)}</Badge>
           {returning && (
             <Badge
               variant="secondary"
@@ -429,20 +423,24 @@ export default function OnboardingApplicationPage() {
               Returning customer
             </Badge>
           )}
-          <Badge variant={decision === "rejected" ? "destructive" : "outline"}>{decisionLabel(decision)}</Badge>
-          <p className="text-xs text-muted-foreground">
-            {`Submitted ${formatWithPattern(
-              app.submittedAt ?? app.createdAt,
-              "dd MMM yyyy, HH:mm",
-            )}`}
-          </p>
+          <span className="text-xs text-muted-foreground">
+            {app.submittedAt
+              ? `Submitted ${formatWithPattern(
+                app.submittedAt,
+                "dd MMM yyyy, HH:mm",
+              )}`
+              : `Started ${formatWithPattern(
+                app.createdAt,
+                "dd MMM yyyy, HH:mm",
+              )} · not yet submitted`}
+          </span>
         </div>
         {app.stage === "provisioning" && (
           <p className="text-sm text-muted-foreground">
             Waiting for device stock. Payment opens by itself once enough devices are available, or you can open it now from the actions menu. If stock is still short, you will be asked for a reason.
           </p>
         )}
-        {app.paymentReviews.map(review => (
+        {!access.restricted && app.paymentReviews.map(review => (
           <PaymentReviewNotice
             key={review.paymentId}
             review={review}
@@ -460,72 +458,150 @@ export default function OnboardingApplicationPage() {
             )}
           />
         ))}
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold">Business Details</h2>
-          <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid gap-5 lg:grid-cols-3">
+          <div className="min-w-0 space-y-5 lg:col-span-2">
             {applicationFormSections(app).map(group => (
-              <div
-                key={group.title}
-                className="border-b border-border pb-4"
-              >
-                <h3 className="mb-3 font-medium">{group.title}</h3>
-                <dl className="space-y-3">
-                  {group.rows.map(([
+              <Card key={group.title}>
+                <CardHeader>
+                  <CardTitle>{group.title}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                    {group.rows.map(([
+                      label,
+                      value,
+                    ]) => (
+                      <div
+                        key={label}
+                        className="min-w-0"
+                      >
+                        <dt className="text-xs text-muted-foreground">{label}</dt>
+                        <dd className="mt-1 break-words text-sm font-medium">{value || "-"}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </CardContent>
+              </Card>
+            ))}
+            <Card>
+              <CardHeader>
+                <CardTitle>Fleet requirements</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <FleetRequirementsReview
+                  vehicles={app.vehicles}
+                  deviceRequests={app.deviceRequests}
+                />
+              </CardContent>
+            </Card>
+            <SubmittedDocumentsCard
+              app={app}
+              onView={viewDocument}
+            />
+            {decision === "approved" && !access.restricted && <TenantHardwareAllocation application={app} />}
+          </div>
+          <div className="min-w-0 space-y-5">
+            <Card>
+              <CardHeader>
+                <CardTitle>Application</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <dl className="space-y-3 text-sm">
+                  {([
+                    [
+                      "Status",
+                      decisionLabel(decision),
+                    ],
+                    [
+                      "Type",
+                      organizationTypeOf(app.applicantType),
+                    ],
+                    [
+                      "Started",
+                      formatWithPattern(
+                        app.createdAt,
+                        "dd MMM yyyy, HH:mm",
+                      ),
+                    ],
+                    [
+                      "Submitted",
+                      app.submittedAt
+                        ? formatWithPattern(
+                            app.submittedAt,
+                            "dd MMM yyyy, HH:mm",
+                          )
+                        : "Not yet submitted",
+                    ],
+                    ...(app.reviewedAt
+                      ? [
+                          [
+                            "Decided",
+                            formatWithPattern(
+                              app.reviewedAt,
+                              "dd MMM yyyy, HH:mm",
+                            ),
+                          ],
+                        ]
+                      : []),
+                    [
+                      "Vehicles",
+                      String(app.vehicles.length),
+                    ],
+                    [
+                      "Devices requested",
+                      String(app.deviceRequests.reduce(
+                        (n, request) => n + request.quantity,
+                        0,
+                      )),
+                    ],
+                    [
+                      "Documents",
+                      String(app.documents.length),
+                    ],
+                  ] as Array<[string, string]>).map(([
                     label,
                     value,
                   ]) => (
                     <div
                       key={label}
-                      className="grid grid-cols-2 gap-3 text-sm"
+                      className="flex items-baseline justify-between gap-3"
                     >
                       <dt className="text-muted-foreground">{label}</dt>
-                      <dd className="break-words font-medium">{value}</dd>
+                      <dd className="text-right font-medium">{value}</dd>
                     </div>
                   ))}
                 </dl>
-              </div>
-            ))}
+              </CardContent>
+            </Card>
+            {app.decisionReason && decision !== "pending" && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>{decision === "rejected" ? "Rejection reason" : "Information requested"}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-sm text-muted-foreground">{app.decisionReason}</p>
+                </CardContent>
+              </Card>
+            )}
+            {reviewNotes.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Review notes</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {reviewNotes.map(note => (
+                    <p
+                      key={note}
+                      className="text-sm text-muted-foreground"
+                    >
+                      {note}
+                    </p>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
           </div>
-        </section>
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold">Fleet Requirements</h2>
-          <FleetRequirementsReview
-            vehicles={app.vehicles}
-            deviceRequests={app.deviceRequests}
-          />
-        </section>
-        <SubmittedDocumentsCard
-          app={app}
-          onView={viewDocument}
-        />
-        {app.decisionReason && decision !== "pending" && (
-          <section className="border-l-2 border-border pl-4">
-            <h2 className="font-medium">{decision === "rejected" ? "Rejection Reason" : "Information Requested"}</h2>
-            <p className="mt-1 text-sm text-muted-foreground">{app.decisionReason}</p>
-          </section>
-        )}
-        {reviewNotes.length > 0 && (
-          <section>
-            <h2 className="mb-2 font-medium">Review Notes</h2>
-            {reviewNotes.map(note => (
-              <p
-                key={note}
-                className="mb-2 text-sm text-muted-foreground"
-              >
-                {note}
-              </p>
-            ))}
-          </section>
-        )}
-        {decision === "approved" && !access.restricted && <TenantHardwareAllocation application={app} />}
-        {app.reviewedAt && (
-          <p className="text-xs text-muted-foreground">
-            {`Decision recorded ${formatWithPattern(
-              app.reviewedAt,
-              "dd MMM yyyy, HH:mm",
-            )}`}
-          </p>
-        )}
+        </div>
       </div>
       <Dialog
         open={!!dialog}
@@ -754,6 +830,20 @@ function DocumentViewerDialog({
   );
 }
 
+const KYC_STATE: Record<NonNullable<SystemOnboardingDocument["kycCheck"]>["state"], {
+  label: string; className: string;
+}> = {
+  verified: {
+    label: "Verified by KYC", className: "border-success/40 bg-success/10 text-success",
+  },
+  failed: {
+    label: "KYC failed", className: "border-destructive/40 bg-destructive/10 text-destructive",
+  },
+  manual_review: {
+    label: "In KYC review", className: "border-warning/40 bg-warning/10 text-warning",
+  },
+};
+
 function SubmittedDocumentsCard({
   app,
   onView,
@@ -825,7 +915,34 @@ function SubmittedDocumentsCard({
                   <p className="text-xs text-muted-foreground">{doc.documentName}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {doc.status !== "pending" && (
+                  {doc.kycCheck && (
+                    <>
+                      <Badge
+                        variant="outline"
+                        className={KYC_STATE[doc.kycCheck.state].className}
+                      >
+                        {KYC_STATE[doc.kycCheck.state].label}
+                      </Badge>
+                      {/* A check that passed first time has no KYC Review row to open. */}
+                      {(doc.kycCheck.state !== "verified" || doc.reviewedBy !== "system") && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          asChild
+                        >
+                          <Link to={`/kyc?view=${encodeURIComponent(applicantKycKey(
+                            app.applicantType,
+                            app.id,
+                          ))}`}
+                          >
+                            Open in KYC Review
+                            <ExternalLink className="ml-1 h-3.5 w-3.5" />
+                          </Link>
+                        </Button>
+                      )}
+                    </>
+                  )}
+                  {!doc.kycCheck && doc.status !== "pending" && (
                     <Badge
                       variant="outline"
                       className={DOCUMENT_STATUS_COLORS[doc.status]}
@@ -833,7 +950,7 @@ function SubmittedDocumentsCard({
                       {doc.status === "approved" ? "Approved" : "Rejected"}
                     </Badge>
                   )}
-                  {reviewable && doc.status !== "approved" && (
+                  {!doc.kycCheck && reviewable && doc.status !== "approved" && (
                     <Button
                       variant="ghost"
                       size="sm"
@@ -843,7 +960,7 @@ function SubmittedDocumentsCard({
                       Approve
                     </Button>
                   )}
-                  {reviewable && doc.status !== "rejected" && (
+                  {!doc.kycCheck && reviewable && doc.status !== "rejected" && (
                     <Button
                       variant="ghost"
                       size="sm"

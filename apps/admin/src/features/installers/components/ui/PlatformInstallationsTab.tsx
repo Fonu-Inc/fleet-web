@@ -6,7 +6,6 @@ import type {
   FilterField, FilterValues,
 } from "@/components/shadcn/table-toolbar";
 import type { InstallationRecord } from "@/features/installers/utils/platformInstallations";
-import { useAssignSystemInstallationOrder } from "@truckmoov/api/auth";
 import { debounce } from "@truckmoov/app-core/utils/general-utils";
 import {
   formatDateInTimezone, formatDateOnlyInTimezone,
@@ -18,29 +17,24 @@ import {
 import {
   useEffect, useMemo, useState,
 } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
 import { DataTable } from "@/components/shadcn/data-table";
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from "@/components/shadcn/dialog";
 import { ExportButton } from "@/components/shadcn/export-button";
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
 import {
   Tabs, TabsList, TabsTrigger,
 } from "@/components/shadcn/tabs";
 import { usePreferences } from "@/contexts/PreferencesContext";
-import { usePlatformInstallations } from "@/features/installers/hooks/usePlatformInstallations";
-import { installerName } from "@/features/installers/installerOptions";
 import {
-  canChangeInstallationAssignment,
-  eligibleInstallers,
+  usePlatformInstallations, usePlatformInstallationTotals,
+} from "@/features/installers/hooks/usePlatformInstallations";
+import {
   INSTALLATION_STATUS_LABEL,
   JOB_STATUSES_BY_INSTALLATION_STATUS,
 } from "@/features/installers/utils/platformInstallations";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
+import { useAccountTypes } from "@/shared/hooks/useAccountTypes";
 import { InstallationStatusBadge } from "./InstallationStatusBadge";
-import { InstallerAssignmentList } from "./InstallerAssignmentList";
 import { PlatformInstallationDetails } from "./PlatformInstallationDetails";
 
 const PAGE_SIZE = 8;
@@ -65,14 +59,12 @@ const VIEW_JOB_STATUSES: Record<"active" | "history", InstallerJobStatus[]> = {
 
 /**
  * Fleetflow's `PlatformInstallationsTab`, live-wired to the installation orders
- * API. The "Installation Assignment" dialog opens from the details dialog's
- * Assigned Installer section and persists through the platform assign route.
+ * API. Installers are assigned automatically: as in the design, the details
+ * dialog shows who is assigned but offers no assign / reassign action.
  */
 export function PlatformInstallationsTab() {
-  const assignOrder = useAssignSystemInstallationOrder();
-  // Installer occupancy for the assignment dialog, from the shared first page of every job.
-  const { allRecords } = usePlatformInstallations({ withInstallers: false });
   const { timezone } = usePreferences();
+  const { withoutHiddenTypes } = useAccountTypes();
   const [
     view,
     setView,
@@ -191,10 +183,11 @@ export function PlatformInstallationsTab() {
     limit: pageSize,
   };
   const {
-    records, total, countsByStatus, loading, error, liveInstallers: installers, refresh,
+    records, total, loading, error, refresh, loadAll,
   } = usePlatformInstallations({ query });
+  const platform = usePlatformInstallationTotals();
   const countOf = (statuses: InstallerJobStatus[]) => statuses.reduce(
-    (sum, s) => sum + (countsByStatus?.[s] ?? 0),
+    (sum, s) => sum + (platform.countsByStatus?.[s] ?? 0),
     0,
   );
   const [
@@ -205,30 +198,6 @@ export function PlatformInstallationsTab() {
     profileOnly,
     setProfileOnly,
   ] = useState(false);
-  const [
-    assignmentKey,
-    setAssignmentKey,
-  ] = useState<string | null>(null);
-  const [
-    installerId,
-    setInstallerId,
-  ] = useState("");
-  const [
-    assignmentError,
-    setAssignmentError,
-  ] = useState("");
-  const enriched = useMemo(
-    () => records.map((r) => {
-      const installer = installers.find(i => i.id === r.installerId);
-      return {
-        ...r, installerName: installer ? installerName(installer) : r.installerName,
-      };
-    }),
-    [
-      records,
-      installers,
-    ],
-  );
   const totals = {
     total: countOf([
       ...VIEW_JOB_STATUSES.active,
@@ -244,46 +213,8 @@ export function PlatformInstallationsTab() {
       && (view === "history" ? HISTORY_STATUSES.includes(value as InstallationRecord["status"]) : !HISTORY_STATUSES.includes(value as InstallationRecord["status"]))),
     [view],
   );
-  const visible = enriched;
-  const detail = enriched.find(r => r.key === detailKey) || null;
-  const assignment = enriched.find(r => r.key === assignmentKey) || null;
-  const candidates = assignment ? eligibleInstallers(
-    assignment,
-    installers,
-  ) : [];
-  const candidate = candidates.find(i => i.id === installerId);
-  const openAssignment = (r: InstallationRecord) => {
-    setDetailKey(null);
-    setAssignmentKey(r.key);
-    setInstallerId(r.installerId || "");
-    setAssignmentError("");
-  };
-  const save = () => {
-    if (!assignment)
-      return;
-    setAssignmentError("");
-    if (!canChangeInstallationAssignment(assignment.status)) {
-      setAssignmentError("Assignment is locked after installation work begins.");
-      return;
-    }
-    if (!candidate) {
-      setAssignmentError("Choose an active installer with matching location and capabilities.");
-      return;
-    }
-    assignOrder.mutate(
-      {
-        id: assignment.id, data: { installerId: candidate.id },
-      },
-      {
-        onSuccess: () => {
-          toast.success("Installation assigned");
-          setAssignmentKey(null);
-          refresh();
-        },
-        onError: error => setAssignmentError(error.message),
-      },
-    );
-  };
+  const visible = records;
+  const detail = records.find(r => r.key === detailKey) || null;
   /** Shows the recorded time when the value carries one; date-only values stay date-only. */
   const dateTime = (value: string) => !value ? "-" : value.includes("T") ? formatDateInTimezone(
     value,
@@ -312,10 +243,7 @@ export function PlatformInstallationsTab() {
           header: "Date Created", accessor: (r: InstallationRecord) => dateTime(r.createdAt),
         },
       ];
-  const assignedName = (r: InstallationRecord) => {
-    const assigned = installers.find(i => i.id === r.installerId);
-    return r.installerName || (assigned ? `${assigned.firstName} ${assigned.lastName}`.trim() : "") || "Not assigned";
-  };
+  const assignedName = (r: InstallationRecord) => r.installerName || "Not assigned";
   const columns: ColumnDef<InstallationRecord>[] = [
     {
       id: "tenant",
@@ -347,9 +275,7 @@ export function PlatformInstallationsTab() {
     {
       id: "devices",
       header: "Devices",
-      cell: ({ row: { original: r } }) => (
-        <span title={r.deviceCount == null ? "No device count recorded" : undefined}>{r.deviceCount ?? 0}</span>
-      ),
+      cell: ({ row: { original: r } }) => r.deviceCount ?? "-",
     },
     {
       id: "installer",
@@ -394,34 +320,34 @@ export function PlatformInstallationsTab() {
           label="Total Installations"
           value={totals.total}
           icon={ClipboardList}
-          loading={loading}
+          loading={platform.loading}
         />
         <KpiTile
           label="Scheduled"
           value={totals.scheduled}
           icon={Calendar}
-          loading={loading}
+          loading={platform.loading}
         />
         <KpiTile
           label="In Progress"
           value={totals.inProgress}
           icon={Clock}
           tone="warning"
-          loading={loading}
+          loading={platform.loading}
         />
         <KpiTile
           label="Completed"
           value={totals.completed}
           icon={CheckCircle2}
           tone="success"
-          loading={loading}
+          loading={platform.loading}
         />
         <KpiTile
           label="Cancelled"
           value={totals.cancelled}
           icon={Ban}
           tone="warning"
-          loading={loading}
+          loading={platform.loading}
         />
       </div>
       <Tabs
@@ -447,6 +373,7 @@ export function PlatformInstallationsTab() {
             <div className="flex items-center gap-2">
               <ExportButton
                 rows={visible}
+                loadRows={loadAll}
                 filename="installations"
                 columns={[
                   {
@@ -459,7 +386,7 @@ export function PlatformInstallationsTab() {
                     header: "Vehicles", accessor: r => r.vehicleCount ?? "-",
                   },
                   {
-                    header: "Devices", accessor: r => r.deviceCount ?? 0,
+                    header: "Devices", accessor: r => r.deviceCount ?? "-",
                   },
                   {
                     header: "Assigned Installer", accessor: assignedName,
@@ -478,7 +405,7 @@ export function PlatformInstallationsTab() {
               setSearch(v);
               debouncedSearch(v);
             }}
-            searchPlaceholder="Search installation, customer, fleet or installer…"
+            searchPlaceholder="Search job number, customer, vehicle or location…"
             status={status}
             onStatusChange={setStatus}
             statusOptions={viewStatusOptions.map(([
@@ -488,7 +415,7 @@ export function PlatformInstallationsTab() {
               value, label,
             }))}
             filterEntity="installations"
-            filterFields={filterFields}
+            filterFields={withoutHiddenTypes(filterFields)}
             filterValues={filters}
             onFiltersApply={setFilters}
           />
@@ -520,58 +447,7 @@ export function PlatformInstallationsTab() {
         record={detail}
         onClose={() => setDetailKey(null)}
         profileOnly={profileOnly}
-        installers={installers}
-        onAssign={detail && canChangeInstallationAssignment(detail.status) ? () => openAssignment(detail) : undefined}
       />
-      <Dialog
-        open={!!assignment}
-        onOpenChange={open => !open && setAssignmentKey(null)}
-      >
-        <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Installation Assignment</DialogTitle>
-            <DialogDescription>
-              {assignment?.reference}
-              {" · "}
-              {assignment?.customer}
-            </DialogDescription>
-          </DialogHeader>
-          {assignment && (
-            <InstallerAssignmentList
-              key={assignment.key}
-              record={assignment}
-              installers={installers}
-              eligibleIds={candidates.map(i => i.id)}
-              records={allRecords}
-              selectedId={installerId}
-              onSelect={setInstallerId}
-              disabled={assignOrder.isPending}
-            />
-          )}
-          {assignmentError && (
-            <p
-              role="alert"
-              className="text-sm text-destructive"
-            >
-              {assignmentError}
-            </p>
-          )}
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setAssignmentKey(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={save}
-              disabled={!candidate || assignOrder.isPending}
-            >
-              {assignOrder.isPending ? "Assigning…" : "Confirm Assignment"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </>
   );
 }

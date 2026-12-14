@@ -95,7 +95,7 @@ export const ENTERPRISE_DOCUMENTS: RequiredDocument[] = [
   {
     type: "identification_card",
     label: "Identification Card",
-    requirement: "Only a National Identification Card or Driver's License is accepted. Any other card will be rejected.",
+    requirement: "A National Identity card or NIN slip, Driver's Licence, International Passport or Permanent Voter's Card. The name on it must match your application word for word.",
   },
 ];
 

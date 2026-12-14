@@ -94,6 +94,10 @@ const skippedColumns: ColumnDef<BulkImportSkipped>[] = [
     header: "Reason",
     enableSorting: false,
     meta: { className: "text-destructive" },
+    // The server joins every problem in a row with "; ", one per line here.
+    cell: ({ row }) => row.original.message.split("; ").map(problem => (
+      <p key={problem}>{problem}</p>
+    )),
   },
 ];
 

@@ -5,6 +5,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getSystemSimsExportQueryOptions } from "@truckmoov/api/auth";
 import { downloadBlob } from "@truckmoov/app-core/utils/general-utils";
 import {
+  nowIso, toDateParam,
+} from "@truckmoov/app-core/utils/time-utils";
+import {
   Download,
   Plus,
   Upload,
@@ -30,17 +33,15 @@ import { SimAddDialog } from "./dialogs/SimAddDialog";
 import { SimBulkImportDialog } from "./dialogs/SimBulkImportDialog";
 import { SimDeleteDialog } from "./dialogs/SimDeleteDialog";
 import { SimAssignDialog } from "./SimAssignDialog";
-import { SimBulkBar } from "./SimBulkBar";
 import { SimDetailsSheet } from "./SimDetailsSheet";
 import { SimEditDialog } from "./SimEditDialog";
 import { getSimColumns } from "./simInventoryColumns";
 import { SimInventoryFilters } from "./SimInventoryFilters";
 import {
-  canActivate,
-  canReinstate,
-  canSuspend,
   EMPTY_SIM_FILTERS,
+  getCarrierFilterOptions,
   getCarrierOptions,
+  statusFilterParams,
 } from "./simInventoryShared";
 import { SimInventoryStats } from "./SimInventoryStats";
 import { useSimInventoryData } from "./useSimInventoryData";
@@ -55,7 +56,7 @@ function buildQuery(search: string, status: string, filters: FilterDraft): Syste
   return {
     params: {
       ...(search ? { search } : {}),
-      ...(status !== "all" ? { status } : {}),
+      ...statusFilterParams(status),
       ...(carrier?.enabled && carrier.value ? { carrier: carrier.value } : {}),
       ...(tenant?.enabled && tenant.value ? { tenantId: tenant.value } : {}),
     },
@@ -80,10 +81,6 @@ export function SimInventoryTab() {
     filters,
     setFilters,
   ] = useState<FilterDraft>(EMPTY_SIM_FILTERS);
-  const [
-    selectedIds,
-    setSelectedIds,
-  ] = useState<Set<string>>(new Set());
   const [
     detailsSim,
     setDetailsSim,
@@ -162,7 +159,6 @@ export function SimInventoryTab() {
   useEffect(
     () => {
       setPage(1);
-      setSelectedIds(new Set());
     },
     [filterQuery],
   );
@@ -174,21 +170,17 @@ export function SimInventoryTab() {
     lookups,
     sims,
   } = useSimInventoryData(query);
-  const suspension = useSimSuspension(() => setSelectedIds(new Set()));
+  const suspension = useSimSuspension();
   const carriers = useMemo(
     () => getCarrierOptions(summaryQuery.data?.data.byCarrier),
     [summaryQuery.data],
   );
+  const carrierFilterOptions = useMemo(
+    () => getCarrierFilterOptions(summaryQuery.data?.data.byCarrier),
+    [summaryQuery.data],
+  );
   const total = simsQuery.data?.data.total ?? 0;
 
-  const selectedSims = useMemo(
-    () => sims.filter(sim => selectedIds.has(sim.id)),
-    [
-      sims,
-      selectedIds,
-    ],
-  );
-  const allSelected = sims.length > 0 && selectedSims.length === sims.length;
   const activeTenants = useMemo(
     () => tenants.filter(tenant => tenant.status === "active"),
     [tenants],
@@ -197,14 +189,6 @@ export function SimInventoryTab() {
     || status !== "all"
     || Boolean(filters.carrier?.enabled)
     || Boolean(filters.tenant?.enabled);
-
-  const toggleAll = () => setSelectedIds(allSelected ? new Set() : new Set(sims.map(sim => sim.id)));
-  const toggleOne = (id: string) => setSelectedIds((prev) => {
-    const next = new Set(prev);
-    if (!next.delete(id))
-      next.add(id);
-    return next;
-  });
 
   const openEdit = (sim: SimRow) => {
     setDetailsSim(null);
@@ -224,10 +208,7 @@ export function SimInventoryTab() {
       });
       downloadBlob(
         blob as Blob,
-        `sim-inventory-${new Date().toISOString().slice(
-          0,
-          10,
-        )}.csv`,
+        `sim-inventory-${toDateParam(nowIso())}.csv`,
       );
     }
     catch {
@@ -239,14 +220,9 @@ export function SimInventoryTab() {
   };
 
   const columns = getSimColumns({
-    selectedIds,
-    allSelected,
     suspensionPending: suspension.isPending,
-    onToggleAll: toggleAll,
-    onToggleOne: toggleOne,
     onView: setDetailsSim,
     onEdit: openEdit,
-    onAssign: openAssign,
     onSuspend: suspension.suspendOne,
     onReinstate: suspension.reinstateOne,
     onDelete: setDeleteSim,
@@ -281,7 +257,7 @@ export function SimInventoryTab() {
                 <Wifi className="h-5 w-5 text-primary" />
                 SIM Inventory
               </CardTitle>
-              <CardDescription>All provisioned SIMs across tenants: search, filter, assign and export</CardDescription>
+              <CardDescription>All provisioned SIMs across tenants, search, filter, assign and export</CardDescription>
             </div>
             <Button
               variant="outline"
@@ -302,23 +278,9 @@ export function SimInventoryTab() {
             onStatusChange={setStatus}
             filters={filters}
             onFiltersChange={setFilters}
-            carriers={carriers}
+            carriers={carrierFilterOptions}
             tenants={tenants}
           />
-
-          {selectedSims.length > 0 && (
-            <SimBulkBar
-              selectedCount={selectedSims.length}
-              activatableCount={selectedSims.filter(canActivate).length}
-              suspendableCount={selectedSims.filter(canSuspend).length}
-              reinstatableCount={selectedSims.filter(canReinstate).length}
-              busy={suspension.isPending}
-              onActivate={() => suspension.activateMany(selectedSims.filter(canActivate))}
-              onSuspend={() => suspension.suspendMany(selectedSims.filter(canSuspend))}
-              onReinstate={() => suspension.reinstateMany(selectedSims.filter(canReinstate))}
-              onClear={() => setSelectedIds(new Set())}
-            />
-          )}
 
           <div className="overflow-x-auto rounded-lg border">
             <DataTable<SimRow>
@@ -330,7 +292,6 @@ export function SimInventoryTab() {
               hasActiveFilters={hasActiveFilters}
               emptyState="No SIMs yet."
               filteredEmptyState="No SIMs match your filters."
-              rowClassName={sim => selectedIds.has(sim.id) ? "bg-primary/5" : ""}
               pagination={{
                 page,
                 pageSize,

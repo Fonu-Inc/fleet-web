@@ -5,8 +5,16 @@ import { cn } from "@/lib/utils";
 import { statusToneClass } from "@/shared/utils/statusTone";
 
 /** The design's KYC status chip: tone from the label, as its Badge does. */
-export function KycStatusBadge({ status }: { status: KycStatus }) {
-  const label = kycStatusLabel(status);
+export function KycStatusBadge({
+  status, failed = false,
+}: {
+  status: KycStatus;
+  failed?: boolean;
+}) {
+  const label = kycStatusLabel(
+    status,
+    failed,
+  );
   return (
     <Badge
       variant="outline"

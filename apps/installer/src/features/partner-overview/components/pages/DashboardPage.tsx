@@ -1,8 +1,13 @@
+import type { InstallerJobStatus } from "@truckmoov/api/auth";
+import type { PartnerStockCounts } from "@truckmoov/api/auth/device-partner";
 import type { ReportPeriod } from "@truckmoov/app-core/utils/time-utils";
 import type { ReactNode } from "react";
-import type { StockStatus } from "@/shared/utils/partnerDemoSeed";
+import { useQuery } from "@tanstack/react-query";
 import {
-  formatDayMonthYearTime, isInReportPeriod,
+  partnerDashboardQueryOptions, partnerInstallationsQueryOptions, partnerStockQueryOptions,
+} from "@truckmoov/api/auth/device-partner";
+import {
+  formatDayMonthYearTime, reportPeriodDays,
 } from "@truckmoov/app-core/utils/time-utils";
 import {
   Bell,
@@ -35,25 +40,42 @@ import { KpiTile } from "@/shared/components/ui/KpiTile";
 import { ReportPeriodSelect } from "@/shared/components/ui/ReportPeriodSelect";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { usePartnerProfileStore } from "@/shared/stores/partnerProfileStore";
-import { usePartnerStore } from "@/shared/stores/partnerStore";
 import {
-  isActiveJob,
+  JOB_STATUS, modelKey, toInstallation, usePartnerStore,
+} from "@/shared/stores/partnerStore";
+import {
+  ACTIVE_JOB_API_STATUSES,
   JOB_STATUS_LABEL,
   JOB_STATUS_ORDER,
   jobStatusGroup,
-  waitlistPosition,
-  waitlistStatus,
 } from "@/shared/utils/installations";
 
-const STOCK_STATUS_ORDER: StockStatus[] = [
-  "Pending Approval",
-  "In Stock",
-  "Reserved",
-  "Assigned",
-  "Installed",
-  "Faulty",
-  "Retired",
+const STOCK_BARS: {
+  label: string; key: keyof PartnerStockCounts;
+}[] = [
+  {
+    label: "Pending Approval", key: "pending",
+  },
+  {
+    label: "Available", key: "available",
+  },
+  {
+    label: "Reserved", key: "held",
+  },
+  {
+    label: "With Customers", key: "deployed",
+  },
+  {
+    label: "Unavailable", key: "unavailable",
+  },
+  {
+    label: "Rejected", key: "rejected",
+  },
 ];
+
+const EMPTY_STOCK: PartnerStockCounts = {
+  pending: 0, available: 0, held: 0, deployed: 0, unavailable: 0, rejected: 0,
+};
 
 const empty = (text: string) => <p className="py-10 text-center text-sm text-muted-foreground">{text}</p>;
 
@@ -125,48 +147,64 @@ function ViewAll({ to }: { to: string }) {
 }
 
 /**
- * The Device Partner dashboard, a copy of the design app's `/device-partner` page. Every figure
- * comes from the partner API through `usePartnerStore`; the period filter applies to
- * installations and alerts, as in the design.
+ * The Device Partner dashboard, a copy of the design app's `/device-partner` page. Figures are the
+ * server's totals. The period applies to Total Installations and the Installation Overview (by date
+ * created) and to Completed Installations (by date completed); stock, installers, current job states,
+ * alerts and the waitlist are as they stand now.
  */
 export default function DashboardPage() {
   const organizationName = usePartnerProfileStore(st => st.profile.organizationName);
   const models = usePartnerStore(s => s.models);
-  const stock = usePartnerStore(s => s.stock);
-  const allInstallers = usePartnerStore(s => s.installers);
-  const installations = usePartnerStore(s => s.installations);
+  const installers = usePartnerStore(s => s.installers);
   const waitlist = usePartnerStore(s => s.waitlist);
-  const allNotices = usePartnerStore(s => s.notices);
+  const notices = usePartnerStore(s => s.notices);
   const [
     period,
     setPeriod,
   ] = useState<ReportPeriod>("overall");
+  const {
+    from, to,
+  } = reportPeriodDays(period);
 
-  const installers = allInstallers.filter(i => i.status !== "Removed");
-  const jobs = installations.filter(j => isInReportPeriod(
-    j.date,
-    period,
+  const dashboard = useQuery(partnerDashboardQueryOptions()).data;
+  const stockByModel = useQuery(partnerStockQueryOptions()).data?.items ?? [];
+  const current = useQuery(partnerInstallationsQueryOptions({
+    status: ACTIVE_JOB_API_STATUSES.join(","), sort: "newest", limit: 5,
+  })).data;
+  const created = useQuery(partnerInstallationsQueryOptions({
+    createdFrom: from, createdTo: to, limit: 1,
+  })).data;
+  const closed = useQuery(partnerInstallationsQueryOptions({
+    completedFrom: from, completedTo: to, limit: 1,
+  })).data;
+
+  const stock = dashboard?.stock ?? EMPTY_STOCK;
+  const now = (status: InstallerJobStatus) => current?.countsByStatus[status] ?? 0;
+  const modelIds = new Map(models.map(m => [
+    modelKey(
+      m.manufacturer,
+      m.model,
+    ),
+    m.id,
+  ]));
+  const activeJobs = (current?.items ?? []).map(j => toInstallation(
+    j,
+    modelIds,
   ));
-  const notices = allNotices
-    .filter(n => isInReportPeriod(
-      n.at,
-      period,
-    ));
-  const stockCount = (status: StockStatus) => stock.filter(d => d.status === status).length;
-  const jobCount = (status: string) => jobs.filter(j => j.status === status).length;
-  const devicesHeld = stock.filter(d => ![
-    "Installed",
-    "Retired",
-    "Faulty",
-  ].includes(d.status)).length;
-  const activeJobs = jobs
-    .filter(isActiveJob)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .slice(
-      0,
-      5,
-    );
   const statusGroups = [...new Set(JOB_STATUS_ORDER.map(jobStatusGroup))];
+  const createdIn = (group: string) => Object.entries(created?.countsByStatus ?? {})
+    .filter(([status]) => jobStatusGroup(JOB_STATUS[status as InstallerJobStatus]) === group)
+    .reduce(
+      (sum, [
+        , n,
+      ]) => sum + n,
+      0,
+    );
+  const available = (modelId: string) => stockByModel.find(i => i.model.id === modelId)?.available ?? 0;
+  const waiting = waitlist
+    .filter(w => w.waiting > 0 && !w.optedOut)
+    .sort((a, b) => a.joinedAt.localeCompare(b.joinedAt));
+  const modelCount = dashboard ? dashboard.models.approved + dashboard.models.waiting + dashboard.models.rejected : models.length;
 
   return (
     <>
@@ -184,56 +222,56 @@ export default function DashboardPage() {
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
           <KpiTile
             title="Total Device Models"
-            value={models.length}
+            value={modelCount}
             icon={Cpu}
           />
           <KpiTile
             title="Total Devices in Stock"
-            value={devicesHeld}
+            value={stock.available + stock.held}
             icon={Boxes}
           />
           <KpiTile
             title="Available Devices"
-            value={stockCount("In Stock")}
+            value={stock.available}
             icon={PackageCheck}
             variant="success"
           />
           <KpiTile
             title="Reserved Devices"
-            value={stockCount("Reserved")}
+            value={stock.held}
             icon={Package}
             variant="warning"
           />
           <KpiTile
             title="Total Installers"
-            value={installers.length}
+            value={dashboard?.installers.total ?? 0}
             icon={Users}
           />
           <KpiTile
             title="Active Installers"
-            value={installers.filter(i => i.status === "Active").length}
+            value={dashboard?.installers.active ?? 0}
             icon={UserCheck}
             variant="success"
           />
           <KpiTile
             title="Total Installations"
-            value={jobs.length}
+            value={created?.total ?? 0}
             icon={ClipboardList}
           />
           <KpiTile
             title="Completed Installations"
-            value={jobCount("Done")}
+            value={closed?.countsByStatus.completed ?? 0}
             icon={CircleCheck}
             variant="success"
           />
           <KpiTile
             title="Installations in progress"
-            value={jobCount("Offered") + jobCount("Scheduled") + jobCount("In Progress") + jobCount("Problem")}
+            value={now("in_progress")}
             icon={Wrench}
           />
           <KpiTile
             title="Unassigned Installations"
-            value={jobCount("Unassigned")}
+            value={now("unassigned")}
             icon={Hourglass}
             variant="warning"
           />
@@ -242,12 +280,12 @@ export default function DashboardPage() {
         <div className="grid gap-6 lg:grid-cols-2">
           <OverviewCard
             title="Installation Overview"
-            description="Jobs by status across your operations"
+            description="Installations created in the period, by current status"
             to="/installations?tab=installations"
           >
             <StatusBars rows={statusGroups.map(g => ({
               label: JOB_STATUS_LABEL[g],
-              value: jobs.filter(j => jobStatusGroup(j.status) === g).length,
+              value: createdIn(g),
             }))}
             />
           </OverviewCard>
@@ -256,9 +294,9 @@ export default function DashboardPage() {
             description="How your stock is distributed"
             to="/inventory?view=stock"
           >
-            <StatusBars rows={STOCK_STATUS_ORDER.map(s => ({
-              label: s,
-              value: stockCount(s),
+            <StatusBars rows={STOCK_BARS.map(b => ({
+              label: b.label,
+              value: stock[b.key],
             }))}
             />
           </OverviewCard>
@@ -277,8 +315,7 @@ export default function DashboardPage() {
           <CardContent className="space-y-4">
             <InstallationsTable
               jobs={activeJobs}
-              installers={installers}
-              emptyText={jobs.some(isActiveJob) ? "No installations match your search or filters." : "No recorded installations yet."}
+              emptyText="No active installations."
             />
           </CardContent>
         </Card>
@@ -311,9 +348,9 @@ export default function DashboardPage() {
                             {i.name}
                           </IconCell>
                           <TableCell><StatusBadge value={i.status} /></TableCell>
-                          <TableCell>{jobs.filter(j => j.installerId === i.id && j.status !== "Done").length}</TableCell>
+                          <TableCell>{i.activeJobs}</TableCell>
                           <TableCell>{i.completedJobs}</TableCell>
-                          <TableCell>{i.rating?.toFixed(1) ?? "-"}</TableCell>
+                          <TableCell>{i.rating === null ? "-" : `${i.rating.toFixed(1)} (${i.ratingCount})`}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -354,7 +391,7 @@ export default function DashboardPage() {
           description="Requests that can't be fulfilled from current stock"
           to="/installations?tab=waitlist"
         >
-          {waitlist.length
+          {waiting.length
             ? (
                 <div className="overflow-x-auto">
                   <Table>
@@ -371,9 +408,8 @@ export default function DashboardPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {[...waitlist].sort((a, b) => a.joinedAt.localeCompare(b.joinedAt)).map((w) => {
+                      {waiting.map((w) => {
                         const m = models.find(x => x.id === w.modelId);
-                        const outstanding = w.quantity - w.allocated;
                         return (
                           <TableRow key={w.id}>
                             <IconCell
@@ -384,16 +420,11 @@ export default function DashboardPage() {
                             </IconCell>
                             <TableCell>{m ? `${m.manufacturer} ${m.model}` : "-"}</TableCell>
                             <TableCell>{w.quantity}</TableCell>
-                            <TableCell>{stock.filter(d => d.modelId === w.modelId && d.status === "In Stock").length}</TableCell>
-                            <TableCell>{outstanding}</TableCell>
+                            <TableCell>{available(w.modelId)}</TableCell>
+                            <TableCell>{w.waiting}</TableCell>
                             <TableCell className="whitespace-nowrap">{formatDayMonthYearTime(w.joinedAt)}</TableCell>
-                            <TableCell>
-                              {outstanding ? `#${waitlistPosition(
-                                waitlist,
-                                w.id,
-                              )}` : "-"}
-                            </TableCell>
-                            <TableCell><StatusBadge value={waitlistStatus(w)} /></TableCell>
+                            <TableCell>{w.position ? `#${w.position}` : "-"}</TableCell>
+                            <TableCell><StatusBadge value={w.status} /></TableCell>
                           </TableRow>
                         );
                       })}

@@ -1,5 +1,6 @@
 "use client";
 
+import { maskDestination } from "@truckmoov/app-core/apply/maskDestination";
 import {
   useEffect,
   useEffectEvent,
@@ -33,7 +34,7 @@ export function VerificationStep({
   onNext,
 }: {
   channel: "email" | "phone";
-  /** Masked by the server when available, otherwise what the applicant typed. */
+  /** Masked by the server when available; masked here as well so nothing shows unmasked. */
   destination: string;
   verified: boolean;
   sending: boolean;
@@ -82,6 +83,10 @@ export function VerificationStep({
   );
 
   const label = isEmail ? "email address" : "phone number";
+  const shown = maskDestination(
+    channel,
+    destination,
+  );
 
   return (
     <StepLayout
@@ -104,7 +109,7 @@ export function VerificationStep({
               <h2 className="mt-[21px] text-[20px] leading-[25px] font-semibold text-heading">
                 {isEmail ? "Email address verified" : "Phone number verified"}
               </h2>
-              <p className="mt-[3px] text-sm leading-5 text-heading">{destination}</p>
+              <p className="mt-[3px] text-sm leading-5 text-heading">{shown}</p>
             </div>
           )
         : (
@@ -115,7 +120,7 @@ export function VerificationStep({
                   <>
                     We sent a 6-digit code to
                     {" "}
-                    <span className="font-semibold text-heading">{destination || `your ${label}`}</span>
+                    <span className="font-semibold text-heading">{shown || `your ${label}`}</span>
                     . Enter it below to continue.
                   </>
                 )}

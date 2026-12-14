@@ -1,4 +1,6 @@
-import type { FilterValues } from "@/components/shadcn/table-toolbar";
+import type {
+  FilterField, FilterValues,
+} from "@/components/shadcn/table-toolbar";
 import { useQuery } from "@tanstack/react-query";
 import {
   getSystemOnboardingApplicationsQueryOptions,
@@ -38,6 +40,7 @@ import {
   TableRow,
 } from "@/components/shadcn/table";
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
+import { TableSkeleton } from "@/components/ui/skeletons";
 import {
   decisionLabel,
   DECISIONS,
@@ -45,7 +48,8 @@ import {
   toDecision,
 } from "@/features/tenants/utils/onboarding";
 import { inDateWindow } from "@/features/tenants/utils/tenants";
-import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
+import { useAccountTypes } from "@/shared/hooks/useAccountTypes";
+import { useBackOfficePersona } from "@/shared/hooks/useBackOfficePersona";
 import { backOfficeAccess } from "@/shared/utils/backOffice";
 
 // ponytail: the list pages server-side and its max limit isn't documented. The reference
@@ -56,6 +60,7 @@ const APPLICATIONS_LIMIT = 100;
 /** Fleetflow's KYCReviewPanel — Tenants → Onboarding. Decisions happen on the application review page. */
 export function TenantOnboardingPanel() {
   const navigate = useNavigate();
+  const { withoutHiddenTypes } = useAccountTypes();
   const [
     search,
     setSearch,
@@ -69,7 +74,7 @@ export function TenantOnboardingPanel() {
     setFilters,
   ] = useState<FilterValues>({});
 
-  const access = backOfficeAccess(useBackOfficeStore(s => s.persona));
+  const access = backOfficeAccess(useBackOfficePersona());
   const summaryQuery = useQuery(getSystemOnboardingApplicationsSummaryQueryOptions());
   const listQuery = useQuery(getSystemOnboardingApplicationsQueryOptions({
     params: {
@@ -96,6 +101,7 @@ export function TenantOnboardingPanel() {
       const count = (decision: string) => applications.filter(a => toDecision(a.status) === decision).length;
       return {
         total: applications.length,
+        notSubmitted: count("not_submitted"),
         pendingReview: count("pending"),
         approved: count("approved"),
         changesRequested: count("more_info"),
@@ -161,78 +167,27 @@ export function TenantOnboardingPanel() {
 
   const renderTable = (records: typeof filtered) => (
     <div className="min-w-0 max-w-full space-y-2">
-      <p className="text-xs text-muted-foreground xl:hidden">Scroll sideways to see all columns →</p>
-      <div className="w-full max-w-full overflow-hidden rounded-xl border border-border/60">
-        <Table className="w-full min-w-[1240px] table-fixed [&_td]:box-border [&_th]:box-border [&_td]:align-top [&_td]:py-3 [&_td>*]:min-w-0">
-          <colgroup>
-            <col style={{
-              width: "17%", minWidth: 220,
-            }}
-            />
-            <col style={{
-              width: "13%", minWidth: 150,
-            }}
-            />
-            <col style={{
-              width: "13%", minWidth: 150,
-            }}
-            />
-            <col style={{
-              width: "9%", minWidth: 100,
-            }}
-            />
-            <col style={{
-              width: "9%", minWidth: 100,
-            }}
-            />
-            <col style={{
-              width: "16%", minWidth: 200,
-            }}
-            />
-            <col style={{
-              width: "10%", minWidth: 120,
-            }}
-            />
-            <col style={{
-              width: "13%", minWidth: 170,
-            }}
-            />
-          </colgroup>
+      <div className="w-full max-w-full overflow-x-auto rounded-xl border border-border/60">
+        <Table className="w-full min-w-[960px] [&_td]:py-3 [&_td]:align-middle">
           <TableHeader>
-            <TableRow className="[&>th]:align-bottom [&>th]:py-3 [&>th]:leading-tight [&>th]:whitespace-normal">
-              <TableHead className="">Tenant Name</TableHead>
-              <TableHead className="">Contact Person</TableHead>
-              <TableHead className="">Tenant Type</TableHead>
-              <TableHead className="">
-                Number of
-                <br />
-                Vehicles
-              </TableHead>
-              <TableHead className="">
-                Devices
-                <br />
-                Requested
-              </TableHead>
-              <TableHead className="">Status</TableHead>
-              <TableHead className="">
-                Date
-                <br />
-                Submitted
-              </TableHead>
+            <TableRow className="[&>th]:whitespace-nowrap">
+              <TableHead>Tenant</TableHead>
+              <TableHead>Contact Person</TableHead>
+              <TableHead>Type</TableHead>
+              <TableHead className="text-right">Vehicles</TableHead>
+              <TableHead className="text-right">Devices</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Date</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {listQuery.isLoading
               ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={8}
-                      className="py-10 text-center text-sm text-muted-foreground"
-                    >
-                      Loading applications…
-                    </TableCell>
-                  </TableRow>
+                  <TableSkeleton
+                    rows={8}
+                    columns={8}
+                  />
                 )
               : listQuery.isError
                 ? (
@@ -268,8 +223,13 @@ export function TenantOnboardingPanel() {
                         const submitted = a.submittedAt ?? a.createdAt;
                         return (
                           <TableRow key={a.id}>
-                            <TableCell>
-                              <p className="font-medium break-words">{a.organizationName}</p>
+                            <TableCell className="max-w-[260px]">
+                              <p
+                                className="truncate font-medium"
+                                title={a.organizationName}
+                              >
+                                {a.organizationName}
+                              </p>
                               <p
                                 className="truncate text-xs text-muted-foreground"
                                 title={a.businessEmail}
@@ -277,28 +237,33 @@ export function TenantOnboardingPanel() {
                                 {a.businessEmail}
                               </p>
                             </TableCell>
-                            <TableCell className="text-sm break-words">{a.contactFullName || "-"}</TableCell>
+                            <TableCell
+                              className="max-w-[200px] truncate text-sm"
+                              title={a.contactFullName}
+                            >
+                              {a.contactFullName || "-"}
+                            </TableCell>
                             <TableCell>
                               <Badge
                                 variant="outline"
-                                className="h-auto max-w-full whitespace-normal break-words rounded-full text-left leading-tight"
+                                className="whitespace-nowrap rounded-full"
                               >
-                                {a.applicantType === "owner_operator" ? "Owner Operator / Individual" : "Enterprise"}
+                                {a.applicantType === "owner_operator" ? "Owner Operator" : "Enterprise"}
                               </Badge>
                             </TableCell>
-                            <TableCell>{a.vehicleCount}</TableCell>
-                            <TableCell>{a.deviceCount}</TableCell>
+                            <TableCell className="text-right tabular-nums">{a.vehicleCount}</TableCell>
+                            <TableCell className="text-right tabular-nums">{a.deviceCount}</TableCell>
                             <TableCell>
                               <Badge
                                 variant="outline"
-                                title={decisionLabel(record.decision)}
-                                className="h-auto w-fit max-w-[150px] whitespace-normal rounded-full px-2.5 py-0.5 text-left leading-tight"
+                                className="whitespace-nowrap rounded-full"
                               >
-                                <span className="line-clamp-2">{decisionLabel(record.decision)}</span>
+                                {decisionLabel(record.decision)}
                               </Badge>
                             </TableCell>
-                            <TableCell className="text-sm text-muted-foreground">
-                              <span className="block whitespace-nowrap">
+                            <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                              <span className="block">
+                                {a.submittedAt ? "" : "Started "}
                                 {formatWithPattern(
                                   submitted,
                                   "dd MMM yyyy",
@@ -376,10 +341,16 @@ export function TenantOnboardingPanel() {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-5">
+      <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
         <StatCard
           title="Total Applications"
           value={summary?.total ?? "-"}
+          icon={FileText}
+          loading={summaryLoading}
+        />
+        <StatCard
+          title="Not Submitted"
+          value={summary?.notSubmitted ?? "-"}
           icon={FileText}
           loading={summaryLoading}
         />
@@ -440,7 +411,7 @@ export function TenantOnboardingPanel() {
             filterEntity="tenants"
             filterValues={filters}
             onFiltersApply={setFilters}
-            filterFields={[
+            filterFields={withoutHiddenTypes<FilterField>([
               {
                 type: "select",
                 key: "organization",
@@ -471,7 +442,7 @@ export function TenantOnboardingPanel() {
                 key: "vehicles",
                 label: "Vehicle Quantity",
               },
-            ]}
+            ])}
           />
         </CardHeader>
         <CardContent className="min-w-0">

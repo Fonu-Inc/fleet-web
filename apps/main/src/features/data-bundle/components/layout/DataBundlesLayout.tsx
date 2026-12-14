@@ -6,11 +6,11 @@ import {
 } from "@truckmoov/api/auth";
 import { formatDate } from "@truckmoov/app-core/utils/time-utils";
 import {
-  Activity, AlertTriangle, Clock, Database, Plus, Smartphone, TrendingUp, Wallet, Wifi,
+  Activity, AlertTriangle, Clock, Database, Plus, ShieldCheck, Smartphone, TrendingUp, Wallet, Wifi,
 } from "lucide-react";
 import { useState } from "react";
 import {
-  Link, NavLink, Outlet,
+  NavLink, Outlet,
 } from "react-router";
 import { StatCard } from "@/components/dashboard/StatCard";
 import {
@@ -24,6 +24,9 @@ import {
 } from "@/components/shadcn/dialog";
 import { Progress } from "@/components/shadcn/progress";
 import { Skeleton } from "@/components/shadcn/skeleton";
+import { useAuthStore } from "@/features/auth/stores/authStore";
+import { FundWalletDialog } from "@/features/data-bundle/components/ui/FundWalletDialog";
+import { SpendingLimitDialog } from "@/features/data-bundle/components/ui/SpendingLimitDialog";
 import { TopUpBundleDialog } from "@/features/data-bundle/components/ui/TopUpBundleDialog";
 import {
   formatBundleSize,
@@ -37,18 +40,17 @@ import { DATA_BUNDLE_TABS } from "@/features/data-bundle/utils/dataBundleNav";
 import { InstallationGate } from "@/features/get-started/components/ui/InstallationGate";
 import { useInstallationPending } from "@/features/get-started/hooks/useInstallationPending";
 import { cn } from "@/lib/utils";
+import { PageHeader } from "@/shared/components/layout/PageHeader";
 
 export type DataBundlesLayoutContext = {
   openTopUp: (mobileNumber?: string) => void;
   openViewAllocation: (alloc: any) => void;
 };
 
-// ponytail: the design (fleetflow DataBundles.tsx) defines Auto Top-up and Spending Limit
-// dialogs but nothing on the page opens them, so neither is shown here. The API hooks
-// (useSaveDataBundleAutoTopup / useSaveDataBundleSpendingLimit) remain in packages/api.
 export function DataBundlesLayout() {
   const { catalog } = useDataBundleCatalog();
   const installationPending = useInstallationPending();
+  const isOwnerOperator = useAuthStore(s => s.user?.role) === "OWNER_OPERATOR";
   const carriersQuery = useQuery(getDataBundleCarriersQueryOptions());
   const carrierName = useCarrierName(carriersQuery.data?.data.carriers);
   const summaryQuery = useQuery(getDataBundleDashboardSummaryQueryOptions());
@@ -72,6 +74,14 @@ export function DataBundlesLayout() {
     viewAlloc,
     setViewAlloc,
   ] = useState<any | null>(null);
+  const [
+    limitOpen,
+    setLimitOpen,
+  ] = useState(false);
+  const [
+    fundOpen,
+    setFundOpen,
+  ] = useState(false);
 
   const openTopUp = (mobileNumber?: string) => {
     setTopUpNumber(mobileNumber);
@@ -138,36 +148,44 @@ export function DataBundlesLayout() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Data Bundles</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage bundle allocations, top-ups, auto-renewal and spending limits
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to="/wallet"
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-border/60 bg-card/50 px-3.5 text-sm hover:bg-muted/40"
-            title="Wallet balance shared by bundles and communications. Fund it on the Wallet page"
-          >
-            <Wallet className="h-4 w-4 text-muted-foreground" />
-            <span className="text-muted-foreground">Wallet</span>
-            <span className="font-semibold">{formatNgn(summary?.walletBalance ?? 0)}</span>
-          </Link>
-          <InstallationGate pending={installationPending}>
+      <PageHeader
+        title="M2M IoT Bundles"
+        description={isOwnerOperator
+          ? "Manage data bundles, top-ups and usage for your personal tracking devices."
+          : "Manage bundle allocations, top-ups and your monthly spending limit."}
+        actions={(
+          <div className="flex flex-wrap items-center gap-2">
             <Button
-              variant="gradient"
-              disabled={installationPending}
-              onClick={() => openTopUp()}
+              variant="outline"
+              onClick={() => setLimitOpen(true)}
             >
-              <Plus className="h-4 w-4 mr-2" />
-              {" "}
-              Top Up Bundle
+              <ShieldCheck className="h-4 w-4 mr-2" />
+              Spending Limit
             </Button>
-          </InstallationGate>
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={() => setFundOpen(true)}
+              className="inline-flex h-10 items-center gap-2 rounded-xl border border-border/60 bg-card/50 px-3.5 text-sm hover:bg-muted/40"
+              title="Wallet balance shared by bundles and communications. Click to fund it"
+            >
+              <Wallet className="h-4 w-4 text-muted-foreground" />
+              <span className="text-muted-foreground">Wallet</span>
+              <span className="font-semibold">{formatNgn(summary?.walletBalance ?? 0)}</span>
+            </button>
+            <InstallationGate pending={installationPending}>
+              <Button
+                variant="gradient"
+                disabled={installationPending}
+                onClick={() => openTopUp()}
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                {" "}
+                Top Up Bundle
+              </Button>
+            </InstallationGate>
+          </div>
+        )}
+      />
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
         <StatCard
@@ -219,7 +237,7 @@ export function DataBundlesLayout() {
             {" "}
             bundle(s) expiring within 7 days
           </AlertTitle>
-          <AlertDescription>Renew now or enable auto top-up to avoid interruption.</AlertDescription>
+          <AlertDescription>Top up these SIMs before they expire to avoid interruption.</AlertDescription>
         </Alert>
       )}
 
@@ -247,6 +265,15 @@ export function DataBundlesLayout() {
 
         <Outlet context={ctx} />
       </div>
+
+      <FundWalletDialog
+        open={fundOpen}
+        onOpenChange={setFundOpen}
+      />
+      <SpendingLimitDialog
+        open={limitOpen}
+        onOpenChange={setLimitOpen}
+      />
 
       <TopUpBundleDialog
         open={topUpOpen}

@@ -2,8 +2,8 @@ import type { ServerErrorResponse } from "@truckmoov/api/lib/types";
 import type { ApplicantCustomerType } from "@truckmoov/app-core/apply/applyTypes";
 import type { ReactNode } from "react";
 import type { BusinessDetailsValues } from "@/features/apply/utils/applySchemas";
-
 import { zodResolver } from "@hookform/resolvers/zod";
+
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AUTH_QUERY_KEY,
@@ -18,6 +18,9 @@ import {
   useVerifyOnboardingApplicationPhone,
 } from "@truckmoov/api/auth";
 import {
+  ACCOUNT_TYPE_DISABLED_MESSAGE, isAccountTypeDisabled,
+} from "@truckmoov/api/lib/http-errors";
+import {
   displayStep,
   documentsComplete,
   documentsForApplicant,
@@ -27,18 +30,18 @@ import {
 } from "@truckmoov/app-core/apply/applyTypes";
 import { SUBSCRIPTION_PLAN_CODE } from "@truckmoov/app-core/apply/subscriptionPlan";
 import mtnLogoDark from "@truckmoov/reusables/assets/mtn-logo-dark.svg";
+import { FleetProMark } from "@truckmoov/reusables/components/app/FleetProMark";
 import {
   ArrowLeft,
   Loader2,
-  Truck,
 } from "lucide-react";
 import {
   useEffect,
   useRef,
   useState,
 } from "react";
-import { useForm } from "react-hook-form";
 
+import { useForm } from "react-hook-form";
 import {
   useLocation,
   useNavigate,
@@ -79,6 +82,8 @@ import {
   businessDetailsSchemaFor,
   describeClaims,
   detailsToPayload,
+  DUPLICATE_COMPANY_NAME_MESSAGE,
+  DUPLICATE_PERSON_NAME_MESSAGE,
   EMPTY_BUSINESS_DETAILS,
   normalizePhone,
   SERVER_FIELD_TO_FORM_FIELD,
@@ -483,8 +488,42 @@ export default function ApplyForAccount() {
     }
   }
 
+  /** The chosen account type was switched off meanwhile: back to the picker, which now hides it. */
+  function handleAccountTypeDisabled(error: unknown) {
+    if (!isAccountTypeDisabled(error))
+      return false;
+    void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.publicFeatures });
+    setCustomerType(null);
+    toast.error(ACCOUNT_TYPE_DISABLED_MESSAGE);
+    return true;
+  }
+
   function applyDetailsError(error: unknown) {
+    if (handleAccountTypeDisabled(error))
+      return;
     const err = error as ServerErrorResponse;
+    if (err.claimTypes?.length === 1 && err.claimTypes[0] === "organization_name") {
+      if (customerType === "owner_operator") {
+        form.setError(
+          "firstName",
+          { message: DUPLICATE_PERSON_NAME_MESSAGE },
+        );
+        form.setError(
+          "middleName",
+          { message: "" },
+        );
+        form.setError(
+          "lastName",
+          { message: "" },
+        );
+        return;
+      }
+      form.setError(
+        "organizationName",
+        { message: DUPLICATE_COMPANY_NAME_MESSAGE },
+      );
+      return;
+    }
     const claims = describeClaims(err.claimTypes);
     if (claims) {
       setSaveError(claims);
@@ -493,7 +532,7 @@ export default function ApplyForAccount() {
     const field = err.field ? SERVER_FIELD_TO_FORM_FIELD[err.field] : undefined;
     if (field) {
       form.setError(
-        field === "contactName" && customerType === "owner_operator" ? "firstName" : field,
+        (field === "contactName" || field === "organizationName") && customerType === "owner_operator" ? "firstName" : field,
         { message: err.message },
       );
       return;
@@ -681,6 +720,8 @@ export default function ApplyForAccount() {
       setPhase("status");
     }
     catch (error) {
+      if (handleAccountTypeDisabled(error))
+        return;
       const err = error as ServerErrorResponse;
       setSubmitError(describeClaims(err.claimTypes) ?? err.message ?? "Your application couldn't be submitted.");
     }
@@ -814,11 +855,15 @@ export default function ApplyForAccount() {
       )}
 
       <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-        Application for Account Creation
+        {phase === "payment"
+          ? (step === 7 ? "Book your installation" : "Complete your payment")
+          : phase === "status" ? "Your application" : "Application for Account Creation"}
       </h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Complete the steps below to submit your application for a Fleet Pro account.
-      </p>
+      {phase === "form" && (
+        <p className="mt-2 text-sm text-foreground/80">
+          Complete the steps below to submit your application for a Fleet Pro account.
+        </p>
+      )}
 
       {customerType && <ApplyStepRailHorizontal current={visibleStep} />}
 
@@ -863,6 +908,7 @@ export default function ApplyForAccount() {
               defaults={{
                 streetAddress: form.getValues("streetAddress"),
                 addressVerification: form.getValues("addressVerification"),
+                lga: form.getValues("lga"),
                 city: form.getValues("city"),
                 state: form.getValues("state"),
                 contactName: form.getValues("contactName") || undefined,
@@ -1041,11 +1087,12 @@ function ApplyShell({
         <div className="relative z-10">
           <div className="mb-10 inline-flex flex-col gap-2">
             <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary shadow-mtn">
-                <Truck className="h-6 w-6 text-primary-foreground" />
-              </div>
+              <FleetProMark className="h-12 w-12" />
               <div className="flex flex-col">
-                <span className="text-2xl font-bold text-sidebar-foreground">FleetPro</span>
+                <span className="text-2xl font-bold text-sidebar-foreground">
+                  Fleet
+                  <span className="text-primary">Pro</span>
+                </span>
                 <span className="text-[10px] font-semibold uppercase tracking-widest text-primary">
                   Enterprise Fleet Platform
                 </span>

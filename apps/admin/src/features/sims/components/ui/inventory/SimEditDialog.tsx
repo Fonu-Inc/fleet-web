@@ -65,6 +65,10 @@ function buildEditSchema(sim: SimRow) {
       0,
       "SMS limit must be 0 or higher.",
     ),
+    monthlyCostNgn: z.coerce.number().min(
+      0,
+      "Monthly cost must be 0 or higher.",
+    ),
   });
 }
 
@@ -72,6 +76,7 @@ type EditSimFormValues = SimIdentityValues & {
   plan: (typeof SIM_PLANS)[number];
   dataLimitMb: number;
   smsLimit: number;
+  monthlyCostNgn: number;
 };
 
 function toFormValues(sim: SimRow) {
@@ -83,6 +88,7 @@ function toFormValues(sim: SimRow) {
     plan: SIM_PLANS.find(p => p === sim.plan),
     dataLimitMb: sim.dataLimit,
     smsLimit: sim.smsLimit,
+    monthlyCostNgn: sim.monthlyCost,
   } as EditSimFormValues;
 }
 
@@ -92,6 +98,7 @@ function buildChanges(sim: SimRow, values: EditSimFormValues) {
     carrier: values.carrier,
     dataLimitMb: values.dataLimitMb,
     smsLimit: values.smsLimit,
+    monthlyCostNgn: values.monthlyCostNgn,
   };
   if (values.iccid !== sim.iccid)
     changes.iccid = values.iccid;
@@ -226,6 +233,26 @@ function EditSimForm({
                 </FormItem>
               )}
             />
+            <FormField
+              control={form.control}
+              name="monthlyCostNgn"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Monthly Cost (₦)</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={field.value ?? ""}
+                      onBlur={field.onBlur}
+                      onChange={event => field.onChange(Number(event.target.value))}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
           </div>
         </form>
       </Form>
@@ -269,7 +296,12 @@ export function SimEditDialog({
           <DialogTitle>Edit SIM Card</DialogTitle>
           <DialogDescription className="flex items-center gap-2">
             Update SIM card information
-            {sim && <SimStatusBadge status={sim.status} />}
+            {sim && (
+              <SimStatusBadge
+                status={sim.status}
+                tenantId={sim.tenantId}
+              />
+            )}
           </DialogDescription>
         </DialogHeader>
         {sim && (

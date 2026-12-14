@@ -12,6 +12,10 @@ export type StockWaitlistRow = {
   id: string; reference: string; organisation: string; manufacturer: string; model: string;
   requested: number; offered: number; paid: number; assigned: number; ready: number; waiting: number;
   manualAssignmentRequired: boolean; joinedAt: string | null; emailStatus: "Pending" | "Queued" | "Sent" | "Failed" | null; optedOut: boolean; status: StockStatus;
+  /** Admin waitlist only: partners with an approved model of this catalog entry. */
+  partners?: { id: string; companyName: string }[];
+  /** Admin waitlist only: whose units are held, paid or assigned to the request. */
+  supplier?: { id: string; companyName: string } | null;
 };
 export type StockOffer = {
   id: string; quantity: number; state: "held" | "paid" | "cancelled"; initialCheckout: boolean;
@@ -35,7 +39,36 @@ export type DeviceStockReview = {
   })[];
 };
 
-export type OnboardingStockReview = DeviceStockReview & { order: OnboardingOrder };
+export type OnboardingStockReview = DeviceStockReview & {
+  order: OnboardingOrder;
+  /** True when some picked devices are no longer free; payment is refused until that is resolved. */
+  short?: boolean;
+  /** Compatible in-stock models that cover the gap, ready to send back as selections. */
+  proposal?: StockSelection[];
+};
+
+/** "held": in stock and assigned to the applicant until someone pays first. */
+export type StockHoldStatus = "held" | "reduced" | "not_held";
+export type OnboardingStockHold = {
+  requestId: string; modelId: string; manufacturer: string; model: string; quantity: number;
+  heldAt: string | null; available: number; status: StockHoldStatus;
+};
+export type UnpaidStockHold = {
+  requestId: string; modelId: string; manufacturer: string; model: string; quantity: number; heldAt: string | null;
+  available: number; applicationId: string; reference: string; organisation: string; stage: string;
+};
+export type StockShortfallStatus = "open" | "waitlist" | "refund_pending" | "refunded" | "resolved";
+export type OnboardingStockShortfall = {
+  paymentReference: string;
+  open: boolean;
+  shortfalls: {
+    id: string; requestId: string; modelId: string; manufacturer: string; model: string;
+    paid: number; allocated: number; short: number; status: StockShortfallStatus; refundKobo: number | null;
+  }[];
+  lines: DeviceStockReview["lines"];
+  proposal: StockSelection[];
+  refundKobo: number;
+};
 
 type Res<T> = { status: boolean; message: string; data: T };
 const admin = "/auth/system/device-stock";
@@ -62,9 +95,6 @@ export async function getStockWaitlist() {
 export async function stockWaitlistDetail(id: string) {
   return (await axiosInstance.get<Res<StockWaitlistDetail>>(`${admin}/waitlist/${encoded(id)}`)).data.data;
 }
-export async function assignPaidStock(id: string, deviceIds: string[]) {
-  return (await axiosInstance.post<Res<StockWaitlistDetail>>(`${admin}/waitlist/${encoded(id)}/assign`, {deviceIds})).data.data;
-}
 export async function resendStockEmail(id: string, emailId: string) {
   await axiosInstance.post(`${admin}/waitlist/${encoded(id)}/resend`, {emailId});
 }
@@ -85,6 +115,18 @@ export async function reviewOnboardingStock(id: string, selections: StockSelecti
     throw new Error("Inventory response could not be checked");
   }
   return result;
+}
+export async function getApplicationStockHolds(id: string) {
+  return (await onboardingInstance.get<Res<OnboardingStockHold[]>>(`${appStock(id)}/holds`)).data.data;
+}
+export async function getApplicationStockShortfall(id: string) {
+  return (await onboardingInstance.get<Res<OnboardingStockShortfall | null>>(`${appStock(id)}/shortfall`)).data.data;
+}
+export async function resolveApplicationStockShortfall(id: string, choice: { selections: StockSelection[]; remainder: "refund" | "waitlist" }) {
+  return (await onboardingInstance.post<Res<OnboardingStockShortfall | null>>(`${appStock(id)}/shortfall/resolve`, choice)).data.data;
+}
+export async function getUnpaidStockHolds() {
+  return (await axiosInstance.get<Res<UnpaidStockHold[]>>(`${admin}/holds`)).data.data;
 }
 export async function joinApplicationStock(id: string) {
   return (await onboardingInstance.post<Res<ApplicationStockRow[]>>(`${appStock(id)}/join`)).data.data;

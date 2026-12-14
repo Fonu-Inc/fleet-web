@@ -42,7 +42,7 @@ export default function DeviceRequestsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Device Requests"
-        description="Request new devices and follow each request from review through payment and installation."
+        description="Request new devices and follow each request from review through to installation. Your subscription covers every device."
         align="start"
         actions={(
           <InstallationGate pending={installationPending}>

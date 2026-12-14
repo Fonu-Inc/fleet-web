@@ -14,6 +14,8 @@ import type {
   VehicleLocationHistoryQuery,
   VehicleLocationHistoryResponse,
   VehicleLocationsResponse,
+  VehicleTrailsQuery,
+  VehicleTrailsResponse,
 } from './types'
 
 // ─── Device detail — queries ──────────────────────────────────────────────────
@@ -28,9 +30,9 @@ export async function getDeviceConnectivity({ deviceId }: { deviceId: string }) 
   return data.data
 }
 
-export async function getDeviceTelemetry({ deviceId, limit }: DeviceTelemetryQuery) {
+export async function getDeviceTelemetry({ deviceId, limit, bucket }: DeviceTelemetryQuery) {
   const { data } = await axiosInstance.get<ServerResponse<DeviceTelemetryResponse>>(`/tracking/devices/${deviceId}/telemetry`, {
-    params: { limit },
+    params: { limit, bucket },
   })
   return data.data
 }
@@ -51,6 +53,14 @@ export async function getVehicleLocationHistory({ vehicleId, limit }: VehicleLoc
   const { data } = await axiosInstance.get<ServerResponse<VehicleLocationHistoryResponse>>(
     `/tracking/vehicles/${vehicleId}/history`,
     { params: { limit } },
+  )
+  return data.data
+}
+
+export async function getVehicleTrails({ vehicleIds, since }: VehicleTrailsQuery) {
+  const { data } = await axiosInstance.post<ServerResponse<VehicleTrailsResponse>>(
+    '/tracking/vehicles/history/batch',
+    { vehicle_ids: vehicleIds, since },
   )
   return data.data
 }

@@ -5,8 +5,9 @@ import type { RoutePreviewMapMarker } from "@/components/maps/RoutePreviewMap";
 import type { JobFormPrefill } from "@/features/jobs/utils/jobPayload";
 import type { Job } from "@/types";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouteMatrix } from "@truckmoov/api/dispatch";
 import {
-  formatHumanDuration, formatTimeInTimezone, formatWithPattern, toDateTimeInputValue,
+  formatHumanDuration, formatTimeInTimezone, formatWithPattern, toDate, toDateTimeInputValue,
 } from "@truckmoov/app-core/utils/time-utils";
 import {
   ArrowLeft,
@@ -63,6 +64,14 @@ import {
 import { Separator } from "@/components/shadcn/separator";
 import { Switch } from "@/components/shadcn/switch";
 import { Textarea } from "@/components/shadcn/textarea";
+import { useCurrency } from "@/contexts/CurrencyContext";
+import { useRoadRoutes } from "@/features/jobs/hooks/useRoadRoutes";
+import {
+  isPackageUnit, quantityLabel,
+} from "@/features/jobs/utils/jobCargo";
+import {
+  bestStopOrder, routeCost,
+} from "@/features/jobs/utils/stopOrder";
 import { cn } from "@/lib/utils";
 import {
   ANY_VEHICLE_TYPE,
@@ -104,13 +113,12 @@ const jobSchema = z.object({
   deliveryLat: z.coerce.number().min(-90).max(90),
   deliveryLng: z.coerce.number().min(-180).max(180),
   cargoType: z.string().max(100).optional(),
-  cargoWeight: z.coerce.number().min(
-    0.1,
-    "Weight must be positive",
-  ),
+  cargoWeight: z.coerce.number().positive("Enter a quantity above 0"),
   cargoDescription: z.string().max(500).optional(),
-  // ponytail: the design has no pricing field; amount is kept only so an edit does not wipe a saved one.
-  amount: z.coerce.number().min(0).optional(),
+  amount: z.coerce.number().min(
+    1,
+    "Enter the job amount",
+  ),
   startDate: z.string().min(
     1,
     "Start date required",
@@ -121,7 +129,7 @@ const jobSchema = z.object({
   ),
   priority: z.enum([
     "low",
-    "medium",
+    "normal",
     "high",
     "urgent",
   ]),
@@ -216,7 +224,20 @@ export type JobFormSubmitData = JobFormData & {
 };
 
 /** The job as the wizard shows it: the legacy shape plus what the old shape cannot hold. */
-export type JobFormJob = Job & {
+/** The arrival time, with the date when it is not today. */
+function etaText(eta: Date) {
+  const time = formatTimeInTimezone(eta);
+  return eta.toDateString() === new Date().toDateString()
+    ? time
+    : `${formatWithPattern(
+      eta,
+      "MMM d",
+    )}, ${time}`;
+}
+
+export type JobFormJob = Omit<Job, "deadline"> & {
+  /** Unset when the saved job has no deadline, so the field opens empty. */
+  deadline?: Date | string;
   priority?: JobFormData["priority"];
   prefill?: JobFormPrefill;
 };
@@ -230,6 +251,8 @@ type JobFormDialogProps = {
 };
 
 type JobRoutePoint = {
+  /** The stop's id, with ":pickup" or ":delivery" for a pickup & delivery stop; "" for the main ends. */
+  key: string;
   lat: number;
   lng: number;
   label: string;
@@ -258,6 +281,13 @@ const STEPS = [
   },
 ] as const;
 
+/** Puts the middle items in the optimised visiting order, or leaves them as entered when the stops changed since. */
+function inRouteOrder<T extends { key: string }>(items: T[], order: string[] | null) {
+  if (!order || order.length !== items.length || !items.every(item => order.includes(item.key)))
+    return items;
+  return [...items].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+}
+
 function generateReference() {
   return `JOB-${Date.now().toString(36).toUpperCase()}`;
 }
@@ -280,6 +310,7 @@ export function JobFormDialog({
   open, onOpenChange, job, onSubmit, isSubmitting = false,
 }: JobFormDialogProps) {
   const isEditing = !!job;
+  const { format: formatCurrency } = useCurrency();
   const [
     step,
     setStep,
@@ -337,6 +368,11 @@ export function JobFormDialog({
     showStopErrors,
     setShowStopErrors,
   ] = useState(false);
+  const [
+    routeOrder,
+    setRouteOrder,
+  ] = useState<string[] | null>(null);
+  const routeMatrix = useRouteMatrix();
 
   const form = useForm<JobFormData>({
     resolver: zodResolver(jobSchema),
@@ -345,7 +381,7 @@ export function JobFormDialog({
       pickupAddress: "", pickupLat: 0, pickupLng: 0,
       deliveryAddress: "", deliveryLat: 0, deliveryLng: 0,
       cargoType: "", cargoWeight: 0, cargoDescription: "",
-      amount: 0, startDate: "", deadline: "", priority: "medium",
+      amount: 0, startDate: "", deadline: "", priority: "normal",
       cargoCategory: "", cargoCategoryOther: "",
       packagesCount: undefined, cargoUnit: "kg", cargoValue: undefined,
       vehicleType: ANY_VEHICLE_TYPE,
@@ -358,6 +394,7 @@ export function JobFormDialog({
         return;
       setStep(1);
       setStops([]);
+      setRouteOrder(null);
       setPickupDetails(emptyDetails());
       setDeliveryDetails(emptyDetails());
       setDimensionsOn(false);
@@ -389,7 +426,7 @@ export function JobFormDialog({
           amount: job.amount,
           startDate: prefill?.startDate ? toDateTimeInputValue(prefill.startDate) : "",
           deadline: toDateTimeInputValue(job.deadline),
-          priority: job.priority ?? "medium",
+          priority: job.priority ?? "normal",
           cargoCategory: prefill?.cargoCategory ?? "", cargoCategoryOther: prefill?.cargoCategoryOther ?? "",
           packagesCount: prefill?.packagesCount, cargoUnit: prefill?.cargoUnit ?? "kg", cargoValue: prefill?.cargoValue,
           vehicleType: prefill?.vehicleType ?? ANY_VEHICLE_TYPE,
@@ -411,13 +448,35 @@ export function JobFormDialog({
             setEquipment(prefill.equipment);
             setEquipmentOther(prefill.equipmentOther);
           }
-          setStops(prefill.stops.map(stop => ({
-            ...makeStop("simple"),
-            address: stop.address,
-            lat: stop.lat,
-            lng: stop.lng,
-            details: stop.details,
-          })));
+          const restored = prefill.stops.map(stop => stop.kind === "simple"
+            ? {
+                ...makeStop("simple"),
+                address: stop.address,
+                lat: stop.lat,
+                lng: stop.lng,
+                details: stop.details,
+              }
+            : {
+                ...makeStop("pickup-delivery"),
+                pickupAddress: stop.pickup.address,
+                pickupLat: stop.pickup.lat,
+                pickupLng: stop.pickup.lng,
+                pickupDetails: stop.pickup.details,
+                deliveryAddress: stop.delivery.address,
+                deliveryLat: stop.delivery.lat,
+                deliveryLng: stop.delivery.lng,
+                deliveryDetails: stop.delivery.details,
+              });
+          setStops(restored);
+          // Keep the saved (possibly optimised) visiting order rather than pair by pair.
+          setRouteOrder(prefill.stopVisitOrder.map((key) => {
+            const [
+              row,
+              half,
+            ] = key.split(":");
+            const id = restored[Number(row)].id;
+            return half ? `${id}:${half}` : id;
+          }));
         }
         else {
           setStops(jobStops.map(stop => ({
@@ -434,7 +493,7 @@ export function JobFormDialog({
           pickupAddress: "", pickupLat: 0, pickupLng: 0,
           deliveryAddress: "", deliveryLat: 0, deliveryLng: 0,
           cargoType: "", cargoWeight: 0, cargoDescription: "",
-          amount: 0, startDate: "", deadline: "", priority: "medium",
+          amount: 0, startDate: "", deadline: "", priority: "normal",
           cargoCategory: "", cargoCategoryOther: "",
           packagesCount: undefined, cargoUnit: "kg", cargoValue: undefined,
           vehicleType: ANY_VEHICLE_TYPE,
@@ -503,13 +562,14 @@ export function JobFormDialog({
       const arr: JobRoutePoint[] = [];
       if (pickupValue.lat && pickupValue.lng) {
         arr.push({
-          lat: pickupValue.lat, lng: pickupValue.lng, label: pickupValue.address, type: "pickup", move: moveEnd("pickup"),
+          key: "", lat: pickupValue.lat, lng: pickupValue.lng, label: pickupValue.address, type: "pickup", move: moveEnd("pickup"),
         });
       }
+      const middle: JobRoutePoint[] = [];
       stops.forEach((s) => {
         if (s.kind === "simple" && s.lat && s.lng) {
-          arr.push({
-            lat: s.lat, lng: s.lng, label: s.address, type: "stop", move: moveStop(
+          middle.push({
+            key: s.id, lat: s.lat, lng: s.lng, label: s.address, type: "stop", move: moveStop(
               s.id,
               "",
             ),
@@ -517,16 +577,16 @@ export function JobFormDialog({
         }
         else if (s.kind === "pickup-delivery") {
           if (s.pickupLat && s.pickupLng) {
-            arr.push({
-              lat: s.pickupLat, lng: s.pickupLng, label: s.pickupAddress || "Intermediate pickup", type: "intermediate-pickup", move: moveStop(
+            middle.push({
+              key: `${s.id}:pickup`, lat: s.pickupLat, lng: s.pickupLng, label: s.pickupAddress || "Intermediate pickup", type: "intermediate-pickup", move: moveStop(
                 s.id,
                 "pickup",
               ),
             });
           }
           if (s.deliveryLat && s.deliveryLng) {
-            arr.push({
-              lat: s.deliveryLat, lng: s.deliveryLng, label: s.deliveryAddress || "Intermediate delivery", type: "intermediate-delivery", move: moveStop(
+            middle.push({
+              key: `${s.id}:delivery`, lat: s.deliveryLat, lng: s.deliveryLng, label: s.deliveryAddress || "Intermediate delivery", type: "intermediate-delivery", move: moveStop(
                 s.id,
                 "delivery",
               ),
@@ -534,9 +594,13 @@ export function JobFormDialog({
           }
         }
       });
+      arr.push(...inRouteOrder(
+        middle,
+        routeOrder,
+      ));
       if (deliveryValue.lat && deliveryValue.lng) {
         arr.push({
-          lat: deliveryValue.lat, lng: deliveryValue.lng, label: deliveryValue.address, type: "delivery", move: moveEnd("delivery"),
+          key: "", lat: deliveryValue.lat, lng: deliveryValue.lng, label: deliveryValue.address, type: "delivery", move: moveEnd("delivery"),
         });
       }
       return arr;
@@ -545,15 +609,114 @@ export function JobFormDialog({
       pickupValue,
       deliveryValue,
       stops,
+      routeOrder,
       form,
     ],
   );
 
-  // The design's estimate (straight-line legs at 50 km/h), shown above the map and kept with the job.
-  const routeEstimate = useMemo(
-    () => estimateRoute(routePoints),
+  const mapWaypoints = useMemo<LatLngTuple[]>(
+    () => routePoints.map(p => [
+      p.lat,
+      p.lng,
+    ]),
     [routePoints],
   );
+  const roadRoutes = useRoadRoutes(mapWaypoints);
+
+  // The chosen truck route's distance and drive time, shown above the map and kept with the job.
+  // Straight-line legs at 50 km/h stand in only when road routing fails. The ETA counts from the
+  // scheduled start, or from now until one is picked.
+  const routeEstimate = useMemo(
+    () => {
+      const start = toDate(values.startDate)?.getTime() ?? Date.now();
+      const road = roadRoutes.selectedRoute;
+      if (road) {
+        return {
+          km: road.distanceKm,
+          minutes: road.durationMinutes,
+          eta: new Date(start + road.durationMinutes * 60_000),
+          straightLine: false,
+        };
+      }
+      const straight = roadRoutes.error ? estimateRoute(
+        routePoints,
+        start,
+      ) : null;
+      return straight ? {
+        ...straight, straightLine: true,
+      } : null;
+    },
+    [
+      roadRoutes.selectedRoute,
+      roadRoutes.error,
+      routePoints,
+      values.startDate,
+    ],
+  );
+
+  const optimizeStopOrder = async () => {
+    const points = routePoints;
+    if (points[0]?.type !== "pickup" || points.at(-1)?.type !== "delivery") {
+      toast.error("Set the pickup and delivery before optimising.");
+      return;
+    }
+    if (points.length > 12) {
+      toast.error("Optimising handles up to 10 intermediate stops.");
+      return;
+    }
+    try {
+      const { data: matrix } = await routeMatrix.mutateAsync({
+        data: {
+          points: points.map(p => ({
+            latitude: p.lat, longitude: p.lng,
+          })),
+        },
+      });
+      const dist = matrix.distances_km.map(row => row.map(km => km ?? Number.POSITIVE_INFINITY));
+      const precedence: Array<[number, number]> = [];
+      points.forEach((p, i) => {
+        if (p.type !== "intermediate-pickup")
+          return;
+        const delivery = points.findIndex(q => q.key === p.key.replace(
+          /:pickup$/,
+          ":delivery",
+        ));
+        if (delivery >= 0) {
+          precedence.push([
+            i,
+            delivery,
+          ]);
+        }
+      });
+      const current = points.map((_, i) => i);
+      const best = bestStopOrder(
+        dist,
+        precedence,
+      );
+      const saved = routeCost(
+        dist,
+        current,
+      ) - routeCost(
+        dist,
+        best,
+      );
+      if (!(saved > 0.5)) {
+        toast.success("The stops are already in the shortest order.");
+        return;
+      }
+      setRouteOrder(best.slice(
+        1,
+        -1,
+      ).map(i => points[i].key));
+      toast.success(Number.isFinite(saved)
+        ? `Stops reordered: ${Math.round(saved).toLocaleString()} km shorter.`
+        : "Stops reordered so every leg has a road route.");
+    }
+    catch {
+      toast.error("Could not optimise the stop order right now.");
+    }
+  };
+  const canOptimize = routePoints.filter(p => p.type !== "pickup" && p.type !== "delivery").length >= 2;
 
   // Stops whose contact details are switched on and filled, in route order, for the Review step.
   const reviewDetails = useMemo(
@@ -633,14 +796,6 @@ export function JobFormDialog({
         lng,
       ),
     })),
-    [routePoints],
-  );
-
-  const mapWaypoints = useMemo<LatLngTuple[]>(
-    () => routePoints.map(p => [
-      p.lat,
-      p.lng,
-    ]),
     [routePoints],
   );
 
@@ -724,6 +879,7 @@ export function JobFormDialog({
     else if (step === 2) {
       const ok = await form.trigger([
         "priority",
+        "amount",
         "cargoWeight",
         "startDate",
         "deadline",
@@ -781,31 +937,46 @@ export function JobFormDialog({
           }
         : null,
     };
-    const flatStops = stops.flatMap((s) => {
+    const keyedStops = stops.flatMap((s) => {
       if (s.kind === "simple" && s.address.trim()) {
         return [
           {
-            address: s.address, latitude: s.lat, longitude: s.lng,
+            key: s.id, address: s.address, latitude: s.lat, longitude: s.lng,
           },
         ];
       }
       const out: Array<{
-        address: string; latitude: number; longitude: number;
+        key: string; address: string; latitude: number; longitude: number;
       }> = [];
       if (s.pickupAddress.trim()) {
         out.push({
-          address: s.pickupAddress, latitude: s.pickupLat, longitude: s.pickupLng,
+          key: `${s.id}:pickup`, address: s.pickupAddress, latitude: s.pickupLat, longitude: s.pickupLng,
         });
       }
       if (s.deliveryAddress.trim()) {
         out.push({
-          address: s.deliveryAddress, latitude: s.deliveryLat, longitude: s.deliveryLng,
+          key: `${s.id}:delivery`, address: s.deliveryAddress, latitude: s.deliveryLat, longitude: s.deliveryLng,
         });
       }
       return out;
     });
+    // Sent in visiting order: an optimised route can interleave pickups and deliveries.
+    const visiting = inRouteOrder(
+      keyedStops,
+      routeOrder,
+    );
+    const flatStops = visiting.map(({
+      key: _key, ...stop
+    }) => stop);
+    // Positions in the entered flat list, in visiting order, so buildStopsPayload (which reads
+    // the stop groups above for their contact details) sends them in the same order.
+    metadata.stopOrder = visiting.map(stop => keyedStops.indexOf(stop));
     onSubmit({
-      ...data, stops: flatStops, metadata, attachmentFiles: attachments,
+      ...data,
+      cargoType: typeof metadata.cargoCategory === "string" ? metadata.cargoCategory : data.cargoType,
+      stops: flatStops,
+      metadata,
+      attachmentFiles: attachments,
     });
   };
 
@@ -1126,8 +1297,11 @@ export function JobFormDialog({
                           <span className="text-muted-foreground">
                             ETA
                             {" "}
-                            <span className="font-medium text-foreground">{formatTimeInTimezone(routeEstimate.eta)}</span>
+                            <span className="font-medium text-foreground">{etaText(routeEstimate.eta)}</span>
                           </span>
+                          {routeEstimate.straightLine && (
+                            <span className="text-muted-foreground">(straight-line estimate)</span>
+                          )}
                         </div>
                       )}
                       {routePoints.length >= 2 && (
@@ -1161,7 +1335,13 @@ export function JobFormDialog({
                             zoom={12}
                             markers={mapMarkers}
                             fitMarkers
-                            routeWaypoints={mapWaypoints.length >= 2 ? mapWaypoints : undefined}
+                            routes={roadRoutes.routes}
+                            selectedRouteIndex={roadRoutes.selectedIndex}
+                            onSelectRoute={roadRoutes.setSelectedIndex}
+                            routeLoading={roadRoutes.loading}
+                            routeError={roadRoutes.error}
+                            onOptimize={canOptimize ? optimizeStopOrder : undefined}
+                            isOptimizing={routeMatrix.isPending}
                             routeColor="#facc15"
                           />
                         </div>
@@ -1284,11 +1464,31 @@ export function JobFormDialog({
                             </FormControl>
                             <SelectContent>
                               <SelectItem value="low">Low</SelectItem>
-                              <SelectItem value="medium">Medium</SelectItem>
+                              <SelectItem value="normal">Normal</SelectItem>
                               <SelectItem value="high">High</SelectItem>
                               <SelectItem value="urgent">Urgent</SelectItem>
                             </SelectContent>
                           </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="amount"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Amount (₦)</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="number"
+                              min="0"
+                              step="1"
+                              placeholder="What the job is billed at"
+                              {...field}
+                              value={field.value || ""}
+                            />
+                          </FormControl>
                           <FormMessage />
                         </FormItem>
                       )}
@@ -1371,29 +1571,31 @@ export function JobFormDialog({
                       Cargo Measurements
                     </p>
                     <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                      <FormField
-                        control={form.control}
-                        name="packagesCount"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Packages</FormLabel>
-                            <FormControl>
-                              <Input
-                                type="number"
-                                step="1"
-                                {...field}
-                                value={field.value ?? 0}
-                              />
-                            </FormControl>
-                          </FormItem>
-                        )}
-                      />
+                      {!isPackageUnit(values.cargoUnit) && (
+                        <FormField
+                          control={form.control}
+                          name="packagesCount"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Packages</FormLabel>
+                              <FormControl>
+                                <Input
+                                  type="number"
+                                  step="1"
+                                  {...field}
+                                  value={field.value ?? 0}
+                                />
+                              </FormControl>
+                            </FormItem>
+                          )}
+                        />
+                      )}
                       <FormField
                         control={form.control}
                         name="cargoWeight"
                         render={({ field }) => (
                           <FormItem className="md:col-span-2">
-                            <FormLabel>Total Weight</FormLabel>
+                            <FormLabel>{quantityLabel(values.cargoUnit)}</FormLabel>
                             <FormControl>
                               <Input
                                 type="number"
@@ -1429,6 +1631,25 @@ export function JobFormDialog({
                                 ))}
                               </SelectContent>
                             </Select>
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="cargoValue"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Declared Value (₦)</FormLabel>
+                            <FormControl>
+                              <Input
+                                type="number"
+                                min="0"
+                                step="1"
+                                {...field}
+                                value={field.value ?? ""}
+                              />
+                            </FormControl>
+                            <FormMessage />
                           </FormItem>
                         )}
                       />
@@ -1676,8 +1897,11 @@ export function JobFormDialog({
                           <span className="text-muted-foreground">
                             ETA
                             {" "}
-                            {formatTimeInTimezone(routeEstimate.eta)}
+                            {etaText(routeEstimate.eta)}
                           </span>
+                          {routeEstimate.straightLine && (
+                            <span className="text-muted-foreground">(straight-line estimate)</span>
+                          )}
                         </div>
                       )}
                       <Badge
@@ -1698,9 +1922,10 @@ export function JobFormDialog({
                         zoom={11}
                         markers={mapMarkers}
                         fitMarkers
-                        routeWaypoints={mapWaypoints.length >= 2 ? mapWaypoints : undefined}
+                        routes={roadRoutes.routes}
+                        selectedRouteIndex={roadRoutes.selectedIndex}
+                        routeLoading={roadRoutes.loading}
                         routeColor="#facc15"
-                        showRouteOptimizer={false}
                       />
                     </div>
                   )}
@@ -1742,13 +1967,26 @@ export function JobFormDialog({
                       : values.cargoCategory}
                   />
                   <SummaryCard
-                    label="Weight"
-                    value={`${values.cargoWeight} ${values.cargoUnit || ""}`}
+                    label={quantityLabel(values.cargoUnit).replace(
+                      "Total ",
+                      "",
+                    )}
+                    value={`${values.cargoWeight} ${values.cargoUnit || "kg"}`}
                   />
                   <SummaryCard
-                    label="Packages"
-                    value={values.packagesCount ? String(values.packagesCount) : undefined}
+                    label="Amount"
+                    value={values.amount ? formatCurrency(Number(values.amount)) : undefined}
                   />
+                  <SummaryCard
+                    label="Declared value"
+                    value={values.cargoValue ? formatCurrency(Number(values.cargoValue)) : undefined}
+                  />
+                  {!isPackageUnit(values.cargoUnit) && (
+                    <SummaryCard
+                      label="Packages"
+                      value={values.packagesCount ? String(values.packagesCount) : undefined}
+                    />
+                  )}
                   <SummaryCard
                     label="Vehicle type"
                     value={values.vehicleType}

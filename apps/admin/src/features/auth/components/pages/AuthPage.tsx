@@ -11,7 +11,8 @@ import {
   useLocation, useNavigate,
 } from "react-router";
 import { AdminSignInForm } from "@/features/auth/components/forms/AdminSignInForm";
-import { QuickDemoAccess } from "@/features/auth/components/ui/QuickDemoAccess";
+// Quick Demo Access is switched off; restore this import with the block below to bring it back.
+// import { QuickDemoAccess } from "@/features/auth/components/ui/QuickDemoAccess";
 import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
 import { BACK_OFFICE_HOME } from "@/shared/utils/backOffice";
 import { useAuthStore } from "@/stores/authStore";
@@ -97,6 +98,7 @@ export default function AuthPage() {
         <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
       </div>
 
+      {/* Quick Demo Access is switched off: it and its "Or continue with email" divider no longer show.
       {!challenge && (
         <>
           <QuickDemoAccess />
@@ -110,6 +112,7 @@ export default function AuthPage() {
           </div>
         </>
       )}
+      */}
 
       {step}
     </div>

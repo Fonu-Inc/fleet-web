@@ -1,94 +1,102 @@
-import type { Timezone } from "@truckmoov/app-core/utils/time-utils";
+import type {
+  SystemDateFormat, SystemDefaultTimeRange, SystemTimeFormat,
+} from "@truckmoov/api/auth";
+import type { DateInput } from "@truckmoov/app-core/utils/time-utils";
 import type { ReactNode } from "react";
-import type { ChartDateRange } from "@/components/shadcn/chart-date-filter";
-import { DEFAULT_TIMEZONE } from "@truckmoov/app-core/utils/time-utils";
+import { useQuery } from "@tanstack/react-query";
+import { getSystemSettingsQueryOptions } from "@truckmoov/api/auth";
+import { formatPatternInTimezone } from "@truckmoov/app-core/utils/time-utils";
 import React, {
   createContext,
+  useCallback,
   useContext,
-  useEffect,
-  useState,
+  useMemo,
 } from "react";
+import { useAuthStore } from "@/stores/authStore";
 
 type PreferencesContextType = {
-  timezone: Timezone;
-  setTimezone: (tz: Timezone) => void;
-  defaultDateRange: ChartDateRange;
-  setDefaultDateRange: (range: ChartDateRange) => void;
+  /** IANA zone from Settings → Display Defaults; every admin timestamp renders in it. */
+  timezone: string;
+  dateFormat: SystemDateFormat;
+  timeFormat: SystemTimeFormat;
+  /** Settings → Display Defaults "Default Reporting Range". */
+  defaultTimeRange: SystemDefaultTimeRange;
+  formatDate: (value: DateInput) => string;
+  formatDateTime: (value: DateInput) => string;
 };
 
-const STORAGE_KEY = "platform-preferences";
+const DEFAULTS = {
+  timezone: "Africa/Lagos",
+  dateFormat: "dd/MM/yyyy" as SystemDateFormat,
+  timeFormat: "24h" as SystemTimeFormat,
+  defaultTimeRange: "last_7_days" as SystemDefaultTimeRange,
+};
+
+const TIME_PATTERN: Record<SystemTimeFormat, string> = {
+  "12h": "h:mm a",
+  "24h": "HH:mm",
+};
 
 const PreferencesContext = createContext<PreferencesContextType | undefined>(undefined);
 
+/** The platform's Display Defaults (GET /auth/system/settings), applied across the admin app. */
 export function PreferencesProvider({ children }: { children: ReactNode }) {
-  const [
-    timezone,
-    setTimezoneState,
-  ] = useState<Timezone>(DEFAULT_TIMEZONE);
-  const [
-    defaultDateRange,
-    setDefaultDateRangeState,
-  ] = useState<ChartDateRange>("7d");
+  const signedIn = useAuthStore(s => s.isAuthenticated);
+  const settings = useQuery({
+    ...getSystemSettingsQueryOptions(),
+    enabled: signedIn,
+  });
+  const defaults = settings.data?.data?.defaults;
+  const timezone = defaults?.timezone || DEFAULTS.timezone;
+  const dateFormat = defaults?.dateFormat || DEFAULTS.dateFormat;
+  const timeFormat = defaults?.timeFormat || DEFAULTS.timeFormat;
+  const defaultTimeRange = defaults?.defaultTimeRange || DEFAULTS.defaultTimeRange;
 
-  // Hydrate from localStorage
-  useEffect(
-    () => {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed.timezone)
-            setTimezoneState(parsed.timezone);
-          if (parsed.defaultDateRange)
-            setDefaultDateRangeState(parsed.defaultDateRange);
-        }
-      }
-      catch {
-      // ignore
-      }
-    },
-    [],
+  const formatDate = useCallback(
+    (value: DateInput) => formatPatternInTimezone(
+      value,
+      dateFormat,
+      timezone,
+    ),
+    [
+      dateFormat,
+      timezone,
+    ],
+  );
+  const formatDateTime = useCallback(
+    (value: DateInput) => formatPatternInTimezone(
+      value,
+      `${dateFormat}, ${TIME_PATTERN[timeFormat]}`,
+      timezone,
+    ),
+    [
+      dateFormat,
+      timeFormat,
+      timezone,
+    ],
   );
 
-  const persist = (next: Partial<{
-    timezone: Timezone;
-    defaultDateRange: ChartDateRange;
-  }>) => {
-    try {
-      const current = {
-        timezone,
-        defaultDateRange,
-        ...next,
-      };
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify(current),
-      );
-    }
-    catch {
-      // ignore
-    }
-  };
-
-  const setTimezone = (tz: Timezone) => {
-    setTimezoneState(tz);
-    persist({ timezone: tz });
-  };
-
-  const setDefaultDateRange = (range: ChartDateRange) => {
-    setDefaultDateRangeState(range);
-    persist({ defaultDateRange: range });
-  };
+  const value = useMemo(
+    () => ({
+      timezone,
+      dateFormat,
+      timeFormat,
+      defaultTimeRange,
+      formatDate,
+      formatDateTime,
+    }),
+    [
+      timezone,
+      dateFormat,
+      timeFormat,
+      defaultTimeRange,
+      formatDate,
+      formatDateTime,
+    ],
+  );
 
   return (
-    <PreferencesContext.Provider
-      value={{
-        timezone,
-        setTimezone,
-        defaultDateRange,
-        setDefaultDateRange,
-      }}
-    >
+    <PreferencesContext.Provider value={value}>
       {children}
     </PreferencesContext.Provider>
   );

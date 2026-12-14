@@ -5,10 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { canSeeOrgCard } from "@truckmoov/api/auth";
 import { installerGetStartedQueryOptions } from "@truckmoov/api/auth/installer-kyc";
 import mtnLogoDark from "@truckmoov/reusables/assets/mtn-logo-dark.svg";
-import {
-  LogOut,
-  Truck,
-} from "lucide-react";
+import { FleetProMark } from "@truckmoov/reusables/components/app/FleetProMark";
+import { LogOut } from "lucide-react";
 import {
   memo, useEffect,
 } from "react";
@@ -31,7 +29,11 @@ import { useSidebarStore } from "@/features/dashboard/stores/sidebarStore";
 import { getEntriesForRole } from "@/features/dashboard/utils/sidebarNav";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
+import { useInstallerKycSubmitted } from "@/shared/hooks/useKycSubmitted";
 import { useOnboardingStore } from "@/shared/stores/onboardingStore";
+import {
+  isOpenDuringSetup, SETUP_PENDING_HINT,
+} from "@/shared/utils/setup";
 import { useAuthStore } from "@/stores/authStore";
 
 /**
@@ -54,12 +56,37 @@ const FOOTER_ROW = "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm 
 const NO_ENTRIES: SidebarEntry[] = [];
 
 function NavRowBase({
-  item, collapsed,
+  item, collapsed, locked,
 }: {
   item: SidebarNavItem;
   collapsed: boolean;
+  locked: boolean;
 }) {
   const Icon = item.icon;
+
+  if (locked) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <div
+            role="link"
+            aria-disabled="true"
+            tabIndex={0}
+            className={cn(
+              ROW,
+              "cursor-not-allowed text-sidebar-foreground/40",
+            )}
+          >
+            <Icon className={ICON} />
+            {!collapsed && <span className="flex-1">{item.label}</span>}
+          </div>
+        </TooltipTrigger>
+        <TooltipContent side="right">
+          {collapsed ? `${item.label}: ${SETUP_PENDING_HINT}` : SETUP_PENDING_HINT}
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
 
   // The design app lights a row on its exact path only, so a job page highlights nothing.
   const row = (
@@ -128,11 +155,13 @@ function OrganizationCard() {
  */
 function SidebarBody({
   collapsed,
+  locked,
   navItems,
   role,
   onLogout,
 }: {
   collapsed: boolean;
+  locked: boolean;
   navItems: SidebarEntry[];
   role: string | undefined;
   onLogout: () => void;
@@ -141,15 +170,12 @@ function SidebarBody({
     <>
       <div className="flex min-h-16 items-center border-b border-sidebar-border px-4 py-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary shadow-mtn">
-            <Truck className="h-5 w-5 text-primary-foreground" />
-          </div>
+          <FleetProMark className="h-10 w-10" />
           {!collapsed && (
             <div className="flex flex-col min-w-0">
               <span className="text-base font-bold text-sidebar-foreground truncate leading-tight">
-                FleetPro
-                {" "}
-                <span className="text-primary">Enterprise</span>
+                Fleet
+                <span className="text-primary">Pro</span>
               </span>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="text-[9px] font-medium uppercase tracking-wider text-sidebar-foreground/50">
@@ -174,6 +200,7 @@ function SidebarBody({
             key={entry.href}
             item={entry}
             collapsed={collapsed}
+            locked={locked && !isOpenDuringSetup(entry.href)}
           />
         ))}
       </nav>
@@ -216,6 +243,7 @@ function DashboardSidebarBase() {
   const role = useAuthStore(s => s.user?.role);
   const logout = useAuthStore(s => s.logout);
   const onboardingOpen = useOnboardingStore(s => !s.retired);
+  const locked = useInstallerKycSubmitted() === false;
   const collapsed = useSidebarStore(s => s.collapsed);
   const mobileOpen = useSidebarStore(s => s.mobileOpen);
   const closeMobile = useSidebarStore(s => s.closeMobile);
@@ -224,7 +252,7 @@ function DashboardSidebarBase() {
 
   const navItems = role ? getEntriesForRole(
     role,
-    onboardingOpen,
+    onboardingOpen || locked,
   ) : NO_ENTRIES;
 
   // Auto-close the drawer on navigation. Only wired when mobile — desktop
@@ -254,6 +282,7 @@ function DashboardSidebarBase() {
             <div className="flex h-full flex-col">
               <SidebarBody
                 collapsed={false}
+                locked={locked}
                 navItems={navItems}
                 role={role}
                 onLogout={logout}
@@ -275,6 +304,7 @@ function DashboardSidebarBase() {
       >
         <SidebarBody
           collapsed={collapsed}
+          locked={locked}
           navItems={navItems}
           role={role}
           onLogout={logout}

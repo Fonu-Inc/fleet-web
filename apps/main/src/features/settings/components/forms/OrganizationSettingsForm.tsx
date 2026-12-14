@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   getOrganizationSettingsQueryOptions,
   useUpdateOrganizationSettings,
+  useUpdateProfile,
   useUploadMedia,
 } from "@truckmoov/api/auth";
 import {
@@ -143,6 +144,7 @@ export function OrganizationSettingsForm({
   const photoUploadMutation = useUploadMedia();
   const logoUploadMutation = useUploadMedia();
   const updateMutation = useUpdateOrganizationSettings();
+  const updateProfileMutation = useUpdateProfile();
   // Profile image and display preferences save on their own (their cards have no button).
   const instantUpdateMutation = useUpdateOrganizationSettings();
   const form = useForm<OrganizationSettingsFormValues>({
@@ -236,17 +238,22 @@ export function OrganizationSettingsForm({
     );
   }
 
-  function onSubmit(values: OrganizationSettingsFormValues) {
-    updateMutation.mutate(
-      organizationSettingsToPayload(values),
-      {
-        onSuccess: (response) => {
-          form.reset(organizationSettingsToFormValues(response.data));
-          toast.success(individual ? "Profile saved successfully." : "Organization settings saved successfully.");
-        },
-        onError: error => toast.error(error.message),
-      },
-    );
+  async function onSubmit(values: OrganizationSettingsFormValues) {
+    try {
+      const [response] = await Promise.all([
+        updateMutation.mutateAsync(organizationSettingsToPayload(values)),
+        // An owner operator's Full Name is their own name too: the team list, audit log and tickets show it.
+        individual ? updateProfileMutation.mutateAsync({ data: { fullName: values.organizationName } }) : null,
+      ]);
+      form.reset(organizationSettingsToFormValues(response.data));
+      toast.success(individual ? "Profile saved successfully." : "Organization settings saved successfully.");
+    }
+    catch (error) {
+      toast.error(getErrorMessage(
+        error,
+        "Unable to save settings.",
+      ));
+    }
   }
 
   if (settingsQuery.isPending)
@@ -400,18 +407,23 @@ export function OrganizationSettingsForm({
                   </FormItem>
                 )}
               />
-              {/* No endpoint stores a billing email yet, so the field shows "-" and is locked. */}
-              <div className="space-y-2">
-                <Label htmlFor="orgBillingEmail">Billing Email</Label>
-                <Input
-                  id="orgBillingEmail"
-                  type="text"
-                  placeholder={individual ? "you@example.com" : "billing@company.com"}
-                  value="-"
-                  readOnly
-                  disabled
-                />
-              </div>
+              <FormField
+                control={form.control}
+                name="billingEmail"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Billing Email</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="email"
+                        placeholder={individual ? "you@example.com" : "billing@company.com"}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
               <FormField
                 control={form.control}
                 name="phoneNumber"
@@ -446,7 +458,7 @@ export function OrganizationSettingsForm({
               <Button
                 type="submit"
                 variant="gradient"
-                loading={updateMutation.isPending}
+                loading={updateMutation.isPending || updateProfileMutation.isPending}
                 disabled={logoUploadMutation.isPending}
               >
                 <Save className="h-4 w-4 mr-2" />

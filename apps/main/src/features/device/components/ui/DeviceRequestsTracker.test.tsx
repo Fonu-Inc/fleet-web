@@ -2,7 +2,7 @@ import {
   QueryClient, QueryClientProvider, useQuery,
 } from "@tanstack/react-query";
 import {
-  render, screen,
+  fireEvent, render, screen,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import {
@@ -11,9 +11,10 @@ import {
 import { DeviceRequestsTracker } from "./DeviceRequestsTracker";
 
 const {
-  listRequests, getOnboarding, listDevices,
+  listRequests, getRequest, getOnboarding, listDevices,
 } = vi.hoisted(() => ({
   listRequests: vi.fn(),
+  getRequest: vi.fn(),
   getOnboarding: vi.fn(),
   listDevices: vi.fn(),
 }));
@@ -38,6 +39,12 @@ vi.mock(
         "fleet",
         "deviceSetupRequest",
         id,
+      ], queryFn: getRequest,
+    }),
+    getSimCarriersQueryOptions: () => ({
+      queryKey: [
+        "fleet",
+        "carriers",
       ], queryFn: vi.fn(),
     }),
     useUpdateDeviceSetupRequestStatus: () => ({}),
@@ -50,9 +57,6 @@ vi.mock(
     getOnboardingStatusQueryOptions: () => ({
       queryKey: ["onboarding"], queryFn: getOnboarding,
     }),
-    getPickupLocationsQueryOptions: () => ({
-      queryKey: ["pickup-locations"], queryFn: vi.fn(),
-    }),
   }),
 );
 
@@ -63,7 +67,7 @@ vi.mock(
 
 function request(id: string, status: string, useCase: string) {
   return {
-    id, status, useCase, quantity: 1, createdAt: "2026-11-29T09:00:00.000Z",
+    id, status, useCase, quantity: 1, referenceNumber: `DVR-${id}`, createdAt: "2026-11-29T09:00:00.000Z", carrierId: null, timeline: [],
   };
 }
 
@@ -98,19 +102,19 @@ beforeEach(() => {
 });
 
 it(
-  "lists every request, completed ones included, with the design's KPI counts",
+  "lists open requests under the design's stages and leaves completed ones out",
   async () => {
     listRequests.mockResolvedValue({
       data: [
         request(
           "111111",
           "completed",
-          "Paid and installed",
+          "Installed last month",
         ),
         request(
           "444444",
           "awaiting_payment",
-          "Awaiting restock or payment",
+          "Approved, ready to book",
         ),
         request(
           "555555",
@@ -125,15 +129,35 @@ it(
       ],
     });
     open(true);
-    expect(await screen.findByText("Paid and installed")).toBeVisible();
-    expect(screen.getByText("Awaiting restock or payment")).toBeVisible();
+    expect(await screen.findByText("Approved, ready to book")).toBeVisible();
     expect(screen.getByText("Installing this week")).toBeVisible();
     expect(screen.getByText("New request")).toBeVisible();
+    expect(screen.queryByText("Installed last month")).not.toBeInTheDocument();
+    expect(screen.queryByText("Awaiting Payment")).not.toBeInTheDocument();
     const kpi = (label: string) => screen.getAllByText(label)[0].nextElementSibling?.textContent;
-    expect(kpi("Total Requests")).toBe("4");
+    expect(kpi("Total Requests")).toBe("3");
     expect(kpi("Under Review")).toBe("1");
-    expect(kpi("In Progress")).toBe("2");
-    expect(kpi("Completed")).toBe("1");
+    expect(kpi("Schedule Installation")).toBe("1");
+    expect(kpi("Installation In Progress")).toBe("1");
+  },
+);
+
+it(
+  "tells an under-review request that the subscription covers it",
+  async () => {
+    const pending = request(
+      "666666",
+      "pending_review",
+      "New request",
+    );
+    listRequests.mockResolvedValue({ data: [pending] });
+    getRequest.mockResolvedValue({ data: pending });
+    open();
+    fireEvent.click(await screen.findByRole(
+      "button",
+      { name: "View request DVR-666666" },
+    ));
+    expect(await screen.findByText("Waiting for approval. Your subscription covers this request, so once it is approved you can schedule the installation straight away.")).toBeVisible();
   },
 );
 

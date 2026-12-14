@@ -25,6 +25,7 @@ import {
   CardTitle,
 } from "@/components/shadcn/card";
 import { Progress } from "@/components/shadcn/progress";
+import { customerTenantId } from "@/shared/hooks/useBackOfficeScope";
 import { useSupportTenantDirectory } from "./useSupportTenantDirectory";
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -158,7 +159,7 @@ export function SupportDashboard() {
               <div className="space-y-1 min-w-0 flex-1">
                 <p className="text-sm font-medium text-muted-foreground">SLA Breaching</p>
                 <p className="text-2xl font-bold tracking-tight">{dashboard?.slaBreaching ?? 0}</p>
-                <p className="text-xs text-muted-foreground">Unresolved &gt; 24 hours</p>
+                <p className="text-xs text-muted-foreground">{`Unresolved > ${dashboard?.slaHours ?? 24} hours`}</p>
               </div>
             </div>
           </CardContent>
@@ -253,7 +254,7 @@ export function SupportDashboard() {
               <AlertCircle className="h-5 w-5 text-chart-5" />
               Needs Attention
             </CardTitle>
-            <CardDescription>Tickets requiring immediate action</CardDescription>
+            <CardDescription>Unresolved tickets, highest priority and oldest first</CardDescription>
           </CardHeader>
           <CardContent>
             {needsAttention.length === 0
@@ -277,7 +278,7 @@ export function SupportDashboard() {
                               8,
                             )}`}
                             {" • "}
-                            {tenantName(ticket.tenantId)}
+                            {tenantName(customerTenantId(ticket))}
                             {" • "}
                             {categoryLabel(ticket.category)}
                           </p>
@@ -343,7 +344,7 @@ export function SupportDashboard() {
               <Users className="h-5 w-5" />
               Tickets by Tenant
             </CardTitle>
-            <CardDescription>Support load distribution</CardDescription>
+            <CardDescription>Unresolved tickets per customer</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-4">
@@ -382,7 +383,7 @@ export function SupportDashboard() {
               <TrendingUp className="h-5 w-5 text-chart-2" />
               Recently Resolved
             </CardTitle>
-            <CardDescription>Latest tickets closed by support</CardDescription>
+            <CardDescription>Latest tickets resolved or closed</CardDescription>
           </CardHeader>
           <CardContent>
             {recentlyResolved.length === 0
@@ -406,7 +407,7 @@ export function SupportDashboard() {
                               8,
                             )}`}
                             {" • "}
-                            {tenantName(ticket.tenantId)}
+                            {tenantName(customerTenantId(ticket))}
                             {" • "}
                             {categoryLabel(ticket.category)}
                           </p>

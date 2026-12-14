@@ -99,6 +99,7 @@ import type {
   DriverImportColumnsResponse,
   DriversFiltersResponse,
   DriversSummaryResponse,
+  DriverLicenceSummaryResponse,
   FleetDriver,
   FleetDriverListResponse,
   FleetDriverResponse,
@@ -146,6 +147,7 @@ import type {
   MaintenanceRecordsQuery,
   MaintenanceRecordsSummaryResponse,
   MaintenanceProfileActionPayload,
+  UpdateMaintenanceProfilePayload,
   MaintenanceProfileListResponse,
   MaintenanceProfileResponse,
   MaintenanceProfilesQuery,
@@ -219,12 +221,14 @@ import type {
   ComplianceDocumentsQuery,
   ComplianceDocumentHistoryQuery,
   ComplianceDocumentListResponse,
+  ComplianceDocumentTypesResponse,
   ComplianceDocumentSummaryResponse,
   FleetStorageUsageResponse,
   ComplianceDocumentResponse,
   CreateComplianceDocumentPayload,
   CreateMaintenanceProfilePayload,
   FleetOverviewResponse,
+  FleetOverviewQuery,
   UpdateComplianceDocumentPayload,
   PublicTrack,
   ShareVehicleLocationPayload,
@@ -298,11 +302,6 @@ export async function updateVehicle({ id, data }: UpdateVehiclePayload) {
   return res
 }
 
-export async function deleteVehicle({ id }: { id: string }) {
-  const { data } = await axiosInstance.delete<VehicleResponse>(`/fleet/vehicles/${id}`)
-  return data
-}
-
 export async function importVehicles({ file, idempotencyKey }: ImportVehiclesPayload) {
   const form = new FormData()
   form.append('file', file)
@@ -372,8 +371,15 @@ export async function getNearestVehicles({ params }: NearestVehiclesQuery) {
 
 // ─── Devices ──────────────────────────────────────────────────────────────────
 
+function deviceListParams(params: DevicesQuery['params']) {
+  if (!params)
+    return params
+  const join = (value: string | string[] | undefined) => (Array.isArray(value) ? value.join(',') || undefined : value)
+  return { ...params, manufacturer: join(params.manufacturer), lastSeenBucket: join(params.lastSeenBucket) }
+}
+
 export async function getDevices(payload?: DevicesQuery) {
-  const { data } = await axiosInstance.get<FleetDeviceListResponse>('/fleet/devices', { params: payload?.params })
+  const { data } = await axiosInstance.get<FleetDeviceListResponse>('/fleet/devices', { params: deviceListParams(payload?.params) })
   return data
 }
 
@@ -482,8 +488,10 @@ export async function deleteViolationRule({ id }: { id: string }) {
   return data
 }
 
-export async function getViolations({ entity, periodDays }: ViolationsQuery) {
-  const { data } = await axiosInstance.get<ViolationSummaryResponse>('/fleet/violations', { params: { entity, period_days: periodDays } })
+export async function getViolations({ entity, periodDays, from, to, vehicleId, driverId, severity, search, page, limit }: ViolationsQuery) {
+  const { data } = await axiosInstance.get<ViolationSummaryResponse>('/fleet/violations', {
+    params: { entity, period_days: periodDays, from, to, vehicle_id: vehicleId, driver_id: driverId, severity, search: search || undefined, page, limit },
+  })
   return data
 }
 
@@ -494,7 +502,7 @@ export async function setViolationStatus({ id, status }: SetViolationStatusPaylo
 
 export async function exportDevices(payload?: DevicesQuery) {
   const { data } = await axiosInstance.get<Blob>('/fleet/devices/export', {
-    params: payload?.params,
+    params: deviceListParams(payload?.params),
     responseType: 'blob',
   })
   return data
@@ -666,7 +674,7 @@ export async function getDrivers(payload?: DriversQuery) {
 export async function getAllDrivers(payload?: DriversQuery) {
   const drivers: FleetDriver[] = []
   for (let page = 1, totalPages = 1; page <= totalPages; page++) {
-    const { data } = await axiosInstance.get<FleetDriverListResponse & { meta?: { totalPages: number } }>(
+    const { data } = await axiosInstance.get<FleetDriverListResponse>(
       '/fleet/drivers',
       { params: { ...payload?.params, page, limit: 100 } },
     )
@@ -723,6 +731,11 @@ export async function updateDriverContactChannels({ id, data }: UpdateDriverCont
 
 export async function getDriversSummary() {
   const { data } = await axiosInstance.get<DriversSummaryResponse>('/fleet/drivers/summary')
+  return data
+}
+
+export async function getDriverLicenceSummary() {
+  const { data } = await axiosInstance.get<DriverLicenceSummaryResponse>('/fleet/drivers/licences/summary')
   return data
 }
 
@@ -790,6 +803,26 @@ export async function getDriverDetail({ id }: { id: string }) {
 
 export async function getDriverBehaviorSummary(params?: { period_days?: number }) {
   const { data } = await axiosInstance.get<DriverBehaviorSummaryResponse>('/fleet/drivers/behavior/summary', { params })
+  return data
+}
+
+export type InsightDayApi = {
+  date: string
+  distanceKm: number
+  drivingMinutes: number
+  idleMinutes: number
+  trips: number
+  nightTrips: number
+  harshBraking: number
+  harshAcceleration: number
+  harshCornering: number
+  overspeeding: number
+}
+
+export type InsightSubjectApi = { id: string, name: string, history: InsightDayApi[] | null }
+
+export async function getFleetInsights(kind: 'drivers' | 'vehicles', days = 92) {
+  const { data } = await axiosInstance.get<{ status: boolean, data: InsightSubjectApi[] }>(`/fleet/${kind}/insights`, { params: { days } })
   return data
 }
 
@@ -1251,6 +1284,11 @@ export async function createMaintenanceProfile({ data }: CreateMaintenanceProfil
   return res
 }
 
+export async function updateMaintenanceProfile({ id, data }: UpdateMaintenanceProfilePayload) {
+  const { data: res } = await axiosInstance.patch<MaintenanceProfileResponse>(`/fleet/maintenance/profiles/${id}`, data)
+  return res
+}
+
 export async function deleteMaintenanceProfile({ id }: MaintenanceProfileActionPayload) {
   const { data } = await axiosInstance.delete<MaintenanceStatusResponse>(`/fleet/maintenance/profiles/${id}`)
   return data
@@ -1323,6 +1361,11 @@ export async function getComplianceDocumentHistory({ params }: ComplianceDocumen
 
 export async function getFleetStorageUsage() {
   const { data } = await axiosInstance.get<FleetStorageUsageResponse>('/fleet/storage/usage')
+  return data
+}
+
+export async function getComplianceDocumentTypes() {
+  const { data } = await axiosInstance.get<ComplianceDocumentTypesResponse>('/fleet/compliance/document-types')
   return data
 }
 
@@ -1404,8 +1447,8 @@ export async function verifyAuditChain() {
 
 // ─── Overview ─────────────────────────────────────────────────────────────────
 
-export async function getFleetOverview() {
-  const { data } = await axiosInstance.get<FleetOverviewResponse>('/fleet/overview')
+export async function getFleetOverview(query?: FleetOverviewQuery) {
+  const { data } = await axiosInstance.get<FleetOverviewResponse>('/fleet/overview', { params: query })
   return data
 }
 

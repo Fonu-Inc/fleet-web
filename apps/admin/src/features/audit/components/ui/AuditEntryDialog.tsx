@@ -8,7 +8,7 @@ import {
   outClass, sevClass,
 } from "@/features/audit/components/ui/auditBadgeStyles";
 import {
-  CATEGORY_LABELS, OUTCOME_LABELS, SEVERITY_LABELS, SOURCE_LABELS,
+  CATEGORY_LABELS, OUTCOME_LABELS, SEVERITY_LABELS, sourceLabel,
 } from "@/features/audit/utils/unifiedAudit";
 import { cn } from "@/lib/utils";
 
@@ -16,11 +16,13 @@ type AuditEntryDialogProps = {
   entry: UnifiedAuditEntry | null;
   onClose: () => void;
   formatTimestamp: (ts: string) => string;
+  /** The configured audit retention, e.g. "7 years". */
+  retention?: string;
 };
 
 /** Full detail for one audit entry — device, failure reason, attempts and every extra field. */
 export function AuditEntryDialog({
-  entry: selected, onClose, formatTimestamp: fmt,
+  entry: selected, onClose, formatTimestamp: fmt, retention,
 }: AuditEntryDialogProps) {
   return (
     <Dialog
@@ -92,7 +94,7 @@ export function AuditEntryDialog({
                 ],
                 [
                   "Source",
-                  SOURCE_LABELS[selected.source],
+                  sourceLabel(selected.source),
                 ],
                 ...Object.entries(selected.details),
               ] as [string, string][]).map(([
@@ -110,7 +112,7 @@ export function AuditEntryDialog({
             </div>
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <Lock className="h-3 w-3" />
-              Immutable entry · retained 7 years
+              {retention ? `Immutable entry · retained ${retention}` : "Immutable entry"}
             </p>
           </>
         )}

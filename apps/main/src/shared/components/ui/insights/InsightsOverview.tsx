@@ -1,15 +1,18 @@
 import type {
-  InsightDay, InsightKind, InsightPeriod, InsightSummary, InsightTrendPoint,
+  InsightDay, InsightItem, InsightKind, InsightPeriod, InsightSummary, InsightTrendPoint,
 } from "@/shared/utils/insights";
 import {
   Activity,
+  ArrowDownRight,
+  ArrowUpRight,
   BellRing,
-  CalendarCheck,
+  CircleCheck,
   Clock,
   Gauge,
   Lightbulb,
-  Navigation,
+  Minus,
   Route,
+  Sparkles,
   ThumbsUp,
   Timer,
   TriangleAlert,
@@ -38,9 +41,10 @@ import {
   formatPct,
   highlights,
   PERIOD_ADJECTIVE,
-  PERIOD_DAYS,
+  PERIOD_BEFORE,
   PERIOD_PHRASE,
   periodNoun,
+  personalInsights,
   ratingOf,
   SCORE_HABITS,
   SCORE_NAME,
@@ -48,8 +52,132 @@ import {
   summaryLines,
   usageOf,
   usagePatterns,
+  vehicleComparisons,
+  vehicleHeadline,
+  vehicleSignals,
   WEAR_INDICATORS,
 } from "@/shared/utils/insights";
+
+const COMPARISON_ICON = {
+  distance: Route, trips: Truck, engine: Clock, idle: Timer,
+};
+
+/** Vehicle Insights' glance card and What's Going Well / Needs Your Attention, in the design's order. */
+function VehicleStory({
+  summary, items, units, subjectLabel,
+}: {
+  summary: InsightSummary;
+  items: InsightItem[];
+  units: number;
+  subjectLabel: string;
+}) {
+  const signals = vehicleSignals(
+    summary,
+    units,
+  );
+  // Wear-event highlights join the usage signals; idling and night use are already among them.
+  const wear = items.filter(i => i.id !== "idle" && i.id !== "night");
+  const good: InsightItem[] = [
+    ...signals.filter(s => s.tone === "good").map(s => ({
+      ...s, tone: "positive" as const,
+    })),
+    ...wear.filter(i => i.tone === "positive"),
+  ];
+  const watch: InsightItem[] = [
+    ...signals.filter(s => s.tone === "watch").map(s => ({
+      ...s, tone: "improve" as const,
+    })),
+    ...wear.filter(i => i.tone === "improve"),
+  ];
+  const headline = vehicleHeadline(
+    summary,
+    good.length,
+    watch.length,
+  );
+  const phrase = PERIOD_PHRASE[summary.period];
+  const before = PERIOD_BEFORE[summary.period];
+  return (
+    <>
+      <div className="rounded-2xl surface-sleek p-6">
+        <div className="flex items-start gap-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Sparkles className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              {`${phrase} at a glance · ${subjectLabel}`}
+            </p>
+            <h3 className="mt-1 font-display text-xl font-semibold text-foreground">{headline.title}</h3>
+            <p className="mt-1 text-sm text-muted-foreground">{headline.detail}</p>
+          </div>
+        </div>
+        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {vehicleComparisons(summary).map((c) => {
+            const Icon = COMPARISON_ICON[c.id];
+            const Arrow = !c.change ? Minus : c.change > 0 ? ArrowUpRight : ArrowDownRight;
+            const tone = c.good == null ? "bg-muted text-muted-foreground" : c.good ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive";
+            return (
+              <div
+                key={c.id}
+                className="kpi-modern rounded-2xl p-5"
+              >
+                <div className="flex items-start gap-4">
+                  <div className="kpi-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-primary">
+                    <Icon
+                      className="h-[18px] w-[18px]"
+                      strokeWidth={1.75}
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <p className="text-xs font-medium text-muted-foreground">{c.label}</p>
+                    <p className="truncate font-display text-xl font-semibold tabular-nums text-foreground">{c.now}</p>
+                    <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      {c.change != null && (
+                        <span
+                          data-testid={`change-${c.id}`}
+                          className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium tabular-nums ${tone}`}
+                        >
+                          <Arrow className="h-3 w-3" />
+                          {`${c.change > 0 ? "+" : ""}${c.change.toLocaleString("en-NG")}${c.unit}`}
+                        </span>
+                      )}
+                      <span>{c.before == null ? `No trips ${before}` : `${c.before} ${before}`}</span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <InsightCard
+          title={`What's Going Well (${good.length})`}
+          description={`Good signs in the records ${phrase}; keep these up.`}
+        >
+          <InsightList
+            items={good}
+            icon={CircleCheck}
+            tone="bg-success/10 text-success"
+            empty={summary.current.trips === 0 ? `No trips recorded ${phrase}.` : `Nothing stood out ${phrase}.`}
+          />
+        </InsightCard>
+        <InsightCard
+          title={`Needs Your Attention (${watch.length})`}
+          description={`Warning signs in the records ${phrase}; act on these first.`}
+        >
+          <InsightList
+            items={watch}
+            icon={TriangleAlert}
+            tone="bg-warning/10 text-warning"
+            empty={summary.current.trips === 0 ? `No trips recorded ${phrase}.` : `Nothing needs your attention ${phrase}.`}
+          />
+        </InsightCard>
+      </div>
+    </>
+  );
+}
 
 function trendDescription(subject: string, points: number, summary: InsightSummary, kind: InsightKind) {
   const noun = periodNoun(summary.period);
@@ -114,15 +242,25 @@ export function InsightsOverview({
   const scores = summary.scores;
   const usage = usageOf(
     now,
-    PERIOD_DAYS[period],
+    summary.spanDays,
     units,
   );
   const phrase = PERIOD_PHRASE[period];
   const noun = periodNoun(period);
-  const items = highlights(
-    summary,
-    kind,
-  );
+  const personal = individual ? personalInsights(summary) : null;
+  // The personal idle and night advice replaces the generic wording of the same checks.
+  const items = personal
+    ? [
+        ...highlights(
+          summary,
+          kind,
+        ).filter(i => i.id !== "idle" && i.id !== "night"),
+        ...personal.advice,
+      ]
+    : highlights(
+        summary,
+        kind,
+      );
   const patterns = usagePatterns(
     history,
     summary,
@@ -133,79 +271,51 @@ export function InsightsOverview({
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {vehicle
-          ? (
-              <>
-                <InsightKpi
-                  title="Total Distance Covered"
-                  value={formatKm(now.distanceKm)}
-                  icon={Route}
-                />
-                <InsightKpi
-                  title="Total Engine Hours"
-                  value={formatMinutes(usage.engineMinutes)}
-                  icon={Clock}
-                />
-                <InsightKpi
-                  title="Vehicle Utilisation"
-                  value={formatPct(usage.utilisationPct)}
-                  icon={CalendarCheck}
-                />
-                <InsightKpi
-                  title="Average vehicle Speed"
-                  value={usage.avgSpeedKmh == null ? "—" : `${usage.avgSpeedKmh} km/h`}
-                  icon={Gauge}
-                />
-                <InsightKpi
-                  title="Engine Idling Percentage"
-                  value={formatPct(usage.idlePct)}
-                  icon={Timer}
-                  tone={usage.idlePct != null && usage.idlePct >= 15 ? "warning" : "default"}
-                />
-                <InsightKpi
-                  title="Average Trip Distance"
-                  value={usage.avgTripKm == null ? "—" : formatKm(usage.avgTripKm)}
-                  icon={Navigation}
-                />
-              </>
-            )
-          : (
-              <>
-                <InsightKpi
-                  title={SCORE_TITLE}
-                  value={scores ? `${scores.overall} / 100` : "—"}
-                  icon={Gauge}
-                />
-                <InsightKpi
-                  title="Distance"
-                  value={formatKm(now.distanceKm)}
-                  icon={Route}
-                />
-                <InsightKpi
-                  title="Driving Time"
-                  value={formatMinutes(now.drivingMinutes)}
-                  icon={Clock}
-                />
-                <InsightKpi
-                  title="Trips"
-                  value={now.trips.toLocaleString("en-NG")}
-                  icon={Truck}
-                />
-                <InsightKpi
-                  title="Safety Events"
-                  value={now.events.toLocaleString("en-NG")}
-                  icon={TriangleAlert}
-                  tone={now.events > 0 ? "warning" : "success"}
-                />
-                <InsightKpi
-                  title="Idle Time"
-                  value={formatMinutes(now.idleMinutes)}
-                  icon={Activity}
-                />
-              </>
-            )}
-      </div>
+      {vehicle && (
+        <VehicleStory
+          summary={summary}
+          items={items}
+          units={units}
+          subjectLabel={subjectLabel}
+        />
+      )}
+      {!vehicle && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <>
+            <InsightKpi
+              title={SCORE_TITLE}
+              value={scores ? `${scores.overall} / 100` : "—"}
+              icon={Gauge}
+            />
+            <InsightKpi
+              title="Distance"
+              value={formatKm(now.distanceKm)}
+              icon={Route}
+            />
+            <InsightKpi
+              title="Driving Time"
+              value={formatMinutes(now.drivingMinutes)}
+              icon={Clock}
+            />
+            <InsightKpi
+              title="Trips"
+              value={now.trips.toLocaleString("en-NG")}
+              icon={Truck}
+            />
+            <InsightKpi
+              title="Safety Events"
+              value={now.events.toLocaleString("en-NG")}
+              icon={TriangleAlert}
+              tone={now.events > 0 ? "warning" : "success"}
+            />
+            <InsightKpi
+              title="Idle Time"
+              value={formatMinutes(now.idleMinutes)}
+              icon={Activity}
+            />
+          </>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <InsightCard
@@ -358,15 +468,16 @@ export function InsightsOverview({
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <InsightCard
+          className={vehicle ? "xl:col-span-3" : undefined}
           title={`${PERIOD_ADJECTIVE[period]} Summary`}
-          description={`${subjectLabel}: usage and performance ${period === "day" ? "today" : `over the last ${period === "week" ? "7" : "30"} days`}.`}
+          description={`${subjectLabel}: usage and performance ${vehicle || period === "day" ? phrase : `over the last ${period === "week" ? "7" : "30"} days`}.`}
           contentClassName="space-y-4"
         >
           <ul className="space-y-2 text-sm text-foreground">
-            {summaryLines(
+            {(personal?.sentences ?? summaryLines(
               summary,
               kind,
-            ).map(line => <li key={line}>{line}</li>)}
+            )).map(line => <li key={line}>{line}</li>)}
           </ul>
           <dl className="grid grid-cols-2 gap-3 border-t border-border/60 pt-4 text-sm">
             <div>
@@ -388,29 +499,33 @@ export function InsightsOverview({
           </dl>
         </InsightCard>
 
-        <InsightCard
-          title="What Went Well"
-          description={`Good habits recorded ${phrase}.`}
-        >
-          <InsightList
-            items={items.filter(i => i.tone === "positive")}
-            icon={ThumbsUp}
-            tone="bg-success/10 text-success"
-            empty={`Nothing stood out ${phrase}. Steady improvement will show here.`}
-          />
-        </InsightCard>
+        {!vehicle && (
+          <>
+            <InsightCard
+              title="What Went Well"
+              description={`Good habits recorded ${phrase}.`}
+            >
+              <InsightList
+                items={items.filter(i => i.tone === "positive")}
+                icon={ThumbsUp}
+                tone="bg-success/10 text-success"
+                empty={`Nothing stood out ${phrase}. Steady improvement will show here.`}
+              />
+            </InsightCard>
 
-        <InsightCard
-          title={vehicle ? "Recommendations" : "Safety Tips"}
-          description={`Where to improve, based on ${phrase}'s records.`}
-        >
-          <InsightList
-            items={items.filter(i => i.tone === "improve")}
-            icon={Lightbulb}
-            tone="bg-primary/10 text-primary"
-            empty={`Nothing to improve ${phrase}. Keep driving the same way.`}
-          />
-        </InsightCard>
+            <InsightCard
+              title={vehicle ? "Recommendations" : "Safety Tips"}
+              description={`Where to improve, based on ${phrase}'s records.`}
+            >
+              <InsightList
+                items={items.filter(i => i.tone === "improve")}
+                icon={Lightbulb}
+                tone="bg-primary/10 text-primary"
+                empty={`Nothing to improve ${phrase}. Keep driving the same way.`}
+              />
+            </InsightCard>
+          </>
+        )}
       </div>
 
       <InsightCard

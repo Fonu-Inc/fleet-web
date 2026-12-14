@@ -1,13 +1,19 @@
-import type {
-  SupportTicket, TicketCategory, TicketPriority,
-} from "@/features/partner-support/utils/support";
+import type { PartnerSupportCategory } from "@truckmoov/api/auth/device-partner";
+import type { TicketPriority } from "@/features/partner-support/utils/support";
+import { useQuery } from "@tanstack/react-query";
+import { partnerTicketsQueryOptions } from "@truckmoov/api/auth/device-partner";
+import { debounce } from "@truckmoov/app-core/utils/general-utils";
 import { formatDayMonthYear } from "@truckmoov/app-core/utils/time-utils";
+import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
 import {
-  CircleCheck, CircleDot, ClipboardList, Eye, FileText, Loader, Plus, Search, SlidersHorizontal,
+  AlertTriangle, CircleCheck, CircleDot, ClipboardList, Eye, FileText, Hourglass, Loader, Plus, Search, SlidersHorizontal,
 } from "lucide-react";
-import { useState } from "react";
+import {
+  useEffect, useMemo, useState,
+} from "react";
 import { Button } from "@/components/shadcn/button";
 import { Checkbox } from "@/components/shadcn/checkbox";
+import { PaginationBar } from "@/components/shadcn/data-table";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
 import {
@@ -21,9 +27,8 @@ import {
 } from "@/components/shadcn/table";
 import { LogTicketDialog } from "@/features/partner-support/components/ui/LogTicketDialog";
 import { TicketDetailsDialog } from "@/features/partner-support/components/ui/TicketDetailsDialog";
-import { useTicketStore } from "@/features/partner-support/stores/ticketStore";
 import {
-  humanize, TICKET_FILTER_CATEGORIES, TICKET_PRIORITIES, TICKET_STATUSES,
+  TICKET_CATEGORIES, TICKET_PRIORITIES, TICKET_STATUSES, ticketCategoryLabel,
 } from "@/features/partner-support/utils/support";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
@@ -34,7 +39,7 @@ import { ToneBadge } from "@/shared/components/ui/ToneBadge";
 
 type Draft = {
   pri: TicketPriority[];
-  cat: TicketCategory[];
+  cat: PartnerSupportCategory[];
   from: string;
   to: string;
 };
@@ -55,11 +60,25 @@ function toggle<T>(list: T[], item: T) {
 
 /** Support → My Tickets: ticket counts, the ticket list with filters, and Log Ticket. */
 export function MyTickets() {
-  const tickets = useTicketStore(s => s.tickets);
+  const [
+    searchInput,
+    setSearchInput,
+  ] = useState("");
   const [
     search,
     setSearch,
   ] = useState("");
+  const applySearch = useMemo(
+    () => debounce(
+      (v: string) => setSearch(v.trim()),
+      400,
+    ),
+    [],
+  );
+  useEffect(
+    () => () => applySearch.cancel(),
+    [applySearch],
+  );
   const [
     status,
     setStatus,
@@ -79,29 +98,32 @@ export function MyTickets() {
   const [
     viewing,
     setViewing,
-  ] = useState<SupportTicket | null>(null);
+  ] = useState<string | null>(null);
   const [
     logging,
     setLogging,
   ] = useState(false);
 
-  const q = search.toLowerCase();
-  const shown = tickets.filter((t) => {
-    if (q && !`${t.id} ${t.subject} ${t.description}`.toLowerCase().includes(q))
-      return false;
-    if (status !== "all" && t.status !== status)
-      return false;
-    if (applied.pri.length && !applied.pri.includes(t.priority))
-      return false;
-    if (applied.cat.length && !applied.cat.includes(t.category))
-      return false;
-    const day = t.createdAt.slice(
-      0,
-      10,
-    );
-    return !(applied.from && day < applied.from) && !(applied.to && day > applied.to);
-  });
-  const count = (s: SupportTicket["status"]) => tickets.filter(t => t.status === s).length;
+  const {
+    page, pageSize, pagination,
+  } = useServerPagination([
+    status,
+    search,
+    applied,
+  ]);
+  const ticketsQuery = useQuery(partnerTicketsQueryOptions({
+    status: status === "all" ? undefined : status,
+    priority: applied.pri.join(",") || undefined,
+    category: applied.cat.join(",") || undefined,
+    search: search || undefined,
+    createdFrom: applied.from || undefined,
+    createdTo: applied.to || undefined,
+    page,
+    limit: pageSize,
+  }));
+  const data = ticketsQuery.data;
+  const shown = data?.items ?? [];
+  const count = (k: keyof NonNullable<typeof data>["counts"]) => data?.counts[k] ?? 0;
   const activeFilters = applied.pri.length + applied.cat.length + (applied.from ? 1 : 0) + (applied.to ? 1 : 0);
 
   return (
@@ -114,10 +136,10 @@ export function MyTickets() {
         </Button>
       </div>
       <div className="space-y-6">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
           <KpiTile
             title="Total Tickets"
-            value={tickets.length}
+            value={count("total")}
             icon={ClipboardList}
           />
           <KpiTile
@@ -132,8 +154,20 @@ export function MyTickets() {
             variant="warning"
           />
           <KpiTile
-            title="Resolved"
-            value={count("resolved") + count("closed")}
+            title="Awaiting Response"
+            value={count("waiting_on_tenant")}
+            icon={Hourglass}
+            variant="warning"
+          />
+          <KpiTile
+            title="Escalated"
+            value={count("escalated")}
+            icon={AlertTriangle}
+            variant="danger"
+          />
+          <KpiTile
+            title="Resolved / Closed"
+            value={`${count("resolved")} / ${count("closed")}`}
             icon={CircleCheck}
             variant="success"
           />
@@ -149,8 +183,11 @@ export function MyTickets() {
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  value={search}
-                  onChange={e => setSearch(e.target.value)}
+                  value={searchInput}
+                  onChange={(e) => {
+                    setSearchInput(e.target.value);
+                    applySearch(e.target.value);
+                  }}
                   placeholder="Search tickets..."
                   className="pl-9"
                 />
@@ -164,11 +201,10 @@ export function MyTickets() {
                   <SelectItem value="all">All Statuses</SelectItem>
                   {TICKET_STATUSES.map(s => (
                     <SelectItem
-                      key={s}
-                      value={s}
-                      className="capitalize"
+                      key={s.value}
+                      value={s.value}
                     >
-                      {humanize(s)}
+                      {s.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -265,22 +301,22 @@ export function MyTickets() {
                   </div>
                   <div className="space-y-2">
                     <p className="text-xs font-medium uppercase text-muted-foreground">Category</p>
-                    {TICKET_FILTER_CATEGORIES.map(c => (
+                    {TICKET_CATEGORIES.map(c => (
                       <label
-                        key={c}
-                        className="flex items-center gap-2 text-sm capitalize"
+                        key={c.value}
+                        className="flex items-center gap-2 text-sm"
                       >
                         <Checkbox
-                          checked={draft.cat.includes(c)}
+                          checked={draft.cat.includes(c.value)}
                           onCheckedChange={() => setDraft({
                             ...draft,
                             cat: toggle(
                               draft.cat,
-                              c,
+                              c.value,
                             ),
                           })}
                         />
-                        {humanize(c)}
+                        {c.label}
                       </label>
                     ))}
                   </div>
@@ -314,6 +350,7 @@ export function MyTickets() {
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead>Ticket</TableHead>
                     <TableHead>Title</TableHead>
                     <TableHead>Message</TableHead>
                     <TableHead>Category</TableHead>
@@ -326,21 +363,17 @@ export function MyTickets() {
                 <TableBody>
                   {shown.map(t => (
                     <TableRow key={t.id}>
+                      <TableCell className="whitespace-nowrap font-mono text-xs">{t.displayId}</TableCell>
                       <IconCell
                         icon={FileText}
                         className="font-medium"
                       >
-                        {t.subject}
+                        {t.title}
                       </IconCell>
                       <TableCell className="max-w-[260px] truncate text-muted-foreground">{t.description}</TableCell>
-                      <TableCell className="capitalize">{humanize(t.category)}</TableCell>
+                      <TableCell>{ticketCategoryLabel(t)}</TableCell>
                       <TableCell>
-                        <ToneBadge
-                          variant="outline"
-                          className="capitalize"
-                        >
-                          {humanize(t.status)}
-                        </ToneBadge>
+                        <ToneBadge variant="outline">{t.statusLabel}</ToneBadge>
                       </TableCell>
                       <TableCell className="capitalize">{t.priority}</TableCell>
                       <TableCell>{formatDayMonthYear(t.createdAt)}</TableCell>
@@ -348,7 +381,7 @@ export function MyTickets() {
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => setViewing(t)}
+                          onClick={() => setViewing(t.id)}
                         >
                           <Eye className="mr-2 h-4 w-4" />
                           View Details
@@ -362,18 +395,37 @@ export function MyTickets() {
                         colSpan={8}
                         className="py-12 text-center text-muted-foreground"
                       >
-                        No tickets match your filters.
+                        {ticketsQuery.isLoading
+                          ? "Loading tickets..."
+                          : ticketsQuery.isError
+                            ? (
+                                <>
+                                  {ticketsQuery.error?.message || "Unable to load your tickets."}
+                                  {" "}
+                                  <Button
+                                    variant="link"
+                                    className="h-auto p-0"
+                                    onClick={() => ticketsQuery.refetch()}
+                                  >
+                                    Try again
+                                  </Button>
+                                </>
+                              )
+                            : activeFilters || search || status !== "all"
+                              ? "No tickets match your filters."
+                              : "You have not raised any tickets yet."}
                       </TableCell>
                     </TableRow>
                   )}
                 </TableBody>
               </Table>
             </div>
+            {(data?.total ?? 0) > 0 && <PaginationBar pagination={pagination(data?.total ?? 0)} />}
           </CardContent>
         </Card>
       </div>
       <TicketDetailsDialog
-        ticket={viewing}
+        ticketId={viewing}
         onClose={() => setViewing(null)}
       />
       <LogTicketDialog

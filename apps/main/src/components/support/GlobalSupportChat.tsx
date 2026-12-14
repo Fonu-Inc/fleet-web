@@ -1,3 +1,4 @@
+import { useFeature } from "@truckmoov/reusables/hooks/useFeatures";
 import { useLocation } from "react-router";
 import { useAuthStore } from "@/features/auth/stores/authStore";
 import { useSupportAccess } from "@/features/help/hooks/useSupportAccess";
@@ -12,8 +13,9 @@ export function GlobalSupportChat() {
   const { pathname } = useLocation();
   const isAuthenticated = useAuthStore(s => s.isAuthenticated);
   const { canManage } = useSupportAccess();
+  const supportOn = useFeature("support");
 
-  if (!isAuthenticated || !canManage || pathname === "/map" || pathname.startsWith("/auth") || pathname.startsWith("/track/"))
+  if (!isAuthenticated || !canManage || !supportOn || pathname === "/map" || pathname.startsWith("/auth") || pathname.startsWith("/track/"))
     return null;
 
   return <SupportChatWidget />;

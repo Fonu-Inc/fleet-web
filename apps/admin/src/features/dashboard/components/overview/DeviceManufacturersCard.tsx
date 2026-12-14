@@ -1,8 +1,8 @@
 import type { SystemSnapshotPeriod } from "@truckmoov/api/auth";
-import type { ChartDateRange } from "@/components/shadcn/chart-date-filter";
 import { useQuery } from "@tanstack/react-query";
 import { getSystemDeviceManufacturersQueryOptions } from "@truckmoov/api/auth";
 import {
+  Calendar,
   Eye,
   Server,
 } from "lucide-react";
@@ -25,15 +25,31 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/shadcn/card";
-import { ChartDateFilter } from "@/components/shadcn/chart-date-filter";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/shadcn/select";
 import { CHART_TOOLTIP_STYLE } from "./overviewFormat";
 import { WidgetBody } from "./WidgetBody";
 
-// The manufacturers endpoint only takes 7d / 30d / 90d windows, so "Today" / "Yesterday" are not offered.
-const RANGE_OPTIONS: ChartDateRange[] = [
-  "7d",
-  "30d",
-  "90d",
+const RANGE_OPTIONS: {
+  value: SystemSnapshotPeriod; label: string;
+}[] = [
+  {
+    value: "all", label: "All Time",
+  },
+  {
+    value: "7d", label: "Last 7 Days",
+  },
+  {
+    value: "30d", label: "Last 30 Days",
+  },
+  {
+    value: "90d", label: "Last 90 Days",
+  },
 ];
 
 /** Device Distribution by Manufacturer — fleetflow's vendor bar chart, from live device counts. */
@@ -42,13 +58,13 @@ export function DeviceManufacturersCard() {
   const [
     deviceChartRange,
     setDeviceChartRange,
-  ] = useState<ChartDateRange>("30d");
+  ] = useState<SystemSnapshotPeriod>("all");
   const {
     data,
     isLoading,
     isError,
     refetch,
-  } = useQuery(getSystemDeviceManufacturersQueryOptions(deviceChartRange as SystemSnapshotPeriod));
+  } = useQuery(getSystemDeviceManufacturersQueryOptions(deviceChartRange));
   const deviceStats = data?.data.manufacturers ?? [];
 
   return (
@@ -60,14 +76,35 @@ export function DeviceManufacturersCard() {
               <Server className="h-5 w-5 text-primary" />
               Device Distribution by Manufacturer
             </CardTitle>
-            <CardDescription>Breakdown of provisioned IoT devices grouped by hardware vendor</CardDescription>
+            <CardDescription>
+              {deviceChartRange === "all"
+                ? "Every device on the platform, platform stock included, by hardware vendor"
+                : "Devices added in the period, platform stock included, by hardware vendor"}
+            </CardDescription>
           </div>
           <div className="flex items-center gap-2">
-            <ChartDateFilter
+            <Select
               value={deviceChartRange}
-              onValueChange={setDeviceChartRange}
-              options={RANGE_OPTIONS}
-            />
+              onValueChange={v => setDeviceChartRange(v as SystemSnapshotPeriod)}
+            >
+              <SelectTrigger
+                className="w-[150px] h-8"
+                aria-label="Devices added in"
+              >
+                <Calendar className="h-3.5 w-3.5 mr-2 text-muted-foreground" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {RANGE_OPTIONS.map(o => (
+                  <SelectItem
+                    key={o.value}
+                    value={o.value}
+                  >
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Button
               variant="outline"
               size="sm"

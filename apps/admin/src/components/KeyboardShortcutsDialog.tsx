@@ -32,11 +32,6 @@ const shortcuts: ShortcutItem[] = [
     category: "Navigation",
   },
   {
-    keys: SHORTCUTS.refresh.display(),
-    description: "Refresh data",
-    category: "Actions",
-  },
-  {
     keys: SHORTCUTS.newItem.display(),
     description: "Create new item",
     category: "Actions",

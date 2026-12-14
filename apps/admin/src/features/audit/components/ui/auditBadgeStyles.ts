@@ -13,5 +13,4 @@ export const sevClass: Record<AuditSeverity, string> = {
 export const outClass: Record<AuditOutcome, string> = {
   success: "bg-success/10 text-success border-success/30",
   failure: "bg-destructive/10 text-destructive border-destructive/30",
-  flagged: "bg-warning/10 text-warning border-warning/30",
 };

@@ -40,7 +40,7 @@ to reach for it. This is the quick index:
 
 **Display** — `formatDate`, `formatDateTime`, `formatTime`, `formatDayMonth`,
 `formatDayMonthTime`, `formatDayMonthTime12` ("Dec 7, 9:45 AM"), `formatMonthYear`, `formatLongDate`, `formatDayMonthYear`
-("04 Dec 2026"), `formatDayMonthYearTime` ("04 Dec 2026, 9:00 AM"), `formatWithPattern`
+("04 Dec 2026"), `formatDayMonthYearTime` ("04 Dec 2026, 9:00 AM"), `formatDayMonthYear24h` ("4 Dec 2026, 14:05", the design app's "Date Created" stamp), `formatDateTime12` ("Aug 15, 2026, 1:00 AM", licence expiry), `formatWithPattern`
 
 **Machine / form values** — `toDateParam`, `toDateTimeInputValue`
 
@@ -60,11 +60,14 @@ to reach for it. This is the quick index:
 `endOfYear`, `atHour`
 
 **Reporting** — `getDateRange`; `REPORT_PERIOD_OPTIONS`, `ReportPeriod`, `getReportPeriodRange`,
-`isInReportPeriod` (the partner/installer portals' "Overall / Today / This Week…" select)
+`isInReportPeriod` (the partner/installer portals' "Overall / Today / This Week…" select),
+`reportPeriodBounds` (the same period as `{ from, to }` ISO query params; `to` is exclusive)
 
 **Timezones** — `TIMEZONES`, `DEFAULT_TIMEZONE`, `getTimezoneLabel`,
-`formatDateInTimezone`, `formatTimeInTimezone`, `formatDateOnlyInTimezone`,
-`formatTime12InTimezone` ("9:30 AM"), `formatScheduleInTimezone`
+`formatDateInTimezone`, `formatPatternInTimezone` (a date-fns pattern at a zone's wall-clock
+time; the admin app's `usePreferences().formatDate/formatDateTime` use it with the platform's
+Display Defaults), `formatTimeInTimezone`, `formatDateOnlyInTimezone`,
+`formatTime12InTimezone` ("9:30 AM"), `browserTimeZone` (the viewer's IANA zone, for an export's `timezone` param), `formatScheduleInTimezone`
 ("02 Oct 2026 · 9:30 AM"), `formatDayMonthYearTimeInTimezone` ("02 Oct 2026, 9:30 AM", the
 fleetflow table format), `getCurrentTimeInTimezone`. The `format*InTimezone` helpers take a
 `Timezone` key or a raw IANA name (a user's saved preference, e.g. the

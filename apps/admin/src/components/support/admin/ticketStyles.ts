@@ -8,7 +8,7 @@ export const statusStyles: Record<string, {
     label: "In Progress", className: "bg-chart-2/10 text-chart-2",
   },
   waiting_on_tenant: {
-    label: "Waiting on Tenant", className: "bg-chart-5/10 text-chart-5",
+    label: "Awaiting Tenant", className: "bg-chart-5/10 text-chart-5",
   },
   escalated: {
     label: "Escalated", className: "bg-destructive/10 text-destructive",

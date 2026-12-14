@@ -17,8 +17,10 @@ import {
   getJobTimeline,
   getJobs,
   getJobsSummary,
+  getRouteMatrix,
   legacyUpdateJobStatus,
   optimizeRoute,
+  previewRoute,
   resendDriverInstruction,
   sendWhatsappInstruction,
   updateJobDetails,
@@ -28,7 +30,7 @@ import {
 
 export type * from './types'
 
-import type { JobsQuery } from './types'
+import type { JobsQuery, RoutePoint } from './types'
 
 // ─── Query keys ───────────────────────────────────────────────────────────────
 
@@ -38,6 +40,7 @@ export const DISPATCH_QUERY_KEY = {
   jobsSummary: ['dispatch', 'jobs', 'summary'],
   job: (jobId: string) => ['dispatch', 'job', jobId],
   jobTimeline: (jobId: string) => ['dispatch', 'jobTimeline', jobId],
+  routePreview: (points: RoutePoint[], alternatives: number) => ['dispatch', 'routePreview', points, alternatives],
 } as const
 
 // ─── queryOptions factories ───────────────────────────────────────────────────
@@ -73,6 +76,17 @@ export function getJobTimelineQueryOptions(jobId: string) {
   })
 }
 
+/** Cached per point list, so a map that remounts (wizard steps) redraws without a new request. */
+export function getRoutePreviewQueryOptions(points: RoutePoint[], alternatives = 0) {
+  return queryOptions({
+    queryKey: DISPATCH_QUERY_KEY.routePreview(points, alternatives),
+    queryFn: () => previewRoute({ data: { points, alternatives } }),
+    enabled: points.length >= 2,
+    staleTime: 10 * 60_000,
+    retry: false,
+  })
+}
+
 // ─── useQuery hooks ────────────────────────────────────────────────────────────
 
 type PollingOptions = { refetchInterval?: number }
@@ -81,8 +95,8 @@ export function useJobs(payload?: JobsQuery, options?: PollingOptions) {
   return useQuery({ ...getJobsQueryOptions(payload), refetchInterval: options?.refetchInterval })
 }
 
-export function useJobsSummary() {
-  return useQuery(getJobsSummaryQueryOptions())
+export function useJobsSummary(options?: PollingOptions) {
+  return useQuery({ ...getJobsSummaryQueryOptions(), refetchInterval: options?.refetchInterval })
 }
 
 export function useJob(jobId: string, options?: PollingOptions) {
@@ -264,6 +278,13 @@ export function useLegacyUpdateJobStatus() {
   })
 }
 
+export function useRouteMatrix() {
+  return useMutation({ mutationFn: getRouteMatrix })
+}
+
 export function useOptimizeRoute() {
   return useMutation({ mutationFn: optimizeRoute })
 }
+
+export { advanceDriverTrip, getAllJobs, getDriverTrip, getDriverTripLink } from './requests'
+export type { DriverTrip, DriverTripStop } from './requests'

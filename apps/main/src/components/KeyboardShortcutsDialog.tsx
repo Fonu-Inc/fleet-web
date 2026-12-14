@@ -26,9 +26,6 @@ const shortcuts: ShortcutItem[] = [
     keys: "/", description: "Focus search field", category: "Navigation",
   },
   {
-    keys: SHORTCUTS.refresh.display(), description: "Refresh data", category: "Actions",
-  },
-  {
     keys: SHORTCUTS.newItem.display(), description: "Create new item", category: "Actions",
   },
   {

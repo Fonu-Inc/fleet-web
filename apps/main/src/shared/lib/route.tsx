@@ -122,6 +122,14 @@ function fleetTabRoles(to: string): UserRole[] {
   return (getRolesForHref("/fleet") ?? []).filter(r => !tab.hiddenFor?.includes(r) && (!tab.onlyFor || tab.onlyFor.includes(r)));
 }
 
+/** Old links to a fleet tab the role lacks (Fleets for owner-operators, Fuel for customers) open Vehicles. */
+function toVehiclesIfHidden(to: string) {
+  return () => {
+    const role = useAuthStore.getState().user?.role;
+    return role && !fleetTabRoles(to).includes(role) ? redirect("/fleet") : null;
+  };
+}
+
 /**
  * SettingsLayout, wrapped in the sidebar's /settings role list so URL-typing
  * `/settings/*` from a role that isn't in that list (DISPATCHER, FINANCE_VIEWER)
@@ -303,6 +311,11 @@ export const router = createBrowserRouter([
       },
 
       // Customer-facing live tracking link — no auth, no app chrome (OPEN_ROUTE_PREFIXES).
+      // The assigned driver's trip link — no auth, no app chrome (OPEN_ROUTE_PREFIXES).
+      {
+        path: "/trip/:token",
+        lazy: async () => ({ Component: (await import("@/features/jobs/components/pages/DriverTripPage")).default }),
+      },
       {
         path: "/track/:token",
         lazy: async () => ({ Component: (await import("@/features/tracking/components/pages/PublicTrackPage")).default }),
@@ -330,12 +343,7 @@ export const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import("@/pages/onboarding/WelcomeDashboard")).default }),
       },
 
-      // No dashboard shell of their own: a bare redirect, a print-only
-      // preview, and a scratch page.
-      {
-        path: "/fleet/pl-statement",
-        lazy: async () => ({ Component: (await import("@/pages/admin/VehiclePLStatementPreview")).default }),
-      },
+      // No dashboard shell of their own: a bare redirect and a scratch page.
       {
         path: "/debug/map",
         lazy: async () => ({ Component: (await import("@/pages/debug/DebugMap")).default }),
@@ -421,6 +429,12 @@ export const router = createBrowserRouter([
           // sub-route is one of its children (Overview / Vehicle P&L / Cost
           // Breakdown / Underperforming). See features/fleet/utils/fleetNav.ts
           // and features/fleet/utils/fleetFinancialsNav.ts.
+          // Print preview, opened in a new tab by the statement builder. Inside the shell
+          // so the setup and feature gates cover it; the shell hides itself when printing.
+          {
+            path: "/fleet/pl-statement",
+            lazy: async () => ({ Component: (await import("@/pages/admin/VehiclePLStatementPreview")).default }),
+          },
           {
             path: "/fleet",
             Component: GuardedFleetLayout,
@@ -439,6 +453,7 @@ export const router = createBrowserRouter([
               },
               {
                 path: "fleets",
+                loader: toVehiclesIfHidden("/fleet/fleets"),
                 lazy: guardedBy(
                   fleetTabRoles("/fleet/fleets"),
                   () => import("@/features/fleet/components/pages/FleetsPage"),
@@ -460,7 +475,7 @@ export const router = createBrowserRouter([
               },
               {
                 path: "schedules",
-                // ponytail: the design's 2nd tab is Trips. MaintenanceProfilesTab is unmounted (the reference doesn't mount it either) — re-add a route here to bring it back.
+                // The design's 2nd tab is Trips. Maintenance profiles are a section of /fleet/maintenance.
                 lazy: guardedByNamed(
                   fleetTabRoles("/fleet/schedules"),
                   () => import("@/features/fleet/components/ui/TripsTab"),
@@ -473,6 +488,7 @@ export const router = createBrowserRouter([
               },
               {
                 path: "fuel",
+                loader: toVehiclesIfHidden("/fleet/fuel"),
                 lazy: async () => ({ Component: (await import("@/features/fleet/components/ui/FuelTab")).FuelTab }),
               },
               {
@@ -489,7 +505,12 @@ export const router = createBrowserRouter([
               },
               {
                 path: "financials",
-                lazy: async () => ({ Component: (await import("@/features/fleet/components/layout/FleetFinancialsLayout")).FleetFinancialsLayout }),
+                loader: toVehiclesIfHidden("/fleet/financials"),
+                lazy: guardedByNamed(
+                  fleetTabRoles("/fleet/financials"),
+                  () => import("@/features/fleet/components/layout/FleetFinancialsLayout"),
+                  "FleetFinancialsLayout",
+                ),
                 children: [
                   {
                     index: true,
@@ -527,16 +548,15 @@ export const router = createBrowserRouter([
                 lazy: async () => ({ Component: (await import("@/features/drivers/components/pages/DriverViolationsPage")).default }),
               },
               {
-                path: "behaviour",
-                lazy: async () => ({ Component: (await import("@/features/drivers/components/pages/BehaviourPage")).default }),
+                // The design app dropped its Behavior and Fatigue tabs; old links land on Drivers.
+                path: "behaviour", loader: () => redirect("/drivers"),
               },
               {
                 path: "insights",
                 lazy: async () => ({ Component: (await import("@/features/drivers/components/pages/DriverInsightsPage")).default }),
               },
               {
-                path: "fatigue",
-                lazy: async () => ({ Component: (await import("@/features/drivers/components/pages/FatiguePage")).default }),
+                path: "fatigue", loader: () => redirect("/drivers"),
               },
               {
                 path: "groups",
@@ -566,9 +586,8 @@ export const router = createBrowserRouter([
           },
           {
             path: "/driver-insights",
-            // Off the sidebar until the API serves daily driving history: the page can only say "No insights yet".
-            lazy: guardedBy(
-              ["OWNER_OPERATOR"],
+            lazy: guarded(
+              "/driver-insights",
               () => import("@/features/drivers/components/pages/MyDriverInsightsPage"),
             ),
           },
@@ -733,18 +752,6 @@ export const router = createBrowserRouter([
             lazy: guarded(
               "/inbox",
               () => import("@/pages/admin/OmnichannelInbox"),
-            ),
-          },
-          {
-            path: "/wallet",
-            // Owners reach the shared wallet from Billing and M2M IoT Bundles, not the sidebar.
-            lazy: guardedBy(
-              [
-                ...getRolesForHref("/wallet") ?? [],
-                "ENTERPRISE_ADMIN",
-                "OWNER_OPERATOR",
-              ],
-              () => import("@/pages/admin/TenantWallet"),
             ),
           },
           {

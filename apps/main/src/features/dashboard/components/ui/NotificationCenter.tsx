@@ -1,3 +1,9 @@
+import type { TrackingAlert } from "@truckmoov/api/fleet";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  FLEET_QUERY_KEY, useTrackingAlerts, useVehicles,
+} from "@truckmoov/api/fleet";
+import { formatRelative } from "@truckmoov/app-core/utils/time-utils";
 import { Bell } from "lucide-react";
 import { Button } from "@/components/shadcn/button";
 import {
@@ -6,20 +12,46 @@ import {
   PopoverTrigger,
 } from "@/components/shadcn/popover";
 import { TooltipWrapper } from "@/components/shadcn/tooltip-wrapper";
+import { useRealtimeEvent } from "@/features/map/hooks/useRealtime";
+import {
+  alertHeadline, alertTime,
+} from "@/features/map/lib/alertText";
 
-/**
- * The top-bar bell.
- *
- * There is no notification feed yet — the previous version rendered
- * `lib/dummyNotifications.ts` through `useRealtimeNotifications`, so every user
- * saw the same invented alerts with invented timestamps. Showing nothing is the
- * honest state until a real feed exists.
- *
- * ponytail: no props and no state. Mark-all-read, clear-all, the unread dot, the
- * severity/type icon maps and the scroll area all went with the fake data —
- * there is nothing to read, clear or scroll. They come back with the feed.
- */
+const BELL_QUERY = {
+  params: {
+    limit: 20, status: "open,escalated",
+  },
+};
+
+const SEVERITY_DOT: Record<string, string> = {
+  critical: "bg-destructive",
+  high: "bg-orange-500",
+  medium: "bg-yellow-500",
+  low: "bg-muted-foreground",
+};
+
+/** The top-bar bell: the account's open alerts, refreshed the moment a new one fires. */
 export function NotificationCenter() {
+  const queryClient = useQueryClient();
+  const alertsQuery = useTrackingAlerts(BELL_QUERY);
+  const vehiclesQuery = useVehicles();
+  const alerts: TrackingAlert[] = alertsQuery.data?.data?.items ?? [];
+  const total = alertsQuery.data?.data?.total ?? 0;
+
+  useRealtimeEvent(
+    "alert.triggered",
+    () => queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.trackingAlerts(BELL_QUERY) }),
+  );
+
+  const vehicleName = (id?: string | null) => {
+    const v = (vehiclesQuery.data?.data ?? []).find(x => x.id === id);
+    return v ? [
+      v.make,
+      v.model,
+      v.plateNumber,
+    ].filter(Boolean).join(" ") : null;
+  };
+
   return (
     <Popover>
       <TooltipWrapper content="Notifications">
@@ -27,10 +59,11 @@ export function NotificationCenter() {
           <Button
             variant="ghost"
             size="icon"
-            className="h-8 w-8 text-muted-foreground hover:text-foreground"
-            aria-label="Notifications"
+            className="relative h-8 w-8 text-muted-foreground hover:text-foreground"
+            aria-label={total > 0 ? `Notifications, ${total} open` : "Notifications"}
           >
             <Bell className="h-4 w-4" />
+            {total > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-destructive" />}
           </Button>
         </PopoverTrigger>
       </TooltipWrapper>
@@ -41,16 +74,45 @@ export function NotificationCenter() {
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
           <Bell className="h-4 w-4 text-muted-foreground" />
           <span className="text-sm font-semibold">Notifications</span>
+          {total > 0 && <span className="ml-auto text-xs text-muted-foreground">{`${total} open`}</span>}
         </div>
-        <div className="px-6 py-10 text-center">
-          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full border border-border bg-secondary/50">
-            <Bell className="h-4 w-4 text-muted-foreground" />
-          </div>
-          <p className="mt-3 text-sm font-medium text-foreground">You're all caught up</p>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            Alerts about your fleet, devices and payments will show up here.
-          </p>
-        </div>
+        {alerts.length === 0
+          ? (
+              <div className="px-6 py-10 text-center">
+                <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full border border-border bg-secondary/50">
+                  <Bell className="h-4 w-4 text-muted-foreground" />
+                </div>
+                <p className="mt-3 text-sm font-medium text-foreground">
+                  {alertsQuery.isError ? "Unable to load notifications" : "You're all caught up"}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  Alerts about your vehicles, violations and devices will show up here.
+                </p>
+              </div>
+            )
+          : (
+              <ul className="max-h-96 divide-y divide-border overflow-y-auto">
+                {alerts.map(alert => (
+                  <li
+                    key={alert.id}
+                    className="flex gap-3 px-4 py-3"
+                  >
+                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${SEVERITY_DOT[alert.severity] ?? SEVERITY_DOT.low}`} />
+                    <div className="min-w-0">
+                      <p className="text-sm text-foreground">
+                        {alertHeadline(
+                          alert,
+                          vehicleName(alert.vehicleId),
+                        )}
+                      </p>
+                      <p className="mt-0.5 text-xs capitalize text-muted-foreground">
+                        {`${alert.severity} · ${formatRelative(alertTime(alert) ?? "")}`}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
       </PopoverContent>
     </Popover>
   );

@@ -14,6 +14,7 @@ import {
 import {
   useMemo, useState,
 } from "react";
+import { toast } from "sonner";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/shadcn/dropdown-menu";
@@ -273,6 +274,10 @@ export function TripsTab() {
     ].some(f => f.toLowerCase().includes(q))));
 
   const handleExport = () => {
+    if (filtered.length === 0) {
+      toast.info("Nothing to export");
+      return;
+    }
     const rows = filtered.map(t => [
       t.vehicleName || "-",
       t.plate || "-",
@@ -313,6 +318,7 @@ export function TripsTab() {
     )}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+    toast.success(`Exported ${filtered.length} row${filtered.length === 1 ? "" : "s"}`);
   };
 
   const count = (s: TripStatus) => trips.filter(t => t.status === s).length;

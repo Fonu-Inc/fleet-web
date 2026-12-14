@@ -1,9 +1,13 @@
-import { queryOptions, useMutation } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useMutation } from "@tanstack/react-query";
+import { useAuthStore } from "../lib/auth-store";
 import { axiosInstance } from "../lib/axios-instance";
 import { queryClient } from "../lib/query-client";
 import type { ServerResponse } from "../lib/types";
-import type { StockWaitlistRow } from "./device-stock";
-import type { SystemInstallationJob, SystemInstallationJobDetail, SystemInstaller, SystemInstallerStatus } from "./types";
+import type { StockOffer, StockWaitlistRow } from "./device-stock";
+import type {
+  AuthSession, InstallerJobStatus, SessionTimeoutMinutes, SupportTicketPriority, SystemInstallationJob, SystemInstallationJobDetail,
+  SystemInstallationJobsQuery, SystemInstaller, SystemInstallerKycStatus, SystemInstallerStatus, TicketFile, TicketHistoryEvent, TicketMessage,
+} from "./types";
 
 /*
  * Device partners (services-ts e394cb24). A partner signs in through the installer portal
@@ -13,8 +17,8 @@ import type { SystemInstallationJob, SystemInstallationJobDetail, SystemInstalle
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
-export type DevicePartnerStatus = "invited" | "active" | "suspended";
-export type KycStatus = "not_started" | "in_progress" | "verifying" | "verified" | "rejected" | "manual_review";
+export type DevicePartnerStatus = "invited" | "active" | "suspended" | "terminated";
+export type KycStatus = SystemInstallerKycStatus;
 export type PartnerModelStatus = "waiting" | "approved" | "rejected";
 export type PartnerUnitState = "pending" | "available" | "held" | "deployed" | "unavailable" | "rejected";
 export type RestockStatus = "pending" | "approved" | "rejected";
@@ -49,6 +53,164 @@ export type KycView = {
   decisionReason: string | null;
 };
 
+export type KycCheck = { check: string; label: string; verdict: string };
+export type KycDecidedBy = { kind: "system" } | { kind: "admin"; id: string; email: string } | null;
+
+/** The admin's KYC view (partner detail, installer KYC, both decision answers). */
+export type AdminKycView = KycView & {
+  /** Rejected by the automated registry checks. */
+  failed: boolean;
+  checks: KycCheck[];
+  decidedBy: KycDecidedBy;
+  decidedAt: string | null;
+};
+
+export type KycSubjectType = "partner" | "installer" | "owner_operator" | "enterprise";
+
+export type OwnerOperatorIdCheckReason =
+  | "reader_not_configured"
+  | "reader_unavailable"
+  | "unreadable"
+  | "name_mismatch"
+  | "registry_mismatch"
+  | "registry_not_found"
+  | "provider_unavailable"
+  | "registry_unsupported"
+  | "duplicate_id";
+
+export type OwnerOperatorIdCheckStep = {
+  step: "ocr" | "name_match" | "registry";
+  verdict: "passed" | "failed" | "unavailable";
+  summary: string;
+  provider: string | null;
+};
+
+/** One ID card upload and what the checks made of it. `review`: no registry checks the type, an admin decides. */
+export type OwnerOperatorIdCheckAttempt = {
+  id: string;
+  documentId: string;
+  outcome: "passed" | "failed" | "review";
+  reason: OwnerOperatorIdCheckReason | null;
+  reasonLabel: string | null;
+  summary: string;
+  identificationType: string | null;
+  /** Masked to the last four. */
+  identificationNumber: string | null;
+  applicantName: string;
+  cardName: string | null;
+  registryName: string | null;
+  provider: string | null;
+  steps: OwnerOperatorIdCheckStep[];
+  /** False for uploads from before each attempt's file was kept. */
+  hasFile: boolean;
+  verifiedBy: { id: string; email: string } | null;
+  verifiedAt: string | null;
+  createdAt: string;
+};
+
+export type VehicleCheckStep = {
+  step: "ocr" | "details_match" | "owner_match" | "expiry" | "registry";
+  label: string;
+  verdict: "passed" | "failed" | "unavailable" | "skipped";
+  summary: string;
+  provider: string | null;
+};
+
+/** One vehicle licence upload and what the checks made of it. */
+export type VehicleCheckAttempt = {
+  id: string;
+  vehicleId: string;
+  documentId: string;
+  outcome: "passed" | "failed" | "review";
+  reason: string | null;
+  reasonLabel: string | null;
+  summary: string;
+  mismatchedFields: string[];
+  /** As typed when the check ran. */
+  registrationNumber: string;
+  make: string;
+  model: string;
+  expectedOwner: string;
+  licencePlate: string | null;
+  licenceMake: string | null;
+  licenceModel: string | null;
+  licenceOwner: string | null;
+  /** YYYY-MM-DD. */
+  licenceExpiry: string | null;
+  registryOwner: string | null;
+  provider: string | null;
+  steps: VehicleCheckStep[];
+  hasFile: boolean;
+  verifiedBy: { id: string; email: string } | null;
+  verifiedAt: string | null;
+  createdAt: string;
+};
+
+/** One vehicle's licence checks, newest first. */
+export type VehicleCheckGroup = {
+  vehicleId: string;
+  registrationNumber: string;
+  make: string;
+  model: string;
+  /** The attempt "Mark as Verified" applies to. */
+  latestCheckId: string;
+  status: KycStatus;
+  attemptCount: number;
+  attempts: VehicleCheckAttempt[];
+};
+
+/**
+ * An applicant's upload-time checks: ID card attempts (owner operators) and each vehicle's licence attempts.
+ * The latest ID card attempt's fields are spread on top when there is one.
+ */
+export type OwnerOperatorIdCheck = Partial<OwnerOperatorIdCheckAttempt> & {
+  applicationId: string;
+  applicationReference: string;
+  applicantType: "owner_operator" | "enterprise";
+  /** The ID card attempt "Mark as Verified" applies to. */
+  latestCheckId: string | null;
+  attemptCount: number;
+  attempts: OwnerOperatorIdCheckAttempt[];
+  vehicles: VehicleCheckGroup[];
+};
+
+/** One row of GET /auth/system/device-partners/kyc: submitted KYC only. */
+export type AdminKycSubmission = {
+  subjectType: KycSubjectType;
+  subjectId: string;
+  /** The company for a partner, the full name for an installer. */
+  name: string;
+  email: string | null;
+  phone: string | null;
+  /** The partner itself, or the installer's partner. */
+  partner: { id: string; companyName: string } | null;
+  status: KycStatus;
+  failed: boolean;
+  submittedAt: string | null;
+  decidedAt: string | null;
+  decidedBy: KycDecidedBy;
+  decisionReason: string | null;
+  checks: KycCheck[];
+  /** Applicant rows only (owner operators and enterprises): their upload-time checks. */
+  ownerOperator?: OwnerOperatorIdCheck;
+};
+
+export type AdminKycQuery = {
+  subjectType?: KycSubjectType;
+  /** One applicant's row, by application id. */
+  subjectId?: string;
+  /** Any of these; none means every submitted KYC. */
+  statuses?: (KycStatus | "failed")[];
+  /** ISO, on the submission time. */
+  dateFrom?: string;
+  dateTo?: string;
+  /** Name, company or email. */
+  search?: string;
+  page?: number;
+  /** Up to 100. */
+  limit?: number;
+};
+
 export type PartnerProfile = DevicePartner & {
   supportEmail: string | null;
   supportPhone: string | null;
@@ -60,7 +222,8 @@ export type PartnerProfile = DevicePartner & {
 export type PartnerGetStarted = {
   partner: DevicePartner;
   kyc: KycView;
-  steps: { kyc: boolean; models: boolean; installers: boolean };
+  /** models: an approved model; installers: an active installer; stock: any unit uploaded. */
+  steps: { kyc: boolean; models: boolean; installers: boolean; stock: boolean };
   ready: boolean;
 };
 
@@ -91,6 +254,7 @@ export type PartnerModel = {
   revisionRejectionReason: string | null;
   /** Units available now; null on create/update answers. */
   available: number | null;
+  sampleImei: string | null;
   createdAt: string;
   reviewedAt: string | null;
 };
@@ -102,7 +266,8 @@ export type PartnerModelInput = Partial<Pick<PartnerModel, "brand" | "manufactur
   smsPassword?: string;
 };
 
-export type PartnerStockCounts = { pending: number; available: number; held: number; deployed: number };
+/** unavailable: faulty, suspended, decommissioned or missing from the fleet; rejected: refused by the platform. */
+export type PartnerStockCounts = { pending: number; available: number; held: number; deployed: number; unavailable: number; rejected: number };
 
 export type PartnerStock = {
   items: (PartnerStockCounts & { model: { id: string; manufacturer: string; model: string; status: PartnerModelStatus } })[];
@@ -114,15 +279,27 @@ export type PartnerUnit = {
   imei: string;
   state: PartnerUnitState;
   model: { id: string; manufacturer: string; model: string };
+  brand: string;
+  deviceType: string;
   rejectionReason: string | null;
+  /** Why the partner marked it faulty. */
+  faultReason: string | null;
   createdAt: string;
   reviewedAt: string | null;
 };
 
 export type Paged<T> = { items: T[]; total: number; page: number; limit: number };
 
+/** `position`: place in the queue for this manufacturer and model, oldest first; null once nothing is waiting. */
+export type PartnerWaitlistRow = Omit<StockWaitlistRow, "partners" | "supplier"> & { organisationEmail: string | null; position: number | null };
+export type PartnerWaitlistDetail = PartnerWaitlistRow & {
+  offers: Omit<StockOffer, "emailStatus" | "emailError">[];
+  /** Paid units of this partner's stock still to reach the customer; `id` is what assign takes. */
+  paidUnits: { id: string; imei: string; offerId: string }[];
+};
+
 export type PartnerWaitlist = {
-  requests: StockWaitlistRow[];
+  requests: PartnerWaitlistRow[];
   counts: { customersWaiting: number; unitsStillNeeded: number; offersAwaitingPayment: number; paidReadyToAssign: number };
 };
 
@@ -132,21 +309,110 @@ export type PartnerDashboard = {
   stock: PartnerStockCounts;
   activeJobs: number;
   waitlist: PartnerWaitlist["counts"];
-  alerts: { type: "model_rejected" | "out_of_stock" | "waitlist"; modelId: string | null; message: string }[];
+  alerts: { type: "model_rejected" | "out_of_stock" | "waitlist"; modelId: string | null; message: string; createdAt: string }[];
 };
 
-export type PartnerInstaller = SystemInstaller & { kycStatus: KycStatus };
+export const PARTNER_DEVICE_STATUSES = ["active", "inactive", "suspended", "failed"] as const;
+export type PartnerDeviceStatus = (typeof PARTNER_DEVICE_STATUSES)[number];
+
+/** A unit now with a customer, or paid for by one whose automatic assignment failed (status failed). */
+export type PartnerDevice = {
+  id: string;
+  imei: string;
+  /** Fleet device id. */
+  deviceId: string | null;
+  model: { id: string; manufacturer: string; model: string };
+  status: PartnerDeviceStatus;
+  lifecycleStatus: string | null;
+  tenant: { id: string; name: string; type: "enterprise" | "owner_operator" | null } | null;
+  assignedAt: string | null;
+  lastSeenAt: string | null;
+  signalStrength: number | null;
+  batteryLevel: number | null;
+  protocol: string | null;
+  firmwareVersion: string | null;
+  sim: { iccid: string; msisdn: string | null; carrier: string | null; imsi: string | null; dataUsageMb: number | null; networkType: string | null; lastActiveAt: string | null } | null;
+  /** The waitlist request a failed unit was paid on. */
+  waitlistRequestId: string | null;
+  createdAt: string;
+};
+
+export type PartnerDevicesQuery = {
+  modelId?: string; search?: string; status?: PartnerDeviceStatus; tenantId?: string; seenWithinDays?: number; page?: number; limit?: number;
+};
+export type PartnerDevicesPage = Paged<PartnerDevice> & {
+  summary: Record<"total" | PartnerDeviceStatus, number>;
+  tenants: { id: string; name: string }[];
+};
+
+export type PartnerInstaller = SystemInstaller;
 
 export type PartnerInstallersPage = Paged<PartnerInstaller> & {
   summary: { total: number; active: number; invited: number; suspended: number };
 };
 
-export type PartnerUnitsQuery = { state?: PartnerUnitState; modelId?: string; search?: string; page?: number; limit?: number };
+/** `search`: IMEI, brand, manufacturer or model; `deviceType`: exact, ignoring case. */
+export type PartnerUnitsQuery = { state?: PartnerUnitState; modelId?: string; deviceType?: string; search?: string; page?: number; limit?: number };
 export type PartnerInstallersQuery = { search?: string; status?: SystemInstallerStatus; page?: number; limit?: number };
-export type PartnerInstallationsQuery = { status?: string; search?: string; page?: number; limit?: number };
+/** `status`: one or more, comma-separated. Dates are inclusive Lagos days. */
+export type PartnerInstallationsQuery = Omit<SystemInstallationJobsQuery, "installerId" | "assignment">;
+export type PartnerInstallationsPage = Paged<SystemInstallationJob> & { countsByStatus: Record<InstallerJobStatus, number> };
+
+export const PARTNER_NOTIFICATION_PREFERENCES = [
+  "modelDecisions", "lowStock", "stockWaitlist", "newInstallations", "requiresAttention", "installationIssues",
+  "installationsCompleted", "installerVerification", "offerResponses", "support", "email", "inPlatform",
+] as const;
+export type PartnerNotificationPreferences = Record<(typeof PARTNER_NOTIFICATION_PREFERENCES)[number], boolean>;
+
+export type PartnerNotification = { id: string; type: string; title: string; message: string; href: string; createdAt: string; read: boolean };
+export type PartnerNotificationsPage = Paged<PartnerNotification> & { unread: number };
+
+export const PARTNER_SUPPORT_CATEGORIES = {
+  models_approval: "Device Models & Approval",
+  stock_inventory: "Stock & Inventory",
+  installers_installations: "Installers & Installations",
+  sim_connectivity: "SIM & Connectivity",
+  billing: "Billing & Payments",
+  partner_account: "Partner Account",
+  other: "Other",
+} as const;
+export type PartnerSupportCategory = keyof typeof PARTNER_SUPPORT_CATEGORIES;
+export type PartnerTicketStatus = "open" | "in_progress" | "waiting_on_tenant" | "escalated" | "resolved" | "closed";
+
+export type PartnerTicket = {
+  id: string;
+  displayId: string;
+  title: string;
+  description: string;
+  category: PartnerSupportCategory;
+  categoryLabel: string;
+  issueType: string | null;
+  priority: SupportTicketPriority;
+  status: PartnerTicketStatus;
+  statusLabel: string;
+  installation: { id: string; jobNumber: string | null } | null;
+  createdAt: string;
+  updatedAt: string;
+};
+export type PartnerTicketDetail = PartnerTicket & { attachments: TicketFile[]; messages: TicketMessage[]; history: TicketHistoryEvent[] };
+export type PartnerTicketsPage = Paged<PartnerTicket> & { counts: Record<"total" | PartnerTicketStatus, number> };
+/** Comma-separated lists; dates are inclusive Lagos days. */
+export type PartnerTicketsQuery = {
+  status?: string; category?: string; priority?: string; search?: string; createdFrom?: string; createdTo?: string; page?: number; limit?: number;
+};
+export type CreatePartnerTicketInput = {
+  title: string; description: string; category: PartnerSupportCategory; priority: SupportTicketPriority; issueType?: string; installationId?: string;
+};
 
 export type AdminDevicePartnersPage = Paged<DevicePartner> & {
-  summary: { total: number; active: number; invited: number; suspended: number };
+  summary: { total: number; active: number; invited: number; suspended: number; terminated: number };
+};
+export type AdminDevicePartnersQuery = {
+  search?: string; status?: DevicePartnerStatus; kycStatus?: KycStatus; dateFrom?: string; dateTo?: string; page?: number; limit?: number;
+};
+export type DevicePartnerDetailsInput = { fullName: string; companyName: string; email: string; phoneNumber: string };
+export type AdminKycPage = Paged<AdminKycSubmission> & {
+  summary: { total: number; verifying: number; manual_review: number; verified: number; rejected: number; failed: number };
 };
 export type AdminPartnerModel = PartnerModel & { partner: { id: string; companyName: string } };
 export type AdminRestock = {
@@ -177,6 +443,14 @@ async function post<T>(url: string, body?: unknown) {
 }
 async function patch<T>(url: string, body: unknown) {
   return (await axiosInstance.patch<ServerResponse<T>>(url, body)).data.data;
+}
+async function del<T>(url: string) {
+  return (await axiosInstance.delete<ServerResponse<T>>(url)).data.data;
+}
+async function uploadFiles<T>(url: string, files: File[], params?: object) {
+  const form = new FormData();
+  files.forEach(file => form.append("files", file));
+  return (await axiosInstance.post<ServerResponse<T>>(url, form, { params, headers: { "Content-Type": "multipart/form-data" } })).data.data;
 }
 async function upload<T>(url: string, file: File) {
   const form = new FormData();
@@ -213,21 +487,51 @@ export const partnerRequests = {
   addStock: (rows: { modelId: string; imei: string }[]) => post<{ added: number }>(`${P}/stock`, { rows }),
   addStockCsv: (file: File) => upload<{ added: number }>(`${P}/stock/csv`, file),
   waitlist: () => get<PartnerWaitlist>(`${P}/waitlist`),
-  devices: (q?: Omit<PartnerUnitsQuery, "state">) => get<Paged<PartnerUnit>>(`${P}/devices`, q),
-  installations: (q?: PartnerInstallationsQuery) => get<Paged<SystemInstallationJob>>(`${P}/installations`, q),
+  devices: (q?: PartnerDevicesQuery) => get<PartnerDevicesPage>(`${P}/devices`, q),
+  updateDevice: ({ imei, data }: { imei: string; data: { firmwareVersion?: string | null; protocol?: "tcp" | "udp" } }) =>
+    patch<PartnerDevice>(`${P}/devices/${id(imei)}`, data),
+  suspendDevice: ({ imei, reason }: { imei: string; reason: string }) => post<PartnerDevice>(`${P}/devices/${id(imei)}/suspend`, { reason }),
+  reactivateDevice: (imei: string) => post<PartnerDevice>(`${P}/devices/${id(imei)}/reactivate`),
+  markUnitFaulty: ({ imei, reason }: { imei: string; reason: string }) => post<PartnerUnit>(`${P}/stock/units/${id(imei)}/faulty`, { reason }),
+  deleteModel: (modelId: string) => del<{ deleted: true }>(`${P}/models/${id(modelId)}`),
+  waitlistRequest: (requestId: string) => get<PartnerWaitlistDetail>(`${P}/waitlist/${id(requestId)}`),
+  assignWaitlistRequest: ({ id: requestId, deviceIds }: { id: string; deviceIds: string[] }) =>
+    post<PartnerWaitlistDetail>(`${P}/waitlist/${id(requestId)}/assign`, { deviceIds }),
+  installations: (q?: PartnerInstallationsQuery) => get<PartnerInstallationsPage>(`${P}/installations`, q),
   installation: (orderId: string) => get<SystemInstallationJobDetail>(`${P}/installations/${id(orderId)}`),
+  changePassword: (body: { currentPassword: string; newPassword: string }) => post<AuthSession>(`${P}/password`, body),
+  security: () => get<{ sessionTimeoutMinutes: SessionTimeoutMinutes }>(`${P}/preferences/security`),
+  updateSecurity: (body: { sessionTimeoutMinutes: SessionTimeoutMinutes }) =>
+    patch<{ sessionTimeoutMinutes: SessionTimeoutMinutes }>(`${P}/preferences/security`, body),
+  notificationPreferences: () => get<PartnerNotificationPreferences>(`${P}/preferences/notifications`),
+  updateNotificationPreferences: (body: Partial<PartnerNotificationPreferences>) =>
+    patch<PartnerNotificationPreferences>(`${P}/preferences/notifications`, body),
+  notifications: (q?: { unread?: boolean; page?: number; limit?: number }) => get<PartnerNotificationsPage>(`${P}/notifications`, q),
+  readNotification: (notificationId: string) => post<{ read: true }>(`${P}/notifications/${id(notificationId)}/read`),
+  readAllNotifications: () => post<{ read: true }>(`${P}/notifications/read-all`),
+  tickets: (q?: PartnerTicketsQuery) => get<PartnerTicketsPage>(`${P}/support/tickets`, q),
+  ticket: (ticketId: string) => get<PartnerTicketDetail>(`${P}/support/tickets/${id(ticketId)}`),
+  createTicket: (body: CreatePartnerTicketInput) => post<PartnerTicketDetail>(`${P}/support/tickets`, body),
+  replyTicket: ({ id: ticketId, message }: { id: string; message: string }) => post<PartnerTicketDetail>(`${P}/support/tickets/${id(ticketId)}/messages`, { message }),
+  attachTicketFiles: ({ id: ticketId, files, messageId }: { id: string; files: File[]; messageId?: string }) =>
+    uploadFiles<PartnerTicketDetail>(`${P}/support/tickets/${id(ticketId)}/attachments`, files, { messageId }),
+  ticketAttachmentLink: ({ id: ticketId, attachmentId }: { id: string; attachmentId: string }) =>
+    get<{ url: string }>(`${P}/support/tickets/${id(ticketId)}/attachments/${id(attachmentId)}`),
 };
 
 export const adminPartnerRequests = {
-  list: (q?: { search?: string; status?: DevicePartnerStatus; page?: number; limit?: number }) => get<AdminDevicePartnersPage>(A, q),
-  get: (partnerId: string) => get<DevicePartner & { kyc: KycView }>(`${A}/${id(partnerId)}`),
-  invite: (body: { fullName: string; companyName: string; email: string; phoneNumber: string }) => post<DevicePartner>(A, body),
+  list: (q?: AdminDevicePartnersQuery) => get<AdminDevicePartnersPage>(A, q),
+  get: (partnerId: string) => get<DevicePartner & { kyc: AdminKycView; logoUrl: string | null }>(`${A}/${id(partnerId)}`),
+  kyc: ({ statuses, ...q }: AdminKycQuery = {}) => get<AdminKycPage>(`${A}/kyc`, { ...q, status: statuses?.join(",") || undefined }),
+  invite: (body: DevicePartnerDetailsInput) => post<DevicePartner>(A, body),
+  update: ({ id: partnerId, data }: { id: string; data: Partial<DevicePartnerDetailsInput> }) => patch<DevicePartner>(`${A}/${id(partnerId)}`, data),
   suspend: (partnerId: string) => post<DevicePartner>(`${A}/${id(partnerId)}/suspend`),
+  terminate: (partnerId: string) => post<DevicePartner>(`${A}/${id(partnerId)}/terminate`),
   reactivate: (partnerId: string) => post<DevicePartner>(`${A}/${id(partnerId)}/reactivate`),
   resendInvite: (partnerId: string) => post<DevicePartner>(`${A}/${id(partnerId)}/resend-invite`),
   kycDocumentLink: ({ partnerId, type }: { partnerId: string; type: string }) => get<{ url: string }>(`${A}/${id(partnerId)}/kyc/documents/${id(type)}`),
   decideKyc: ({ partnerId, approve, reason }: { partnerId: string; approve: boolean; reason?: string }) =>
-    post<KycView>(`${A}/${id(partnerId)}/kyc/decision`, { approve, reason }),
+    post<AdminKycView>(`${A}/${id(partnerId)}/kyc/decision`, { approve, reason }),
   models: (status?: PartnerModelStatus) => get<{ items: AdminPartnerModel[] }>(`${A}/models`, { status }),
   model: (modelId: string) => get<AdminPartnerModel & { photoUrls: string[] }>(`${A}/models/${id(modelId)}`),
   approveModel: (modelId: string) => post<PartnerModel>(`${A}/models/${id(modelId)}/approve`),
@@ -235,11 +539,15 @@ export const adminPartnerRequests = {
   restocks: (status?: RestockStatus) => get<{ items: AdminRestock[] }>(`${A}/restocks`, { status }),
   approveRestocks: (ids: string[]) => post<{ approved: number; rejected: number }>(`${A}/restocks/approve`, { ids }),
   rejectRestocks: ({ ids, reason }: { ids: string[]; reason: string }) => post<{ rejected: number }>(`${A}/restocks/reject`, { ids, reason }),
-  installerKyc: (installerId: string) => get<KycView>(`${A}/installers/${id(installerId)}/kyc`),
+  installerKyc: (installerId: string) => get<AdminKycView>(`${A}/installers/${id(installerId)}/kyc`),
   installerKycDocumentLink: ({ installerId, type }: { installerId: string; type: string }) =>
     get<{ url: string }>(`${A}/installers/${id(installerId)}/kyc/documents/${id(type)}`),
+  verifyOwnerOperatorIdCheck: (checkId: string) => post<AdminKycSubmission>(`${A}/kyc/owner-operators/${id(checkId)}/verify`),
+  ownerOperatorIdCheckFile: (checkId: string) => get<{ url: string }>(`${A}/kyc/owner-operators/checks/${id(checkId)}/file`),
+  verifyVehicleCheck: (checkId: string) => post<AdminKycSubmission>(`${A}/kyc/applicants/vehicle-checks/${id(checkId)}/verify`),
+  vehicleCheckFile: (checkId: string) => get<{ url: string }>(`${A}/kyc/applicants/vehicle-checks/${id(checkId)}/file`),
   decideInstallerKyc: ({ installerId, approve, reason }: { installerId: string; approve: boolean; reason?: string }) =>
-    post<KycView>(`${A}/installers/${id(installerId)}/kyc/decision`, { approve, reason }),
+    post<AdminKycView>(`${A}/installers/${id(installerId)}/kyc/decision`, { approve, reason }),
 };
 
 // ── Query keys and options ───────────────────────────────────────────────────
@@ -256,13 +564,20 @@ export const DEVICE_PARTNER_QUERY_KEY = {
   model: (modelId: string) => ["devicePartner", "model", modelId],
   stock: ["devicePartner", "stock"],
   units: (q?: PartnerUnitsQuery) => ["devicePartner", "units", q],
-  devices: (q?: Omit<PartnerUnitsQuery, "state">) => ["devicePartner", "devices", q],
+  devices: (q?: PartnerDevicesQuery) => ["devicePartner", "devices", q],
   waitlist: ["devicePartner", "waitlist"],
+  waitlistRequest: (requestId: string) => ["devicePartner", "waitlist", requestId],
+  security: ["devicePartner", "security"],
+  notificationPreferences: ["devicePartner", "notificationPreferences"],
+  notifications: (q?: object) => ["devicePartner", "notifications", q],
+  tickets: (q?: PartnerTicketsQuery) => ["devicePartner", "tickets", q],
+  ticket: (ticketId: string) => ["devicePartner", "ticket", ticketId],
   installations: (q?: PartnerInstallationsQuery) => ["devicePartner", "installations", q],
   installation: (orderId: string) => ["devicePartner", "installation", orderId],
   admin: ["systemDevicePartners"],
   adminList: (q?: object) => ["systemDevicePartners", "list", q],
   adminPartner: (partnerId: string) => ["systemDevicePartners", "partner", partnerId],
+  adminKyc: (q?: AdminKycQuery) => ["systemDevicePartners", "kyc", q],
   adminModels: (status?: PartnerModelStatus) => ["systemDevicePartners", "models", status],
   adminModel: (modelId: string) => ["systemDevicePartners", "model", modelId],
   adminRestocks: (status?: RestockStatus) => ["systemDevicePartners", "restocks", status],
@@ -284,19 +599,33 @@ export const partnerModelsQueryOptions = (status?: PartnerModelStatus) =>
 export const partnerModelQueryOptions = (modelId: string) =>
   queryOptions({ queryKey: K.model(modelId), queryFn: () => partnerRequests.model(modelId), enabled: !!modelId });
 export const partnerStockQueryOptions = () => queryOptions({ queryKey: K.stock, queryFn: partnerRequests.stock });
-export const partnerUnitsQueryOptions = (q?: PartnerUnitsQuery) => queryOptions({ queryKey: K.units(q), queryFn: () => partnerRequests.units(q) });
-export const partnerDevicesQueryOptions = (q?: Omit<PartnerUnitsQuery, "state">) =>
-  queryOptions({ queryKey: K.devices(q), queryFn: () => partnerRequests.devices(q) });
+export const partnerUnitsQueryOptions = (q?: PartnerUnitsQuery) =>
+  queryOptions({ queryKey: K.units(q), queryFn: () => partnerRequests.units(q), placeholderData: keepPreviousData });
+export const partnerDevicesQueryOptions = (q?: PartnerDevicesQuery) =>
+  queryOptions({ queryKey: K.devices(q), queryFn: () => partnerRequests.devices(q), placeholderData: keepPreviousData });
+export const partnerWaitlistRequestQueryOptions = (requestId: string) =>
+  queryOptions({ queryKey: K.waitlistRequest(requestId), queryFn: () => partnerRequests.waitlistRequest(requestId), enabled: !!requestId });
+export const partnerSecurityQueryOptions = () => queryOptions({ queryKey: K.security, queryFn: partnerRequests.security });
+export const partnerNotificationPreferencesQueryOptions = () =>
+  queryOptions({ queryKey: K.notificationPreferences, queryFn: partnerRequests.notificationPreferences });
+export const partnerNotificationsQueryOptions = (q?: { unread?: boolean; page?: number; limit?: number }) =>
+  queryOptions({ queryKey: K.notifications(q), queryFn: () => partnerRequests.notifications(q), refetchInterval: 60_000 });
+export const partnerTicketsQueryOptions = (q?: PartnerTicketsQuery) =>
+  queryOptions({ queryKey: K.tickets(q), queryFn: () => partnerRequests.tickets(q), placeholderData: keepPreviousData });
+export const partnerTicketQueryOptions = (ticketId: string) =>
+  queryOptions({ queryKey: K.ticket(ticketId), queryFn: () => partnerRequests.ticket(ticketId), enabled: !!ticketId });
 export const partnerWaitlistQueryOptions = () => queryOptions({ queryKey: K.waitlist, queryFn: partnerRequests.waitlist });
 export const partnerInstallationsQueryOptions = (q?: PartnerInstallationsQuery) =>
-  queryOptions({ queryKey: K.installations(q), queryFn: () => partnerRequests.installations(q) });
+  queryOptions({ queryKey: K.installations(q), queryFn: () => partnerRequests.installations(q), placeholderData: keepPreviousData });
 export const partnerInstallationQueryOptions = (orderId: string) =>
   queryOptions({ queryKey: K.installation(orderId), queryFn: () => partnerRequests.installation(orderId), enabled: !!orderId });
 
-export const adminDevicePartnersQueryOptions = (q?: Parameters<typeof adminPartnerRequests.list>[0]) =>
-  queryOptions({ queryKey: K.adminList(q), queryFn: () => adminPartnerRequests.list(q) });
+export const adminDevicePartnersQueryOptions = (q?: AdminDevicePartnersQuery) =>
+  queryOptions({ queryKey: K.adminList(q), queryFn: () => adminPartnerRequests.list(q), placeholderData: keepPreviousData });
 export const adminDevicePartnerQueryOptions = (partnerId: string) =>
   queryOptions({ queryKey: K.adminPartner(partnerId), queryFn: () => adminPartnerRequests.get(partnerId), enabled: !!partnerId });
+export const adminKycQueryOptions = (q?: AdminKycQuery) =>
+  queryOptions({ queryKey: K.adminKyc(q), queryFn: () => adminPartnerRequests.kyc(q), placeholderData: keepPreviousData });
 export const adminPartnerModelsQueryOptions = (status?: PartnerModelStatus) =>
   queryOptions({ queryKey: K.adminModels(status), queryFn: () => adminPartnerRequests.models(status) });
 export const adminPartnerModelQueryOptions = (modelId: string) =>
@@ -329,9 +658,27 @@ export const useAddPartnerModelPhoto = partnerMutation(partnerRequests.addModelP
 export const useRemovePartnerModelPhoto = partnerMutation(partnerRequests.removeModelPhoto);
 export const useAddPartnerStock = partnerMutation(partnerRequests.addStock);
 export const useAddPartnerStockCsv = partnerMutation(partnerRequests.addStockCsv);
+/** Every other session ends, so the new token pair replaces the stored one. */
+export const useChangePartnerPassword = () =>
+  useMutation({ mutationFn: partnerRequests.changePassword, onSuccess: session => useAuthStore.getState().setSession(session) });
+export const useUpdatePartnerDevice = partnerMutation(partnerRequests.updateDevice);
+export const useSuspendPartnerDevice = partnerMutation(partnerRequests.suspendDevice);
+export const useReactivatePartnerDevice = partnerMutation(partnerRequests.reactivateDevice);
+export const useMarkPartnerUnitFaulty = partnerMutation(partnerRequests.markUnitFaulty);
+export const useDeletePartnerModel = partnerMutation(partnerRequests.deleteModel);
+export const useAssignPartnerWaitlistRequest = partnerMutation(partnerRequests.assignWaitlistRequest);
+export const useUpdatePartnerSecurity = partnerMutation(partnerRequests.updateSecurity);
+export const useUpdatePartnerNotificationPreferences = partnerMutation(partnerRequests.updateNotificationPreferences);
+export const useReadPartnerNotification = partnerMutation(partnerRequests.readNotification);
+export const useReadAllPartnerNotifications = partnerMutation(partnerRequests.readAllNotifications);
+export const useCreatePartnerTicket = partnerMutation(partnerRequests.createTicket);
+export const useReplyPartnerTicket = partnerMutation(partnerRequests.replyTicket);
+export const useAttachPartnerTicketFiles = partnerMutation(partnerRequests.attachTicketFiles);
 
 export const useInviteDevicePartner = adminMutation(adminPartnerRequests.invite);
+export const useUpdateDevicePartner = adminMutation(adminPartnerRequests.update);
 export const useSuspendDevicePartner = adminMutation(adminPartnerRequests.suspend);
+export const useTerminateDevicePartner = adminMutation(adminPartnerRequests.terminate);
 export const useReactivateDevicePartner = adminMutation(adminPartnerRequests.reactivate);
 export const useResendDevicePartnerInvite = adminMutation(adminPartnerRequests.resendInvite);
 export const useDecideDevicePartnerKyc = adminMutation(adminPartnerRequests.decideKyc);
@@ -340,3 +687,5 @@ export const useRejectPartnerModel = adminMutation(adminPartnerRequests.rejectMo
 export const useApprovePartnerRestocks = adminMutation(adminPartnerRequests.approveRestocks);
 export const useRejectPartnerRestocks = adminMutation(adminPartnerRequests.rejectRestocks);
 export const useDecideInstallerKyc = adminMutation(adminPartnerRequests.decideInstallerKyc);
+export const useVerifyOwnerOperatorIdCheck = adminMutation(adminPartnerRequests.verifyOwnerOperatorIdCheck);
+export const useVerifyVehicleCheck = adminMutation(adminPartnerRequests.verifyVehicleCheck);

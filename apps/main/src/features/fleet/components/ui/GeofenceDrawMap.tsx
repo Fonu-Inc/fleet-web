@@ -141,7 +141,7 @@ export function GeofenceDrawMap({
   return (
     <div
       ref={containerRef}
-      className="h-56 w-full rounded-lg border border-border overflow-hidden isolate"
+      className="h-80 w-full rounded-lg border border-border overflow-hidden isolate lg:h-96"
     />
   );
 }

@@ -20,18 +20,16 @@ import {
   SHORTCUTS,
   useGlobalShortcuts,
 } from "@/hooks/useKeyboardShortcuts";
+import { useBackOfficePersona } from "@/shared/hooks/useBackOfficePersona";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
-import { useBackOfficeStore } from "@/shared/stores/backOfficeStore";
 import { NotificationCenter } from "./NotificationCenter";
 import { UserProfileDropdown } from "./UserProfileDropdown";
-
-type DashboardHeaderProps = { onRefresh?: () => void };
 
 /**
  * The top bar. No page title here — fleetflow moved it into the content area
  * (`shared/components/layout/PageTitle.tsx`), rendered by DashboardLayout.
  */
-export function DashboardHeader({ onRefresh }: DashboardHeaderProps = {}) {
+export function DashboardHeader() {
   const {
     notifications,
     unreadCount,
@@ -57,7 +55,7 @@ export function DashboardHeader({ onRefresh }: DashboardHeaderProps = {}) {
   const openMobile = useSidebarStore(s => s.openMobile);
   const isMobile = useIsMobile();
   // The back-office personas' top bar has no notification bell (design app).
-  const persona = useBackOfficeStore(s => s.persona);
+  const persona = useBackOfficePersona();
 
   useGlobalShortcuts({
     onSearch: () => {
@@ -67,7 +65,6 @@ export function DashboardHeader({ onRefresh }: DashboardHeaderProps = {}) {
         50,
       );
     },
-    onRefresh,
   });
 
   useEffect(

@@ -8,6 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Label } from "@/components/shadcn/label";
 import { Switch } from "@/components/shadcn/switch";
+import { FeatureFlagsSection } from "@/features/settings/components/ui/FeatureFlagsSection";
 
 type FeatureKey = "allowNewTenantRegistration" | "maintenanceMode" | "enableBetaFeatures";
 
@@ -22,10 +23,10 @@ const FEATURES: Array<{
   key: FeatureKey; label: string; description: string;
 }> = [
   {
-    key: "allowNewTenantRegistration", label: "Allow New Tenant Registration", description: "Enable self-service tenant onboarding",
+    key: "allowNewTenantRegistration", label: "Allow New Tenant Registration", description: "Enable self-service tenant onboarding. When off, new applications can't be started or submitted",
   },
   {
-    key: "maintenanceMode", label: "Maintenance Mode", description: "Temporarily disable platform access",
+    key: "maintenanceMode", label: "Maintenance Mode", description: "Temporarily disable platform access. Tenants and installers can't sign in or renew sessions; platform staff can",
   },
   {
     key: "enableBetaFeatures", label: "Enable Beta Features", description: "Allow access to experimental features",
@@ -51,6 +52,7 @@ export function PlatformFeaturesPanel() {
   ] = useState<Partial<Record<FeatureKey, boolean>>>({});
 
   const valueOf = (key: FeatureKey) => pending[key] ?? features?.[key] ?? DEFAULTS[key];
+  const loading = systemSettingsQuery.isLoading;
 
   const toggle = (key: FeatureKey, checked: boolean) => {
     setPending(p => ({
@@ -106,6 +108,7 @@ export function PlatformFeaturesPanel() {
                   <Switch
                     id={`feature-${f.key}`}
                     checked={valueOf(f.key)}
+                    disabled={loading}
                     onCheckedChange={c => toggle(
                       f.key,
                       c,
@@ -117,6 +120,8 @@ export function PlatformFeaturesPanel() {
           </div>
         </div>
       </div>
+
+      <FeatureFlagsSection />
     </div>
   );
 }

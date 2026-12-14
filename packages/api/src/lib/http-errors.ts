@@ -49,3 +49,23 @@ export function normalizeError(error: AxiosError<unknown>): ServerErrorResponse 
     statusCode: error.response?.status ?? 0,
   }
 }
+
+export const ACCOUNT_TYPE_DISABLED = 'account_type_disabled'
+export const ACCOUNT_TYPE_DISABLED_MESSAGE = 'This account type is not available right now.'
+const SIGN_OUT_REASON_KEY = 'truckmoov_sign_out_reason'
+
+export function isAccountTypeDisabled(error: unknown): boolean {
+  return !!error && typeof error === 'object' && (error as { code?: unknown }).code === ACCOUNT_TYPE_DISABLED
+}
+
+/** Why the last session ended, read once by the sign-in page. */
+export function setSignOutReason(reason: string) {
+  if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(SIGN_OUT_REASON_KEY, reason)
+}
+
+export function takeSignOutReason(): string | null {
+  if (typeof sessionStorage === 'undefined') return null
+  const reason = sessionStorage.getItem(SIGN_OUT_REASON_KEY)
+  sessionStorage.removeItem(SIGN_OUT_REASON_KEY)
+  return reason
+}

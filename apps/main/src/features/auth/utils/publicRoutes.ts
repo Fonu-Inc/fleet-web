@@ -32,5 +32,6 @@ export const EMAIL_LINK_ROUTES: readonly string[] = [
  */
 export const OPEN_ROUTE_PREFIXES: readonly string[] = [
   "/track/",
+  "/trip/",
   "/stock-offer/",
 ];

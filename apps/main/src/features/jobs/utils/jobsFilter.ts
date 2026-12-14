@@ -2,7 +2,9 @@ import type { JobsQuery } from "@truckmoov/api/dispatch";
 import type {
   JobsFilterBounds, JobsFilterValue,
 } from "@/features/jobs/components/ui/JobsFilterDialog";
-import { format } from "date-fns";
+import {
+  endOfDay, startOfDay,
+} from "@truckmoov/app-core/utils/time-utils";
 
 export function buildDefaultFilterValue(_bounds: JobsFilterBounds): JobsFilterValue {
   return {
@@ -53,11 +55,11 @@ export function toJobsQueryParams(value: JobsFilterValue): NonNullable<JobsQuery
     if (to)
       params.amount_to = to;
   }
+  // The picked day in the viewer's own time zone, sent as instants: the plain
+  // `deadline` date is matched on the UTC day.
   if (value.deadlineEnabled && value.deadlineFrom) {
-    params.deadline = format(
-      value.deadlineFrom,
-      "yyyy-MM-dd",
-    );
+    params.deadline_from = startOfDay(value.deadlineFrom)?.toISOString();
+    params.deadline_to = endOfDay(value.deadlineTo ?? value.deadlineFrom)?.toISOString();
   }
   return params;
 }

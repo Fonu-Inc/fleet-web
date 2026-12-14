@@ -280,6 +280,7 @@ function VerificationFormBody({
 
   const initials = `${form.firstName[0] ?? ""}${form.lastName[0] ?? ""}`.toUpperCase() || "IN";
   const locationPicked = !!form.state && !!form.city;
+  const verified = kyc.status === "verified";
 
   return (
     <div
@@ -291,7 +292,9 @@ function VerificationFormBody({
           <div>
             <CardTitle>Verification</CardTitle>
             <CardDescription>Set up your profile, tell us where and when you work, and add a form of identification.</CardDescription>
-            {kyc.decisionReason && <p className="mt-2 text-sm text-destructive">{kyc.decisionReason}</p>}
+            {(kyc.status === "rejected" || kyc.status === "manual_review") && kyc.decisionReason && (
+              <p className={`mt-2 text-sm ${kyc.status === "rejected" ? "text-destructive" : "text-warning"}`}>{kyc.decisionReason}</p>
+            )}
           </div>
           <StatusBadge value={statusLabel(kyc.status)} />
         </CardHeader>
@@ -517,33 +520,37 @@ function VerificationFormBody({
               {fieldError("idDocument")}
             </div>
             {form.idDocument && <StatusBadge value="Uploaded" />}
-            <label className="cursor-pointer">
-              <span className="inline-flex h-9 items-center rounded-xl border px-3 text-sm font-medium hover:bg-muted/50">
-                <Upload className="mr-1 h-4 w-4" />
-                {uploadDocument.isPending ? "Uploading…" : form.idDocument ? "Replace" : "Upload"}
-              </span>
-              <input
-                type="file"
-                disabled={uploadDocument.isPending}
-                aria-label="Upload copy of identification"
-                accept=".pdf,.jpg,.jpeg,.png"
-                className="sr-only"
-                onChange={(e) => {
-                  void pickIdDocument(e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-              />
-            </label>
+            {!verified && (
+              <label className="cursor-pointer">
+                <span className="inline-flex h-9 items-center rounded-xl border px-3 text-sm font-medium hover:bg-muted/50">
+                  <Upload className="mr-1 h-4 w-4" />
+                  {uploadDocument.isPending ? "Uploading…" : form.idDocument ? "Replace" : "Upload"}
+                </span>
+                <input
+                  type="file"
+                  disabled={uploadDocument.isPending}
+                  aria-label="Upload copy of identification"
+                  accept=".pdf,.jpg,.jpeg,.png"
+                  className="sr-only"
+                  onChange={(e) => {
+                    void pickIdDocument(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            )}
           </div>
         </CardContent>
       </Card>
 
-      <Button
-        onClick={submit}
-        loading={submitting}
-      >
-        Submit Verification
-      </Button>
+      {!verified && (
+        <Button
+          onClick={submit}
+          loading={submitting}
+        >
+          Submit Verification
+        </Button>
+      )}
     </div>
   );
 }

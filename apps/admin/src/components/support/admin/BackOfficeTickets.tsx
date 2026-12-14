@@ -51,10 +51,10 @@ import {
 import { useBackOfficeTickets } from "@/shared/hooks/useBackOfficeScope";
 import { statusToneClass } from "@/shared/utils/statusTone";
 import {
-  channelFromContext,
   formatCategory,
   priorityConfig,
   statusConfig,
+  ticketChannel,
 } from "./ticketTable";
 
 const CLOSED = [
@@ -80,15 +80,17 @@ function reporterOf(ticket: SystemSupportTicket) {
   ) || ticket.reporterName?.trim() || "Unknown reporter";
 }
 function withOf(ticket: SystemSupportTicket) {
-  return ticket.assignedTo ? snapshot(
-    ticket,
-    "assignedPartnerName",
-  ) || "Assigned support partner" : "General queue";
+  return ticket.assignedTo ? ticket.assigneeName || "Support staff" : "General queue";
 }
-function channelOf(ticket: SystemSupportTicket) {
-  return ticket.channel ? formatCategory(ticket.channel) : channelFromContext(ticket.contextType ?? undefined);
+const channelOf = ticketChannel;
+// The back office reads a ticket waiting on the customer as "Awaiting Response".
+function statusOf(ticket: SystemSupportTicket) {
+  return ticket.status === "waiting_on_tenant"
+    ? {
+        ...statusConfig.waiting_on_tenant, label: "Awaiting Response",
+      }
+    : statusConfig[ticket.status as TicketStatus] ?? statusConfig.open;
 }
-const statusOf = (ticket: SystemSupportTicket) => statusConfig[ticket.status as TicketStatus] ?? statusConfig.open;
 const priorityOf = (ticket: SystemSupportTicket) => priorityConfig[ticket.priority as TicketPriority] ?? priorityConfig.medium;
 
 /**
@@ -394,8 +396,6 @@ export function BackOfficeTickets({ isCsp }: { isCsp: boolean }) {
         </Card>
       </div>
 
-      {/* The reference opens this read-only dialog for its own sample tickets only and
-          nothing for live ones; here every row opens it, so View Details always works. */}
       <Dialog
         open={!!selected}
         onOpenChange={(open) => {

@@ -48,23 +48,21 @@ function typeLabel(type: string) {
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
- * Driver or vehicle violations from the rules-based `/fleet/violations` summary, already
- * narrowed to the overview's report period. The four tiles stay up when the period is empty,
- * as in the design.
+ * Driver or vehicle violations from the rules-based `/fleet/violations` summary, fetched for
+ * the overview's report period. The four tiles stay up when the period is empty, as in the design.
  */
 export function ViolationsCard({
   mode,
   summary,
-  driverName,
-  vehiclePlate,
+  periodLabel,
   isLoading,
   isError,
   onRetry,
 }: {
   mode: "driver" | "vehicle";
   summary: ViolationSummary | undefined;
-  driverName: (id: string | null) => string;
-  vehiclePlate: (id: string | null) => string;
+  /** Null for Overall / All Time. */
+  periodLabel: string | null;
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
@@ -96,7 +94,9 @@ export function ViolationsCard({
       tint="bg-destructive/10 text-destructive"
       title={isDriver ? "Driver Violations" : "Vehicle Violations"}
       count={isLoading || isError ? undefined : summary?.total}
-      description={isDriver ? "Summary of all recorded driver violations" : "Summary of all recorded vehicle violations"}
+      description={periodLabel
+        ? `Summary of ${isDriver ? "driver" : "vehicle"} violations · ${periodLabel}`
+        : `Summary of all recorded ${isDriver ? "driver" : "vehicle"} violations`}
       actionLabel="View All Violations"
       actionHref={isDriver ? "/drivers/violations" : "/fleet/violations"}
       status={{
@@ -119,15 +119,16 @@ export function ViolationsCard({
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-1">Recent Violations</p>
       {recent.length === 0 && <p className="text-sm text-muted-foreground py-4 text-center">No violations in this period.</p>}
       {recent.map((v) => {
-        const driver = driverName(v.driverId);
-        const plate = vehiclePlate(v.vehicleId);
+        const driver = v.driverName || "-";
+        const plate = v.vehiclePlate || "-";
         const reading = v.recordedValue
           ? (v.threshold ? `${v.recordedValue} (limit ${v.threshold})` : v.recordedValue)
           : NO_ENDPOINT;
-        // Violations carry coordinates only, no place name.
+        const place = v.placeName
+          ?? (v.latitude != null && v.longitude != null ? `${v.latitude.toFixed(3)}, ${v.longitude.toFixed(3)}` : NO_ENDPOINT);
         const details = [
           isDriver ? plate : driver,
-          NO_ENDPOINT,
+          place,
           formatDayMonthTime12(v.occurredAt),
           reading,
         ].join(" · ");

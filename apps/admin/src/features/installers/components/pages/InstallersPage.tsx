@@ -1,12 +1,24 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type {
-  SystemInstaller, SystemInstallerStatus,
+  SystemInstaller,
+  SystemInstallerAvailability,
+  SystemInstallerKycStatus,
+  SystemInstallersQuery,
+  SystemInstallerStatus,
 } from "@truckmoov/api/auth";
 import type {
   FilterDraft, FilterField,
 } from "@/components/shadcn/platform-filter-popover";
-import { useQuery } from "@tanstack/react-query";
+import {
+  useQuery, useQueryClient,
+} from "@tanstack/react-query";
 import { getSystemInstallersQueryOptions } from "@truckmoov/api/auth";
+import { adminDevicePartnersQueryOptions } from "@truckmoov/api/auth/device-partner";
+import {
+  endOfDay,
+  formatDayMonthYear24h,
+  startOfDay,
+} from "@truckmoov/app-core/utils/time-utils";
 import {
   CheckCircle2,
   Clock,
@@ -49,69 +61,88 @@ import {
 } from "@/components/shadcn/tabs";
 import { InstallerAvatar } from "@/features/installers/components/ui/InstallerAvatar";
 import { InstallerProfileSheet } from "@/features/installers/components/ui/InstallerProfileSheet";
-import { InstallerStatusBadge } from "@/features/installers/components/ui/InstallerStatusBadge";
+import {
+  InstallerKycBadge, InstallerStatusBadge,
+} from "@/features/installers/components/ui/InstallerStatusBadge";
 import { PlatformInstallationsTab } from "@/features/installers/components/ui/PlatformInstallationsTab";
 import { PlatformWaitlistTab } from "@/features/installers/components/ui/PlatformWaitlistTab";
-import {
-  INSTALLATIONS_FETCH_LIMIT, usePlatformInstallations,
-} from "@/features/installers/hooks/usePlatformInstallations";
+import { ReportInstallerDialog } from "@/features/installers/components/ui/ReportInstallerDialog";
+import { INSTALLATIONS_FETCH_LIMIT } from "@/features/installers/hooks/usePlatformInstallations";
 import {
   fromApiState,
   installerName,
+  KYC_STATUS_LABEL,
+  ratingLabel,
   STATUS_LABEL,
 } from "@/features/installers/installerOptions";
-import { installerHasActiveAssignment } from "@/features/installers/utils/platformInstallations";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
 
-// ponytail: the design also filters by KYC status; the installer API sends no
-// KYC status, so that field is left out until it does.
-const INSTALLER_FILTER_FIELDS: FilterField[] = [
-  {
-    key: "availability",
-    label: "Availability",
-    type: "select",
-    options: [
-      {
-        value: "available", label: "Available",
-      },
-      {
-        value: "assigned", label: "Assigned to a job",
-      },
-    ],
-  },
-  {
-    key: "dateAdded", label: "Date added", type: "date",
-  },
-  {
-    key: "lastActivity", label: "Last activity", type: "date",
-  },
-];
-function inDateRange(iso: string | null | undefined, from?: string, to?: string) {
-  if (!iso)
-    return false;
-  const day = iso.slice(
-    0,
-    10,
-  );
-  if (from && day < from)
-    return false;
-  if (to && day > to)
-    return false;
-  return true;
-}
-
-function fmt(iso?: string | null) {
-  return iso
-    ? new Date(iso).toLocaleDateString(
-        "en-GB",
+/** The design's installer filter. Device partner options come from the partners list. */
+function installerFilterFields(partners: {
+  value: string; label: string;
+}[]): FilterField[] {
+  return [
+    {
+      key: "partner",
+      label: "Device partner",
+      type: "select",
+      options: partners,
+    },
+    {
+      key: "availability",
+      label: "Availability",
+      type: "select",
+      options: [
         {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
+          value: "available", label: "Available",
         },
-      )
-    : "-";
+        {
+          value: "at_capacity", label: "At capacity",
+        },
+        {
+          value: "unavailable", label: "Unavailable",
+        },
+        {
+          value: "not_onboarded", label: "Not onboarded",
+        },
+      ],
+    },
+    {
+      key: "kycStatus",
+      label: "KYC status",
+      type: "select",
+      options: Object.entries(KYC_STATUS_LABEL).map(([
+        value,
+        label,
+      ]) => ({
+        value, label,
+      })),
+    },
+    {
+      key: "dateAdded", label: "Date added", type: "date",
+    },
+    {
+      key: "lastActivity", label: "Last activity", type: "date",
+    },
+  ];
+}
+// The popover's days are the viewer's local days.
+const dayStart = (day?: string) => (day ? startOfDay(`${day}T00:00:00`)?.toISOString() : undefined);
+const dayEnd = (day?: string) => (day ? endOfDay(`${day}T00:00:00`)?.toISOString() : undefined);
+
+/** The popover's filters as server params, so they cover every installer. */
+function installerFilterParams(filters: FilterDraft): Omit<SystemInstallersQuery, "search" | "status" | "page" | "limit"> {
+  const on = (key: string) => (filters[key]?.enabled ? filters[key] : undefined);
+  return {
+    partnerId: on("partner")?.value || undefined,
+    kycStatus: (on("kycStatus")?.value || undefined) as SystemInstallerKycStatus | undefined,
+    availability: (on("availability")?.value || undefined) as SystemInstallerAvailability | undefined,
+    createdFrom: dayStart(on("dateAdded")?.from),
+    createdTo: dayEnd(on("dateAdded")?.to),
+    lastActivityFrom: dayStart(on("lastActivity")?.from),
+    lastActivityTo: dayEnd(on("lastActivity")?.to),
+  };
 }
 
 const PAGE_SIZE = 8;
@@ -123,16 +154,14 @@ export default function InstallersPage() {
     setSearchParams,
   ] = useSearchParams();
   const tabParam = searchParams.get("tab");
-  // The design opens on Installations; Installers and Waitlist carry ?tab=.
-  const activeTab = tabParam === "installers" || tabParam === "waitlist" ? tabParam : "installations";
+  // The design opens on Installers; Installations and Waitlist carry ?tab=.
+  const activeTab = tabParam === "installations" || tabParam === "waitlist" ? tabParam : "installers";
   const pageTitle = activeTab === "installers" ? "Installers" : activeTab === "waitlist" ? "Installation Waitlist" : "Installations";
   const pageDescription = activeTab === "installers"
     ? "Monitor installer profiles, service areas, capabilities and availability."
     : activeTab === "waitlist"
       ? "Installations awaiting automatic installer assignment, with locations no installer currently covers flagged for review."
       : "Assign installers and track customer installations from scheduling to completion.";
-  // Occupancy comes from installation orders as in fleetflow, plus the API's own active-job count.
-  const { allRecords } = usePlatformInstallations({ withInstallers: false });
 
   const [
     search,
@@ -149,7 +178,7 @@ export default function InstallersPage() {
   const [
     filters,
     setFilters,
-  ] = useState<FilterDraft>(() => buildEmptyDraft(INSTALLER_FILTER_FIELDS));
+  ] = useState<FilterDraft>(() => buildEmptyDraft(installerFilterFields([])));
   const [
     page,
     setPage,
@@ -157,6 +186,10 @@ export default function InstallersPage() {
   const [
     selectedId,
     setSelectedId,
+  ] = useState<string | null>(null);
+  const [
+    reportId,
+    setReportId,
   ] = useState<string | null>(null);
 
   useEffect(
@@ -173,48 +206,47 @@ export default function InstallersPage() {
     [search],
   );
 
-  // The API has no availability or date params, so with popover filters on the
-  // page loads one wide page and DataTable pages it client-side.
   const filtering = countActiveFilters(filters) > 0;
+  const listQuery = {
+    search: searchTerm || undefined,
+    status: status === "all" ? undefined : status,
+    ...installerFilterParams(filters),
+  };
   const {
     data, isLoading, isError, refetch,
   } = useQuery(getSystemInstallersQueryOptions({
-    search: searchTerm || undefined,
-    status: status === "all" ? undefined : status,
-    page: filtering ? 1 : page,
-    limit: filtering ? INSTALLATIONS_FETCH_LIMIT : PAGE_SIZE,
+    ...listQuery,
+    page,
+    limit: PAGE_SIZE,
   }));
 
-  const isAssigned = (i: SystemInstaller) => i.activeJobs > 0 || installerHasActiveAssignment(
-    i.id,
-    allRecords,
-  );
-  const loaded = data?.data.items ?? [];
-  const installers = filtering
-    ? loaded.filter((i) => {
-        const fA = filters.availability;
-        const matchAvailability
-          = !fA?.enabled
-            || !fA.value
-            || (fA.value === "assigned" ? isAssigned(i) : !isAssigned(i));
-        const fD = filters.dateAdded;
-        const matchAdded = !fD?.enabled || inDateRange(
-          i.createdAt,
-          fD.from,
-          fD.to,
-        );
-        const fL = filters.lastActivity;
-        const matchActivity = !fL?.enabled || inDateRange(
-          i.lastActivityAt,
-          fL.from,
-          fL.to,
-        );
-        return matchAvailability && matchAdded && matchActivity;
-      })
-    : loaded;
+  // Same query (and cache entry) as the Partners page.
+  const partnersQuery = useQuery(adminDevicePartnersQueryOptions({ limit: 100 }));
+  const filterFields = installerFilterFields((partnersQuery.data?.items ?? []).map(p => ({
+    value: p.id,
+    label: p.companyName,
+  })));
+
+  const queryClient = useQueryClient();
+  const installers = data?.data.items ?? [];
+  // Every matching installer, page by page, for the export.
+  const loadAllInstallers = async () => {
+    const rows: SystemInstaller[] = [];
+    for (let next = 1; ; next++) {
+      const { data: pageData } = await queryClient.fetchQuery(getSystemInstallersQueryOptions({
+        ...listQuery,
+        page: next,
+        limit: INSTALLATIONS_FETCH_LIMIT,
+      }));
+      rows.push(...pageData.items);
+      if (rows.length >= pageData.total || pageData.items.length === 0)
+        return rows;
+    }
+  };
   const summary = data?.data.summary;
   const total = data?.data.total ?? 0;
   const selected = installers.find(i => i.id === selectedId) ?? null;
+  const reportTarget = installers.find(i => i.id === reportId) ?? null;
 
   const columns: ColumnDef<SystemInstaller>[] = [
     {
@@ -230,10 +262,9 @@ export default function InstallersPage() {
     },
     {
       id: "company",
-      header: "Company Name",
+      header: "Device Partner",
       meta: { className: "min-w-[180px]" },
-      // ponytail: the installer API sends no company (device partner) name yet
-      cell: () => "-",
+      cell: ({ row: { original: i } }) => i.partner?.companyName ?? "-",
     },
     {
       id: "email",
@@ -266,8 +297,7 @@ export default function InstallersPage() {
     {
       id: "kyc",
       header: "KYC Status",
-      // ponytail: the installer API sends no KYC status yet
-      cell: () => "-",
+      cell: ({ row: { original: i } }) => <InstallerKycBadge status={i.kycStatus} />,
     },
     {
       id: "status",
@@ -279,10 +309,17 @@ export default function InstallersPage() {
       ),
     },
     {
-      id: "currentJob",
-      header: "Current Job",
+      id: "activeJobs",
+      header: "Active Jobs",
       meta: { className: "tabular-nums" },
-      cell: ({ row: { original: i } }) => i.activeJobs,
+      cell: ({ row: { original: i } }) => (
+        <div className="whitespace-nowrap">
+          {i.activeJobs}
+          {i.pendingOffers > 0 && (
+            <div className="text-xs text-muted-foreground">{`${i.pendingOffers} awaiting acceptance`}</div>
+          )}
+        </div>
+      ),
     },
     {
       id: "completedJob",
@@ -294,13 +331,15 @@ export default function InstallersPage() {
       id: "rating",
       header: "Average Rating",
       meta: { className: "tabular-nums" },
-      // ponytail: the installer API sends no rating yet
-      cell: () => "-",
+      cell: ({ row: { original: i } }) => ratingLabel(i),
     },
     {
       id: "createdAt",
       header: "Date Added",
-      cell: ({ row: { original: i } }) => fmt(i.createdAt),
+      cell: ({ row: { original: i } }) => formatDayMonthYear24h(
+        i.createdAt,
+        "-",
+      ),
     },
     {
       id: "actions",
@@ -323,8 +362,10 @@ export default function InstallersPage() {
               <Eye className="mr-2 h-4 w-4" />
               View Installer Details
             </DropdownMenuItem>
-            {/* ponytail: no endpoint to report an installer to their device partner yet */}
-            <DropdownMenuItem disabled>
+            <DropdownMenuItem
+              disabled={!i.partner}
+              onClick={() => setReportId(i.id)}
+            >
               <Flag className="mr-2 h-4 w-4" />
               Report to Device Partner
             </DropdownMenuItem>
@@ -339,7 +380,7 @@ export default function InstallersPage() {
       <div className="space-y-6">
         <Tabs
           value={activeTab}
-          onValueChange={tab => setSearchParams(tab === "installations" ? {} : { tab })}
+          onValueChange={tab => setSearchParams(tab === "installers" ? {} : { tab })}
           className="space-y-4 min-w-0"
         >
           <div className="flex justify-center">
@@ -397,12 +438,16 @@ export default function InstallersPage() {
                   <ExportButton
                     filename="installers"
                     rows={installers}
+                    loadRows={loadAllInstallers}
                     columns={[
                       {
                         header: "Installer Name", accessor: i => installerName(i),
                       },
                       {
                         header: "Email", accessor: i => i.email,
+                      },
+                      {
+                        header: "Device Partner", accessor: i => i.partner?.companyName ?? "-",
                       },
                       {
                         header: "Phone Number", accessor: i => i.phoneNumber,
@@ -414,16 +459,28 @@ export default function InstallersPage() {
                         header: "City", accessor: i => i.city,
                       },
                       {
+                        header: "KYC Status", accessor: i => KYC_STATUS_LABEL[i.kycStatus] ?? "-",
+                      },
+                      {
                         header: "Status", accessor: i => STATUS_LABEL[i.status],
                       },
                       {
-                        header: "Current Job", accessor: i => i.activeJobs,
+                        header: "Active Jobs", accessor: i => i.activeJobs,
+                      },
+                      {
+                        header: "Awaiting Acceptance", accessor: i => i.pendingOffers,
                       },
                       {
                         header: "Completed Job", accessor: i => i.jobsCompleted,
                       },
                       {
-                        header: "Date Added", accessor: i => fmt(i.createdAt),
+                        header: "Average Rating", accessor: i => ratingLabel(i),
+                      },
+                      {
+                        header: "Date Added", accessor: i => formatDayMonthYear24h(
+                          i.createdAt,
+                          "-",
+                        ),
                       },
                     ]}
                   />
@@ -457,14 +514,14 @@ export default function InstallersPage() {
                   </Select>
                   <PlatformFilterPopover
                     entity="installers"
-                    fields={INSTALLER_FILTER_FIELDS}
+                    fields={filterFields}
                     value={filters}
                     onApply={(next) => {
                       setFilters(next);
                       setPage(1);
                     }}
                     onReset={() => {
-                      setFilters(buildEmptyDraft(INSTALLER_FILTER_FIELDS));
+                      setFilters(buildEmptyDraft(filterFields));
                       setPage(1);
                     }}
                   />
@@ -483,14 +540,12 @@ export default function InstallersPage() {
                     hasActiveFilters={filtering || !!searchTerm || status !== "all"}
                     emptyState="No installers found"
                     filteredEmptyState="No installers match your search or filters."
-                    pagination={filtering
-                      ? undefined
-                      : {
-                          page,
-                          pageSize: PAGE_SIZE,
-                          total,
-                          onPageChange: setPage,
-                        }}
+                    pagination={{
+                      page,
+                      pageSize: PAGE_SIZE,
+                      total,
+                      onPageChange: setPage,
+                    }}
                   />
                 </div>
               </div>
@@ -515,6 +570,10 @@ export default function InstallersPage() {
         installer={selected}
         open={selectedId !== null}
         onOpenChange={v => !v && setSelectedId(null)}
+      />
+      <ReportInstallerDialog
+        installer={reportTarget}
+        onOpenChange={v => !v && setReportId(null)}
       />
     </>
   );

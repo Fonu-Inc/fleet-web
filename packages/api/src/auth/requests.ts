@@ -7,6 +7,12 @@ import type {
   ActivityLogQuery,
   ActivityLogResponse,
   ActivityLogVerifyResponse,
+  AuditEventsQuery,
+  AuditEventsResponse,
+  AuditReportQuery,
+  ChangePasswordPayload,
+  PendingInviteActionResponse,
+  UpdatePendingInvitePayload,
   ApproveSIMRequestPayload,
   AssignSystemSupportTicketPayload,
   AttachSupportTicketFilesPayload,
@@ -118,6 +124,9 @@ import type {
   AuthTokenResponse,
   CreateSystemInstallerPayload,
   InstallerDashboardResponse,
+  InstallerDashboardQuery,
+  InstallerActivityQuery,
+  InstallerActivityPage,
   InstallerDisplayPreferencesResponse,
   InstallerNotificationPreferencesResponse,
   InstallerProfileResponse,
@@ -156,6 +165,10 @@ import type {
   SystemInstallationJobsResponse,
   SystemInstallationJobDetailResponse,
   SystemInstallerActionPayload,
+  ReportSystemInstallerPayload,
+  SystemInstallerReportResponse,
+  SystemInstallerReportsQuery,
+  SystemInstallerReportsResponse,
   SystemInstallerResponse,
   SystemInstallersQuery,
   SystemInstallersResponse,
@@ -263,8 +276,14 @@ import type {
   SystemAdminInviteCancelResponse,
   SystemAdminInviteResponse,
   SystemAdminInvitesResponse,
+  SupportPartnersResponse,
+  SupportPartnerTenantsResponse,
+  TenantSupportPartnerResponse,
+  RaiseStaffSupportTicketPayload,
+  RaiseStaffSupportTicketResponse,
   SystemChangePasswordPayload,
   SystemDashboardResponse,
+  SystemDashboardRange,
   SystemDeviceCatalogDeleteResponse,
   SystemDeviceCatalogListResponse,
   SystemDeviceCatalogModelResponse,
@@ -283,12 +302,16 @@ import type {
   SystemDeviceSummaryResponse,
   SystemDeviceManufacturersResponse,
   SystemSimCarrierBreakdownResponse,
+  SystemDeviceManufacturerScope,
   SystemSnapshotPeriod,
   SystemRevenueByMonthResponse,
   SystemTenantGrowthResponse,
   SystemSimDataUsageResponse,
   SystemDeviceMessageRateResponse,
   SystemFeatureFlagResponse,
+  FeatureFlagHistoryResponse,
+  FeaturesResponse,
+  PublicFeaturesResponse,
   SystemFeatureFlagsResponse,
   SystemHealthResponse,
   SystemLoginPayload,
@@ -447,6 +470,7 @@ import type {
   SystemWalletsResponse,
   SystemAuditLogEntry,
   SystemOnboardingApplicationsQuery,
+  SystemOnboardingApplicationsSummaryQuery,
   SystemOnboardingApplicationsSummaryResponse,
   SystemTenantAuditLogResponse,
   SystemTenantDocumentsResponse,
@@ -462,6 +486,8 @@ import type {
   UpdatePlatformIntegrationPayload,
   UpdateSubscriptionPlanEntitlementsPayload,
   UploadOnboardingApplicationDocumentPayload,
+  UploadOnboardingApplicationDocumentResponse,
+  OnboardingVehicleResponse,
   SuspendSystemDevicePayload,
   ReinstateSystemDevicePayload,
   UpdateSystemDevicePayload,
@@ -470,8 +496,6 @@ import type {
   PlatformStockImportResponse,
   RetryDeviceProvisioningPayload,
   RetryDeviceProvisioningResponse,
-  SendTestTelemetryPayload,
-  SendTestTelemetryResponse,
   SystemDeviceWriteResponse,
   AssignSystemInstallationPayload,
   SystemInstallationAssignmentResponse,
@@ -648,6 +672,22 @@ export async function deleteOrganizationUser({ id }: { id: string }) {
   return data
 }
 
+export async function updatePendingInvite({ id, data }: UpdatePendingInvitePayload) {
+  const { data: res } = await axiosInstance.patch<PendingInviteActionResponse>(`/auth/organization/invites/${id}`, data)
+  return res
+}
+
+/** The invite link stops working at once. */
+export async function revokePendingInvite({ id }: { id: string }) {
+  const { data } = await axiosInstance.delete<PendingInviteActionResponse>(`/auth/organization/invites/${id}`)
+  return data
+}
+
+export async function changePassword({ data: body }: ChangePasswordPayload) {
+  const { data } = await axiosInstance.post<AuthTokenResponse>('/auth/profile/change-password', body)
+  return data
+}
+
 export async function updateOrganizationUserStatus({ id, data }: UpdateUserStatusPayload) {
   const { data: res } = await axiosInstance.patch<OrganizationUserResponse>(`/auth/organization/users/${id}/status`, data)
   return res
@@ -672,12 +712,28 @@ export async function getActivityLog(payload?: ActivityLogQuery) {
   return data
 }
 
+export async function getAuditEvents(payload?: AuditEventsQuery) {
+  const { data } = await axiosInstance.get<AuditEventsResponse>('/auth/activity-log/events', {
+    params: payload?.params,
+  })
+  return data
+}
+
+/** CSV of every event matching the filters (up to 5000), with readable columns. */
+export async function getAuditReport(payload?: AuditReportQuery) {
+  const res = await axiosInstance.get<Blob>('/auth/activity-log/report', {
+    params: payload?.params,
+    responseType: 'blob',
+  })
+  return res.data
+}
+
 // ─── System admin — admins & invites ─────────────────────────────────────────
 
 // ─── TRU-FE-19 — installer portal dashboard ─────────────────────────────────
 
-export async function getInstallerDashboard() {
-  const { data } = await axiosInstance.get<InstallerDashboardResponse>('/auth/installer/dashboard')
+export async function getInstallerDashboard(params?: InstallerDashboardQuery) {
+  const { data } = await axiosInstance.get<InstallerDashboardResponse>('/auth/installer/dashboard', { params })
   return data
 }
 
@@ -780,6 +836,33 @@ export async function updateInstallerNotificationPreferences({ data: body }: Upd
   return data
 }
 
+// Installer dashboard activity, ticket replies and files, photo removal.
+export async function getInstallerActivity(params?: InstallerActivityQuery) {
+  const { data } = await axiosInstance.get<ServerResponse<InstallerActivityPage>>('/auth/installer/activity', { params })
+  return data
+}
+
+export async function replyInstallerSupportTicket({ id, message }: { id: string, message: string }) {
+  const { data } = await axiosInstance.post<InstallerSupportTicketResponse>(`/auth/installer/support/tickets/${id}/messages`, { message })
+  return data
+}
+
+/** Up to 5 files, 10 MB each; with messageId they belong to that reply. */
+export async function uploadInstallerSupportTicketFiles({ id, files, messageId }: { id: string, files: File[], messageId?: string }) {
+  const form = new FormData()
+  files.forEach(file => form.append('files', file))
+  const { data } = await axiosInstance.post<InstallerSupportTicketResponse>(`/auth/installer/support/tickets/${id}/attachments`, form, {
+    params: { messageId },
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return data
+}
+
+export async function removeInstallerProfilePhoto() {
+  const { data } = await axiosInstance.delete<InstallerProfileResponse>('/auth/installer/profile/photo')
+  return data
+}
+
 export async function getInstallerWorkPreferences() {
   const { data } = await axiosInstance.get<InstallerWorkPreferencesResponse>('/auth/installer/preferences/work')
   return data
@@ -805,6 +888,12 @@ export async function exportInstallerJobs(params?: InstallerJobsExportQuery) {
 
 export async function getInstallerJob({ jobId }: { jobId: string }) {
   const { data } = await axiosInstance.get<InstallerJobResponse>(`/auth/installer/jobs/${jobId}`)
+  return data
+}
+
+/** Scheduled or overdue becomes en_route; the customer is told by email, SMS and WhatsApp. */
+export async function setOffInstallerJob({ jobId }: { jobId: string }) {
+  const { data } = await axiosInstance.post<InstallerJobResponse>(`/auth/installer/jobs/${jobId}/on-the-way`)
   return data
 }
 
@@ -873,6 +962,19 @@ export async function createSystemInstaller({ data }: CreateSystemInstallerPaylo
 
 export async function getSystemInstallers(params?: SystemInstallersQuery) {
   const { data } = await axiosInstance.get<SystemInstallersResponse>('/auth/system/installers', { params })
+  return data
+}
+
+export async function reportSystemInstaller({ id, data }: ReportSystemInstallerPayload) {
+  const { data: res } = await axiosInstance.post<SystemInstallerReportResponse>(
+    `/auth/system/installers/${encodeURIComponent(id)}/report`,
+    data,
+  )
+  return res
+}
+
+export async function getSystemInstallerReports(params?: SystemInstallerReportsQuery) {
+  const { data } = await axiosInstance.get<SystemInstallerReportsResponse>('/auth/system/installers/reports', { params })
   return data
 }
 
@@ -985,6 +1087,26 @@ export async function createSystemAdminInvite({ data }: CreateSystemAdminInviteP
 
 export async function deleteSystemAdminInvite({ id }: { id: string }) {
   await axiosInstance.delete<SystemAdminInviteCancelResponse>(`/auth/system/admin-invites/${id}`)
+}
+
+export async function getSupportPartners() {
+  const { data } = await axiosInstance.get<SupportPartnersResponse>('/auth/system/support-partners')
+  return data
+}
+
+export async function getSupportPartnerTenants(partnerId: string) {
+  const { data } = await axiosInstance.get<SupportPartnerTenantsResponse>(`/auth/system/support-partners/${partnerId}/tenants`)
+  return data
+}
+
+export async function setSupportPartnerTenants({ partnerId, tenantIds }: { partnerId: string, tenantIds: string[] }) {
+  const { data } = await axiosInstance.put<SupportPartnerTenantsResponse>(`/auth/system/support-partners/${partnerId}/tenants`, { tenantIds })
+  return data
+}
+
+export async function assignTenantSupportPartner({ tenantId, partnerId }: { tenantId: string, partnerId: string | null }) {
+  const { data } = await axiosInstance.put<TenantSupportPartnerResponse>(`/auth/system/tenants/${tenantId}/support-partner`, { partnerId })
+  return data
 }
 
 export async function resendSystemAdminInvite({ id }: { id: string }) {
@@ -1100,9 +1222,9 @@ export async function getSystemDevices(payload?: SystemDevicesQuery) {
   return data
 }
 
-export async function getSystemDeviceManufacturers(period?: SystemSnapshotPeriod) {
+export async function getSystemDeviceManufacturers(period?: SystemSnapshotPeriod, scope?: SystemDeviceManufacturerScope) {
   const { data } = await axiosInstance.get<SystemDeviceManufacturersResponse>('/auth/system/devices/manufacturers', {
-    params: { period },
+    params: { period, scope },
   })
   return data
 }
@@ -1229,11 +1351,6 @@ export async function importPlatformStock({ file }: ImportPlatformStockPayload) 
   const { data } = await axiosInstance.post<PlatformStockImportResponse>('/auth/system/devices/stock/import', form, {
     headers: { 'Content-Type': 'multipart/form-data' },
   })
-  return data
-}
-
-export async function sendTestTelemetry(body: SendTestTelemetryPayload) {
-  const { data } = await axiosInstance.post<SendTestTelemetryResponse>('/auth/system/devices/test-telemetry', body)
   return data
 }
 
@@ -1403,6 +1520,21 @@ export async function updateFeatureFlag({ key, data }: UpdateFeatureFlagPayload)
   return res
 }
 
+export async function getSystemFeatureFlagsHistory(limit?: number) {
+  const { data } = await axiosInstance.get<FeatureFlagHistoryResponse>('/auth/system/feature-flags/history', { params: { limit } })
+  return data
+}
+
+export async function getFeatures() {
+  const { data } = await axiosInstance.get<FeaturesResponse>('/auth/features')
+  return data
+}
+
+export async function getPublicFeatures() {
+  const { data } = await axiosInstance.get<PublicFeaturesResponse>('/auth/public/features')
+  return data
+}
+
 // ─── System admin — settings & dashboard ─────────────────────────────────────
 
 export async function getSystemSettings() {
@@ -1469,8 +1601,10 @@ export async function disableTwoFactor({ data }: DisableTwoFactorPayload) {
   return res
 }
 
-export async function getSystemDashboard() {
-  const { data } = await axiosInstance.get<SystemDashboardResponse>('/auth/system/dashboard')
+export async function getSystemDashboard(range?: SystemDashboardRange) {
+  const { data } = await axiosInstance.get<SystemDashboardResponse>('/auth/system/dashboard', {
+    params: range,
+  })
   return data
 }
 
@@ -1983,6 +2117,20 @@ export async function getSystemSupportTickets(payload?: SystemSupportTicketsQuer
   return data
 }
 
+export async function raiseStaffSupportTicket(body: RaiseStaffSupportTicketPayload) {
+  const { data } = await axiosInstance.post<RaiseStaffSupportTicketResponse>('/auth/system/support/tickets', body)
+  return data
+}
+
+export async function attachStaffSupportTicketFiles({ ticketId, files }: { ticketId: string, files: File[] }) {
+  const form = new FormData()
+  files.forEach(file => form.append('files', file))
+  const { data } = await axiosInstance.post<ServerResponse<unknown>>(`/auth/system/support/tickets/${ticketId}/attachments`, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return data
+}
+
 export async function exportSystemSupportTickets(payload?: SystemSupportTicketsQuery) {
   const { data } = await axiosInstance.get<Blob>('/auth/system/support/tickets/export', {
     responseType: 'blob',
@@ -2438,16 +2586,22 @@ export async function uploadOnboardingApplicationDocument({
   documentType,
   vehicleId,
   file,
+  onUploadProgress,
 }: UploadOnboardingApplicationDocumentPayload) {
   const form = new FormData()
   form.append('document_type', documentType)
   if (vehicleId)
     form.append('vehicle_id', vehicleId)
   form.append('file', file)
-  const { data } = await onboardingInstance.post<OnboardingApplicationResponse>(
+  const { data } = await onboardingInstance.post<UploadOnboardingApplicationDocumentResponse>(
     `${ONBOARDING}/${id}/documents`,
     form,
-    { headers: { 'Content-Type': 'multipart/form-data' } },
+    {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: onUploadProgress
+        ? event => onUploadProgress(event.total ? event.loaded / event.total : (event.progress ?? 0))
+        : undefined,
+    },
   )
   return data
 }
@@ -2461,23 +2615,28 @@ export async function deleteOnboardingApplicationDocument({
 }
 
 /** The vehicle licence travels with the vehicle: the server refuses a vehicle without it. */
-export async function addOnboardingVehicle({ id, data, licence }: AddOnboardingVehiclePayload) {
+export async function addOnboardingVehicle({ id, data, licence, onUploadProgress }: AddOnboardingVehiclePayload) {
   const form = new FormData()
   for (const [key, value] of Object.entries(data)) {
     if (value !== undefined)
       form.append(key, String(value))
   }
   form.append('file', licence)
-  const { data: res } = await onboardingInstance.post<OnboardingApplicationResponse>(
+  const { data: res } = await onboardingInstance.post<OnboardingVehicleResponse>(
     `${ONBOARDING}/${id}/vehicles`,
     form,
-    { headers: { 'Content-Type': 'multipart/form-data' } },
+    {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: onUploadProgress
+        ? event => onUploadProgress(event.total ? event.loaded / event.total : (event.progress ?? 0))
+        : undefined,
+    },
   )
   return res
 }
 
 export async function updateOnboardingVehicle({ id, vehicleId, data }: UpdateOnboardingVehiclePayload) {
-  const { data: res } = await onboardingInstance.patch<OnboardingApplicationResponse>(`${ONBOARDING}/${id}/vehicles/${vehicleId}`, data)
+  const { data: res } = await onboardingInstance.patch<OnboardingVehicleResponse>(`${ONBOARDING}/${id}/vehicles/${vehicleId}`, data)
   return res
 }
 
@@ -2982,6 +3141,13 @@ export async function getSystemTenantDocuments({ id }: { id: string }) {
   return data
 }
 
+export async function getSystemTenantDocumentLink({ id, documentId }: { id: string, documentId: string }) {
+  const { data } = await axiosInstance.get<SystemOnboardingDocumentLinkResponse>(
+    `/auth/system/tenants/${id}/documents/${documentId}/link`,
+  )
+  return data
+}
+
 export async function getSystemTenantAuditLog({ id }: { id: string }) {
   const { data } = await axiosInstance.get<SystemTenantAuditLogResponse>(
     `/auth/system/tenants/${id}/audit-log`,
@@ -2989,9 +3155,10 @@ export async function getSystemTenantAuditLog({ id }: { id: string }) {
   return data
 }
 
-export async function getSystemOnboardingApplicationsSummary() {
+export async function getSystemOnboardingApplicationsSummary(params?: SystemOnboardingApplicationsSummaryQuery) {
   const { data } = await axiosInstance.get<SystemOnboardingApplicationsSummaryResponse>(
     '/auth/system/onboarding/applications/summary',
+    { params },
   )
   return data
 }
@@ -3047,5 +3214,25 @@ export async function cancelInstallation(body: { reason?: string } = {}) {
 
 export async function submitInstallationFeedback(body: import('./types').SubmitInstallationFeedbackPayload) {
   const { data } = await axiosInstance.post<import('./types').InstallationFeedbackResponse>('/auth/installation/feedback', body)
+  return data
+}
+
+export async function getTenantAutoRenew() {
+  const { data } = await axiosInstance.get<import('./types').TenantAutoRenewResponse>('/auth/billing/auto-renew')
+  return data
+}
+
+export async function setTenantAutoRenew(body: import('./types').TenantAutoRenew) {
+  const { data } = await axiosInstance.put<import('./types').TenantAutoRenewResponse>('/auth/billing/auto-renew', body)
+  return data
+}
+
+export async function getTenantPriceChanges() {
+  const { data } = await axiosInstance.get<import('./types').TenantPriceChangesResponse>('/auth/billing/price-changes')
+  return data
+}
+
+export async function acceptTenantPriceChange({ id, signerName }: { id: string; signerName: string }) {
+  const { data } = await axiosInstance.post<import('./types').TenantPriceChangeResponse>(`/auth/billing/price-changes/${id}/accept`, { signerName })
   return data
 }

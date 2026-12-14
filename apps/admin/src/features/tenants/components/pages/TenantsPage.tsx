@@ -27,6 +27,7 @@ import {
   XCircle,
 } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -68,7 +69,6 @@ import { TenantDetailsSheet } from "@/features/tenants/components/ui/TenantDetai
 import { TenantOnboardingPanel } from "@/features/tenants/components/ui/TenantOnboardingPanel";
 import { TerminateTenantDialog } from "@/features/tenants/components/ui/TerminateTenantDialog";
 import {
-  getBillingModel,
   inDateWindow,
   normalizeStatus,
   tenantOrgTypes,
@@ -77,14 +77,14 @@ import {
 } from "@/features/tenants/utils/tenants";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
+import { useAccountTypes } from "@/shared/hooks/useAccountTypes";
 import { useBackOfficeTenants } from "@/shared/hooks/useBackOfficeScope";
-import { useSupportPartnerStore } from "@/shared/stores/supportPartnerStore";
 import { statusToneClass } from "@/shared/utils/statusTone";
 
 const tenantFilterFields: FilterField[] = [
   {
     key: "orgType",
-    label: "Organization Type",
+    label: "Tenant Type",
     type: "select",
     options: [
       {
@@ -98,65 +98,23 @@ const tenantFilterFields: FilterField[] = [
     ],
   },
   {
-    key: "billingModel",
-    label: "Billing Model",
+    key: "billingCycle",
+    label: "Billing Cycle",
     type: "select",
     options: [
       {
-        value: "prepaid",
-        label: "Prepaid",
+        value: "monthly",
+        label: "Monthly",
       },
       {
-        value: "postpaid",
-        label: "Postpaid",
+        value: "annual",
+        label: "Annual",
       },
     ],
   },
   {
-    key: "plan",
-    label: "Plan",
-    type: "select",
-    options: [
-      {
-        value: "starter",
-        label: "Starter",
-      },
-      {
-        value: "professional",
-        label: "Professional",
-      },
-      {
-        value: "enterprise",
-        label: "Enterprise",
-      },
-    ],
-  },
-  {
-    key: "status",
-    label: "Status",
-    type: "select",
-    options: [
-      {
-        value: "active",
-        label: "Active",
-      },
-      {
-        value: "suspended",
-        label: "Suspended",
-      },
-      {
-        value: "terminated",
-        label: "Terminated",
-      },
-      {
-        value: "inactive",
-        label: "Inactive",
-      },
-    ],
-  },
-  {
-    key: "lastActive",
-    label: "Last Active",
+    key: "dateAdded",
+    label: "Date Added",
     type: "date",
   },
 ];
@@ -184,9 +142,9 @@ function StatusBadge({ status: rawStatus }: { status: string }) {
   );
 }
 
-const BILLING_MODEL_LABEL = {
-  prepaid: "Prepaid",
-  postpaid: "Postpaid",
+const BILLING_CYCLE_LABEL = {
+  monthly: "Monthly",
+  annual: "Annual",
 } as const;
 
 /** Fleetflow's PlatformTenants (Tenants → All Tenants / Onboarding). */
@@ -199,13 +157,13 @@ export default function TenantsPage() {
   const {
     access, tenants: scopedTenants,
   } = useBackOfficeTenants();
-  const assignments = useSupportPartnerStore(s => s.assignments);
   const [
     partnerTarget,
     setPartnerTarget,
   ] = useState<SystemTenant | null>(null);
   const activeTab = access.canReviewApplications && searchParams.get("tab") === "kyc-review" ? "kyc-review" : "all-tenants";
   const updateTenantStatusMutation = useUpdateTenantStatus();
+  const { withoutHiddenTypes } = useAccountTypes();
 
   const [
     searchQuery,
@@ -223,7 +181,11 @@ export default function TenantsPage() {
   // The list endpoint returns every tenant, so search, filters and sorting run
   // client-side over it, as the reference does.
   const tenantsQuery = useQuery(getSystemTenantsQueryOptions());
-  const summaryQuery = useQuery(getSystemTenantsSummaryQueryOptions());
+  // The summary counts every tenant, so a persona counts its own list instead.
+  const summaryQuery = useQuery({
+    ...getSystemTenantsSummaryQueryOptions(),
+    enabled: !access.restricted,
+  });
   // Month-on-month growth for the Total Tenants card: cumulative count at the
   // end of this month vs last.
   const growthQuery = useQuery(getSystemTenantGrowthQueryOptions(2));
@@ -248,7 +210,21 @@ export default function TenantsPage() {
     ],
   );
   const isLoadingDbTenants = tenantsQuery.isLoading;
-  const refetchDbTenants = tenantsQuery.refetch;
+  const refetchTenantsList = tenantsQuery.refetch;
+  const refetchSummary = summaryQuery.refetch;
+  const refetchGrowth = growthQuery.refetch;
+  const refetchDbTenants = useCallback(
+    () => {
+      void refetchSummary();
+      void refetchGrowth();
+      return refetchTenantsList();
+    },
+    [
+      refetchTenantsList,
+      refetchSummary,
+      refetchGrowth,
+    ],
+  );
 
   const [
     selectedDbTenant,
@@ -306,23 +282,17 @@ export default function TenantsPage() {
         const orgTypeF = advancedFilters.orgType;
         const matchesOrgType = !orgTypeF?.enabled || !orgTypeF.value || tenantOrgTypes(tenant).includes(orgTypeF.value);
 
-        const planF = advancedFilters.plan;
-        const matchesPlan = !planF?.enabled || !planF.value || tenant.plan === planF.value;
+        const cycleF = advancedFilters.billingCycle;
+        const matchesCycle = !cycleF?.enabled || !cycleF.value || tenant.billingCycle === cycleF.value;
 
-        const billingF = advancedFilters.billingModel;
-        const matchesBilling = !billingF?.enabled || !billingF.value || getBillingModel(tenant) === billingF.value;
-
-        const statusF = advancedFilters.status;
-        const matchesAdvStatus = !statusF?.enabled || !statusF.value || normalizeStatus(tenant.status) === statusF.value;
-
-        const lastF = advancedFilters.lastActive;
-        const matchesLast = !lastF?.enabled || inDateWindow(
-          tenant.lastActiveAt,
-          lastF.from,
-          lastF.to,
+        const addedF = advancedFilters.dateAdded;
+        const matchesAdded = !addedF?.enabled || inDateWindow(
+          tenant.createdAt,
+          addedF.from,
+          addedF.to,
         );
 
-        return matchesSearch && matchesStatus && matchesOrgType && matchesPlan && matchesBilling && matchesAdvStatus && matchesLast;
+        return matchesSearch && matchesStatus && matchesOrgType && matchesCycle && matchesAdded;
       });
 
       return filtered;
@@ -342,7 +312,14 @@ export default function TenantsPage() {
   const activeTenants = access.restricted ? countStatus("active") : summaryPayload?.activeTenants ?? "-";
   const suspendedTenants = access.restricted ? countStatus("suspended") : summaryPayload?.suspendedTenants ?? "-";
   const terminatedTenants = access.restricted ? countStatus("terminated") : summaryPayload?.terminatedTenants ?? "-";
-  const inactiveTenants = access.restricted ? countStatus("inactive") : summaryPayload?.inactiveTenants ?? "-";
+  // The table folds pending and any other non-lifecycle status into Inactive, so the tile does too.
+  const inactiveTenants = access.restricted
+    ? countStatus("inactive")
+    : summaryPayload
+      ? summaryPayload.totalTenants - summaryPayload.activeTenants - summaryPayload.suspendedTenants - summaryPayload.terminatedTenants
+      : "-";
+
+  const statsLoading = access.restricted ? tenantsQuery.isPending : summaryQuery.isPending;
 
   const handleReinstate = async (tenant: SystemTenant) => {
     try {
@@ -398,14 +375,13 @@ export default function TenantsPage() {
       },
     },
     {
-      id: "billingModel",
-      header: "Billing Model",
-      accessorFn: t => getBillingModel(t) ?? "",
+      id: "billingCycle",
+      header: "Billing Cycle",
+      accessorFn: t => t.billingCycle ?? "",
       cell: ({ row: { original: tenant } }) => {
-        const model = getBillingModel(tenant);
-        return model
-          ? <p className="text-sm font-medium">{BILLING_MODEL_LABEL[model]}</p>
-          : <span className="text-muted-foreground">-</span>; // ponytail: no billing cycle (Annual/Monthly) on the tenant API yet
+        if (!tenant.billingCycle)
+          return <span className="text-muted-foreground">-</span>;
+        return <p className="text-sm font-medium">{BILLING_CYCLE_LABEL[tenant.billingCycle]}</p>;
       },
     },
     {
@@ -495,7 +471,7 @@ export default function TenantsPage() {
                 {access.canAssignPartners && normalizeStatus(tenant.status) !== "suspended" && tenantTypeOf(tenant) !== "OWNER_OPERATOR" && (
                   <DropdownMenuItem onClick={() => setPartnerTarget(tenant)}>
                     <Users className="h-4 w-4 mr-2" />
-                    {assignments[tenant.id] ? "Change support partner" : "Assign support partner"}
+                    {tenant.supportPartner ? "Change support partner" : "Assign support partner"}
                   </DropdownMenuItem>
                 )}
                 {access.canManageAccounts && (normalizeStatus(tenant.status) === "suspended"
@@ -577,34 +553,34 @@ export default function TenantsPage() {
               icon={Building2}
               change={tenantGrowthPercent}
               changeLabel="this month"
-              loading={summaryQuery.isPending}
+              loading={statsLoading}
             />
             <KpiTile
               label="Active Tenants"
               value={activeTenants}
               icon={CheckCircle}
               tone="success"
-              loading={summaryQuery.isPending}
+              loading={statsLoading}
             />
             <KpiTile
               label="Suspended Tenants"
               value={suspendedTenants}
               icon={Ban}
               tone="warning"
-              loading={summaryQuery.isPending}
+              loading={statsLoading}
             />
             <KpiTile
               label="Terminated Tenants"
               value={terminatedTenants}
               icon={AlertTriangle}
               tone="warning"
-              loading={summaryQuery.isPending}
+              loading={statsLoading}
             />
             <KpiTile
               label="Inactive Tenants"
               value={inactiveTenants}
               icon={Clock}
-              loading={summaryQuery.isPending}
+              loading={statsLoading}
             />
           </div>
           <div className="rounded-2xl surface-sleek text-card-foreground">
@@ -689,7 +665,7 @@ export default function TenantsPage() {
                 </Select>
                 <PlatformFilterPopover
                   entity="tenants"
-                  fields={tenantFilterFields}
+                  fields={withoutHiddenTypes(tenantFilterFields)}
                   value={advancedFilters}
                   onApply={setAdvancedFilters}
                   onReset={() => setAdvancedFilters(buildEmptyDraft(tenantFilterFields))}

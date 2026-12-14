@@ -140,6 +140,16 @@ export function formatDayMonthYearTime(value: DateInput, fallback = EMPTY_DATE_L
   return formatWithPattern(value, 'dd MMM yyyy, h:mm a', fallback)
 }
 
+/** Unpadded day, month, year and 24-hour time, e.g. "4 Dec 2026, 14:05". The design app's "Date Created" / "Created" stamp. */
+export function formatDayMonthYear24h(value: DateInput, fallback = EMPTY_DATE_LABEL): string {
+  return formatWithPattern(value, 'd MMM yyyy, HH:mm', fallback)
+}
+
+/** `formatDate` plus a 12-hour time, e.g. "Aug 15, 2026, 1:00 AM". The design app's licence expiry stamp. */
+export function formatDateTime12(value: DateInput, fallback = EMPTY_DATE_LABEL): string {
+  return formatWithPattern(value, 'MMM d, yyyy, h:mm a', fallback)
+}
+
 /** Month and year, e.g. "Mar 2026". For billing periods and monthly groupings. */
 export function formatMonthYear(value: DateInput, fallback = EMPTY_DATE_LABEL): string {
   return formatWithPattern(value, 'MMM yyyy', fallback)
@@ -566,6 +576,26 @@ export function getReportPeriodRange(period: ReportPeriod, now: Date = new Date(
   }
 }
 
+/**
+ * A report period as API bounds: `from` inclusive, `to` exclusive, both ISO.
+ * "Overall" / "All Time" have no `from` and end with today, so the bounds (and any
+ * query key built from them) only change at midnight.
+ */
+export function reportPeriodBounds(period: ReportPeriod, now: Date = new Date()): { from?: string, to: string } {
+  const range = getReportPeriodRange(period, now)
+  const end = range?.end ?? dfEndOfDay(now)
+  return {
+    ...(range ? { from: range.start.toISOString() } : {}),
+    to: new Date(end.getTime() + 1).toISOString(),
+  }
+}
+
+/** The report period as inclusive "YYYY-MM-DD" days for a `from`/`to` query, or `{}` for "Overall" / "All Time". */
+export function reportPeriodDays(period: ReportPeriod, now: Date = new Date()): { from?: string, to?: string } {
+  const range = getReportPeriodRange(period, now)
+  return range ? { from: toDateParam(range.start), to: toDateParam(range.end) } : {}
+}
+
 /** Whether `value` falls inside the report period. Always true for "Overall"; false for a bad date. */
 export function isInReportPeriod(value: DateInput, period: ReportPeriod): boolean {
   const range = getReportPeriodRange(period)
@@ -592,6 +622,19 @@ export const DEFAULT_TIMEZONE: Timezone = 'WAT'
 const IANA_TIMEZONES: Record<Timezone, string> = {
   WAT: 'Africa/Lagos',
   UTC: 'UTC',
+}
+
+/**
+ * The browser's own IANA zone, e.g. "Africa/Lagos". Send it with a server export
+ * (`timezone` param) so the file's dates read in the viewer's local time.
+ */
+export function browserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || IANA_TIMEZONES[DEFAULT_TIMEZONE]
+  }
+  catch {
+    return IANA_TIMEZONES[DEFAULT_TIMEZONE]
+  }
 }
 
 /**
@@ -708,6 +751,42 @@ export function formatDayMonthYearTimeInTimezone(
   const date = toDate(value)
   if (!date) return fallback
   return formatScheduleInTimezone(date, timezone).replace(' · ', ', ')
+}
+
+/**
+ * A date-fns pattern rendered at the wall-clock time of a timezone, e.g.
+ * `formatPatternInTimezone(ts, 'dd/MM/yyyy HH:mm', 'Africa/Lagos')`. For screens that
+ * follow an admin-configured date/time format rather than a fixed design pattern.
+ */
+export function formatPatternInTimezone(
+  value: DateInput,
+  pattern: string,
+  timezone: Timezone | string = DEFAULT_TIMEZONE,
+  fallback = EMPTY_DATE_LABEL,
+): string {
+  const date = toDate(value)
+  if (!date) return fallback
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: toIanaTimezone(timezone),
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).formatToParts(date).map(part => [part.type, part.value]),
+  )
+  const wallClock = new Date(
+    Number(parts.year),
+    Number(parts.month) - 1,
+    Number(parts.day),
+    Number(parts.hour),
+    Number(parts.minute),
+    Number(parts.second),
+  )
+  return format(wallClock, pattern)
 }
 
 /** "Now" rendered in a timezone — for clocks and "as of" captions. */

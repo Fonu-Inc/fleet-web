@@ -14,6 +14,7 @@ import {
   CreditCard,
   Smartphone,
 } from "lucide-react";
+import { useMemo } from "react";
 import {
   Card,
   CardContent,
@@ -21,12 +22,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/shadcn/card";
-import { filterByPeriod } from "@/features/dashboard/utils/dashboardPeriod";
+import { periodRange } from "@/features/dashboard/utils/dashboardPeriod";
 import { WidgetBody } from "./WidgetBody";
 
 const ACTIVITY_LOG_LIMIT = 5;
-// The log takes no date params, so a period filters a wider recent window client-side.
-const PERIOD_WINDOW_LIMIT = 100;
 
 type ActivityType = "tenant_created" | "device_provisioned" | "sim_activated" | "alert" | "payment" | "other";
 
@@ -47,28 +46,37 @@ function activityType(activity: ActivityLog): ActivityType {
 }
 
 export function RecentActivityCard({ period }: { period: DashboardPeriod }) {
+  const range = useMemo(
+    () => {
+      const bounds = periodRange(period);
+      return bounds?.start && bounds.end
+        ? {
+            from: bounds.start.toISOString(),
+            to: bounds.end.toISOString(),
+          }
+        : {};
+    },
+    [period],
+  );
   const {
     data,
     isLoading,
     isError,
     refetch,
   } = useQuery(
-    getSystemActivityLogQueryOptions({ params: { limit: period === "overall" ? ACTIVITY_LOG_LIMIT : PERIOD_WINDOW_LIMIT } }),
+    getSystemActivityLogQueryOptions({
+      params: {
+        limit: ACTIVITY_LOG_LIMIT,
+        ...range,
+      },
+    }),
   );
   const tenants = useQuery(getSystemTenantsQueryOptions());
   const tenantNames = new Map((tenants.data?.data.tenants ?? []).map(t => [
     t.id,
     t.name,
   ]));
-  const activities = filterByPeriod(
-    data?.data ?? [],
-    period,
-    undefined,
-    a => a.occurredAt,
-  ).slice(
-    0,
-    ACTIVITY_LOG_LIMIT,
-  );
+  const activities = data?.data ?? [];
 
   return (
     <Card>
@@ -77,7 +85,7 @@ export function RecentActivityCard({ period }: { period: DashboardPeriod }) {
           <Clock className="h-5 w-5 text-primary" />
           Recent Platform Activity
         </CardTitle>
-        <CardDescription>Latest events across tenants: onboarding, devices, SIMs, alerts and payments</CardDescription>
+        <CardDescription>Latest events across tenants, onboarding, devices, SIMs, alerts and payments</CardDescription>
       </CardHeader>
       <CardContent>
         <WidgetBody

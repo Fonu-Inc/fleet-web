@@ -1,5 +1,8 @@
 import type { TwoFactorDialogMode } from "@/features/settings/components/ui/TwoFactorDialog";
-import { useTwoFactor } from "@truckmoov/api/auth";
+import { useQuery } from "@tanstack/react-query";
+import {
+  getOrganizationSettingsQueryOptions, useTwoFactor, useUpdateOrganizationSettings,
+} from "@truckmoov/api/auth";
 import { Shield } from "lucide-react";
 import {
   useCallback, useState,
@@ -14,7 +17,22 @@ import {
   SelectValue,
 } from "@/components/shadcn/select";
 import { Switch } from "@/components/shadcn/switch";
+import { ChangePasswordDialog } from "@/features/settings/components/ui/ChangePasswordDialog";
 import { TwoFactorDialog } from "@/features/settings/components/ui/TwoFactorDialog";
+
+const SESSION_TIMEOUT_OPTIONS = [
+  15,
+  30,
+  60,
+  120,
+  240,
+  480,
+];
+const FOLLOW_PLATFORM = "platform";
+
+function minutesLabel(minutes: number): string {
+  return minutes < 60 ? `${minutes} minutes` : `${minutes / 60} hour${minutes === 60 ? "" : "s"}`;
+}
 
 /**
  * The Organization tab's "Account & Security" card. Two-factor reads the real
@@ -34,6 +52,26 @@ export function OrganizationAccountSecurityCard() {
     () => setDialogMode(null),
     [],
   );
+  const [
+    passwordOpen,
+    setPasswordOpen,
+  ] = useState(false);
+  const settingsQuery = useQuery(getOrganizationSettingsQueryOptions());
+  const updateSettings = useUpdateOrganizationSettings();
+  const security = settingsQuery.data?.data.security;
+  const platformMinutes = security?.platformSessionTimeoutMinutes ?? null;
+  const timeoutOptions = SESSION_TIMEOUT_OPTIONS.filter(m => platformMinutes === null || m <= platformMinutes);
+  const timeoutValue = security?.sessionTimeoutMinutes ? String(security.sessionTimeoutMinutes) : FOLLOW_PLATFORM;
+
+  const handleTimeoutChange = (value: string) => {
+    updateSettings.mutate(
+      { data: { security: { sessionTimeoutMinutes: value === FOLLOW_PLATFORM ? null : Number(value) } } },
+      {
+        onSuccess: () => toast.success("Session timeout saved."),
+        onError: error => toast.error(error.message),
+      },
+    );
+  };
 
   return (
     <div className="rounded-2xl surface-sleek text-card-foreground bg-card/50 border-border/50">
@@ -63,23 +101,32 @@ export function OrganizationAccountSecurityCard() {
         <div className="flex flex-col justify-between gap-3 rounded-xl border p-4 sm:flex-row sm:items-center">
           <div>
             <p className="text-sm font-medium">Portal Session Timeout</p>
-            <p className="text-xs text-muted-foreground">Automatically sign out after a period of inactivity.</p>
+            <p className="text-xs text-muted-foreground">Automatically sign out everyone in your organisation after a period of inactivity.</p>
           </div>
           <div className="shrink-0">
-            {/* No endpoint stores a session timeout yet, so the control shows "-" and is locked. */}
-            <Select disabled>
+            <Select
+              value={settingsQuery.data ? timeoutValue : undefined}
+              disabled={!settingsQuery.data || updateSettings.isPending}
+              onValueChange={handleTimeoutChange}
+            >
               <SelectTrigger
                 aria-label="Portal Session Timeout"
-                className="h-10 rounded-xl px-3.5 w-[150px]"
+                className="h-10 rounded-xl px-3.5 w-[200px]"
               >
                 <SelectValue placeholder="-" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="15">15 minutes</SelectItem>
-                <SelectItem value="30">30 minutes</SelectItem>
-                <SelectItem value="60">1 hour</SelectItem>
-                <SelectItem value="240">4 hours</SelectItem>
-                <SelectItem value="480">8 hours</SelectItem>
+                <SelectItem value={FOLLOW_PLATFORM}>
+                  {platformMinutes ? `Platform default (${minutesLabel(platformMinutes)})` : "Platform default (none)"}
+                </SelectItem>
+                {timeoutOptions.map(minutes => (
+                  <SelectItem
+                    key={minutes}
+                    value={String(minutes)}
+                  >
+                    {minutesLabel(minutes)}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -93,7 +140,7 @@ export function OrganizationAccountSecurityCard() {
             <Button
               type="button"
               variant="outline"
-              onClick={() => toast.info("Changing your password is not available yet.")}
+              onClick={() => setPasswordOpen(true)}
             >
               Change Password
             </Button>
@@ -103,6 +150,10 @@ export function OrganizationAccountSecurityCard() {
       <TwoFactorDialog
         mode={dialogMode}
         onClose={closeDialog}
+      />
+      <ChangePasswordDialog
+        open={passwordOpen}
+        onClose={() => setPasswordOpen(false)}
       />
     </div>
   );

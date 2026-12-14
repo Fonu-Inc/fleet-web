@@ -4,6 +4,7 @@ import type {
   InstallerKycIdType, InstallerKycInput,
 } from "@truckmoov/api/auth/installer-kyc";
 import type { VerificationDraft } from "@/shared/stores/onboardingStore";
+import { ID_TYPE_LABELS } from "@/shared/utils/kyc";
 
 /** The design app's working days, in week order. */
 export const WORKING_DAYS = [
@@ -39,12 +40,13 @@ const CAPABILITY_KEYS: Record<string, InstallerCapability> = {
 export const INSTALLER_CAPABILITIES = Object.keys(CAPABILITY_KEYS);
 
 /** The design's identification labels and the API's `idType` values. */
-const ID_TYPE_KEYS: Record<string, InstallerKycIdType> = {
-  "National Identification Number (NIN)": "nin",
-  "Driver's Licence": "drivers_licence",
-  "International Passport": "international_passport",
-  "Voter's Card": "voters_card",
-};
+const ID_TYPE_KEYS = Object.fromEntries(Object.entries(ID_TYPE_LABELS).map(([
+  key,
+  label,
+]) => [
+  label,
+  key as InstallerKycIdType,
+]));
 export const ID_TYPES = Object.keys(ID_TYPE_KEYS);
 
 const labelOf = (keys: Record<string, string>, value: unknown) => Object.keys(keys).find(label => keys[label] === value);

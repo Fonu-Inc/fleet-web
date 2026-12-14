@@ -22,9 +22,11 @@ when there is no eligible same-manufacturer option. Only paid model/quantity
 lines are carried into the installation step. The unfilled quantity remains
 against the original model in the existing waitlist.
 
-Tenant device requests expose payable batches under My Device Requests. The
-customer email opens the same offer after sign-in. Admin does not receive the
-customer checkout URL. After payment and stock assignment, the tenant confirms
-an available pickup appointment and chooses one vehicle per paid device. Each
-paid batch gets its own Installer Jobs entry. No payment or appointment is
-created for a waitlisted remainder.
+The design app (10 Dec 2026) dropped the payment step from My Device Requests:
+devices are covered by the subscription. The tenant tracker therefore shows no
+"Review and pay" links; the customer email still opens the stock offer after
+sign-in while the backend keeps its payment gate. Admin does not receive the
+customer checkout URL. Once a batch is bookable, the request's details dialog
+shows "Schedule Your Installation": the tenant picks an available slot at the
+pickup point and one vehicle per device. Each batch gets its own Installer Jobs
+entry. No appointment is created for a waitlisted remainder.

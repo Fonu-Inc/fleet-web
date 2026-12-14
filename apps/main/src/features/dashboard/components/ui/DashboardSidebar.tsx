@@ -6,16 +6,17 @@ import {
   canSeeOrgCard, getInstallationStatusQueryOptions, getOrganizationSettingsQueryOptions,
 } from "@truckmoov/api/auth";
 import mtnLogoDark from "@truckmoov/reusables/assets/mtn-logo-dark.svg";
+import { FleetProMark } from "@truckmoov/reusables/components/app/FleetProMark";
 import {
   Avatar, AvatarFallback, AvatarImage,
 } from "@truckmoov/reusables/components/shadcn/avatar";
+import { useFeatures } from "@truckmoov/reusables/hooks/useFeatures";
 import {
   Building2,
   ChevronDown,
   LogOut,
   Rocket,
   Ticket,
-  Truck,
 } from "lucide-react";
 import {
   memo, useEffect, useMemo, useState,
@@ -49,11 +50,12 @@ import {
   isNavGroup,
 } from "@/features/dashboard/utils/sidebarNav";
 import {
-  GET_STARTED_PATH, GET_STARTED_ROLES, isInstallationPending,
+  GET_STARTED_PATH, GET_STARTED_ROLES, INSTALLATION_PENDING_HINT, isInstallationPending,
 } from "@/features/get-started/utils/installationProgress";
 import { useSupportAccess } from "@/features/help/hooks/useSupportAccess";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
+import { featureKeysFor } from "@/shared/lib/featureRoutes";
 
 /**
  * Row classes are module constants, not per-render `cn()` calls — a sidebar is
@@ -72,6 +74,19 @@ const ROW_IDLE = "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-
 const ROW_GROUP = "w-full text-left";
 const ICON = "h-[18px] w-[18px] shrink-0";
 const FOOTER_ROW = "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors";
+// Icon-only rows sit on the rail's centre line, under the logo. Nav rows carry a
+// 2px left rail, so 2px on the right keeps their icons on the same line.
+const ROW_COLLAPSED = "justify-center pl-0 pr-0.5";
+const FOOTER_ROW_COLLAPSED = "justify-center px-0";
+
+const NAV_PLACEHOLDER_ROWS = [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+];
 
 /** Stable empty array for the pre-auth render, so `navItems` never changes identity. */
 const NO_ENTRIES: SidebarEntry[] = [];
@@ -112,11 +127,13 @@ function NavRowBase({
         ? cn(
             ROW,
             nested && ROW_NESTED,
+            collapsed && ROW_COLLAPSED,
             ROW_IDLE,
           )
         : ({ isActive }) => cn(
             ROW,
             nested && ROW_NESTED,
+            collapsed && ROW_COLLAPSED,
             isActive ? ROW_ACTIVE : ROW_IDLE,
           )}
     >
@@ -141,6 +158,38 @@ function NavRowBase({
 }
 
 const NavRow = memo(NavRowBase);
+
+/** A row shown but closed while setup is in progress, with the reason on hover or focus. */
+function LockedRow({
+  entry, collapsed,
+}: {
+  entry: SidebarEntry;
+  collapsed: boolean;
+}) {
+  const Icon = entry.icon;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <div
+          role="link"
+          aria-disabled="true"
+          tabIndex={0}
+          className={cn(
+            ROW,
+            collapsed && ROW_COLLAPSED,
+            "cursor-not-allowed text-sidebar-foreground/40",
+          )}
+        >
+          <Icon className={ICON} />
+          {!collapsed && <span className="flex-1 truncate">{entry.label}</span>}
+        </div>
+      </TooltipTrigger>
+      <TooltipContent side="right">
+        {collapsed ? `${entry.label}: ${INSTALLATION_PENDING_HINT}` : INSTALLATION_PENDING_HINT}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 /**
  * A collapsible group. The only part of the sidebar that reads the location,
@@ -200,6 +249,7 @@ function NavGroupBase({
             to={group.items[0]?.href ?? "#"}
             className={cn(
               ROW,
+              ROW_COLLAPSED,
               childActive ? ROW_ACTIVE : ROW_IDLE,
             )}
           >
@@ -267,6 +317,9 @@ function DashboardSidebarBase() {
   const logout = useAuthStore(s => s.logout);
   const supportAccess = useSupportAccess();
   const billingAccess = useBillingAccess();
+  const {
+    features, isEnabled,
+  } = useFeatures();
   const collapsed = useSidebarStore(s => s.collapsed);
   const mobileOpen = useSidebarStore(s => s.mobileOpen);
   const closeMobile = useSidebarStore(s => s.closeMobile);
@@ -296,20 +349,40 @@ function DashboardSidebarBase() {
           "/subscription",
         )
       : getEntriesForRole(role);
-  const { data: installation } = useQuery({
+  const {
+    data: installation, isLoading: installationLoading,
+  } = useQuery({
     ...getInstallationStatusQueryOptions(),
     enabled: Boolean(role && GET_STARTED_ROLES.includes(role)),
     staleTime: 60 * 1000,
   });
   const showGetStarted = isInstallationPending(installation?.data);
+  // Until flags, setup status and billing access are known, a partial list would flash first.
+  const navReady = !!features && !installationLoading && !billingAccess.isLoading;
   const navItems = useMemo(
-    () => (showGetStarted ? [
-      GET_STARTED_ENTRY,
-      ...baseItems,
-    ] : baseItems),
+    () => {
+      const on = (href: string) => featureKeysFor(href).every(isEnabled);
+      const visible = baseItems.flatMap((entry): SidebarEntry[] => {
+        if (!isNavGroup(entry))
+          return on(entry.href) ? [entry] : [];
+        const items = entry.items.filter(i => on(i.href));
+        if (!items.length)
+          return [];
+        return items.length === entry.items.length ? [entry] : [
+          {
+            ...entry, items,
+          },
+        ];
+      });
+      return showGetStarted ? [
+        GET_STARTED_ENTRY,
+        ...visible,
+      ] : visible;
+    },
     [
       showGetStarted,
       baseItems,
+      isEnabled,
     ],
   );
 
@@ -372,17 +445,18 @@ function DashboardSidebarBase() {
     return (
       <>
         {/* Logo Header */}
-        <div className="flex min-h-16 items-center border-b border-sidebar-border px-4 py-3">
+        <div className={cn(
+          "flex min-h-16 items-center border-b border-sidebar-border py-3",
+          collapsed ? "justify-center" : "px-4",
+        )}
+        >
           <div className="flex items-center gap-3 min-w-0">
-            <Avatar className="h-10 w-10 rounded-lg">
-              <AvatarFallback className="bg-primary shadow-mtn rounded-lg">
-                <Truck className="h-5 w-5 text-primary-foreground" />
-              </AvatarFallback>
-            </Avatar>
+            <FleetProMark className="h-10 w-10" />
             {!collapsed && (
               <div className="flex flex-col min-w-0">
                 <span className="text-base font-bold text-sidebar-foreground truncate leading-tight">
-                  FleetPro
+                  Fleet
+                  <span className="text-primary">Pro</span>
                 </span>
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <span className="text-[9px] font-medium uppercase tracking-wider text-sidebar-foreground/50">
@@ -452,28 +526,45 @@ function DashboardSidebarBase() {
         )}
 
         {/* Navigation */}
-        <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
-          {navItems.map(entry => (isNavGroup(entry)
+        <nav
+          className="flex-1 space-y-0.5 overflow-y-auto p-3"
+          aria-busy={!navReady}
+        >
+          {!navReady && NAV_PLACEHOLDER_ROWS.map(row => (
+            <div
+              key={row}
+              className="mx-1 my-2 h-7 animate-pulse rounded-lg bg-muted/40"
+            />
+          ))}
+          {navReady && navItems.map(entry => (showGetStarted && entry !== GET_STARTED_ENTRY
             ? (
-                <NavGroup
+                <LockedRow
                   key={entry.label}
-                  group={entry}
+                  entry={entry}
                   collapsed={collapsed}
                 />
               )
-            : (
-                <NavRow
-                  key={entry.href}
-                  item={entry}
-                  collapsed={collapsed}
-                />
-              )))}
+            : isNavGroup(entry)
+              ? (
+                  <NavGroup
+                    key={entry.label}
+                    group={entry}
+                    collapsed={collapsed}
+                  />
+                )
+              : (
+                  <NavRow
+                    key={entry.href}
+                    item={entry}
+                    collapsed={collapsed}
+                  />
+                )))}
         </nav>
 
         {/* Footer Section (user moved to top bar) */}
         <div className="border-t border-sidebar-border p-3">
           <div className="space-y-0.5">
-            {supportAccess.canView && (
+            {supportAccess.canView && isEnabled("support") && (
               <FooterRow
                 collapsed={collapsed}
                 label="Ticketing & Support"
@@ -482,6 +573,7 @@ function DashboardSidebarBase() {
                   to="/help"
                   className={({ isActive }) => cn(
                     FOOTER_ROW,
+                    collapsed && FOOTER_ROW_COLLAPSED,
                     isActive ? ROW_ACTIVE : ROW_IDLE,
                   )}
                 >
@@ -498,6 +590,7 @@ function DashboardSidebarBase() {
                 onClick={logout}
                 className={cn(
                   FOOTER_ROW,
+                  collapsed && FOOTER_ROW_COLLAPSED,
                   "text-destructive/80 hover:bg-destructive/10 hover:text-destructive",
                 )}
               >
@@ -530,7 +623,8 @@ function FooterRow({
 
   return (
     <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      {/* The span keeps a NavLink's className function out of the Slot's merge, as in NavRow. */}
+      <TooltipTrigger asChild><span className="block">{children}</span></TooltipTrigger>
       <TooltipContent side="right">{label}</TooltipContent>
     </Tooltip>
   );

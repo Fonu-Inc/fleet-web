@@ -1,3 +1,4 @@
+import { Feature } from "@truckmoov/reusables/components/feature/Feature";
 import {
   Keyboard, PanelLeftClose, PanelLeftOpen, Search, X,
 } from "lucide-react";
@@ -24,12 +25,9 @@ import { UserProfileDropdown } from "./UserProfileDropdown";
 type DashboardHeaderProps = {
   /** The page's name, resolved from `sidebarNav.ts` by DashboardLayout. */
   title: string;
-  onRefresh?: () => void;
 };
 
-export function DashboardHeader({
-  title, onRefresh,
-}: DashboardHeaderProps) {
+export function DashboardHeader({ title }: DashboardHeaderProps) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [
     searchValue,
@@ -66,7 +64,6 @@ export function DashboardHeader({
         50,
       );
     },
-    onRefresh,
   });
 
   useEffect(
@@ -186,7 +183,7 @@ export function DashboardHeader({
           </Button>
         </ShortcutTooltip>
 
-        <NotificationCenter />
+        <Feature name="alerts"><NotificationCenter /></Feature>
 
         <UserProfileDropdown />
       </div>

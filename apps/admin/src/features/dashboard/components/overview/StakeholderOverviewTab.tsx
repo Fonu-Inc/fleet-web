@@ -1,9 +1,10 @@
 import type { SystemTenant } from "@truckmoov/api/auth";
-import type { ChartDateRange } from "@/components/shadcn/chart-date-filter";
+import type { DashboardPeriod } from "@/features/dashboard/utils/dashboardPeriod";
 import { useQuery } from "@tanstack/react-query";
 import { getSystemTenantsQueryOptions } from "@truckmoov/api/auth";
 import {
   Building2,
+  CircleHelp,
   Cpu,
   Loader2,
   Network,
@@ -11,7 +12,6 @@ import {
   Truck,
   Users,
 } from "lucide-react";
-import { useState } from "react";
 import {
   Cell,
   Pie,
@@ -27,7 +27,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/shadcn/card";
-import { ChartDateFilter } from "@/components/shadcn/chart-date-filter";
+import { filterByPeriod } from "@/features/dashboard/utils/dashboardPeriod";
 import { WidgetBody } from "./WidgetBody";
 
 const ORG_TYPE_ICONS: Record<string, typeof Building2> = {
@@ -35,6 +35,7 @@ const ORG_TYPE_ICONS: Record<string, typeof Building2> = {
   FLEET_PROVIDER: Truck,
   AGGREGATOR: Network,
   OWNER_OPERATOR: Sparkles,
+  UNCLASSIFIED: CircleHelp,
 };
 
 const ORG_TYPE_COLORS: Record<string, string> = {
@@ -42,6 +43,7 @@ const ORG_TYPE_COLORS: Record<string, string> = {
   FLEET_PROVIDER: "hsl(var(--success))",
   AGGREGATOR: "hsl(var(--warning))",
   OWNER_OPERATOR: "hsl(var(--info, var(--primary)))",
+  UNCLASSIFIED: "hsl(var(--muted-foreground))",
 };
 
 const ORG_TYPE_BG: Record<string, string> = {
@@ -49,11 +51,13 @@ const ORG_TYPE_BG: Record<string, string> = {
   FLEET_PROVIDER: "bg-success/10 text-success",
   AGGREGATOR: "bg-warning/10 text-warning",
   OWNER_OPERATOR: "bg-accent/10 text-accent-foreground",
+  UNCLASSIFIED: "bg-muted text-muted-foreground",
 };
 
 const ORG_TYPE_LABELS: Record<string, string> = {
   ENTERPRISE: "Enterprise",
   OWNER_OPERATOR: "Owner-Operator",
+  UNCLASSIFIED: "Unclassified",
 };
 
 const VISIBLE_ORG_TYPES = [
@@ -62,7 +66,7 @@ const VISIBLE_ORG_TYPES = [
 ];
 
 /** Fleetflow's tenant-type rule: owner-operator wins, else any fleet org type is Enterprise. */
-function tenantType(tenant: SystemTenant): string | null {
+function tenantType(tenant: SystemTenant): string {
   const types = (tenant.organizationTypes ?? (tenant.organizationType ? [tenant.organizationType] : []))
     .map(t => t.toUpperCase());
   if (types.includes("OWNER_OPERATOR"))
@@ -74,39 +78,41 @@ function tenantType(tenant: SystemTenant): string | null {
   ].includes(t))) {
     return "ENTERPRISE";
   }
-  return null;
+  return "UNCLASSIFIED";
 }
 
-/** Fleetflow's StakeholderOverviewTab, built from the live tenant list instead of its organisations table. */
-export function StakeholderOverviewTab() {
+/**
+ * Fleetflow's StakeholderOverviewTab, built from the live tenant list. Under a
+ * dated report period it covers tenants onboarded in that period.
+ */
+export function StakeholderOverviewTab({ period }: { period: DashboardPeriod }) {
   const {
     data,
     isLoading,
     isError,
     refetch,
   } = useQuery(getSystemTenantsQueryOptions());
-  const [
-    distributionRange,
-    setDistributionRange,
-  ] = useState<ChartDateRange>("30d");
 
-  const orgDetails = (data?.data.tenants ?? []).flatMap((tenant) => {
-    const organizationType = tenantType(tenant);
-    return organizationType
-      ? [
-          {
-            id: tenant.id,
-            name: tenant.name,
-            organizationType,
-            status: tenant.status.toUpperCase(),
-            vehicleCount: tenant.vehicleCount,
-            driverCount: tenant.driverCount,
-            deviceCount: tenant.deviceCount,
-          },
-        ]
-      : [];
-  });
-  const typeSummaries = VISIBLE_ORG_TYPES.map((type) => {
+  const orgDetails = filterByPeriod(
+    data?.data.tenants ?? [],
+    period,
+    undefined,
+    t => t.createdAt,
+  ).map(tenant => ({
+    id: tenant.id,
+    name: tenant.name,
+    organizationType: tenantType(tenant),
+    status: tenant.status.toUpperCase(),
+    vehicleCount: tenant.vehicleCount,
+    driverCount: tenant.driverCount,
+    deviceCount: tenant.deviceCount,
+  }));
+  const hasUnclassified = orgDetails.some(o => o.organizationType === "UNCLASSIFIED");
+  const summaryTypes = hasUnclassified ? [
+    ...VISIBLE_ORG_TYPES,
+    "UNCLASSIFIED",
+  ] : VISIBLE_ORG_TYPES;
+  const allSummaries = summaryTypes.map((type) => {
     const ofType = orgDetails.filter(o => o.organizationType === type);
     return {
       type,
@@ -127,10 +133,9 @@ export function StakeholderOverviewTab() {
       ),
     };
   });
-  const totalOrgs = typeSummaries.reduce(
-    (sum, t) => sum + t.count,
-    0,
-  );
+  // The two type cards stay fixed; Unclassified shows in the distribution and assets lists.
+  const typeSummaries = allSummaries.filter(t => VISIBLE_ORG_TYPES.includes(t.type));
+  const totalOrgs = orgDetails.length;
 
   if (isLoading) {
     return (
@@ -152,7 +157,7 @@ export function StakeholderOverviewTab() {
     );
   }
 
-  const pieData = typeSummaries
+  const pieData = allSummaries
     .filter(t => t.count > 0)
     .map(t => ({
       name: t.label,
@@ -208,20 +213,18 @@ export function StakeholderOverviewTab() {
                   Tenant Distribution
                 </CardTitle>
                 <CardDescription>
-                  {`${totalOrgs} total tenants across all stakeholder types`}
+                  {period === "overall"
+                    ? `${totalOrgs} total tenants across all stakeholder types`
+                    : `${totalOrgs} tenants onboarded in the period`}
                 </CardDescription>
               </div>
-              <ChartDateFilter
-                value={distributionRange}
-                onValueChange={setDistributionRange}
-              />
             </div>
           </CardHeader>
           <CardContent>
             {pieData.length === 0
               ? (
                   <p className="text-sm text-muted-foreground text-center py-8">
-                    No organizations registered yet.
+                    {period === "overall" ? "No organizations registered yet." : "No tenants onboarded in this period."}
                   </p>
                 )
               : (
@@ -299,7 +302,7 @@ export function StakeholderOverviewTab() {
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
-              {typeSummaries.map((summary) => {
+              {allSummaries.map((summary) => {
                 const Icon = ORG_TYPE_ICONS[summary.type] || Building2;
                 const hasAssets
                   = summary.vehicleCount + summary.driverCount + summary.deviceCount > 0;

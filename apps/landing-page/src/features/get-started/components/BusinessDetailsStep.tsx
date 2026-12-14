@@ -7,6 +7,11 @@ import {
   Envelope, FileText,
 } from "@phosphor-icons/react/dist/ssr";
 import { CITIES_BY_STATE } from "@truckmoov/api/auth";
+import { townsFor } from "@truckmoov/app-core/address/nigeriaTowns";
+import {
+  indemnityNameMatches,
+  indemnitySignerFor,
+} from "@truckmoov/app-core/apply/companyName";
 import { useState } from "react";
 import { useWatch } from "react-hook-form";
 import { AddressField } from "@/features/get-started/components/AddressField";
@@ -22,10 +27,11 @@ import {
 import { SubDialog } from "@/features/get-started/components/SubDialog";
 import { SubscriptionPlanSection } from "@/features/get-started/components/SubscriptionPlanSection";
 import { TelecomMasterSection } from "@/features/get-started/components/TelecomMasterSection";
+import { TownCombobox } from "@/features/get-started/components/TownCombobox";
 import { useEmailAvailability } from "@/features/get-started/hooks/useEmailAvailability";
 import {
-  companyNameMatches,
   NIGERIAN_STATES,
+  toContactFullName,
 } from "@/features/get-started/schemas/applySchemas";
 import { useApplyDraftStore } from "@/features/get-started/stores/applyDraftStore";
 import {
@@ -48,6 +54,8 @@ import { cn } from "@/shared/utils";
 import { SIGN_IN_URL } from "@/shared/utils/routes";
 
 const FORM_ID = "apply-business-details-form";
+const THIRD_CLASS = "col-span-6 gap-1.5 sm:col-span-2";
+const HALF_CLASS = "col-span-6 gap-1.5 sm:col-span-3";
 
 type TextFieldName = Exclude<keyof BusinessDetailsValues, "identificationType" | "addressVerification">;
 
@@ -125,13 +133,6 @@ export function BusinessDetailsStep({
   }
 
   function handleValid(values: BusinessDetailsValues) {
-    if (!(CITIES_BY_STATE[values.state] ?? []).includes(values.city)) {
-      form.setError(
-        "city",
-        { message: "Select your city." },
-      );
-      return;
-    }
     // A taken company email opens the design's "You already have a Fleet Pro account" dialog.
     if (emailTaken) {
       setExistingAccountOpen(true);
@@ -146,11 +147,22 @@ export function BusinessDetailsStep({
       return;
     }
     // A signature not yet uploaded is checked against the name being saved with it.
-    if (pendingSignature && !companyNameMatches(
+    if (pendingSignature && !indemnityNameMatches(
       pendingSignature.name,
-      values.organizationName,
+      indemnitySignerFor(
+        customerType,
+        {
+          organizationName: values.organizationName,
+          contactFullName: toContactFullName(
+            values,
+            customerType,
+          ),
+        },
+      ),
     )) {
-      setSectionError("The name on your indemnity signature no longer matches your company name. Sign the form again.");
+      setSectionError(isEnterprise
+        ? "The name on your indemnity signature no longer matches your company name. Sign the form again."
+        : "The name on your indemnity signature no longer matches your full name. Sign the form again.");
       return;
     }
     setSectionError(null);
@@ -162,12 +174,13 @@ export function BusinessDetailsStep({
     type?: string;
     wide?: boolean;
     optional?: boolean;
+    className?: string;
   } = {}) => (
     <FormField
       control={form.control}
       name={name}
       render={({ field }) => (
-        <FormItem className={cn(
+        <FormItem className={options.className ?? cn(
           "col-span-2 gap-1.5",
           !options.wide && "sm:col-span-1",
         )}
@@ -198,22 +211,85 @@ export function BusinessDetailsStep({
     control: form.control,
     name: "state",
   });
-  const organizationName = useWatch({
+  const [
+    organizationName,
+    contactName,
+    firstName,
+    middleName,
+    lastName,
+  ] = useWatch({
     control: form.control,
-    name: "organizationName",
+    name: [
+      "organizationName",
+      "contactName",
+      "firstName",
+      "middleName",
+      "lastName",
+    ],
   });
+  const signer = indemnitySignerFor(
+    customerType,
+    {
+      organizationName,
+      contactFullName: toContactFullName(
+        {
+          contactName,
+          firstName,
+          middleName,
+          lastName,
+        },
+        customerType,
+      ),
+    },
+  );
   const businessEmail = useWatch({
     control: form.control,
     name: "businessEmail",
   });
-  const cities = CITIES_BY_STATE[selectedState] ?? [];
+  const selectedLga = useWatch({
+    control: form.control,
+    name: "lga",
+  });
+  const lgas = CITIES_BY_STATE[selectedState] ?? [];
 
-  const selectField = (name: "state" | "city", label: string, options: readonly string[], placeholder: string) => (
+  const townField = (label: string, options: readonly string[], ready: boolean, waitingPlaceholder: string, className = "col-span-2 gap-1.5 sm:col-span-1") => (
+    <FormField
+      control={form.control}
+      name="city"
+      render={({
+        field, fieldState,
+      }) => (
+        <FormItem className={className}>
+          <FormLabel
+            className={LABEL_CLASS}
+            required
+          >
+            {label}
+          </FormLabel>
+          <FormControl>
+            <TownCombobox
+              label={label}
+              value={field.value ?? ""}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+              options={options}
+              disabled={!ready}
+              invalid={Boolean(fieldState.error)}
+              placeholder={ready ? "Search or type your town" : waitingPlaceholder}
+            />
+          </FormControl>
+          <FormMessage className="text-xs" />
+        </FormItem>
+      )}
+    />
+  );
+
+  const selectField = (name: "state" | "lga", label: string, options: readonly string[], placeholder: string, className = "col-span-2 gap-1.5 sm:col-span-1") => (
     <FormField
       control={form.control}
       name={name}
       render={({ field }) => (
-        <FormItem className="col-span-2 gap-1.5 sm:col-span-1">
+        <FormItem className={className}>
           <FormLabel
             className={LABEL_CLASS}
             required
@@ -224,17 +300,21 @@ export function BusinessDetailsStep({
             <select
               aria-label={label}
               value={field.value ?? ""}
-              disabled={name === "city" && !selectedState}
+              disabled={name === "lga" && !selectedState}
               onBlur={field.onBlur}
               onChange={(event) => {
                 field.onChange(event.target.value);
-                // A city belongs to one state: changing the state clears it.
+                // An LGA belongs to one state and a listed town to one LGA: a change clears what hangs off it.
                 if (name === "state") {
                   form.setValue(
-                    "city",
+                    "lga",
                     "",
                   );
                 }
+                form.setValue(
+                  "city",
+                  "",
+                );
               }}
               className={cn(
                 FIELD_CLASS,
@@ -283,82 +363,141 @@ export function BusinessDetailsStep({
           className="mt-[34px] space-y-[34px]"
           onSubmit={form.handleSubmit(handleValid)}
         >
-          <section>
-            <SectionHeading
-              title="Business Details"
-              description="Provide the primary details for this application."
-            />
-            <div className="grid grid-cols-2 gap-x-[15px] gap-y-[19px]">
-              {!isEnterprise && (
-                <>
-                  {textField(
-                    "firstName",
-                    "First Name",
-                    { placeholder: "John" },
-                  )}
-                  {textField(
-                    "middleName",
-                    "Middle Name",
-                    {
-                      placeholder: "As on your ID, if it has one",
-                      optional: true,
-                    },
-                  )}
-                  {textField(
-                    "lastName",
-                    "Last Name",
-                    { placeholder: "Adeyemi" },
-                  )}
-                </>
+          {isEnterprise
+            ? (
+                <section>
+                  <SectionHeading
+                    title="Business Details"
+                    description="Provide the primary details for this application."
+                  />
+                  <div className="grid grid-cols-2 gap-x-[15px] gap-y-[19px]">
+                    {textField(
+                      "organizationName",
+                      "Company Name",
+                      { placeholder: "Enter company name" },
+                    )}
+                    {textField(
+                      "businessEmail",
+                      "Company Email Address",
+                      {
+                        type: "email",
+                        placeholder: "operations@company.com",
+                      },
+                    )}
+                    {textField(
+                      "phoneNumber",
+                      "Company Phone Number",
+                      {
+                        type: "tel",
+                        placeholder: "+234 901 234 5678",
+                      },
+                    )}
+                    {textField(
+                      "contactName",
+                      "Contact Person’s Full Name",
+                      { placeholder: "Adaeze Okonkwo" },
+                    )}
+                    <AddressField
+                      label="Company Address"
+                      placeholder="Search your company address"
+                      className="col-span-2"
+                    />
+                    {selectField(
+                      "state",
+                      "State",
+                      NIGERIAN_STATES,
+                      "Select state",
+                    )}
+                    {selectField(
+                      "lga",
+                      "LGA",
+                      lgas,
+                      selectedState ? "Select LGA" : "Select a state first",
+                    )}
+                    {townField(
+                      "City/Town",
+                      townsFor(
+                        selectedState,
+                        selectedLga,
+                      ),
+                      Boolean(selectedLga),
+                      "Select an LGA first",
+                    )}
+                  </div>
+                </section>
+              )
+            : (
+                <section className="border-b-[0.5px] border-border pb-[34px]">
+                  <SectionHeading
+                    title="Personal Details"
+                    description="Provide the primary details for this application."
+                  />
+                  <div className="grid grid-cols-6 gap-x-[15px] gap-y-[19px]">
+                    {textField(
+                      "firstName",
+                      "First Name",
+                      {
+                        placeholder: "John",
+                        className: THIRD_CLASS,
+                      },
+                    )}
+                    {textField(
+                      "middleName",
+                      "Middle Name (Optional)",
+                      {
+                        placeholder: "Chukwuma",
+                        optional: true,
+                        className: THIRD_CLASS,
+                      },
+                    )}
+                    {textField(
+                      "lastName",
+                      "Last Name",
+                      {
+                        placeholder: "Adeyemi",
+                        className: THIRD_CLASS,
+                      },
+                    )}
+                    {textField(
+                      "businessEmail",
+                      "Email Address",
+                      {
+                        type: "email",
+                        placeholder: "you@example.com",
+                        className: HALF_CLASS,
+                      },
+                    )}
+                    {textField(
+                      "phoneNumber",
+                      "Phone Number",
+                      {
+                        type: "tel",
+                        placeholder: "+234 901 234 5678",
+                        className: HALF_CLASS,
+                      },
+                    )}
+                    <AddressField
+                      label="Address"
+                      placeholder="123 Apapa-Oshodi Expressway"
+                      className="col-span-6"
+                    />
+                    {selectField(
+                      "state",
+                      "State",
+                      NIGERIAN_STATES,
+                      "Select state",
+                      HALF_CLASS,
+                    )}
+                    {townField(
+                      "City",
+                      townsFor(selectedState),
+                      Boolean(selectedState),
+                      "Select a state first",
+                      HALF_CLASS,
+                    )}
+                  </div>
+                </section>
               )}
-              {textField(
-                "organizationName",
-                isEnterprise ? "Company Name" : "Organization Name",
-                { placeholder: isEnterprise ? "Enter company name" : "Lagos Express Logistics Ltd" },
-              )}
-              {textField(
-                "businessEmail",
-                "Company Email Address",
-                {
-                  type: "email",
-                  placeholder: isEnterprise ? "operations@company.com" : "you@company.com",
-                },
-              )}
-              {textField(
-                "phoneNumber",
-                "Company Phone Number",
-                {
-                  type: "tel",
-                  placeholder: "+234 901 234 5678",
-                },
-              )}
-              {isEnterprise && textField(
-                "contactName",
-                "Contact Person’s Full Name",
-                { placeholder: "Adaeze Okonkwo" },
-              )}
-              <AddressField
-                label={isEnterprise ? "Company Address" : "Business Address"}
-                placeholder={isEnterprise ? "Search your company address" : "Search your business address"}
-                className={cn(
-                  "col-span-2",
-                  !isEnterprise && "sm:col-span-1",
-                )}
-              />
-              {selectField(
-                "state",
-                "State",
-                NIGERIAN_STATES,
-                "Select state",
-              )}
-              {selectField(
-                "city",
-                "City",
-                cities,
-                selectedState ? "Select city" : "Select a state first",
-              )}
-            </div>
-          </section>
 
           {isEnterprise && <TelecomMasterSection form={form} />}
 
@@ -442,7 +581,7 @@ export function BusinessDetailsStep({
         open={indemnityOpen}
         onOpenChange={setIndemnityOpen}
         initialName={licence.indemnitySignatureName}
-        companyName={organizationName}
+        signer={signer}
         notice={indemnityNotice}
         onSigned={({
           method,

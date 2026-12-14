@@ -1,8 +1,7 @@
 import { useTenantStorageUsage } from "@truckmoov/api/auth";
-import { useFleetStorageUsage } from "@truckmoov/api/fleet";
 import { formatBytes } from "@truckmoov/app-core/utils/general-utils";
 import {
-  AlertTriangle, Archive, Database, FileText, HardDrive, ImageIcon, Info, Receipt, ShieldCheck, TrendingUp,
+  AlertTriangle, Archive, Database, FileText, Folder, HardDrive, ImageIcon, Info, Receipt, ShieldCheck, TrendingUp,
 } from "lucide-react";
 import { useNavigate } from "react-router";
 import { Button } from "@/components/shadcn/button";
@@ -24,14 +23,17 @@ const STORAGE_CATEGORIES = [
   {
     key: "kyc", label: "KYC documents", icon: FileText,
   },
+  {
+    key: "other", label: "Other files (logos, ticket attachments, email)", icon: Folder,
+  },
 ];
 
 const STORAGE_TIPS = [
   {
-    title: "Archive completed jobs", body: "Older POD photos can be archived from the Jobs page once jobs are settled.",
+    title: "Keep POD photos lean", body: "Every proof of delivery photo counts towards your storage, so ask drivers to attach only the photos a delivery needs.",
   },
   {
-    title: "Re-scan waybills at lower DPI", body: "Capture waybills via the mobile app, server-side compression keeps quality high.",
+    title: "Scan waybills at a lower resolution", body: "Files are stored as uploaded, so a smaller scan uses less of your storage.",
   },
   {
     title: "Remove expired compliance docs", body: "Outdated insurance, FRSC and roadworthiness scans can be safely deleted after renewal.",
@@ -42,36 +44,33 @@ const STORAGE_TIPS = [
 ];
 
 type CategoryUsage = {
-  files: number; bytes: number | null; unsizedFiles: number;
+  files: number | null; bytes: number | null; unsizedFiles: number;
 };
 
 export function StoragePanel() {
   const navigate = useNavigate();
   const usage = useTenantStorageUsage().data?.data;
-  const fleetCategories = useFleetStorageUsage().data?.data.categories;
 
-  const byKey: Record<string, CategoryUsage | undefined> = {
-    ...Object.fromEntries((fleetCategories ?? []).map(category => [
+  // Every category comes from the server with the total, so they always agree.
+  // A category the server could not count (null bytes) shows "-".
+  const byKey: Record<string, CategoryUsage | undefined> = Object.fromEntries((usage?.categories ?? [])
+    .filter(category => category.bytes !== null)
+    .map(category => [
       category.key,
       category,
-    ])),
-    kyc: usage ? {
-      ...usage.kyc, unsizedFiles: 0,
-    } : undefined,
-  };
+    ]));
   const rows = STORAGE_CATEGORIES.map(category => ({
     ...category, usage: byKey[category.key],
   }));
   const knownRows = rows.filter(row => row.usage);
-  const categoryBytes = knownRows.reduce(
-    (sum, row) => sum + (row.usage?.bytes ?? 0),
-    0,
-  );
-  const totalFiles = knownRows.length ? knownRows.reduce(
+  // A fleet category the server could not count makes file totals and the largest category partial.
+  const partial = !!usage && rows.some(row => row.key !== "other" && !row.usage);
+  const categoryBytes = usage?.usedBytes ?? 0;
+  const totalFiles = knownRows.length && !partial ? knownRows.reduce(
     (sum, row) => sum + (row.usage?.files ?? 0),
     0,
   ) : null;
-  const largest = knownRows.reduce<(typeof rows)[number] | undefined>(
+  const largest = partial ? undefined : knownRows.reduce<(typeof rows)[number] | undefined>(
     (max, row) => ((row.usage?.bytes ?? 0) > (max?.usage?.bytes ?? 0) ? row : max),
     undefined,
   );
@@ -82,8 +81,11 @@ export function StoragePanel() {
     100,
     (usedBytes / limitBytes) * 100,
   ) : null;
-  const near = percentage !== null && percentage >= 80 && percentage < 100;
-  const over = percentage !== null && percentage >= 100;
+  // Uploads are refused against the stored counter, so the warning follows it rather than the recount.
+  const enforcedBytes = usage?.enforcedUsedBytes ?? usedBytes;
+  const enforcedPercentage = enforcedBytes !== null && limitBytes ? (enforcedBytes / limitBytes) * 100 : null;
+  const near = enforcedPercentage !== null && enforcedPercentage >= 80 && enforcedPercentage < 100;
+  const over = enforcedPercentage !== null && enforcedPercentage >= 100;
   const limitLabel = usage ? (limitBytes === null ? "unlimited" : formatBytes(limitBytes)) : "-";
 
   const kpiTiles = [
@@ -103,10 +105,10 @@ export function StoragePanel() {
       footerClass: "",
     },
     {
-      label: "Total files", value: totalFiles === null ? "-" : totalFiles.toLocaleString(), icon: Archive, chip: "bg-warning/10", iconClass: "text-warning", footer: "Across PODs, waybills, KYC & compliance", footerClass: "",
+      label: "Total files", value: totalFiles === null ? "-" : totalFiles.toLocaleString(), icon: Archive, chip: "bg-warning/10", iconClass: "text-warning", footer: partial ? "Fleet files couldn't be counted right now" : "Across PODs, waybills, KYC & compliance", footerClass: "",
     },
     {
-      label: "Largest category", value: formatBytes(largest?.usage?.bytes), icon: TrendingUp, chip: "bg-accent/10", iconClass: "text-accent-foreground", footer: largest?.label ?? "-", footerClass: " truncate",
+      label: "Largest category", value: formatBytes(largest?.usage?.bytes), icon: TrendingUp, chip: "bg-accent/10", iconClass: "text-accent-foreground", footer: partial ? "Fleet files couldn't be counted right now" : largest?.label ?? "-", footerClass: " truncate",
     },
   ];
 
@@ -180,7 +182,7 @@ export function StoragePanel() {
               <div className="flex-1">
                 {over
                   ? `You're over the ${formatBytes(limitBytes)} storage limit on your plan. New uploads may be blocked. Upgrade to add capacity.`
-                  : `You've used ${percentage?.toFixed(0)}% of your ${formatBytes(limitBytes)} storage. Consider upgrading soon to avoid disruption.`}
+                  : `You've used ${enforcedPercentage?.toFixed(0)}% of your ${formatBytes(limitBytes)} storage. Consider upgrading soon to avoid disruption.`}
               </div>
               <Button
                 size="sm"
@@ -220,7 +222,7 @@ export function StoragePanel() {
                         <span className="font-medium">{category.label}</span>
                       </div>
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">{category.usage ? category.usage.files.toLocaleString() : "-"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{category.usage?.files != null ? category.usage.files.toLocaleString() : "-"}</TableCell>
                     <TableCell className="text-right tabular-nums">
                       {formatBytes(category.usage?.bytes)}
                       {!!category.usage?.unsizedFiles && (

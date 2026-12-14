@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  Building2, ChevronRight, Cpu, HardHat, ShieldCheck, Smartphone,
+  Building2, ChevronRight, Cpu, ShieldCheck, Smartphone,
 } from "lucide-react";
 import { useNavigate } from "react-router";
 import { Button } from "@/components/shadcn/button";
@@ -33,17 +33,10 @@ const QUICK_ACTIONS: QuickAction[] = [
   },
   {
     title: "Manage IoT SIMs",
-    desc: "Approve, activate and assign SIMs.",
+    desc: "View SIM inventory and the assignment log.",
     icon: Smartphone,
     cta: "Open SIMs",
     to: "/sims",
-  },
-  {
-    title: "Assign Installer to Job",
-    desc: "Review installers and their installation jobs.",
-    icon: HardHat,
-    cta: "Open installations",
-    to: "/installers?tab=installations",
   },
   {
     title: "Audit & Compliance",

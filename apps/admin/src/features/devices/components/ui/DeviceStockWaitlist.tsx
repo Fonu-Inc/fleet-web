@@ -9,7 +9,7 @@ import {
   useMutation, useQuery, useQueryClient,
 } from "@tanstack/react-query";
 import {
-  assignPaidStock, deviceStockSummary, getStockWaitlist, resendStockEmail,
+  deviceStockSummary, getStockWaitlist, resendStockEmail,
   STOCK_WAITLIST_STATUSES, stockWaitlistDetail,
 } from "@truckmoov/api/auth/device-stock";
 import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
@@ -22,7 +22,6 @@ import {
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 
-import { Checkbox } from "@/components/shadcn/checkbox";
 import { DataTable } from "@/components/shadcn/data-table";
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
@@ -52,6 +51,12 @@ function Kpi({
     </div>
   );
 }
+
+// Units held and unpaid cover the remaining need only while the offer is open.
+const RESERVING = new Set<string>([
+  "Stock offered",
+  "Payment pending",
+]);
 
 export function DeviceStockInventorySummary() {
   const {
@@ -152,6 +157,10 @@ const OFFER_LABEL: Record<StockOffer["state"], string> = {
   cancelled: "Released",
 };
 const waitlistModel = (r: Pick<StockWaitlistRow, "manufacturer" | "model">) => `${r.manufacturer} / ${r.model}`;
+/** The partner holding the request's units, else every partner that could supply the model. */
+function waitlistPartner(r: Pick<StockWaitlistRow, "partners" | "supplier">) {
+  return r.supplier?.companyName ?? (r.partners?.map(p => p.companyName).join(", ") || "-");
+}
 function joined(iso: string | null) {
   return formatDayMonthYearTime(
     iso,
@@ -301,8 +310,10 @@ export function DeviceStockWaitlist() {
     {
       id: "partner",
       header: "Device Partner",
-      // ponytail: the waitlist API sends no device partner per request
-      cell: () => "-",
+      meta: { className: "max-w-[220px] truncate" },
+      cell: ({ row: { original: r } }) => (
+        <span title={waitlistPartner(r)}>{waitlistPartner(r)}</span>
+      ),
     },
     {
       id: "paid",
@@ -362,6 +373,16 @@ export function DeviceStockWaitlist() {
       id: "reserved",
       header: "Reserved",
       cell: ({ row: { original: r } }) => r.offered,
+    },
+    {
+      id: "paid",
+      header: "Paid",
+      cell: ({ row: { original: r } }) => r.ready,
+    },
+    {
+      id: "assigned",
+      header: "Assigned",
+      cell: ({ row: { original: r } }) => r.assigned,
     },
     {
       id: "waiting",
@@ -427,7 +448,7 @@ export function DeviceStockWaitlist() {
         />
         <KpiTile
           label="Requests Fully Reserved"
-          value={waitlist.filter(r => !r.optedOut && r.waiting === 0).length}
+          value={waitlist.filter(r => RESERVING.has(r.status) && r.waiting === 0 && r.offered > 0).length}
           icon={ClipboardCheck}
           tone="success"
           loading={isPending}
@@ -459,6 +480,9 @@ export function DeviceStockWaitlist() {
               label="Export"
               columns={[
                 ...exportColumns,
+                {
+                  header: "Device Partner", accessor: (r: StockWaitlistRow) => waitlistPartner(r),
+                },
                 {
                   header: "Units Paid", accessor: (r: StockWaitlistRow) => String(r.paid),
                 },
@@ -515,6 +539,12 @@ export function DeviceStockWaitlist() {
                 },
                 {
                   header: "Reserved", accessor: (r: StockWaitlistRow) => String(r.offered),
+                },
+                {
+                  header: "Paid", accessor: (r: StockWaitlistRow) => String(r.ready),
+                },
+                {
+                  header: "Assigned", accessor: (r: StockWaitlistRow) => String(r.assigned),
                 },
                 {
                   header: "Still Waiting", accessor: (r: StockWaitlistRow) => String(r.waiting),
@@ -578,14 +608,6 @@ function WaitlistWindow({
     id,
   ];
   const qc = useQueryClient();
-  const [
-    picking,
-    setPicking,
-  ] = useState(false);
-  const [
-    picked,
-    setPicked,
-  ] = useState<string[]>([]);
   const {
     data, isPending, isError, refetch,
   } = useQuery({
@@ -601,16 +623,6 @@ function WaitlistWindow({
       id,
       emailId,
     ), onSuccess: refresh,
-  });
-  const assign = useMutation({
-    mutationFn: () => assignPaidStock(
-      id,
-      picked.filter(id => data?.paidUnits.some(unit => unit.id === id)),
-    ), onSuccess: async () => {
-      setPicked([]);
-      setPicking(false);
-      await refresh();
-    },
   });
   return (
     <Dialog
@@ -644,7 +656,7 @@ function WaitlistWindow({
         )}
         {data && (
           <>
-            <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
               {([
                 [
                   "Requested",
@@ -653,6 +665,14 @@ function WaitlistWindow({
                 [
                   "Reserved",
                   data.offered,
+                ],
+                [
+                  "Paid",
+                  data.ready,
+                ],
+                [
+                  "Assigned",
+                  data.assigned,
                 ],
                 [
                   "Still Waiting",
@@ -732,58 +752,7 @@ function WaitlistWindow({
             </div>
             {data.manualAssignmentRequired && (
               <p className="text-sm text-muted-foreground">
-                {data.paidUnits.length
-                  ? "Automatic assignment failed. You can assign the eligible paid devices manually."
-                  : "Automatic assignment failed. No paid devices are currently eligible for manual assignment. The device partner needs to add stock for this model."}
-              </p>
-            )}
-            {data.manualAssignmentRequired && !!data.paidUnits.length && !picking && (
-              <div>
-                <Button onClick={() => setPicking(true)}>Assign devices</Button>
-              </div>
-            )}
-            {data.manualAssignmentRequired && !!data.paidUnits.length && picking && (
-              <div className="space-y-2 rounded-xl border border-border/60 p-3">
-                <p className="text-sm font-semibold">Select paid devices held for this order</p>
-                {data.paidUnits.map(u => (
-                  <label
-                    key={u.id}
-                    className="flex items-center gap-3 text-sm"
-                  >
-                    <Checkbox
-                      checked={picked.includes(u.id)}
-                      onCheckedChange={checked => setPicked(checked === true
-                        ? [
-                            ...picked,
-                            u.id,
-                          ]
-                        : picked.filter(i => i !== u.id))}
-                    />
-                    <span className="font-mono">{`IMEI ${u.imei}`}</span>
-                  </label>
-                ))}
-                <Button
-                  disabled={!picked.some(id => data.paidUnits.some(unit => unit.id === id)) || assign.isPending}
-                  onClick={() => assign.mutate()}
-                >
-                  Confirm assignment
-                </Button>
-                {assign.isError && (
-                  <p
-                    role="alert"
-                    className="text-sm text-destructive"
-                  >
-                    {errorText(assign.error)}
-                  </p>
-                )}
-              </div>
-            )}
-            {assign.isSuccess && (
-              <p
-                role="status"
-                className="text-sm"
-              >
-                Devices assigned.
+                Automatic assignment failed. The device partner that holds the stock assigns the devices in the partner app.
               </p>
             )}
           </>

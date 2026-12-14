@@ -1,17 +1,27 @@
 import type {
+  PartnerStockCounts, PartnerUnitsQuery, PartnerUnitState,
+} from "@truckmoov/api/auth/device-partner";
+import type {
   FilterField, FilterValues,
 } from "@/components/shadcn/table-toolbar";
-import type { ModelRow } from "@/features/partner-devices/utils/deviceModels";
-import type {
-  DeviceModel, StockDevice,
-} from "@/shared/utils/partnerDemoSeed";
+import type { DeviceModel } from "@/shared/utils/partnerDemoSeed";
+import { useQuery } from "@tanstack/react-query";
+import {
+  partnerRequests,
+  partnerStockQueryOptions,
+  partnerUnitsQueryOptions,
+  useDeletePartnerModel,
+  useMarkPartnerUnitFaulty,
+} from "@truckmoov/api/auth/device-partner";
 import {
   formatDayMonthYearTime, toDateParam,
 } from "@truckmoov/app-core/utils/time-utils";
+import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
 import {
   Boxes,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Cpu,
   Ellipsis,
   Eye,
@@ -20,11 +30,14 @@ import {
   Package,
   Trash2,
   TriangleAlert,
+  Truck,
   Warehouse,
+  XCircle,
 } from "lucide-react";
 import {
   useMemo, useState,
 } from "react";
+import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -37,6 +50,7 @@ import {
   AlertDialogTitle,
 } from "@/components/shadcn/alert-dialog";
 import { Button } from "@/components/shadcn/button";
+import { PaginationBar } from "@/components/shadcn/data-table";
 import {
   Dialog,
   DialogContent,
@@ -59,26 +73,29 @@ import {
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
 import { Textarea } from "@/components/shadcn/textarea";
 import { ModelDetailsDialog } from "@/features/partner-devices/components/ui/ModelDetailsDialog";
+import { allPages } from "@/features/partner-devices/utils/assignedDevices";
 import {
-  MODEL_STATUS_FILTERS, modelRows, modelStatusLabel,
+  MODEL_STATUS_FILTERS, modelStatusLabel,
 } from "@/features/partner-devices/utils/deviceModels";
+import { useDebouncedValue } from "@/features/partner-devices/utils/useDebouncedValue";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/shared/components/ui/Card";
 import { IconCell } from "@/shared/components/ui/IconCell";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
-import { usePartnerStore } from "@/shared/stores/partnerStore";
 import {
-  canMarkFaulty,
-  isListedStock,
-  modelDeleteBlocker,
-  STOCK_LIST_STATUSES,
-  stockAddedAt,
-  stockSummary,
+  toStockDevice, UNIT_STATUS, usePartnerStore,
+} from "@/shared/stores/partnerStore";
+import {
+  canMarkFaulty, stockAddedAt,
 } from "@/shared/utils/inventory";
 
 const PAGE_SIZE = 10;
+const UNIT_STATES = Object.keys(UNIT_STATUS) as PartnerUnitState[];
+const NO_COUNTS: PartnerStockCounts = {
+  pending: 0, available: 0, held: 0, deployed: 0, unavailable: 0, rejected: 0,
+};
 
 function Pager({
   page, total, onPage,
@@ -172,17 +189,19 @@ const filterValue = (values: FilterValues, key: string) => (values[key]?.enabled
 
 /** Devices → Stock → Available Stock: KPIs, Stock by Model and Stock List. */
 export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceModel) => void }) {
-  const stock = usePartnerStore(s => s.stock);
   const models = usePartnerStore(s => s.models);
-  const waitlist = usePartnerStore(s => s.waitlist);
-  const installations = usePartnerStore(s => s.installations);
-  const markFaulty = usePartnerStore(s => s.markFaulty);
-  const deleteModel = usePartnerStore(s => s.deleteModel);
-
-  const held = useMemo(
-    () => stock.filter(isListedStock),
+  const stock = useQuery(partnerStockQueryOptions()).data;
+  const totals = stock?.totals ?? NO_COUNTS;
+  const countsByModel = useMemo(
+    () => new Map((stock?.items ?? []).map(i => [
+      i.model.id,
+      i,
+    ])),
     [stock],
   );
+  const markFaulty = useMarkPartnerUnitFaulty();
+  const removeModel = useDeletePartnerModel();
+
   const modelsById = useMemo(
     () => new Map(models.map(m => [
       m.id,
@@ -190,16 +209,23 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
     ])),
     [models],
   );
-  const summary = stockSummary(
-    held,
-    models,
-  );
 
-  // Stock List
+  // Stock List, searched from the header with ?search=
+  const [params] = useSearchParams();
+  const paramSearch = params.get("search") ?? "";
   const [
-    search,
-    setSearch,
-  ] = useState("");
+    seededFrom,
+    setSeededFrom,
+  ] = useState(paramSearch);
+  const [
+    searchInput,
+    setSearchInput,
+  ] = useState(paramSearch);
+  if (paramSearch !== seededFrom) {
+    setSeededFrom(paramSearch);
+    setSearchInput(paramSearch);
+  }
+  const search = useDebouncedValue(searchInput.trim());
   const [
     status,
     setStatus,
@@ -208,10 +234,6 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
     filters,
     setFilters,
   ] = useState<FilterValues>({});
-  const [
-    page,
-    setPage,
-  ] = useState(1);
   const modelFilter = filterValue(
     filters,
     "model",
@@ -220,18 +242,19 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
     filters,
     "type",
   );
-  const deviceText = (d: StockDevice) => {
-    const m = modelsById.get(d.modelId);
-    return `${d.imei} ${m?.brand ?? ""} ${m?.manufacturer ?? ""} ${m?.model ?? ""} ${m?.deviceType ?? ""}`.toLowerCase();
+  const unitQuery: PartnerUnitsQuery = {
+    search: search || undefined,
+    state: status === "all" ? undefined : status as PartnerUnitState,
+    modelId: modelFilter,
+    deviceType: typeFilter,
   };
-  const devices = held.filter(d => (!modelFilter || d.modelId === modelFilter)
-    && (!typeFilter || modelsById.get(d.modelId)?.deviceType === typeFilter)
-    && (status === "all" || d.status === status)
-    && deviceText(d).includes(search.trim().toLowerCase()));
-  const devicePage = clampPage(
-    page,
-    devices.length,
-  );
+  const {
+    page, pageSize, pagination,
+  } = useServerPagination([unitQuery]);
+  const units = useQuery(partnerUnitsQueryOptions({
+    ...unitQuery, page, limit: pageSize,
+  }));
+  const devices = (units.data?.items ?? []).map(toStockDevice);
   const deviceFilterFields: FilterField[] = [
     {
       type: "select",
@@ -252,6 +275,15 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
       })),
     },
   ];
+  const showModelDevices = (modelId: string) => {
+    setFilters({
+      model: {
+        enabled: true, value: modelId,
+      },
+    });
+    setStatus("all");
+    setSearchInput("");
+  };
 
   // Stock by Model
   const [
@@ -271,14 +303,13 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
     setModelPage,
   ] = useState(1);
   const added = modelFilters.added?.enabled ? modelFilters.added : undefined;
-  const rowDate = (r: ModelRow) => (r.device ? stockAddedAt(r.device) : r.model.addedAt);
-  const rows = modelRows(
-    models,
-    held,
-  ).filter((r) => {
-    const day = toDateParam(rowDate(r));
+  const rows = models.map(model => ({
+    model,
+    counts: countsByModel.get(model.id) ?? NO_COUNTS,
+  })).filter((r) => {
+    const day = toDateParam(r.model.addedAt);
     return (modelStatus === "all" || modelStatusLabel(r.model.status) === modelStatus)
-      && `${r.device?.imei ?? ""} ${r.model.brand} ${r.model.manufacturer} ${r.model.model} ${r.model.deviceType}`.toLowerCase().includes(modelSearch.trim().toLowerCase())
+      && `${r.model.brand} ${r.model.manufacturer} ${r.model.model} ${r.model.deviceType}`.toLowerCase().includes(modelSearch.trim().toLowerCase())
       && (!added?.dateFrom || day >= added.dateFrom)
       && (!added?.dateTo || day <= added.dateTo);
   });
@@ -305,57 +336,80 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
     setFaultReason,
   ] = useState("");
   const deleting = deletingId ? modelsById.get(deletingId) : undefined;
-  const deleteBlocker = deleting ? modelDeleteBlocker(
-    deleting.id,
-    stock,
-    waitlist,
-    installations,
-  ) : null;
 
-  const confirmDelete = async () => {
+  const confirmDelete = () => {
     if (!deleting)
       return;
-    const result = await deleteModel(deleting.id);
-    if (!result.ok) {
-      toast.error(result.error);
-    }
-    else {
-      toast.success(`${deleting.manufacturer} ${deleting.model} was deleted.`);
-      setViewingId(null);
-    }
-    setDeletingId(null);
+    removeModel.mutate(
+      deleting.id,
+      {
+        onSuccess: () => {
+          toast.success(`${deleting.manufacturer} ${deleting.model} was deleted.`);
+          setViewingId(null);
+        },
+        onError: error => toast.error(error.message),
+        onSettled: () => setDeletingId(null),
+      },
+    );
   };
+
+  const kpis = [
+    {
+      title: "Total Devices in Stock",
+      value: totals.available + totals.held,
+      icon: Boxes,
+    },
+    {
+      title: "In Stock",
+      value: totals.available,
+      icon: Warehouse,
+      variant: "success" as const,
+    },
+    {
+      title: "Reserved",
+      value: totals.held,
+      icon: Lock,
+    },
+    {
+      title: "Pending Approval",
+      value: totals.pending,
+      icon: Clock,
+      variant: "warning" as const,
+    },
+    {
+      title: "With Customers",
+      value: totals.deployed,
+      icon: Truck,
+      variant: "success" as const,
+    },
+    {
+      title: "Unavailable",
+      value: totals.unavailable,
+      icon: TriangleAlert,
+      variant: "warning" as const,
+    },
+    {
+      title: "Rejected",
+      value: totals.rejected,
+      icon: XCircle,
+      variant: "warning" as const,
+    },
+    {
+      title: "Total Device Models",
+      value: models.length,
+      icon: Layers,
+    },
+  ];
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <KpiTile
-          title="Total Devices"
-          value={summary.total}
-          icon={Boxes}
-        />
-        <KpiTile
-          title="In Stock"
-          value={summary.inStock}
-          icon={Warehouse}
-          variant="success"
-        />
-        <KpiTile
-          title="Reserved"
-          value={summary.reserved}
-          icon={Lock}
-        />
-        <KpiTile
-          title="Faulty"
-          value={summary.faulty}
-          icon={TriangleAlert}
-          variant="warning"
-        />
-        <KpiTile
-          title="Total Device Models"
-          value={summary.models}
-          icon={Layers}
-        />
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {kpis.map(k => (
+          <KpiTile
+            key={k.title}
+            {...k}
+          />
+        ))}
       </div>
 
       <Card>
@@ -366,7 +420,7 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
                 <Boxes className="h-5 w-5 text-primary" />
                 Stock by Model
               </CardTitle>
-              <CardDescription>Your devices grouped under their registered device model.</CardDescription>
+              <CardDescription>Your registered device models, with how many devices you hold under each.</CardDescription>
             </div>
             <ExportButton
               rows={rows}
@@ -386,8 +440,16 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
                   accessor: r => r.model.model,
                 },
                 {
-                  header: "IMEI Number",
-                  accessor: r => r.device?.imei ?? "",
+                  header: "In Stock",
+                  accessor: r => String(r.counts.available),
+                },
+                {
+                  header: "Reserved",
+                  accessor: r => String(r.counts.held),
+                },
+                {
+                  header: "Pending Approval",
+                  accessor: r => String(r.counts.pending),
                 },
                 {
                   header: "Device Type",
@@ -399,7 +461,7 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
                 },
                 {
                   header: "Date Added",
-                  accessor: r => formatDayMonthYearTime(rowDate(r)),
+                  accessor: r => formatDayMonthYearTime(r.model.addedAt),
                 },
               ]}
             />
@@ -410,7 +472,7 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
               setModelSearch(v);
               setModelPage(1);
             }}
-            searchPlaceholder="Search IMEI, brand, manufacturer or model..."
+            searchPlaceholder="Search brand, manufacturer, model or device type..."
             status={modelStatus}
             onStatusChange={(v) => {
               setModelStatus(v);
@@ -442,7 +504,7 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
                 <TableRow>
                   <TableHead>Brand Name</TableHead>
                   <TableHead>Manufacturer / Model</TableHead>
-                  <TableHead>IMEI Number</TableHead>
+                  <TableHead>Devices Held</TableHead>
                   <TableHead>Device Type</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Date Added</TableHead>
@@ -464,7 +526,7 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
                   rows,
                   rowsPage,
                 ).map(r => (
-                  <TableRow key={r.device ? r.device.imei : r.model.id}>
+                  <TableRow key={r.model.id}>
                     <IconCell
                       icon={Cpu}
                       className="font-medium"
@@ -472,8 +534,15 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
                       {r.model.brand || "-"}
                     </IconCell>
                     <TableCell><ModelName model={r.model} /></TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {r.device ? r.device.imei : <span className="font-sans text-sm text-muted-foreground">No devices yet</span>}
+                    <TableCell>
+                      {r.counts.available + r.counts.held + r.counts.pending
+                        ? (
+                            <div>
+                              <p className="font-medium">{r.counts.available + r.counts.held}</p>
+                              <p className="text-xs text-muted-foreground">{`${r.counts.available} in stock · ${r.counts.held} reserved${r.counts.pending ? ` · ${r.counts.pending} pending` : ""}`}</p>
+                            </div>
+                          )
+                        : <span className="text-sm text-muted-foreground">No devices yet</span>}
                     </TableCell>
                     <TableCell>{r.model.deviceType || "-"}</TableCell>
                     <TableCell>
@@ -489,7 +558,7 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
                         )}
                       </div>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">{formatDayMonthYearTime(rowDate(r))}</TableCell>
+                    <TableCell className="whitespace-nowrap">{formatDayMonthYearTime(r.model.addedAt)}</TableCell>
                     <TableCell className="text-right">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -507,6 +576,10 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
                           <DropdownMenuItem onSelect={() => setViewingId(r.model.id)}>
                             <Eye className="mr-2 h-4 w-4" />
                             View Details
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => showModelDevices(r.model.id)}>
+                            <Warehouse className="mr-2 h-4 w-4" />
+                            View Devices
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             className="text-destructive focus:text-destructive"
@@ -539,10 +612,13 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
                 <Warehouse className="h-5 w-5 text-primary" />
                 Stock List
               </CardTitle>
-              <CardDescription>Every physical device in your inventory, one row per device.</CardDescription>
+              <CardDescription>Every device you uploaded, one row per device.</CardDescription>
             </div>
             <ExportButton
               rows={devices}
+              loadRows={() => allPages(n => partnerRequests.units({
+                ...unitQuery, page: n, limit: 100,
+              })).then(items => items.map(toStockDevice))}
               filename="device-stock"
               label="Export Data"
               columns={[
@@ -578,28 +654,19 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
             />
           </div>
           <TableToolbar
-            search={search}
-            onSearchChange={(v) => {
-              setSearch(v);
-              setPage(1);
-            }}
-            searchPlaceholder="Search IMEI, brand, manufacturer or model..."
+            search={searchInput}
+            onSearchChange={setSearchInput}
+            searchPlaceholder="Search by IMEI, brand or model..."
             status={status}
-            onStatusChange={(v) => {
-              setStatus(v);
-              setPage(1);
-            }}
-            statusOptions={STOCK_LIST_STATUSES.map(s => ({
+            onStatusChange={setStatus}
+            statusOptions={UNIT_STATES.map(s => ({
               value: s,
-              label: s,
+              label: UNIT_STATUS[s],
             }))}
             filterEntity="devices"
             filterFields={deviceFilterFields}
             filterValues={filters}
-            onFiltersApply={(v) => {
-              setFilters(v);
-              setPage(1);
-            }}
+            onFiltersApply={setFilters}
           />
         </CardHeader>
         <CardContent>
@@ -623,14 +690,15 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
                       colSpan={7}
                       className="py-10 text-center text-muted-foreground"
                     >
-                      {held.length ? "No devices match your search or filters." : "No devices yet. Use Add Stock to upload your first devices."}
+                      {units.isLoading
+                        ? "Loading devices…"
+                        : units.isError
+                          ? "Devices could not be loaded."
+                          : search || status !== "all" || modelFilter || typeFilter ? "No devices match your search or filters." : "No devices yet. Use Add Stock to upload your first devices."}
                     </TableCell>
                   </TableRow>
                 )}
-                {pageOf(
-                  devices,
-                  devicePage,
-                ).map((d) => {
+                {devices.map((d) => {
                   const m = modelsById.get(d.modelId);
                   return (
                     <TableRow key={d.imei}>
@@ -684,11 +752,7 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
               </TableBody>
             </Table>
           </div>
-          <Pager
-            page={devicePage}
-            total={devices.length}
-            onPage={setPage}
-          />
+          <PaginationBar pagination={pagination(units.data?.total ?? 0)} />
         </CardContent>
       </Card>
 
@@ -708,28 +772,21 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {deleteBlocker ? "This model cannot be deleted" : `Delete ${deleting?.manufacturer} ${deleting?.model}?`}
+              {`Delete ${deleting?.manufacturer} ${deleting?.model}?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {deleteBlocker
-                ? `${deleteBlocker} Remove these first, then delete the model.`
-                : "This removes the device model from your catalogue. You will need to register it and have it approved again before adding stock for it. This cannot be undone."}
+              This removes the device model from your catalogue. You will need to register it and have it approved again before adding stock for it. A model with devices, waitlist requests or installation jobs cannot be deleted. This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            {deleteBlocker
-              ? <AlertDialogCancel>Close</AlertDialogCancel>
-              : (
-                  <>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction
-                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                      onClick={confirmDelete}
-                    >
-                      Delete Model
-                    </AlertDialogAction>
-                  </>
-                )}
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={removeModel.isPending}
+              onClick={confirmDelete}
+            >
+              Delete Model
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -746,7 +803,7 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
               {" "}
               {faultyImei}
               {" "}
-              will be removed from available stock.
+              will be moved to Unavailable and can no longer be offered to customers.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
@@ -754,9 +811,11 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
             <Textarea
               id="stock-fault-reason"
               value={faultReason}
+              maxLength={500}
               onChange={e => setFaultReason(e.target.value)}
-              placeholder="Describe what is wrong with the device"
+              placeholder="Describe what is wrong with the device (at least 3 characters)"
             />
+            <p className="text-xs text-muted-foreground">{`${faultReason.trim().length}/500`}</p>
           </div>
           <DialogFooter>
             <Button
@@ -767,19 +826,22 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
             </Button>
             <Button
               variant="destructive"
-              disabled={!faultReason.trim()}
-              onClick={async () => {
+              disabled={faultReason.trim().length < 3 || markFaulty.isPending}
+              onClick={() => {
                 if (!faultyImei)
                   return;
-                const result = await markFaulty(
-                  faultyImei,
-                  faultReason.trim(),
+                markFaulty.mutate(
+                  {
+                    imei: faultyImei, reason: faultReason.trim(),
+                  },
+                  {
+                    onSuccess: () => {
+                      toast.success("Device marked as faulty.");
+                      setFaultyImei(null);
+                    },
+                    onError: error => toast.error(error.message),
+                  },
                 );
-                if (!result.ok)
-                  toast.error(result.error);
-                else
-                  toast.success("Device marked as faulty.");
-                setFaultyImei(null);
               }}
             >
               Mark Faulty

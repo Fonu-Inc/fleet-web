@@ -56,7 +56,11 @@ export function VehiclesPerTenantCard({ period }: { period: DashboardPeriod }) {
               <Building2 className="h-5 w-5 text-primary" />
               Vehicles per Tenant
             </CardTitle>
-            <CardDescription>How many vehicles each tenant manages</CardDescription>
+            <CardDescription>
+              {period === "overall"
+                ? `Top ${TOP_TENANT_COUNT} tenants by vehicles they manage`
+                : `Top ${TOP_TENANT_COUNT} tenants onboarded in the period, by vehicles they manage`}
+            </CardDescription>
           </div>
           <Button
             variant="outline"

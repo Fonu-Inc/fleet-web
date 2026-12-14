@@ -31,7 +31,9 @@ import { ExportCsvButton } from "@/features/analytics/components/ui/ExportCsvBut
 import {
   periodLabel, periodToRange,
 } from "@/features/analytics/utils/period";
-import { formatCurrency } from "@/lib/currency";
+import {
+  formatCompactNgn, formatCurrency,
+} from "@/lib/currency";
 
 type FuelRow = {
   vehicle: string; type: string; totalKm: number | null; liters: number; cost: number;
@@ -447,7 +449,7 @@ function FuelConsumptionReport({ report }: { report: FleetFuelReport }) {
                       type="number"
                       stroke="hsl(var(--muted-foreground))"
                       fontSize={12}
-                      tickFormatter={v => `₦${(v / 1000).toFixed(0)}k`}
+                      tickFormatter={v => formatCompactNgn(v)}
                     />
                     <YAxis
                       type="category"

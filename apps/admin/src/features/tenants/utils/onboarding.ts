@@ -2,6 +2,7 @@ import type {
   OnboardingApplicantType,
   OnboardingApplicationStatus,
   SystemOnboardingDocument,
+  SystemOnboardingInformationSection,
   SystemOnboardingStage,
 } from "@truckmoov/api/auth";
 import type { Decision } from "@/shared/utils/applicationDecision";
@@ -50,6 +51,7 @@ export type { Decision } from "@/shared/utils/applicationDecision";
 export { toDecision } from "@/shared/utils/applicationDecision";
 
 export const DECISIONS: Decision[] = [
+  "not_submitted",
   "pending",
   "approved",
   "more_info",
@@ -63,7 +65,9 @@ export function decisionLabel(d: Decision) {
       ? "Rejected"
       : d === "more_info"
         ? "More information needed"
-        : "Pending review";
+        : d === "not_submitted"
+          ? "Not submitted"
+          : "Pending review";
 }
 
 export type SectionKey = "business" | "fleet" | "documents";
@@ -72,6 +76,13 @@ export const SECTION_LABEL: Record<SectionKey, string> = {
   business: "Business details",
   fleet: "Fleet requirements",
   documents: "Submitted documents",
+};
+
+/** The API's name for each section; it puts the label in front of the reason itself. */
+export const SECTION_API: Record<SectionKey, SystemOnboardingInformationSection> = {
+  business: "business_details",
+  fleet: "fleet_requirements",
+  documents: "submitted_documents",
 };
 
 /** Fleetflow's raw organisation type ("Enterprise" / "Owner Operator"). */

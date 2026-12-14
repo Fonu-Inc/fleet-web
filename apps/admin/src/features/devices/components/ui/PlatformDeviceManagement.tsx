@@ -1,5 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type {
+  SystemAssignedDeviceStatus,
   SystemDevicesQuery, SystemSimItem,
 } from "@truckmoov/api/auth";
 import type { PlatformDevice } from "./management/deviceStatus";
@@ -33,7 +34,6 @@ import {
   Eye,
   MoreHorizontal,
   Pencil,
-  Radio,
   Search,
   Signal,
   SignalLow,
@@ -69,23 +69,17 @@ import {
 } from "@/components/shadcn/select";
 import { useDebouncedValue } from "@/features/communications/useDebouncedValue";
 import { cn } from "@/lib/utils";
-import { PageActions } from "@/shared/components/layout/PageTitle";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
 import { statusToneClass } from "@/shared/utils/statusTone";
 import { DeviceDetailSheet } from "./management/DeviceDetailSheet";
 import {
-  assignedDeviceStatus,
+  deviceStatusLabel,
   deviceStatusOptions,
   formatLastSeen,
   LAST_SEEN_DAYS,
   provisionFailureMessage,
-  statusLabels,
 } from "./management/deviceStatus";
 import { EditDeviceDialog } from "./management/EditDeviceDialog";
-import { SendTestTelemetryDialog } from "./management/SendTestTelemetryDialog";
-
-// A testing aid the API refuses outside test environments, so production builds leave it out.
-const TEST_TELEMETRY = import.meta.env.DEV || import.meta.env.VITE_TEST_TELEMETRY === "true";
 
 // The design app's Assigned Devices lists only devices assigned to tenants.
 const SCOPE = "assigned";
@@ -112,7 +106,10 @@ function getSignalIcon(strength: number | null, status: string) {
 export function PlatformDeviceManagement() {
   const queryClient = useQueryClient();
   const tenantsQuery = useQuery(getSystemTenantsQueryOptions());
-  const manufacturersQuery = useQuery(getSystemDeviceManufacturersQueryOptions("all"));
+  const manufacturersQuery = useQuery(getSystemDeviceManufacturersQueryOptions(
+    "all",
+    "assigned",
+  ));
   const suspendMutation = useSuspendSystemDevice();
   const reinstateMutation = useReinstateSystemDevice();
 
@@ -145,10 +142,6 @@ export function PlatformDeviceManagement() {
     setEditingDevice,
   ] = useState<PlatformDevice | null>(null);
   const [
-    telemetryOpen,
-    setTelemetryOpen,
-  ] = useState(false);
-  const [
     isExporting,
     setIsExporting,
   ] = useState(false);
@@ -160,21 +153,17 @@ export function PlatformDeviceManagement() {
   const tenantId = filterDraft.tenant?.enabled ? filterDraft.tenant.value : undefined;
   const manufacturer = filterDraft.manufacturer?.enabled ? filterDraft.manufacturer.value : undefined;
   const lastSeen = filterDraft.lastSeen?.enabled && filterDraft.lastSeen.value ? LAST_SEEN_DAYS[filterDraft.lastSeen.value] : undefined;
-  // The API has no Suspended bucket: Suspended filters on the lifecycle state, Active and Inactive on the bucket.
-  // ponytail: nor a failed-registration filter, so Failed loads one wide page and filters it here.
-  const failedOnly = statusFilter === "failed";
   const filters: NonNullable<SystemDevicesQuery["params"]> = {
     scope: SCOPE,
     search: debouncedSearch || undefined,
-    bucket: statusFilter === "active" || statusFilter === "inactive" ? statusFilter : undefined,
-    lifecycleStatus: statusFilter === "suspended" ? "suspended" : undefined,
+    assignedStatus: statusFilter === "all" ? undefined : statusFilter as SystemAssignedDeviceStatus,
     tenantId,
     manufacturer,
     lastSeenDays: lastSeen,
     hideFaulty: true,
   };
   const {
-    page: serverPage, pageSize, pagination, setPage,
+    page, pageSize, pagination, setPage,
   } = useServerPagination(
     [
       debouncedSearch,
@@ -185,20 +174,18 @@ export function PlatformDeviceManagement() {
     ],
     50,
   );
-  const page = failedOnly ? 1 : serverPage;
   const devicesQuery = useQuery({
     ...getSystemDevicesQueryOptions({
       params: {
         ...filters,
         page,
-        limit: failedOnly ? 100 : pageSize,
+        limit: pageSize,
       },
     }),
     placeholderData: keepPreviousData,
   });
 
-  const loaded = devicesQuery.data?.data.items ?? [];
-  const devices = failedOnly ? loaded.filter(d => assignedDeviceStatus(d) === "failed") : loaded;
+  const devices = devicesQuery.data?.data.items ?? [];
   const deviceIds = devices.map(d => d.id).join(",");
   const simsQuery = useQuery({
     ...getSystemSimsQueryOptions({
@@ -213,36 +200,15 @@ export function PlatformDeviceManagement() {
   // Placeholder data is the previous page's SIMs, so it can't answer for the current devices.
   const simsLoading = simsQuery.isFetching || simsQuery.isPlaceholderData;
   const stats = devicesQuery.data?.data.summary;
-  // The list summary has no Suspended count, so it comes from the total of a suspended-only query.
-  const suspendedQuery = useQuery(getSystemDevicesQueryOptions({
-    params: {
-      scope: SCOPE,
-      lifecycleStatus: "suspended",
-      hideFaulty: true,
-      page: 1,
-      limit: 1,
-    },
-  }));
-  const suspendedCount = suspendedQuery.data?.data.total;
-  // Without the suspended count, Inactive falls back to the server's own inactive bucket.
-  const kpis = stats && !suspendedQuery.isLoading
-    ? {
-        all: stats.all,
-        active: stats.active,
-        inactive: suspendedCount === undefined
-          ? stats.inactive
-          : Math.max(
-              0,
-              stats.all - stats.active - suspendedCount,
-            ),
-        suspended: suspendedCount ?? "-",
-      }
-    : undefined;
+  const kpis = stats && {
+    all: stats.all,
+    ...stats.byAssignedStatus,
+  };
   const total = devicesQuery.data?.data.total ?? 0;
   // Last row of the last page was removed: step back to the last valid page.
   useEffect(
     () => {
-      if (!failedOnly && devices.length === 0 && total > 0 && page > 1) {
+      if (devices.length === 0 && total > 0 && page > 1) {
         setPage(Math.max(
           1,
           Math.ceil(total / pageSize),
@@ -250,7 +216,6 @@ export function PlatformDeviceManagement() {
       }
     },
     [
-      failedOnly,
       devices.length,
       total,
       page,
@@ -297,8 +262,6 @@ export function PlatformDeviceManagement() {
       },
     );
   };
-
-  const failedCount = stats?.failedProvision;
 
   const handleExport = async () => {
     setIsExporting(true);
@@ -394,7 +357,7 @@ export function PlatformDeviceManagement() {
       meta: { className: "min-w-[110px]" },
       cell: ({ row }) => {
         const device = row.original;
-        const label = statusLabels[assignedDeviceStatus(device)];
+        const label = deviceStatusLabel(device);
         return (
           <Badge
             variant="outline"
@@ -415,7 +378,7 @@ export function PlatformDeviceManagement() {
       meta: { className: "min-w-[90px]" },
       cell: ({ row }) => {
         const device = row.original;
-        if (assignedDeviceStatus(device) === "failed") {
+        if (device.assignedStatus === "failed") {
           return (
             <span
               className="text-muted-foreground"
@@ -519,18 +482,6 @@ export function PlatformDeviceManagement() {
 
   return (
     <div className="space-y-6">
-      {TEST_TELEMETRY && (
-        <PageActions>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setTelemetryOpen(true)}
-          >
-            <Radio className="h-4 w-4 mr-2" />
-            Send test telemetry
-          </Button>
-        </PageActions>
-      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <KpiTile
           label="All Devices"
@@ -561,7 +512,7 @@ export function PlatformDeviceManagement() {
         />
         <KpiTile
           label="Failed"
-          value={failedCount ?? 0}
+          value={kpis?.failed ?? 0}
           icon={CircleX}
           tone="warning"
           loading={!kpis}
@@ -692,7 +643,7 @@ export function PlatformDeviceManagement() {
               hasActiveFilters={hasActiveFilters}
               emptyState="No devices assigned to tenants."
               filteredEmptyState="No devices match your filters."
-              pagination={failedOnly ? undefined : pagination(devicesQuery.data?.data.total ?? 0)}
+              pagination={pagination(devicesQuery.data?.data.total ?? 0)}
             />
           </div>
         </div>
@@ -711,12 +662,6 @@ export function PlatformDeviceManagement() {
         open={!!editingDevice}
         onOpenChange={open => !open && setEditingDevice(null)}
       />
-      {TEST_TELEMETRY && (
-        <SendTestTelemetryDialog
-          open={telemetryOpen}
-          onOpenChange={setTelemetryOpen}
-        />
-      )}
     </div>
   );
 }

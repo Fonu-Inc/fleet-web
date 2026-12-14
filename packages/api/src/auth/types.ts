@@ -78,6 +78,7 @@ export type InstallerJobStatus =
   | 'unassigned'
   | 'assigned'
   | 'scheduled'
+  | 'en_route'
   | 'in_progress'
   | 'overdue'
   | 'issue_reported'
@@ -103,13 +104,16 @@ export type DashboardJob = {
 export type DashboardSection = { items: DashboardJob[], total: number }
 
 export type InstallerDashboard = {
-  /** `total` excludes offers not yet accepted; `successRate` is a whole percentage. */
+  /**
+   * `total` excludes offers not yet accepted; `successRate` is completed out of completed and cancelled, a whole
+   * percentage. With from/to they cover jobs booked in the window and jobs completed or cancelled in it.
+   */
   counters: { total: number, completed: number, pending: number, successRate: number }
   /** `assigned` jobs waiting for Accept or Reject. */
   offers: DashboardSection
   todaysJobs: DashboardSection
   upcomingJobs: DashboardSection
-  /** The last 6 months, oldest first; `month` is "YYYY-MM". */
+  /** The last 6 months, or the months of from/to, oldest first; `month` is "YYYY-MM". */
   activityOverTime: { month: string, completed: number, inProgress: number, scheduled: number }[]
   /** The last 10 events, newest first. */
   recentActivity: {
@@ -119,6 +123,12 @@ export type InstallerDashboard = {
     occurredAt: string
   }[]
 }
+
+/** "YYYY-MM-DD" Lagos days, inclusive. */
+export type InstallerDashboardQuery = { from?: string, to?: string }
+export type InstallerActivityEvent = InstallerDashboard['recentActivity'][number]
+export type InstallerActivityQuery = InstallerDashboardQuery & { page?: number, limit?: number }
+export type InstallerActivityPage = { items: InstallerActivityEvent[], page: number, limit: number, total: number }
 
 // Confirmed on dev 2026-09-30 (e.g. type "support_ticket_updated").
 export type InstallerNotification = {
@@ -179,11 +189,14 @@ export type InstallerSupportTicket = {
   status: InstallerSupportTicketStatus
   statusLabel: string
   createdAt: string
+  updatedAt: string
 }
 
 export type InstallerSupportTicketsPage = {
-  /** `closed` counts resolved and closed. */
-  counts: { total: number, open: number, inProgress: number, escalated: number, closed: number }
+  /** `closed` counts resolved and closed; `resolved` resolved only. */
+  counts: {
+    total: number, open: number, inProgress: number, waitingOnTenant: number, escalated: number, resolved: number, closed: number
+  }
   items: InstallerSupportTicket[]
   page: number
   limit: number
@@ -195,16 +208,34 @@ export type InstallerSupportTicketDetail = Omit<InstallerSupportTicket, 'message
   issueCode?: string | null
   callbackPhone?: string | null
   relatedJob: { id: string, jobNumber: string } | null
-  attachments: { id: string, fileName: string, size: number, createdAt: string }[]
+  attachments: TicketFile[]
+  /** The conversation without internal notes, oldest first. */
+  messages: TicketMessage[]
+  history: TicketHistoryEvent[]
+}
+
+export type TicketFile = { id: string, fileName: string, size: number, mimeType: string }
+/** `reporter` is the signed-in installer or partner; `support` the platform desk. */
+export type TicketMessage = {
+  id: string, author: 'reporter' | 'support', senderName: string, body: string, createdAt: string, attachments: TicketFile[]
+}
+export type TicketHistoryEvent = {
+  type: 'raised' | 'reporter_replied' | 'support_replied' | 'escalated' | 'resolved' | 'closed', at: string
 }
 
 export type InstallerSupportTicketsQuery = {
   params?: {
-    status?: InstallerSupportTicketStatus
+    /** One or more, comma-separated. */
+    status?: string
+    /** One or more, comma-separated. */
     category?: string
-    priority?: SupportTicketPriority
+    /** One or more, comma-separated. */
+    priority?: string
     /** Ticket id (#tkt-1000), title or description. */
     search?: string
+    /** "YYYY-MM-DD" Lagos days, inclusive. */
+    createdFrom?: string
+    createdTo?: string
     page?: number
     limit?: number
   }
@@ -215,6 +246,10 @@ export type CreateInstallerSupportTicketPayload = {
     category: InstallerIssueType
     /** Required from the category's chips when it has any. */
     issueCode?: string
+    /** The installer's own title, at most 120 characters; the category and chip when left out. */
+    title?: string
+    /** With category "other": what it is about, at most 64 characters. */
+    otherCategory?: string
     /** One of the installer's own jobs. */
     relatedJobId?: string
     priority: SupportTicketPriority
@@ -228,7 +263,13 @@ export type InstallerDisplayPreferences = {
   /** IANA name, e.g. "Africa/Lagos" — the default until the installer changes it. */
   timezone: string
   defaultTimeRange: 'today' | 'last_7_days' | 'last_30_days' | 'last_90_days'
+  language: 'en' | 'ha' | 'yo' | 'ig' | 'pcm'
+  /** Idle minutes before the portal signs out. */
+  sessionTimeoutMinutes: SessionTimeoutMinutes
 }
+
+export const SESSION_TIMEOUT_MINUTES = [15, 30, 60, 120, 240, 480] as const
+export type SessionTimeoutMinutes = (typeof SESSION_TIMEOUT_MINUTES)[number]
 
 // TRU-FE-21 — installer settings.
 export const NIGERIAN_STATES = [
@@ -247,6 +288,8 @@ export type InstallerProfile = {
     phoneNumber: string
     state: NigerianState | null
     city: string | null
+    /** Local government area. */
+    lga: string | null
     /** Signed link that expires after about five minutes; null without a photo. */
     photoUrl: string | null
   }
@@ -259,11 +302,11 @@ export type InstallerProfile = {
   }
 }
 export type UpdateInstallerProfilePayload = {
-  data: Partial<{ firstName: string, lastName: string, phoneNumber: string, state: NigerianState, city: string }>
+  data: Partial<{ firstName: string, lastName: string, phoneNumber: string, state: NigerianState, city: string, lga: string | null }>
 }
 export type UpdateInstallerDisplayPreferencesPayload = { data: Partial<InstallerDisplayPreferences> }
 
-/** Alerts go by email and to the in-platform inbox only — there is no SMS channel. */
+/** Alerts go by email and to the in-platform inbox; with emailAlerts on, a new job offer also goes by SMS. */
 export type InstallerNotificationPreferences = {
   newInstallationOffers: boolean
   scheduleReminders: boolean
@@ -310,6 +353,8 @@ export type InstallerJobListItem = {
   status: InstallerJobStatus
   /** When it was completed or cancelled. */
   completedAt: string | null
+  createdAt: string
+  startedAt: string | null
   /** Empty when the application is gone. */
   companyName: string
   address: string
@@ -335,16 +380,22 @@ export type InstallerJobsPage = {
   page: number
   limit: number
   total: number
+  /** Only with status=assigned: every pending offer, not one page. */
+  offerSummary?: { offers: number, vehicles: number, devices: number, locations: number }
 }
 
 export type InstallerJobsQuery = {
-  /** active (default): every status but completed and cancelled; history: completed and cancelled. */
-  scope?: 'active' | 'history'
-  status?: InstallerJobStatus
+  /** active (default): every status but completed and cancelled; history: completed and cancelled; all: every status. */
+  scope?: 'active' | 'history' | 'all'
+  /** One or more, comma-separated, within the scope. */
+  status?: string
   search?: string
   /** "YYYY-MM-DD" */
   completedFrom?: string
   completedTo?: string
+  /** Booked Lagos days, "YYYY-MM-DD", inclusive. */
+  scheduledFrom?: string
+  scheduledTo?: string
   page?: number
   /** Default 20, at most 100. */
   limit?: number
@@ -459,6 +510,7 @@ export const INSTALLER_ISSUE_TYPES = [
   'job_scheduling',
   'site_access_safety',
   'account_tools',
+  'other',
 ] as const
 export type InstallerIssueType = (typeof INSTALLER_ISSUE_TYPES)[number]
 
@@ -491,6 +543,7 @@ export type CreateSystemInstallerPayload = {
 
 export type SystemInstallerStatus = 'invited' | 'active' | 'suspended'
 export type SystemInstallerAvailability = 'not_onboarded' | 'unavailable' | 'at_capacity' | 'available'
+export type SystemInstallerKycStatus = 'not_started' | 'in_progress' | 'verifying' | 'verified' | 'rejected' | 'manual_review'
 
 /** One row of GET /auth/system/installers. */
 export type SystemInstaller = {
@@ -507,16 +560,76 @@ export type SystemInstaller = {
   capabilities: InstallerCapability[]
   availability: SystemInstallerAvailability
   status: SystemInstallerStatus
+  /** Includes offers not yet accepted (they hold capacity). */
   activeJobs: number
+  /** Offers the installer has not accepted yet. */
+  pendingOffers: number
   maxActiveJobs: number
   jobsCompleted: number
   createdAt: string
   lastActivityAt: string | null
+  partner: { id: string, companyName: string } | null
+  kycStatus: SystemInstallerKycStatus
+  lga: string | null
+  /** mon..sun */
+  workingDays: string[]
+  /** e.g. '08:00-10:00' */
+  timeSlots: string[]
+  averageRating: number | null
+  ratingCount: number
+  reportCount: number
 }
+
+export type SystemInstallerReportReason =
+  | 'no_show' | 'late' | 'poor_workmanship' | 'misconduct' | 'damaged_vehicle' | 'other'
+
+/** POST /auth/system/installers/:id/report. 409 when the installer has no device partner. */
+export type ReportSystemInstallerPayload = {
+  id: string
+  /** `details` is required when reason is 'other'; up to 1000 characters. */
+  data: { reason: SystemInstallerReportReason, details?: string }
+}
+
+export type SystemInstallerReport = {
+  id: string
+  installerId: string
+  partnerId: string
+  reason: SystemInstallerReportReason
+  details: string | null
+  reportedBy: { id: string, email: string, role: string }
+  createdAt: string
+  installerName: string
+  installerCode: string
+  partnerName: string
+}
+
+export type SystemInstallerReportsQuery = {
+  installerId?: string
+  partnerId?: string
+  page?: number
+  limit?: number
+}
+
+export type SystemInstallerReportResponse = ServerResponse<SystemInstallerReport>
+export type SystemInstallerReportsResponse = ServerResponse<{
+  items: SystemInstallerReport[]
+  page: number
+  limit: number
+  total: number
+}>
 
 export type SystemInstallersQuery = {
   search?: string
   status?: SystemInstallerStatus
+  partnerId?: string
+  /** not_started matches installers with no KYC record. */
+  kycStatus?: SystemInstallerKycStatus
+  availability?: SystemInstallerAvailability
+  /** ISO date-times, inclusive. */
+  createdFrom?: string
+  createdTo?: string
+  lastActivityFrom?: string
+  lastActivityTo?: string
   page?: number
   limit?: number
 }
@@ -562,11 +675,29 @@ export type SystemInstallationJob = {
   createdAt: string
   /** When the installer started work; null until then. */
   startedAt: string | null
-  /** When it was completed or cancelled. */
+  /** When it was completed; null for cancelled jobs (see cancelledAt). */
   completedAt: string | null
+  cancelledAt: string | null
   installer: { id: string, code: string, fullName: string } | null
   /** Newest issue report, only while status is issue_reported. */
   issueTicket: { id: string, displayId: string } | null
+  /** The device partner the job is routed to. */
+  partner: { id: string, companyName: string } | null
+  /** Unassigned and nobody can take it now; false for every other status. */
+  requiresAttention: boolean
+  attentionReason: InstallationAttentionReason | null
+}
+
+export type InstallationAttentionReason = 'no_ready_installer' | 'no_installer_in_area' | 'no_free_installer'
+
+/** The Waitlist tab's tiles, over every unassigned job under the filters. */
+export type InstallationWaitlistCounts = {
+  total: number
+  requiresAttention: number
+  /** Booked date already past (Lagos). */
+  overdue: number
+  /** Booked from today to seven days ahead. */
+  dueWithin7Days: number
 }
 
 export type SystemInstallationJobUnit = {
@@ -620,6 +751,8 @@ export type SystemInstallationJobDetail = {
   customer: {
     customerName: string
     customerType: string | null
+    /** The tenant account that booked; differs from customerName on stock installs. */
+    fleetName?: string | null
     phone: string
     email: string | null
     address: string
@@ -631,6 +764,11 @@ export type SystemInstallationJobDetail = {
     id: string
     code: string
     fullName: string
+    phoneNumber: string
+    email: string
+    city: string | null
+    state: string | null
+    capabilities: string[]
   } | null
   units: SystemInstallationJobUnit[]
   checklist: {
@@ -699,6 +837,8 @@ export type SystemInstallationJobsQuery = {
   completedTo?: string
   createdFrom?: string
   createdTo?: string
+  /** Unassigned jobs nobody can take now (true) or that someone can (false). */
+  requiresAttention?: boolean
   sort?: 'newest' | 'scheduled' | 'completion'
   page?: number
   limit?: number
@@ -711,6 +851,8 @@ export type SystemInstallationJobsResponse = ServerResponse<{
   total: number
   /** Jobs per status under the same filters, status aside. */
   countsByStatus: Record<InstallerJobStatus, number>
+  /** Set for the waitlist: status=unassigned alone, or requiresAttention sent. */
+  waitlist: InstallationWaitlistCounts | null
 }>
 
 export type RefreshPayload = {
@@ -834,6 +976,7 @@ export type InviteUserPayload = {
   data: {
     email: string
     role: UserRole
+    fullName?: string
   }
 }
 
@@ -870,6 +1013,7 @@ export type UpdateUserStatusPayload = {
 export type OrganizationBrandingSettings = {
   organizationName?: string
   contactEmail?: string
+  billingEmail?: string | null
   phoneNumber?: string
   address?: string
   logoUrl?: string
@@ -893,10 +1037,20 @@ export type OrganizationDefaultSettings = {
   weekStartsOn?: string
 }
 
+/** Idle timeout in minutes: the organisation's own, null to follow the platform. */
+export type OrganizationSecuritySettings = {
+  sessionTimeoutMinutes: number | null
+  /** The platform's timeout; the organisation cannot set a longer one. */
+  platformSessionTimeoutMinutes?: number | null
+  /** The one that applies: the lower of the two. */
+  effectiveSessionTimeoutMinutes?: number | null
+}
+
 export type UpdateOrgSettingsPayload = {
   data: {
     branding?: Partial<OrganizationBrandingSettings>
     defaults?: Partial<OrganizationDefaultSettings>
+    security?: { sessionTimeoutMinutes: number | null }
   }
 }
 
@@ -909,11 +1063,47 @@ export type ActivityLogQuery = {
     entityId?: string
     action?: string
     actorId?: string
+    /** ISO date-time bounds, inclusive. */
+    from?: string
+    to?: string
     limit?: number
   }
 }
 
 // ─── System admin — admins & invites ─────────────────────────────────────────
+
+/** Read off the action's last segment by the server. */
+export type AuditVerb = 'create' | 'update' | 'delete'
+
+/** The Settings → Audit Log filters; `from` / `to` are ISO date-times. */
+export type AuditEventsFilters = {
+  search?: string
+  verb?: AuditVerb
+  entityType?: string
+  from?: string
+  to?: string
+}
+
+export type AuditEventsQuery = { params?: AuditEventsFilters & { page?: number, limit?: number } }
+
+export type AuditReportQuery = { params?: AuditEventsFilters & { timezone?: string } }
+
+export type AuditEvent = ActivityLog & {
+  verb: AuditVerb | null
+  /** A readable name for the record from the event's metadata, or null. */
+  entityLabel?: string | null
+}
+
+export type AuditEventsResponse = ServerResponse<{
+  items: AuditEvent[]
+  /** Every event matching the filters, across all pages. */
+  total: number
+  page: number
+  limit: number
+  counts: Record<AuditVerb, number>
+  /** Every category in the tenant's log, for the filter. */
+  categories: string[]
+}>
 
 export type CreateSystemAdminPayload = {
   data: {
@@ -952,8 +1142,11 @@ export type SystemDevicesQuery = {
     scope?: 'assigned' | 'stock' | 'all'
     tenantId?: string
     bucket?: SystemDeviceBucket
+    assignedStatus?: SystemAssignedDeviceStatus
     lastSeenDays?: 7 | 30 | 90
     hideFaulty?: boolean
+    /** `failed` leaves out decommissioned devices. */
+    provisionStatus?: 'pending' | 'registered' | 'failed'
     /** At most 100 device ids. */
     ids?: string[]
   }
@@ -984,10 +1177,14 @@ export type SystemDeviceCatalogQuery = {
   }
 }
 
+/** tenant / no_tenant: held by a tenant or not; device / no_device: linked to a device or not. */
+export type SystemSimAssignment = 'tenant' | 'no_tenant' | 'device' | 'no_device'
+
 export type SystemSimsQuery = {
   params?: {
     search?: string
     status?: string
+    assignment?: SystemSimAssignment
     carrier?: string
     tenantId?: string
     /** Comma-separated device ids, max 100 */
@@ -1007,6 +1204,8 @@ export type UpdateSystemSimPayload = {
     carrier?: string
     dataLimitMb?: number
     smsLimit?: number
+    /** 0 reads as not set. */
+    monthlyCostNgn?: number
   }
 }
 
@@ -1207,7 +1406,12 @@ export type SystemSimBatchesSummary = {
 
 export type UpdateFeatureFlagPayload = {
   key: string
-  data: Record<string, unknown>
+  data: {
+    isEnabled?: boolean
+    rolloutPercentage?: number
+    /** null = every plan. */
+    planCodes?: string[] | null
+  }
 }
 
 // ─── System admin — settings ──────────────────────────────────────────────────
@@ -1348,6 +1552,7 @@ export type SupportTicketCategory =
   | 'account_access'
   | 'compliance'
   | 'onboarding'
+  | 'jobs_dispatch'
   | 'other'
 
 export type SupportTicketStatus =
@@ -1375,6 +1580,8 @@ export type SupportTicketsQuery = {
     /** Omit page and limit to get up to 500 tickets. */
     page?: number
     limit?: number
+    /** Export only: IANA zone for the dates (Africa/Lagos by default). */
+    timezone?: string
   }
 }
 
@@ -1541,8 +1748,14 @@ export type SupportTicketContextDeviceSnapshot = {
   lastSeen: string | null
 }
 
-// ponytail: vehicle snapshot shape unknown from batch 9 doc — leave generic until
-// the field-by-field reference in new-endpoints.md is available.
+export type SupportTicketContextVehicleSnapshot = {
+  vehicleId: string
+  registrationNumber: string | null
+  make: string | null
+  model: string | null
+  status: string | null
+}
+
 export type SupportTicketContext<TSnapshot = unknown> = {
   available: boolean
   contextType: SupportTicketContextType
@@ -1584,7 +1797,7 @@ export type CreateTicketMessagePayload = {
 }
 
 // Tenant categories (from /auth/support-tickets/options) plus the admin-only enquiry type seen in byCategory.
-export type SystemSupportTicketCategory = SupportTicketCategory | 'enterprise_enquiry'
+export type SystemSupportTicketCategory = SupportTicketCategory | 'enterprise_enquiry' | InstallerIssueType
 
 export type SystemSupportTicketStatus =
   | 'open'
@@ -1614,6 +1827,11 @@ export type SystemSupportTicket = {
   id: string
   displayId?: string
   reporterName?: string | null
+  /** tenant_user, installer, or staff (raised in the admin portal about a customer). */
+  reporterType?: 'tenant_user' | 'installer' | 'staff'
+  /** The customer an installer or staff ticket is about; those tickets carry tenantId "system". */
+  relatedTenantId?: string | null
+  assigneeName?: string | null
   relatedJob?: { id: string; jobNumber: string } | null
   tenantId: string
   subject: string
@@ -1836,6 +2054,9 @@ export const UserRole = {
   SYSTEM_ADMIN: 'SYSTEM_ADMIN', // id 10
   PLATFORM_ADMIN: 'PLATFORM_ADMIN', // id 4
   GOVERNANCE_OFFICER: 'GOVERNANCE_OFFICER', // id 11
+  // Back-office staff: admin portal with a scoped view.
+  ORDER_MANAGER: 'ORDER_MANAGER',
+  CUSTOMER_SUPPORT_PARTNER: 'CUSTOMER_SUPPORT_PARTNER',
 
   // Installer portal (system tenant, but not platform staff). Installer app.
   INSTALLER: 'INSTALLER', // id 12
@@ -1919,21 +2140,29 @@ export type UserProfile = {
 }
 
 export type OrganizationUser = {
+  /** Null on a pending invite: it has no account yet. */
   userId: string
+  /** Set on pending invites only; what revoking or editing the invite addresses. */
+  inviteId?: string | null
   email: string
   tenantId: string
   role: UserRole
-  /** Staff only: a custom or personal role that overrides `role`'s permissions. */
+  /** A custom role (or, for staff, a personal one) that overrides `role`'s permissions. */
   customRoleId?: string | null
   accountStatus: string
+  /** The account: active is enabled, inactive is disabled, invited is a pending invite. */
   status: string
+  /** Holds a live session right now. */
+  online?: boolean
   lastActiveAt: string
+  /** Staff list only: when the account was created. */
+  createdAt?: string | null
   profile: UserProfile
 }
 
 // ─── Staff roles (admin portal) ───────────────────────────────────────────────
 
-export type StaffRoleName = 'SUPER_ADMIN' | 'SYSTEM_ADMIN' | 'PLATFORM_ADMIN' | 'GOVERNANCE_OFFICER'
+export type StaffRoleName = 'SUPER_ADMIN' | 'SYSTEM_ADMIN' | 'PLATFORM_ADMIN' | 'GOVERNANCE_OFFICER' | 'ORDER_MANAGER' | 'CUSTOMER_SUPPORT_PARTNER'
 export type PredefinedStaffRole = { role: StaffRoleName, permissions: string[], editable: false }
 export type CustomStaffRole = {
   id: string
@@ -2016,7 +2245,7 @@ export type SystemDefaultTimeRange
     | 'this_year'
 
 // TRU-FE-7 § C — enforced (session-timeout is checked on every refresh); one of 15|30|60|120|480.
-export type SystemSessionTimeoutMinutes = 15 | 30 | 60 | 120 | 480
+export type SystemSessionTimeoutMinutes = 15 | 30 | 60 | 120 | 240 | 480
 
 export type SystemDateFormat = 'dd/MM/yyyy' | 'MM/dd/yyyy' | 'yyyy-MM-dd' | 'd MMM yyyy'
 export type SystemTimeFormat = '12h' | '24h'
@@ -2057,6 +2286,8 @@ export type AuthSystemSettings = {
     gpsDataRetentionDays?: number
     logRetentionDays?: number
     backupFrequency?: string
+    /** Read-only. The audit trail is never purged; this is the NCC floor it meets (2555 = 7 years). */
+    auditLogRetentionDays?: number
   }
   security?: {
     requireTwoFactor?: boolean
@@ -2075,11 +2306,32 @@ export type SystemDashboardChanges = {
   totalDevices: number | null
 }
 
+/** ISO bounds of a dashboard report period, both inclusive. */
+export type SystemDashboardRange = { from: string; to: string }
+
+/** Records created inside the requested range; devices count when assigned to a tenant. */
+export type SystemDashboardPeriod = {
+  from: string
+  to: string
+  tenantsAdded: number
+  /** Tenants whose own users did anything in the period. */
+  activeTenants: number
+  vehiclesAdded: number
+  driversAdded: number
+  devicesAdded: number
+}
+
 export type SystemDashboard = {
   totalTenants: number
+  activeTenants: number
   totalVehicles: number
   totalDrivers: number
+  /** Every device row, platform stock included. */
   totalSensors: number
+  /** Devices held by tenants; platform stock excluded. */
+  totalTenantDevices: number
+  /** Null unless from/to were sent. */
+  period: SystemDashboardPeriod | null
   totalSimCards: number | null
   dataUsageTodayMb: number | null
   sensorGpsMessagesPerHour: number | null
@@ -2124,6 +2376,8 @@ export type SystemSupportDashboard = {
   // ⚠️ null (not zero) when nothing has resolved. Zero reads as instant.
   avgResolutionHours: number | null
   resolvedLast7Days: number
+  /** Response commitment from Settings > Support Preferences; SLA Breaching uses it. */
+  slaHours: number
 }
 
 import type { ServerResponse } from '../lib/types'
@@ -2302,8 +2556,9 @@ export type SystemTenant = SystemTenantSuspension & {
   planName: string | null
   /** False means no plan: null quota limits are then not unlimited. */
   planAssigned: boolean
-  /** Prepaid/postpaid, from the tenant's plan entitlements. Null when unknown. */
-  billingModel?: 'prepaid' | 'postpaid' | null
+  /** From the tenant's plan entitlements. Null when unknown. */
+  billingModel?: 'prepaid' | null
+  billingCycle: 'monthly' | 'annual' | null
   /** Overdue invoices for this tenant, counted at read time. */
   overdueInvoices?: number
   status: 'active' | 'pending' | 'trial' | 'suspended' | 'inactive' | 'terminated'
@@ -2325,6 +2580,8 @@ export type SystemTenant = SystemTenantSuspension & {
   /** @deprecated use collectedThisMonthNgn */
   monthlyRevenueNgn: number
   lastActiveAt: string | null
+  /** Enterprise customers' support partner; null when none is assigned. */
+  supportPartner?: { id: string, name: string } | null
   primaryContactName?: string | null
   organizationTypes?: string[]
   businessInfo?: {
@@ -2490,7 +2747,11 @@ export type SystemSimsSummary = {
   active: number
   assigned: number
   suspended: number
+  /** No tenant, any status. */
   unassigned: number
+  /** Held by a tenant, any status; with `unassigned` it adds up to `total`. */
+  assignedToTenant: number
+  linkedToDevice: number
   carriers: number
   byStatus: Record<string, number>
   byCarrier: Record<string, number>
@@ -2541,7 +2802,7 @@ export type DataBundleSpendingLimit = {
   monthlyLimit: number
   spentThisMonth: number
   resetDayOfMonth: number
-  alertEmail: string
+  alertEmail: string | null
   notifyAtPercentages: number[]
 }
 
@@ -2549,8 +2810,8 @@ export type SaveDataBundleSpendingLimitPayload = {
   data: {
     monthlyLimit: number
     resetDayOfMonth: number
-    alertEmail: string
-    notifyAtPercentages: number[]
+    alertEmail?: string | null
+    notifyAtPercentages?: number[]
   }
 }
 
@@ -2563,7 +2824,7 @@ export type DataBundleAutoTopup = {
   thresholdAmount: number
   topUpAmount: number
   paymentProvider: string
-  mobileNumber: string
+  mobileNumber: string | null
 }
 
 export type SaveDataBundleAutoTopupPayload = {
@@ -2603,6 +2864,9 @@ export type DataBundleAllocationBundle = {
 export type DataBundleAllocation = {
   id: string
   mobileNumber: string
+  /** The tenant SIM with this number, null when it is not in the SIM inventory. */
+  sim?: { id: string, operator: string } | null
+  device?: { id: string, name: string, imei: string, type: string } | null
   bundle: DataBundleAllocationBundle | null
   dataUsedMb: number
   dataTotalMb: number
@@ -2849,6 +3113,8 @@ export type SystemSimItem = {
   signalStrength: number | null
   networkType: string | null
   roaming: boolean
+  /** When a reading last set the usage; null means usage was never reported. */
+  usageReportedAt: string | null
   fonuStatus: string | null
   createdAt: string
   updatedAt: string
@@ -2970,20 +3236,46 @@ export type SystemSimBatchesList = {
   batches: SystemSimBatch[]
 }
 
+export type FeatureRootKey = 'owner_operator' | 'enterprise'
+
 export type SystemFeatureFlag = {
   id: string
-  scope: 'platform' | 'tenant'
-  tenantId: string | null
   featureKey: string
   featureName: string
   featureDescription: string
+  /** Empty only for the two roots. */
+  parentKeys: string[]
+  /** null = every plan. */
+  planCodes: string[] | null
   isEnabled: boolean
   rolloutPercentage: number
   category: string
-  phase: string
   createdAt: string
   updatedAt: string
 }
+
+export type FeatureFlagState = Pick<SystemFeatureFlag, 'isEnabled' | 'rolloutPercentage' | 'planCodes'>
+
+export type FeatureFlagHistoryEntry = {
+  featureKey: string
+  actorId: string | null
+  actorEmail: string | null
+  before: FeatureFlagState | null
+  after: FeatureFlagState
+  at: string
+}
+
+/** GET /auth/features — keys switched on for the signed-in user's organisation. */
+export type FeaturesSnapshot = {
+  version: number
+  organizationType: string | null
+  features: string[]
+}
+
+export type PlatformInviteKey = 'invites_partners' | 'invites_installers' | 'invites_admins'
+
+/** GET /auth/public/features — root state, for sign-up and apply, and platform invite switches. */
+export type PublicFeatures = Record<FeatureRootKey, boolean> & Partial<Record<PlatformInviteKey, boolean>>
 
 export type SystemFeatureFlagsList = {
   total: number
@@ -2992,6 +3284,8 @@ export type SystemFeatureFlagsList = {
 }
 
 export type SystemDeviceBucket = 'active' | 'inactive' | 'assigned' | 'unassigned'
+/** Assigned Devices status: suspended, then failed registration, then the active bucket, else inactive. */
+export type SystemAssignedDeviceStatus = 'active' | 'inactive' | 'suspended' | 'failed'
 
 export type SystemDeviceInventoryItem = {
   id: string
@@ -3014,6 +3308,7 @@ export type SystemDeviceInventoryItem = {
   provisionNextAttemptAt?: string | null
   provisionError?: string | null
   bucket: SystemDeviceBucket
+  assignedStatus: SystemAssignedDeviceStatus
   isPlatformStock: boolean
   createdAt: string
   updatedAt: string
@@ -3032,7 +3327,10 @@ export type SystemDeviceInventoryList = {
     inactive: number
     assigned: number
     unassigned: number
+    /** Fleet-wide, whatever the scope: what the retry action requeues. */
     failedProvision: number
+    /** Devices in scope per assignedStatus; the four add up to `all`. */
+    byAssignedStatus: Record<SystemAssignedDeviceStatus, number>
   }
 }
 
@@ -3084,23 +3382,6 @@ export type PlatformStockImportResult = {
 }
 
 export type PlatformStockImportResponse = ServerResponse<PlatformStockImportResult>
-
-export type SendTestTelemetryPayload = {
-  imei: string
-  latitude?: number
-  longitude?: number
-}
-
-export type TestTelemetryResult = {
-  published: boolean
-  imei: string
-  verificationStatusBefore: string | null
-  verificationStatusAfter: string | null
-  lifecycleStatusAfter: string | null
-  note: string
-}
-
-export type SendTestTelemetryResponse = ServerResponse<TestTelemetryResult>
 
 /** Omit `deviceIds` to re-queue every device whose registration failed (max 500 ids). */
 export type RetryDeviceProvisioningPayload = {
@@ -3186,10 +3467,15 @@ export type ProfileResponse = ServerResponse<Record<string, unknown>>
 export type OrganizationUserResponse = ServerResponse<OrganizationUserMutationData>
 export type OrganizationUsersResponse = ServerResponse<OrganizationUsersData>
 export type RemoveOrganizationUserResponse = ServerResponse<RemoveOrganizationUserData>
+export type PendingInviteActionResponse = ServerResponse<{ message: string, inviteId: string, email: string, role: UserRole }>
+export type UpdatePendingInvitePayload = { id: string, data: { role: UserRole } }
+/** Every session ends, this one included; the answer is the new session. */
+export type ChangePasswordPayload = { data: { currentPassword: string, newPassword: string } }
 export type OrgSettingsData = {
   tenantId: string
   branding?: OrganizationBrandingSettings
   defaults?: OrganizationDefaultSettings
+  security?: OrganizationSecuritySettings
 }
 
 export type OrganizationSettingsResponse = ServerResponse<OrgSettingsData>
@@ -3271,7 +3557,7 @@ export type SystemTenantBilling = {
   collectedThisMonthNgn: number
   billingModel: {
     kind: 'per_device_licence' | 'subscription' | null
-    paymentModel: 'prepaid' | 'postpaid' | null
+    paymentModel: 'prepaid' | null
     billingCycle: 'monthly' | 'yearly' | null
     deviceCount: number | null
   }
@@ -3302,8 +3588,11 @@ export type SystemDeviceSummaryResponse = ServerResponse<SystemDevicesSummary>
 
 export type SystemSnapshotPeriod = '7d' | '30d' | '90d' | 'all'
 
+export type SystemDeviceManufacturerScope = 'all' | 'assigned'
+
 export type SystemDeviceManufacturers = {
   period: SystemSnapshotPeriod
+  scope?: SystemDeviceManufacturerScope
   manufacturers: { manufacturer: string; count: number }[]
   generatedAt: string
 }
@@ -3328,7 +3617,8 @@ export type SystemTenantGrowthResponse = ServerResponse<SystemTenantGrowth>
 
 export type SystemSimDataUsage = {
   /** Oldest first. `day` is an Africa/Lagos calendar day, `YYYY-MM-DD`. */
-  days: { day: string; usageMb: number }[]
+  /** hasData is false when a daily snapshot is missing; usageMb is then not a reading. */
+  days: { day: string; usageMb: number; hasData: boolean }[]
   todayMb: number
   totalBoughtMb: number
   generatedAt: string
@@ -3437,7 +3727,16 @@ export interface TenantStorageUsage {
   planName: string | null
   /** null when the plan sets no storage limit */
   limitBytes: number | null
+  /** The stored counter uploads are checked against; can differ from the live recount in usedBytes. */
+  enforcedUsedBytes?: number
   kyc: { files: number, bytes: number }
+  /** Every category; their bytes add up to usedBytes. `files` is null for `other`, and both are null for a fleet category fleet couldn't report. */
+  categories: Array<{
+    key: 'pod' | 'waybill' | 'compliance' | 'kyc' | 'other'
+    files: number | null
+    bytes: number | null
+    unsizedFiles: number
+  }>
 }
 export type TenantStorageUsageResponse = ServerResponse<TenantStorageUsage>
 
@@ -3542,6 +3841,8 @@ export type SimsQuery = {
     search?: string
     status?: string
     operators?: string[]
+    /** Only the SIMs in these devices, at most 100. */
+    deviceIds?: string[]
     page?: number
     limit?: number
     format?: SimExportFormat
@@ -3758,6 +4059,9 @@ export type KycDocument = {
 export type KycDocumentsResponse = ServerResponse<{ documents: KycDocument[] }>
 export type SystemFeatureFlagsResponse = ServerResponse<SystemFeatureFlagsList>
 export type SystemFeatureFlagResponse = ServerResponse<SystemFeatureFlag>
+export type FeatureFlagHistoryResponse = ServerResponse<{ entries: FeatureFlagHistoryEntry[] }>
+export type FeaturesResponse = ServerResponse<FeaturesSnapshot>
+export type PublicFeaturesResponse = ServerResponse<PublicFeatures>
 export interface AdminInvite {
   id: string;
   email: string;
@@ -3767,6 +4071,27 @@ export interface AdminInvite {
   expiresAt: string;
   createdAt: string;
 }
+
+export type SupportPartner = {
+  id: string
+  name: string
+  email: string
+  accountStatus: 'enabled' | 'disabled'
+  tenantCount: number
+}
+export type SupportPartnersResponse = ServerResponse<{ items: SupportPartner[], total: number }>
+export type SupportPartnerTenantsResponse = ServerResponse<{ partnerId: string, tenantIds: string[] }>
+export type TenantSupportPartnerResponse = ServerResponse<{ tenantId: string, partnerId: string | null }>
+export type RaiseStaffSupportTicketPayload = {
+  tenantId: string
+  subject: string
+  description: string
+  category: string
+  priority?: string
+  channel?: string
+  otherChannel?: string
+}
+export type RaiseStaffSupportTicketResponse = ServerResponse<{ ticket: SystemSupportTicket }>
 
 export type SystemAdminInvitesResponse = ServerResponse<{
   total: number;
@@ -4252,7 +4577,28 @@ export type OnboardingApplicationStage =
 
 export type OnboardingApplicationDocumentReviewStatus = 'pending' | 'approved' | 'rejected'
 
-export type OnboardingIdentificationType = 'nin' | 'drivers_licence' | 'passport'
+export type OnboardingIdentificationType = 'nin' | 'drivers_licence' | 'passport' | 'voters_card'
+
+export type OnboardingIdCheckVerdict = 'passed' | 'failed' | 'unavailable' | 'review' | 'not_run'
+
+/** An owner operator's ID card check, on the upload answer and on its refusal. `review`: an admin verifies it before the applicant continues. */
+export type OnboardingIdCheck = {
+  outcome: 'passed' | 'failed' | 'review'
+  reason: string | null
+  message: string
+  steps: { read: OnboardingIdCheckVerdict; name: OnboardingIdCheckVerdict; registry: OnboardingIdCheckVerdict }
+}
+
+/** A vehicle licence check, on the add, edit or licence upload answer and on its refusal. Never carries registry names or numbers. */
+export type OnboardingVehicleCheck = {
+  vehicleId: string
+  outcome: 'passed' | 'failed' | 'review'
+  reason: string | null
+  message: string
+  /** Typed details the licence contradicts: make, model, chassis_number, engine_number. */
+  mismatchedFields: string[]
+  steps: { read: OnboardingIdCheckVerdict; details: OnboardingIdCheckVerdict; registry: OnboardingIdCheckVerdict }
+}
 
 export type OnboardingVehicleType = 'truck' | 'van' | 'bus' | 'car' | 'suv' | 'trailer' | 'motorcycle' | 'tricycle'
 
@@ -4313,10 +4659,13 @@ export type OnboardingApplication = {
     businessEmail: string
     organizationPhone: string
     streetAddress: string
+    /** Null on applications saved before the LGA had its own field. */
+    lga?: string | null
     city: string
     state: string
   }
-  contact: { fullName: string, role: string | null }
+  /** The name parts are set for owner operators who applied with them; older applications only have fullName. */
+  contact: { fullName: string, role: string | null, firstName?: string | null, middleName?: string | null, lastName?: string | null }
   m2mPlanCode: string | null
   billingCycle: OnboardingBillingCycle
   telecomMaster?: { numberType: OnboardingTelecomMasterNumberType | null, msisdn: string | null }
@@ -4356,8 +4705,15 @@ export type OnboardingApplicationDetails = {
   businessEmail: string
   organizationPhone: string
   contactFullName: string
+  /** Owner operators: the name by role; contactFullName must be "First Middle Last" of them. */
+  contactFirstName?: string
+  contactMiddleName?: string
+  contactLastName?: string
   contactRole?: string
   streetAddress: string
+  /** An LGA of `state`. */
+  lga?: string
+  /** Town or area: any place name, listed or typed. */
   city: string
   state: string
   m2mPlanCode?: string
@@ -4391,7 +4747,17 @@ export type UploadOnboardingApplicationDocumentPayload = {
   /** Required for `vehicle_license`, refused on every other type. */
   vehicleId?: string
   file: File
+  /** 0 to 1 as the file is sent. */
+  onUploadProgress?: (fraction: number) => void
 }
+
+export type UploadOnboardingApplicationDocumentResponse = OnboardingApplicationResponse & {
+  idCheck?: OnboardingIdCheck
+  vehicleCheck?: OnboardingVehicleCheck
+}
+
+/** Adding or editing a vehicle answers with the licence check when one ran. */
+export type OnboardingVehicleResponse = OnboardingApplicationResponse & { vehicleCheck?: OnboardingVehicleCheck }
 
 export type DeleteOnboardingApplicationDocumentPayload = {
   id: string
@@ -4463,6 +4829,7 @@ export type OnboardingM2mPlan = {
   /** Null until an admin prices the plan monthly; until then it sells annually only. */
   perDeviceMonthlyNgn: number | null
   validityDays: number
+  monthlyValidityDays: number
 }
 export type OnboardingM2mPlansResponse = ServerResponse<{ plans: OnboardingM2mPlan[], telecomMasterSimNgn?: number }>
 export type OnboardingEmailAvailabilityResponse = ServerResponse<{ available: boolean }>
@@ -4510,7 +4877,13 @@ export type OnboardingVehicleInput = {
   purchaseTypeOther?: string
 }
 
-export type AddOnboardingVehiclePayload = { id: string, data: OnboardingVehicleInput, licence: File }
+export type AddOnboardingVehiclePayload = {
+  id: string
+  data: OnboardingVehicleInput
+  licence: File
+  /** 0 to 1 as the licence is sent. */
+  onUploadProgress?: (fraction: number) => void
+}
 export type UpdateOnboardingVehiclePayload = { id: string, vehicleId: string, data: OnboardingVehicleInput }
 export type DeleteOnboardingVehiclePayload = { id: string, vehicleId: string }
 export type ImportOnboardingVehiclesPayload = { id: string, file: File }
@@ -4601,6 +4974,9 @@ export type ScheduleOnboardingInstallationPayload = {
     /** Both or neither; inside Nigeria. */
     addressLatitude?: number
     addressLongitude?: number
+    /** An LGA of `state`. */
+    lga?: string
+    /** Town or area: any place name, listed or typed. */
     city: string
     /** A Nigerian state or FCT. */
     state: string
@@ -4624,7 +5000,7 @@ export type ScheduledOnboardingInstallation = {
   scheduledDate: string
   timeSlot: OnboardingTimeSlot
   timeSlotLabel: string
-  status: 'unassigned' | 'assigned' | 'scheduled' | 'in_progress' | 'overdue' | 'issue_reported' | 'completed' | 'cancelled'
+  status: 'unassigned' | 'assigned' | 'scheduled' | 'en_route' | 'in_progress' | 'overdue' | 'issue_reported' | 'completed' | 'cancelled'
   /** Null when nobody could be assigned yet — still a success. */
   installer: OnboardingInstallerContact | null
   /** Whether the account setup email was accepted for delivery. */
@@ -4773,6 +5149,9 @@ export type SystemOnboardingDocument = {
   uploadedAt: string
   // Expires after five minutes — refetch the detail on click, never cache it.
   downloadUrl: string | null
+  vehicleId?: string | null
+  /** Set when an upload-time KYC check decides this document; it is verified on KYC Review, not approved here. */
+  kycCheck?: { kind: 'identity' | 'vehicle', checkId: string, state: 'verified' | 'failed' | 'manual_review' } | null
 }
 
 export type SystemOnboardingPaymentOutcome = 'resolved' | 'refund_needed'
@@ -4941,9 +5320,12 @@ export type SystemRejectOnboardingApplicationPayload = {
   data: { reason: string }
 }
 
+export type SystemOnboardingInformationSection = 'business_details' | 'fleet_requirements' | 'submitted_documents'
+
 export type SystemRequestChangesOnboardingApplicationPayload = {
   id: string
-  data: { reason: string }
+  /** The server prefixes the reason with the section's label. */
+  data: { reason: string, section?: SystemOnboardingInformationSection }
 }
 
 // ─── Platform Integrations ───────────────────────────────────────────────────
@@ -5020,6 +5402,8 @@ export type BundleAdoptionLine = {
   /** The first live bundle on a number is its subscription, each one added on top a top-up; null when not live. */
   kind: BundleType | null
   priceNgn: number | null
+  /** The line's price per month (yearly bundles divided by 12); null when not live. */
+  monthlyPriceNgn?: number | null
   expiresAt: string | null
   /** Whole days left, null when there is no expiry or it has passed. */
   expiresInDays: number | null
@@ -5043,9 +5427,14 @@ export type BundleAdoptionResponse = ServerResponse<{
 
 /** The four figures above the M2M bundle tables. */
 export type BundleSummary = {
+  /** Catalog bundles switched on. */
   totalActiveBundles: number
+  /** Bundles live on SIMs (allocations with status active). */
+  liveAllocations: number
   expiringIn7Days: number
+  /** Every SIM held by a tenant. */
   simsAcrossTenants: number
+  simsWithActiveBundle: number
   monthlyBundleSpendNgn: number
 }
 
@@ -5116,7 +5505,7 @@ export type ReopenSupportTicketPayload = {
 
 // ─── System Subscription Plans — entitlements ────────────────────────────────
 
-export type SubscriptionPlanPaymentModel = 'prepaid' | 'postpaid'
+export type SubscriptionPlanPaymentModel = 'prepaid'
 
 export type SubscriptionPlanAvailableFor =
   | 'fleet_provider'
@@ -5157,10 +5546,23 @@ export type SystemAuditLogEntry = {
   source: string
   summary: string | null
   reason?: string | null
+  category: SystemAuditCategory
+  severity: SystemAuditSeverity
+  outcome: SystemAuditOutcome
+  /** Null until a geo-IP source exists. */
+  location: string | null
+  /** Browser and OS from the recorded User-Agent. */
+  device: string | null
 }
+
+export type SystemAuditCategory = 'security' | 'sim' | 'kyc' | 'billing' | 'webhook' | 'api_key' | 'tenant' | 'device' | 'other'
+export type SystemAuditSeverity = 'info' | 'low' | 'medium' | 'high' | 'critical'
+export type SystemAuditOutcome = 'success' | 'failure'
 
 export type SystemAuditLogQuery = {
   params?: {
+    /** One entry, for a deep link. */
+    id?: string
     search?: string
     tenantId?: string
     actor?: string
@@ -5169,8 +5571,14 @@ export type SystemAuditLogQuery = {
     source?: string
     from?: string
     to?: string
-    /** Default 100, capped at 500. The server has no offset — page client-side. */
+    /** A tab: security = security + api_key categories, sim = sim. */
+    view?: 'all' | 'security' | 'sim'
+    category?: SystemAuditCategory
+    severity?: SystemAuditSeverity
+    outcome?: SystemAuditOutcome
+    /** Default 100, capped at 500. */
     limit?: number
+    offset?: number
   }
 }
 
@@ -5181,13 +5589,15 @@ export type SystemAuditLogResponse = ServerResponse<{
   items: SystemAuditLogEntry[]
 }>
 
-// TRU-FE-8: GET /auth/system/audit-log/filters — spec says each tenant carries a
-// `tenantName` string; actual response returns `tenantName: null` for every tenant.
 export type SystemAuditLogFilters = {
   tenants: { tenantId: string; tenantName: string | null }[]
   actions: string[]
   resourceTypes: string[]
   services: string[]
+  actors: { email: string; name: string | null }[]
+  categories: SystemAuditCategory[]
+  severities: SystemAuditSeverity[]
+  outcomes: SystemAuditOutcome[]
 }
 
 export type SystemAuditLogFiltersResponse = ServerResponse<SystemAuditLogFilters>
@@ -5230,6 +5640,11 @@ export type SystemTenantVehicleRow = {
   make: string | null
   model: string | null
   status: string
+  vin: string | null
+  year: number | null
+  vehicleType: string | null
+  capacity: number | null
+  capacityUnit: string | null
 }
 export type SystemTenantDriverRow = {
   driverId: string
@@ -5245,6 +5660,8 @@ export type SystemTenantDeviceRow = {
   imei: string | null
   status: string
   assignedVehicleId: string | null
+  firmwareVersion: string | null
+  protocol: string | null
 }
 export type SystemTenantSimRow = {
   simId: string
@@ -5271,6 +5688,8 @@ export type SystemTenantResourcesPayload = {
 
 export type SystemTenantDocument = {
   documentId: string
+  /** Open it through getSystemOnboardingApplicationDocumentLink. */
+  applicationId: string
   documentType: string
   documentName: string
   fileSize: number
@@ -5283,12 +5702,15 @@ export type SystemTenantDocumentsResponse = ServerResponse<{
   items: SystemTenantDocument[]
 }>
 
+export type AuditSeverityLevel = 'info' | 'low' | 'medium' | 'high' | 'critical'
 export type SystemTenantAuditLogEntry = {
   id: string
   action: string
   summary: string | null
   actorName: string | null
   actorEmail: string | null
+  /** Recorded with the entry; null on entries written before severity was recorded. */
+  severity: AuditSeverityLevel | null
   occurredAt: string
 }
 export type SystemTenantAuditLogResponse = ServerResponse<{
@@ -5300,10 +5722,17 @@ export type SystemTenantAuditLogResponse = ServerResponse<{
 
 export type SystemOnboardingApplicationsSummary = {
   total: number
+  notSubmitted: number
   pendingReview: number
   approved: number
   rejected: number
   changesRequested: number
+}
+/** `dateFrom` / `dateTo` (ISO) match on submittedAt, else createdAt. */
+export type SystemOnboardingApplicationsSummaryQuery = {
+  excludeApplicantType?: OnboardingApplicantType
+  dateFrom?: string
+  dateTo?: string
 }
 export type SystemOnboardingApplicationsSummaryResponse =
   ServerResponse<SystemOnboardingApplicationsSummary>
@@ -5420,3 +5849,21 @@ export type InstallationPickup = {
 export type InstallationFeedback = { rating: number; comment: string | null; submittedAt: string }
 export type InstallationFeedbackResponse = ServerResponse<InstallationFeedback>
 export type SubmitInstallationFeedbackPayload = { rating: number; comment?: string }
+
+export type TenantAutoRenew = { autoRenew: boolean }
+export type TenantAutoRenewResponse = ServerResponse<TenantAutoRenew>
+export type TenantPriceChange = {
+  id: string
+  planCode: string
+  planName: string
+  billingCycle: 'monthly' | 'annual'
+  oldPerDeviceNgn: number
+  newPerDeviceNgn: number
+  status: 'pending' | 'accepted' | 'withdrawn'
+  deadline: string
+  demoted: boolean
+  acceptedAt: string | null
+  signerName: string | null
+}
+export type TenantPriceChangesResponse = ServerResponse<TenantPriceChange[]>
+export type TenantPriceChangeResponse = ServerResponse<TenantPriceChange>

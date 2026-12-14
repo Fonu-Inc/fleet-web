@@ -1,4 +1,11 @@
+import type { SessionTimeoutMinutes } from "@truckmoov/api/auth";
 import type { ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useTwoFactor } from "@truckmoov/api/auth";
+import {
+  partnerSecurityQueryOptions, useChangePartnerPassword, useUpdatePartnerSecurity,
+} from "@truckmoov/api/auth/device-partner";
+import { TwoFactorSetupCard } from "@truckmoov/reusables/components/auth/TwoFactorSetupCard";
 import { Shield } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -12,7 +19,6 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
 import { Switch } from "@/components/shadcn/switch";
-import { useSettingsStore } from "@/features/partner-settings/stores/settingsStore";
 import { SESSION_TIMEOUTS } from "@/features/partner-settings/utils/notificationPrefs";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
@@ -60,41 +66,83 @@ const PASSWORD_FIELDS: [keyof typeof EMPTY_PASSWORDS, string, string][] = [
   ],
 ];
 
-/**
- * Settings → Account & Security. ponytail: two-factor and timeout are stored in the browser,
- * and Change Password only validates; there is no partner password endpoint yet.
- */
+type PasswordErrors = Partial<Record<keyof typeof EMPTY_PASSWORDS, string>>;
+
+function validate(p: typeof EMPTY_PASSWORDS): PasswordErrors {
+  const errors: PasswordErrors = {};
+  if (!p.current)
+    errors.current = "Enter your current password.";
+  if (p.next.length < 8)
+    errors.next = "Use at least 8 characters.";
+  if (p.next !== p.confirm)
+    errors.confirm = "Passwords do not match.";
+  return errors;
+}
+
+/** Settings → Account & Security: two-factor, the idle sign-out window and the password. */
 export function AccountSecurityCard() {
-  const twoFactorEnabled = useSettingsStore(s => s.twoFactorEnabled);
-  const sessionTimeout = useSettingsStore(s => s.sessionTimeout);
-  const setTwoFactor = useSettingsStore(s => s.setTwoFactor);
-  const setSessionTimeout = useSettingsStore(s => s.setSessionTimeout);
+  const twoFactorEnrolled = !!useTwoFactor().data?.data.enrolled;
+  const security = useQuery(partnerSecurityQueryOptions());
+  const updateSecurity = useUpdatePartnerSecurity();
+  const change = useChangePartnerPassword();
   const [
-    changing,
-    setChanging,
-  ] = useState(false);
+    dialog,
+    setDialog,
+  ] = useState<"2fa" | "password" | null>(null);
   const [
     passwords,
     setPasswords,
   ] = useState(EMPTY_PASSWORDS);
+  const [
+    errors,
+    setErrors,
+  ] = useState<PasswordErrors>({});
+
+  const closePassword = () => {
+    setPasswords(EMPTY_PASSWORDS);
+    setErrors({});
+    setDialog(null);
+  };
 
   const changePassword = () => {
-    if (!passwords.current) {
-      toast.error("Enter your current password");
+    const found = validate(passwords);
+    setErrors(found);
+    if (Object.keys(found).length)
       return;
-    }
-    if (passwords.next.length < 8) {
-      toast.error("New password must be at least 8 characters");
-      return;
-    }
-    if (passwords.next !== passwords.confirm) {
-      toast.error("New passwords do not match");
-      return;
-    }
-    setPasswords(EMPTY_PASSWORDS);
-    setChanging(false);
-    toast.success("Password changed successfully");
+    change.mutate(
+      {
+        currentPassword: passwords.current,
+        newPassword: passwords.next,
+      },
+      {
+        onSuccess: () => {
+          closePassword();
+          toast.success(
+            "Password changed successfully",
+            { description: "Other devices have been signed out." },
+          );
+        },
+        onError: (error) => {
+          const e = error as {
+            statusCode?: number; message?: string;
+          };
+          if (e.statusCode === 401) {
+            setErrors({ current: e.message === "Invalid credentials" ? "Current password is incorrect." : e.message });
+            return;
+          }
+          toast.error(e.message || "Unable to change your password.");
+        },
+      },
+    );
   };
+
+  const setTimeoutMinutes = (v: string) => updateSecurity.mutate(
+    { sessionTimeoutMinutes: Number(v) as SessionTimeoutMinutes },
+    {
+      onSuccess: () => toast.success("Session timeout updated"),
+      onError: error => toast.error((error as { message?: string }).message || "Unable to update the session timeout."),
+    },
+  );
 
   return (
     <>
@@ -112,12 +160,9 @@ export function AccountSecurityCard() {
             description="Require an additional verification step when signing in."
           >
             <Switch
-              checked={twoFactorEnabled}
+              checked={twoFactorEnrolled}
               aria-label="Two-Factor Authentication"
-              onCheckedChange={(on) => {
-                setTwoFactor(on);
-                toast.success("Two-factor authentication preference updated");
-              }}
+              onCheckedChange={() => setDialog("2fa")}
             />
           </Row>
           <Row
@@ -125,11 +170,9 @@ export function AccountSecurityCard() {
             description="Automatically sign out after a period of inactivity."
           >
             <Select
-              value={sessionTimeout}
-              onValueChange={(v) => {
-                setSessionTimeout(v);
-                toast.success("Session timeout updated");
-              }}
+              value={security.data ? String(security.data.sessionTimeoutMinutes) : undefined}
+              disabled={!security.data || updateSecurity.isPending}
+              onValueChange={setTimeoutMinutes}
             >
               <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -150,7 +193,7 @@ export function AccountSecurityCard() {
           >
             <Button
               variant="outline"
-              onClick={() => setChanging(true)}
+              onClick={() => setDialog("password")}
             >
               Change Password
             </Button>
@@ -158,8 +201,20 @@ export function AccountSecurityCard() {
         </CardContent>
       </Card>
       <Dialog
-        open={changing}
-        onOpenChange={setChanging}
+        open={dialog === "2fa"}
+        onOpenChange={o => !o && setDialog(null)}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader className="sr-only">
+            <DialogTitle>Two-factor authentication</DialogTitle>
+            <DialogDescription>Turn two-factor authentication on or off.</DialogDescription>
+          </DialogHeader>
+          <TwoFactorSetupCard className="border-0 shadow-none" />
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={dialog === "password"}
+        onOpenChange={o => !o && closePassword()}
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -182,21 +237,28 @@ export function AccountSecurityCard() {
                   type="password"
                   autoComplete={autoComplete}
                   value={passwords[key]}
+                  aria-invalid={!!errors[key]}
                   onChange={e => setPasswords({
                     ...passwords,
                     [key]: e.target.value,
                   })}
                 />
+                {errors[key] && <p className="text-xs text-destructive">{errors[key]}</p>}
               </div>
             ))}
             <div className="flex justify-end gap-2">
               <Button
                 variant="outline"
-                onClick={() => setChanging(false)}
+                onClick={closePassword}
               >
                 Cancel
               </Button>
-              <Button onClick={changePassword}>Change Password</Button>
+              <Button
+                onClick={changePassword}
+                disabled={change.isPending}
+              >
+                Change Password
+              </Button>
             </div>
           </div>
         </DialogContent>

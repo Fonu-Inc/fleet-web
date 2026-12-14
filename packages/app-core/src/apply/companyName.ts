@@ -1,59 +1,70 @@
 // Mirrors the server's company-name-match.ts (indemnity signer vs organizationName); keep in step.
-const LEGAL_SUFFIXES = new Set([
-  "ltd",
-  "limited",
-  "plc",
-  "nig",
-  "nigeria",
-  "inc",
-  "co",
-  "company",
-  "enterprise",
-  "enterprises",
-  "ventures",
-  "services",
-]);
 
-function normalizeCompanyName(name: string) {
-  const words = name.toLowerCase().replace(
-    /[^\p{L}\p{N}\s]/gu,
-    "",
-  ).split(/\s+/).filter(Boolean);
-  while (words.length > 1 && LEGAL_SUFFIXES.has(words[words.length - 1]!))
-    words.pop();
-  return words.join(" ");
+/** Lowercase, accents and punctuation dropped, single spaces. Word order and every word kept. */
+export function normalizeCompanyName(name: string) {
+  return name
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .join(" ");
 }
 
-function levenshtein(a: string, b: string) {
-  let previous = Array.from(
-    { length: b.length + 1 },
-    (_, i) => i,
-  );
-  for (let i = 1; i <= a.length; i++) {
-    const current = [i];
-    for (let j = 1; j <= b.length; j++) {
-      current[j] = Math.min(
-        previous[j]! + 1,
-        current[j - 1]! + 1,
-        previous[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1),
-      );
-    }
-    previous = current;
-  }
-  return previous[b.length]!;
-}
-
-/** Equal after normalising, or a Levenshtein ratio of at least 0.85. */
+/** Word for word: only case, accents, punctuation and spacing may differ. */
 export function companyNameMatches(typed: string, companyName: string) {
   const a = normalizeCompanyName(typed);
-  const b = normalizeCompanyName(companyName);
-  if (!a || !b)
-    return false;
-  return a === b || 1 - levenshtein(
-    a,
-    b,
-  ) / Math.max(
-    a.length,
-    b.length,
-  ) >= 0.85;
+  return a !== "" && a === normalizeCompanyName(companyName);
+}
+
+export function indemnityCompanyNameMessage(companyName: string) {
+  return `Company name on the indemnity form must be "${companyName}", exactly as on your application`;
+}
+
+/** Mirrors the server's kyc person-name.ts: case, accents and punctuation dropped; words and their order kept. */
+export function normalizePersonName(name: string) {
+  return name
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/['’`]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+export function personNameMatches(typed: string, fullName: string) {
+  const a = normalizePersonName(typed);
+  return a !== "" && a === normalizePersonName(fullName);
+}
+
+/** Who signs the indemnity: an owner operator signs with their own full name, an enterprise with its company name. */
+export type IndemnitySigner = {
+  kind: "person" | "company";
+  name: string;
+};
+
+export function indemnitySignerFor(applicantType: "enterprise" | "owner_operator", names: {
+  organizationName: string;
+  contactFullName: string;
+}): IndemnitySigner {
+  return applicantType === "owner_operator"
+    ? {
+        kind: "person",
+        name: names.contactFullName,
+      }
+    : {
+        kind: "company",
+        name: names.organizationName,
+      };
+}
+
+export function indemnityNameMatches(typed: string, signer: IndemnitySigner) {
+  return signer.kind === "person" ? personNameMatches(typed, signer.name) : companyNameMatches(typed, signer.name);
+}
+
+export function indemnityNameMessage(signer: IndemnitySigner) {
+  return signer.kind === "person"
+    ? `Full name on the indemnity form must be "${signer.name}", exactly as on your application`
+    : indemnityCompanyNameMessage(signer.name);
 }

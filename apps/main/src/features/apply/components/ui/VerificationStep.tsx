@@ -1,7 +1,8 @@
+import { maskDestination } from "@truckmoov/app-core/apply/maskDestination";
 import {
   ArrowLeft,
   ArrowRight,
-  CheckCircle2,
+  Check,
   Loader2,
   Mail,
   Smartphone,
@@ -21,7 +22,7 @@ import { ApplicationSaveButton } from "@/features/apply/components/ui/Applicatio
 
 type VerificationStepProps = {
   channel: "email" | "phone";
-  /** Masked by the server when available, otherwise what the applicant typed. */
+  /** Masked by the server when available; masked here as well so nothing shows unmasked. */
   destination: string;
   verified: boolean;
   sending: boolean;
@@ -57,6 +58,10 @@ export function VerificationStep({
 
   const Icon = isEmail ? Mail : Smartphone;
   const label = isEmail ? "email address" : "phone number";
+  const shown = maskDestination(
+    channel,
+    destination,
+  );
 
   // Auto-verify as soon as all six digits are in, like the design app.
   useEffect(
@@ -90,13 +95,19 @@ export function VerificationStep({
         ? (
             <div className="flex flex-col items-center gap-4 py-10 text-center">
               <div className="flex h-16 w-16 items-center justify-center rounded-full bg-success/10">
-                <CheckCircle2 className="h-8 w-8 text-success" />
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-success">
+                  <Check
+                    className="h-5 w-5 text-success-foreground"
+                    strokeWidth={3}
+                    aria-hidden
+                  />
+                </span>
               </div>
               <div>
                 <h2 className="text-lg font-semibold text-foreground">
                   {isEmail ? "Email address verified" : "Phone number verified"}
                 </h2>
-                <p className="mt-1 text-sm text-muted-foreground">{destination}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{shown}</p>
               </div>
             </div>
           )
@@ -114,7 +125,7 @@ export function VerificationStep({
                   We sent a 6-digit code to
                   {" "}
                   <span className="font-medium text-foreground">
-                    {destination || `your ${label}`}
+                    {shown || `your ${label}`}
                   </span>
                   . Enter it below to continue.
                 </p>

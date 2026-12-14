@@ -82,13 +82,14 @@ feature-agnostic building blocks.
 
 Admin back-office personas (Order Management, Customer Support Partner) cut across
 auth, dashboard, tenants, devices, settings and support, so their pieces live in
-`shared/`. Each one is a browser-local demo view of a Platform Admin session, picked
-from Quick Demo Access on sign-in:
+`shared/`. A user with the ORDER_MANAGER or CUSTOMER_SUPPORT_PARTNER role always gets
+that persona, with data the API scopes; a Platform Admin can preview one from Quick
+Demo Access on sign-in:
 
-- `utils/backOffice.ts`: persona keys, access flags, route allow-list, the Team roles.
-- `stores/backOfficeStore.ts`: the active persona, in sessionStorage.
-- `stores/supportPartnerStore.ts`: support partners, assignments, raised tickets, in localStorage.
-- `hooks/useBackOfficeScope.ts`: the tenants and tickets the persona looks after.
+- `utils/backOffice.ts`: persona keys, access flags, route allow-list, the back-office staff roles.
+- `stores/backOfficeStore.ts`: a Platform Admin's Quick Demo Access persona, in sessionStorage.
+- `hooks/useBackOfficePersona.ts`: the active persona, fixed by an ORDER_MANAGER or CUSTOMER_SUPPORT_PARTNER role.
+- `hooks/useBackOfficeScope.ts`: the tenants and live tickets the persona looks after.
 - `components/ui/RaiseTicketDialog.tsx`, `utils/statusTone.ts`: shared UI.
 
 Gate persona-specific UI with `backOfficeAccess(persona)`, never by checking the persona string.

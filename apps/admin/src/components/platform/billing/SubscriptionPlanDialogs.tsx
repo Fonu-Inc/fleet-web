@@ -84,7 +84,7 @@ export function SubscriptionPlanDetailsDialog({
                 </Fact>
                 <Fact
                   icon={CalendarClock}
-                  label="Validity"
+                  label={product.cycle === "monthly" ? "Monthly validity" : "Validity"}
                 >
                   {`${product.validityDays} days`}
                 </Fact>
@@ -129,6 +129,8 @@ export function SubscriptionPlanDetailsDialog({
   );
 }
 
+const MONTHLY_VALIDITY_MAX = 366;
+
 const schema = z.object({
   name: z.string().trim().min(
     1,
@@ -140,11 +142,17 @@ const schema = z.object({
     1,
     "Validity must be at least 1 day.",
   ),
+  monthly: z.boolean(),
   status: z.enum([
     "active",
     "inactive",
   ]),
-});
+}).refine(
+  v => !v.monthly || v.validityDays <= MONTHLY_VALIDITY_MAX,
+  {
+    path: ["validityDays"], message: `Monthly validity can be at most ${MONTHLY_VALIDITY_MAX} days.`,
+  },
+);
 type Values = z.infer<typeof schema>;
 
 function EditForm({
@@ -156,8 +164,7 @@ function EditForm({
   const update = useUpdateBillingPlan();
   const activate = useActivateBillingPlan();
   const deactivate = useDeactivateBillingPlan();
-  // ponytail: the API keeps one validity per plan (the annual one); a month is fixed at 30 days, so it cannot be edited here.
-  const validityLocked = product.cycle === "monthly";
+  const monthly = product.cycle === "monthly";
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -165,6 +172,7 @@ function EditForm({
       description: plan.description ?? "",
       included: plan.components.join("\n"),
       validityDays: product.validityDays,
+      monthly,
       status: plan.isActive ? "active" : "inactive",
     },
   });
@@ -178,7 +186,7 @@ function EditForm({
           name: v.name,
           description: v.description,
           components: v.included.split("\n").map(line => line.trim()).filter(Boolean),
-          ...(validityLocked ? {} : { validityDays: v.validityDays }),
+          ...(monthly ? { monthlyValidityDays: v.validityDays } : { validityDays: v.validityDays }),
         },
       });
       if ((v.status === "active") !== plan.isActive)
@@ -264,13 +272,13 @@ function EditForm({
               control={form.control}
               name="validityDays"
               render={({ field }) => boxed(
-                "Validity (days)",
+                monthly ? "Monthly validity (days)" : "Validity (days)",
                 <FormControl>
                   <Input
                     {...field}
                     type="number"
                     min={1}
-                    disabled={validityLocked}
+                    max={monthly ? MONTHLY_VALIDITY_MAX : undefined}
                     className="rounded-xl"
                   />
                 </FormControl>,

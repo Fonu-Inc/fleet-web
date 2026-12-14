@@ -1,3 +1,4 @@
+import { useFeatures } from "@truckmoov/reusables/hooks/useFeatures";
 import {
   NavLink, Outlet,
 } from "react-router";
@@ -5,6 +6,7 @@ import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganization
 import { useAuthStore } from "@/features/auth/stores/authStore";
 import { getFleetTabsForRole } from "@/features/fleet/utils/fleetNav";
 import { cn } from "@/lib/utils";
+import { tabFeatureKeys } from "@/shared/lib/featureRoutes";
 
 // The design app's tab bar (a Radix TabsList), restyled onto route links: each
 // tab is still a child route — see docs/design.md § "Tabs are routes, not query params".
@@ -18,6 +20,7 @@ const ACTIVE_CLASS = "bg-background text-foreground shadow-sm border-b-2 border-
 export function FleetLayout() {
   const role = useAuthStore(s => s.user?.role);
   const ownerOperatorAccount = useIsOwnerOperatorAccount();
+  const { isEnabled } = useFeatures();
   return (
     <div className="space-y-6">
       <div className="flex justify-center">
@@ -28,7 +31,7 @@ export function FleetLayout() {
           {getFleetTabsForRole(
             role,
             ownerOperatorAccount,
-          ).map(tab => (
+          ).filter(tab => tabFeatureKeys(tab.to).every(isEnabled)).map(tab => (
             <NavLink
               key={tab.to}
               to={tab.to}

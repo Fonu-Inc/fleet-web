@@ -20,6 +20,9 @@ import {
   useVerifyOnboardingApplicationPhone,
 } from "@truckmoov/api/auth";
 import {
+  ACCOUNT_TYPE_DISABLED_MESSAGE, isAccountTypeDisabled,
+} from "@truckmoov/api/lib/http-errors";
+import {
   APPLY_STEPS,
   displayStep,
   documentsComplete,
@@ -63,6 +66,8 @@ import {
   businessDetailsSchemaFor,
   describeClaims,
   detailsToPayload,
+  DUPLICATE_COMPANY_NAME_MESSAGE,
+  DUPLICATE_PERSON_NAME_MESSAGE,
   EMPTY_BUSINESS_DETAILS,
   normalizePhone,
   SERVER_FIELD_TO_FORM_FIELD,
@@ -301,6 +306,7 @@ export function GetStartedDialog({
   const [
     streetAddress,
     addressVerification,
+    lga,
     city,
     state,
     contactName,
@@ -310,6 +316,7 @@ export function GetStartedDialog({
     name: [
       "streetAddress",
       "addressVerification",
+      "lga",
       "city",
       "state",
       "contactName",
@@ -544,8 +551,42 @@ export function GetStartedDialog({
     }
   }
 
+  /** The chosen account type was switched off meanwhile: back to the picker, which now hides it. */
+  function handleAccountTypeDisabled(error: unknown) {
+    if (!isAccountTypeDisabled(error))
+      return false;
+    void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.publicFeatures });
+    setCustomerType(null);
+    showError(ACCOUNT_TYPE_DISABLED_MESSAGE);
+    return true;
+  }
+
   function applyDetailsError(error: unknown) {
+    if (handleAccountTypeDisabled(error))
+      return;
     const err = error as ServerErrorResponse;
+    if (err.claimTypes?.length === 1 && err.claimTypes[0] === "organization_name") {
+      if (customerType === "owner_operator") {
+        form.setError(
+          "firstName",
+          { message: DUPLICATE_PERSON_NAME_MESSAGE },
+        );
+        form.setError(
+          "middleName",
+          { message: "" },
+        );
+        form.setError(
+          "lastName",
+          { message: "" },
+        );
+        return;
+      }
+      form.setError(
+        "organizationName",
+        { message: DUPLICATE_COMPANY_NAME_MESSAGE },
+      );
+      return;
+    }
     const claims = describeClaims(err.claimTypes);
     if (claims) {
       setSaveError(claims);
@@ -554,7 +595,7 @@ export function GetStartedDialog({
     const field = err.field ? SERVER_FIELD_TO_FORM_FIELD[err.field] : undefined;
     if (field) {
       form.setError(
-        field === "contactName" && customerType === "owner_operator" ? "firstName" : field,
+        (field === "contactName" || field === "organizationName") && customerType === "owner_operator" ? "firstName" : field,
         { message: err.message },
       );
       return;
@@ -739,6 +780,8 @@ export function GetStartedDialog({
       setPhase("status");
     }
     catch (error) {
+      if (handleAccountTypeDisabled(error))
+        return;
       const err = error as ServerErrorResponse;
       setSubmitError(describeClaims(err.claimTypes) ?? err.message ?? "Your application couldn't be submitted.");
     }
@@ -873,6 +916,7 @@ export function GetStartedDialog({
           defaults={{
             streetAddress,
             addressVerification,
+            lga,
             city,
             state,
             contactName: contactName || undefined,

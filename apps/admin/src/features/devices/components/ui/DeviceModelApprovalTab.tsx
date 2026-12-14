@@ -52,13 +52,6 @@ const STATUS_TONE: Record<ReviewStatus, string> = {
   "Approved": "bg-success/15 text-success",
   "Rejected": "bg-destructive/15 text-destructive",
 };
-/** The design app's device types; the partner portal offers the same list. */
-const DEVICE_TYPES = [
-  "Vehicle Tracker",
-  "OBD Tracker",
-  "Asset Tracker",
-  "Video Telematics",
-];
 const FEATURES: Record<string, {
   label: string; icon: typeof Gauge;
 }> = {
@@ -238,7 +231,8 @@ export function DeviceModelApprovalTab() {
       })),
     },
     {
-      type: "select", key: "deviceType", label: "Device Type", options: DEVICE_TYPES.map(v => ({
+      // deviceType is free text, so the options are the types the loaded models carry.
+      type: "select", key: "deviceType", label: "Device Type", options: [...new Set(requests.map(r => r.deviceType).filter(Boolean))].sort().map(v => ({
         value: v, label: v,
       })),
     },
@@ -313,8 +307,7 @@ export function DeviceModelApprovalTab() {
       id: "imei",
       header: "IMEI Number",
       meta: { className: "font-mono text-sm" },
-      // ponytail: a submitted model carries no IMEI in the API
-      cell: () => "-",
+      cell: ({ row: { original: r } }) => r.sampleImei || "-",
     },
     {
       id: "deviceType",
@@ -447,6 +440,9 @@ export function DeviceModelApprovalTab() {
                 },
                 {
                   header: "Model", accessor: (r: AdminPartnerModel) => r.model,
+                },
+                {
+                  header: "IMEI Number", accessor: (r: AdminPartnerModel) => r.sampleImei ?? "",
                 },
                 {
                   header: "Device Type", accessor: (r: AdminPartnerModel) => r.deviceType,
@@ -618,7 +614,7 @@ export function DeviceModelApprovalTab() {
                     <dl>
                       <Row
                         label="SMS Password"
-                        value={model.smsPasswordSet ? "Set by the partner (hidden)" : "Not required"}
+                        value={model.smsPasswordSet ? "Set by the partner (hidden)" : "Not set"}
                       />
                     </dl>
                   </Section>

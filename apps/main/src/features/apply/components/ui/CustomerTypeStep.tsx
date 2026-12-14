@@ -1,5 +1,7 @@
 import type { ApplicantCustomerType } from "@truckmoov/app-core/apply/applyTypes";
 
+import { useQuery } from "@tanstack/react-query";
+import { getPublicFeaturesQueryOptions } from "@truckmoov/api/auth";
 import {
   ArrowRight,
   Building2,
@@ -23,6 +25,8 @@ const OPTIONS: {
   subtitle: string;
   icon: typeof Building2;
   points: string[];
+  /** The intro when this is the only type open for applications. */
+  onlyIntro: string;
 }[] = [
   {
     id: "enterprise",
@@ -37,6 +41,7 @@ const OPTIONS: {
       "Request and purchase fleet services",
       "Track fleet activities, installations, and service status",
     ],
+    onlyIntro: "Applications are open to enterprise customers, with no limit on the number of vehicles.",
   },
   {
     id: "owner_operator",
@@ -51,6 +56,7 @@ const OPTIONS: {
       "Request and purchase fleet services",
       "Track vehicle, device, and installation status",
     ],
+    onlyIntro: "Applications are open to owner operators and individual customers, for 10 vehicles or fewer.",
   },
 ];
 
@@ -63,12 +69,40 @@ export function CustomerTypeStep({
     selection,
     setSelection,
   ] = useState<ApplicantCustomerType | null>(value);
+  const featuresQuery = useQuery(getPublicFeaturesQueryOptions());
+  const options = OPTIONS.filter(option => featuresQuery.data?.data?.[option.id] === true);
+  const only = options.length === 1 ? options[0] : undefined;
+  const chosen = only?.id ?? (options.some(option => option.id === selection) ? selection : null);
 
   function handleContinue() {
-    if (!selection)
+    if (!chosen)
       return;
-    onChange(selection);
+    onChange(chosen);
     onNext();
+  }
+
+  if (featuresQuery.isLoading)
+    return <div className="h-64 animate-pulse rounded-2xl bg-muted/40" />;
+
+  if (options.length === 0) {
+    return (
+      <div className="space-y-2 py-10 text-center">
+        <h2 className="text-lg font-semibold text-foreground">Sign-ups are closed right now</h2>
+        <p className="text-sm text-muted-foreground">
+          We're not taking new applications at the moment. Please check back soon.
+        </p>
+        {featuresQuery.isError && (
+          <Button
+            variant="outline"
+            className="mt-4"
+            disabled={featuresQuery.isFetching}
+            onClick={() => void featuresQuery.refetch()}
+          >
+            Retry
+          </Button>
+        )}
+      </div>
+    );
   }
 
   return (
@@ -76,14 +110,19 @@ export function CustomerTypeStep({
       <div>
         <h2 className="text-lg font-semibold text-foreground">What type of customer are you?</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Select the option that matches how you operate. Owner Operator / Individual accounts are
-          limited to 10 vehicles. Choose Enterprise Customer if you run more than 10.
+          {only
+            ? only.onlyIntro
+            : "Select the option that matches how you operate. Owner Operator / Individual accounts are limited to 10 vehicles. Choose Enterprise Customer if you run more than 10."}
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        {OPTIONS.map((option) => {
-          const selected = selection === option.id;
+      <div className={cn(
+        "grid gap-4",
+        !only && "sm:grid-cols-2",
+      )}
+      >
+        {options.map((option) => {
+          const selected = chosen === option.id;
 
           return (
             <button
@@ -135,7 +174,7 @@ export function CustomerTypeStep({
         <Button
           size="lg"
           className="min-w-40"
-          disabled={!selection}
+          disabled={!chosen}
           onClick={handleContinue}
         >
           Continue

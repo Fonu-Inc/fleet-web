@@ -1,10 +1,8 @@
-import type { SystemInstaller } from "@truckmoov/api/auth";
 import type { InstallationRecord } from "@/features/installers/utils/platformInstallations";
 import { useQuery } from "@tanstack/react-query";
 import { getSystemInstallationJobQueryOptions } from "@truckmoov/api/auth";
 import { formatDateOnlyInTimezone } from "@truckmoov/app-core/utils/time-utils";
 import { Badge } from "@/components/shadcn/badge";
-import { Button } from "@/components/shadcn/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from "@/components/shadcn/dialog";
@@ -18,9 +16,11 @@ import {
 } from "@/components/shadcn/tabs";
 import { usePreferences } from "@/contexts/PreferencesContext";
 import {
-  capabilityLabel, fromApiState, installerName,
+  capabilityLabel, fromApiState,
 } from "@/features/installers/installerOptions";
-import { objectValue } from "@/features/installers/utils/platformInstallations";
+import {
+  ATTENTION_REASON_LABEL, objectValue,
+} from "@/features/installers/utils/platformInstallations";
 import { InstallationStatusBadge } from "./InstallationStatusBadge";
 
 /**
@@ -29,19 +29,15 @@ import { InstallationStatusBadge } from "./InstallationStatusBadge";
  * stores with no API here, so their checklist / units / evidence sections fall
  * back to the copy fleetflow shows for a live record.
  *
- * `onAssign` opens fleetflow's "Installation Assignment" dialog. Fleetflow
- * defines that dialog but wires no button to it; the trigger sits on the
- * Assigned Installer heading because opening it closes this dialog, as in
- * fleetflow's `openAssignment`.
+ * The design has no assign / reassign action here: installers are assigned
+ * automatically.
  */
 export function PlatformInstallationDetails({
-  record, onClose, profileOnly = false, installers, onAssign,
+  record, onClose, profileOnly = false,
 }: {
   record: InstallationRecord | null;
   onClose: () => void;
   profileOnly?: boolean;
-  installers: SystemInstaller[];
-  onAssign?: () => void;
 }) {
   const { timezone } = usePreferences();
   const detailQuery = useQuery({
@@ -51,7 +47,7 @@ export function PlatformInstallationDetails({
   const detail = detailQuery.data?.data;
   if (!record)
     return null;
-  const installer = installers.find(i => i.id === record.installerId);
+  const installer = detail?.installer;
   const liveCustomer = objectValue(record.liveDetails?.customer);
   const customer = detail?.customer;
   const units = detail?.units ?? [];
@@ -90,7 +86,7 @@ export function PlatformInstallationDetails({
             />
             <Field
               label="Fleet / Account"
-              value={record.fleet}
+              value={customer?.fleetName ?? undefined}
             />
             <Field
               label="Customer email"
@@ -122,23 +118,22 @@ export function PlatformInstallationDetails({
         {!profileOnly && (
           <>
             <section className="space-y-3 border-b pb-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-base font-semibold">Assigned Installer</h3>
-                {onAssign && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={onAssign}
-                  >
-                    {record.installerId || record.installerName ? "Reassign Installer" : "Assign Installer"}
-                  </Button>
-                )}
-              </div>
+              <h3 className="text-base font-semibold">Assigned Installer</h3>
               <dl className="grid gap-3 sm:grid-cols-2">
                 <Field
                   label="Installer"
-                  value={installer ? installerName(installer) : record.installerName || (record.installerId ? record.installerId : "Awaiting assignment")}
+                  value={installer?.fullName || record.installerName || "Awaiting assignment"}
                 />
+                <Field
+                  label="Device Partner"
+                  value={record.partnerName}
+                />
+                {record.attentionReason && (
+                  <Field
+                    label="Requires Attention"
+                    value={ATTENTION_REASON_LABEL[record.attentionReason]}
+                  />
+                )}
                 <Field
                   label="Phone"
                   value={installer?.phoneNumber}
@@ -149,7 +144,12 @@ export function PlatformInstallationDetails({
                 />
                 <Field
                   label="Location"
-                  value={installer ? `${installer.city}, ${fromApiState(installer.state)}` : undefined}
+                  value={installer
+                    ? [
+                        installer.city,
+                        installer.state && fromApiState(installer.state),
+                      ].filter(Boolean).join(", ") || undefined
+                    : undefined}
                 />
                 <Field
                   label="Capabilities"

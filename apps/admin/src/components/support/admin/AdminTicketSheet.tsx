@@ -8,7 +8,7 @@ import {
 } from "@truckmoov/api/auth";
 import { useAuthStore } from "@truckmoov/api/lib/auth-store";
 import { getInitials } from "@truckmoov/app-core/utils/general-utils";
-import { formatWithPattern } from "@truckmoov/app-core/utils/time-utils";
+import { formatDateTime12 } from "@truckmoov/app-core/utils/time-utils";
 import {
   ArrowUpRight,
   Loader2,
@@ -48,6 +48,7 @@ import {
 } from "@/components/shadcn/tabs";
 import { Textarea } from "@/components/shadcn/textarea";
 import { TicketConversationDialog } from "./TicketConversationDialog";
+import { ticketChannel } from "./ticketTable";
 import { toSheetTicket } from "./toSheetTicket";
 
 export type TicketStatus = "open" | "in_progress" | "waiting_on_tenant" | "escalated" | "resolved" | "closed";
@@ -64,6 +65,11 @@ export type SupportTicket = {
   priority: string;
   contextType: string;
   channel?: string;
+  otherChannel?: string;
+  reporterType?: "tenant_user" | "installer" | "staff";
+  /** The customer an installer or staff ticket is about. */
+  relatedTenantId?: string;
+  assigneeName?: string;
   escalatedTo?: EscalationType | string;
   escalatedReferenceId?: string;
   escalationNotes?: string;
@@ -137,7 +143,7 @@ const statusOptions: {
   },
   {
     value: "waiting_on_tenant",
-    label: "Awaiting Response",
+    label: "Awaiting Tenant",
   },
   {
     value: "escalated",
@@ -177,31 +183,12 @@ function shortId(id: string) {
   );
 }
 
-function channelFromContext(value: string) {
-  switch (value) {
-    case "device":
-      return "Device";
-    case "sim":
-      return "SIM";
-    case "vehicle":
-      return "Vehicle";
-    case "whatsapp":
-      return "WhatsApp";
-    case "billing":
-      return "Billing";
-    default:
-      return "Web";
-  }
-}
-
+/** The design's "Created" stamp, e.g. "Dec 10, 2026, 5:08 PM". */
 function formatCreatedAt(date: string) {
-  const parsed = new Date(date);
-  return Number.isNaN(parsed.getTime())
-    ? date
-    : formatWithPattern(
-        parsed,
-        "PPP, p",
-      );
+  return formatDateTime12(
+    date,
+    "-",
+  );
 }
 
 export function AdminTicketSheet({
@@ -337,7 +324,7 @@ export function AdminTicketSheet({
               <div>
                 <DialogTitle className="text-xl">Manage Ticket</DialogTitle>
                 <DialogDescription className="mt-1.5 max-w-xl text-sm">
-                  Review the ticket details, respond to the reporter, and update the status or escalate as needed.
+                  Review the ticket details and update the status or escalate as needed.
                 </DialogDescription>
               </div>
               <Button
@@ -356,7 +343,7 @@ export function AdminTicketSheet({
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <FieldLabel>Update Ticket Status</FieldLabel>
-                  <p className="mt-1 text-sm text-muted-foreground">Change the workflow stage of this ticket. To escalate, use the Escalate tab.</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Change the workflow stage of this ticket.</p>
                 </div>
                 <Select
                   value={status}
@@ -433,7 +420,7 @@ export function AdminTicketSheet({
                   </div>
                   <div className="space-y-2">
                     <FieldLabel>Channel</FieldLabel>
-                    <p className="font-semibold">{channelFromContext(ticket.contextType)}</p>
+                    <p className="font-semibold">{ticketChannel(ticket)}</p>
                   </div>
                   <div className="space-y-2">
                     <FieldLabel>Reporter</FieldLabel>
@@ -508,7 +495,7 @@ export function AdminTicketSheet({
                   <div>
                     <FieldLabel>Assignee</FieldLabel>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      {ticket.assignedTo ? (ticket.assignedTo === myId ? "You" : shortId(ticket.assignedTo)) : "Unassigned"}
+                      {ticket.assignedTo ? (ticket.assignedTo === myId ? "You" : ticket.assigneeName || "Support staff") : "Unassigned"}
                     </p>
                   </div>
                   {ticket.assignedTo !== myId && (

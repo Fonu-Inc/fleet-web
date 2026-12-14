@@ -33,7 +33,8 @@ type AddressFormValues = {
   streetAddress: string;
   addressVerification?: AddressVerification | null;
   state: string;
-  city: string;
+  /** The LGA the picked address lies in; the geocoder's region maps to an LGA, never a town. */
+  lga: string;
 };
 
 /**
@@ -65,13 +66,13 @@ export function AddressField({
   const [
     verification,
     state,
-    city,
+    lga,
   ] = useWatch({
     control: form.control,
     name: [
       "addressVerification",
       "state",
-      "city",
+      "lga",
     ],
   });
 
@@ -107,9 +108,9 @@ export function AddressField({
         { shouldDirty: true },
       );
     }
-    if (verification.city && city === verification.city) {
+    if (verification.city && lga === verification.city) {
       form.setValue(
-        "city",
+        "lga",
         "",
         { shouldDirty: true },
       );
@@ -136,7 +137,7 @@ export function AddressField({
       next,
       {
         state: state ?? "",
-        city: city ?? "",
+        city: lga ?? "",
       },
     );
     if (prefill.state) {
@@ -151,7 +152,7 @@ export function AddressField({
     }
     if (prefill.city) {
       form.setValue(
-        "city",
+        "lga",
         prefill.city,
         {
           shouldDirty: true,
@@ -181,7 +182,7 @@ export function AddressField({
               verification,
               {
                 state: state ?? "",
-                city: city ?? "",
+                city: lga ?? "",
               },
             )
           : null;

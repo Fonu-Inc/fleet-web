@@ -1,18 +1,19 @@
 import type {
   Geofence, GeofencePayload,
 } from "@truckmoov/api/fleet";
+import { useQuery } from "@tanstack/react-query";
 import {
-
+  getGeofencesQueryOptions,
+  getVehiclesQueryOptions,
   useArchiveGeofence,
   useCreateGeofence,
-  useGeofences,
   useUpdateGeofence,
-  useVehicles,
 } from "@truckmoov/api/fleet";
 import {
   isInsideNigeria,
   NIGERIA_OUT_OF_BOUNDS_MESSAGE,
 } from "@truckmoov/app-core/geo/nigeria";
+import { useFeature } from "@truckmoov/reusables/hooks/useFeatures";
 import {
   AlertTriangle,
   Archive,
@@ -162,16 +163,23 @@ const defaultEditForm: EditFormState = {
 export function GeofenceManagementDialog({
   open, onOpenChange, preselectedVehicleId,
 }: GeofenceManagementDialogProps) {
+  // The dialog stays mounted while closed; it loads nothing until it opens.
   const {
     data: geofenceResponse, isLoading,
-  } = useGeofences({ params: { status: "ACTIVE" } });
+  } = useQuery({
+    ...getGeofencesQueryOptions({ params: { status: "ACTIVE" } }),
+    enabled: open,
+  });
   const {
     data: vehicleResponse, isLoading: vehiclesLoading,
-  } = useVehicles();
+  } = useQuery({
+    ...getVehiclesQueryOptions(),
+    enabled: open,
+  });
   const createGeofence = useCreateGeofence();
   const updateGeofence = useUpdateGeofence();
   const archiveGeofence = useArchiveGeofence();
-  const canManageGeofences = true;
+  const canManageGeofences = useFeature("geofences");
   const vehicles = vehicleResponse?.data ?? [];
 
   const geofences = useMemo(
@@ -220,7 +228,7 @@ export function GeofenceManagementDialog({
   // When opened with a preselected vehicle, auto-start a new zone scoped to that vehicle
   useEffect(
     () => {
-      if (open && preselectedVehicleId) {
+      if (open && preselectedVehicleId && canManageGeofences) {
         setEditForm({
           ...defaultEditForm,
           assignedVehicleIds: [preselectedVehicleId],
@@ -232,6 +240,7 @@ export function GeofenceManagementDialog({
     [
       open,
       preselectedVehicleId,
+      canManageGeofences,
     ],
   );
 
@@ -287,6 +296,8 @@ export function GeofenceManagementDialog({
   };
 
   const handleSaveZone = async () => {
+    if (!canManageGeofences)
+      return;
     if (!editForm.name?.trim()) {
       toast.error("Zone name is required");
       return;
@@ -382,6 +393,8 @@ export function GeofenceManagementDialog({
   };
 
   const handleArchiveZone = async (zoneId: string) => {
+    if (!canManageGeofences)
+      return;
     try {
       await archiveGeofence.mutateAsync({ id: zoneId });
       toast.success("Geofence archived");
@@ -437,7 +450,7 @@ export function GeofenceManagementDialog({
         open={open}
         onOpenChange={onOpenChange}
       >
-        <DialogContent className="max-w-4xl max-h-[90vh] p-0 overflow-hidden">
+        <DialogContent className="w-[95vw] max-w-6xl max-h-[92vh] p-0 overflow-hidden">
           <DialogHeader className="p-6 pb-0">
             <DialogTitle className="flex items-center gap-2">
               <Shield className="h-5 w-5 text-primary" />
@@ -448,7 +461,7 @@ export function GeofenceManagementDialog({
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex h-[600px]">
+          <div className="flex h-[min(780px,calc(92vh-90px))]">
             {/* Zone List Sidebar */}
             <div className="w-80 border-r border-border bg-muted/20 flex flex-col">
               <div className="p-4 border-b border-border">
@@ -460,6 +473,9 @@ export function GeofenceManagementDialog({
                   <Plus className="h-4 w-4 mr-2" />
                   Create New Zone
                 </Button>
+                {!canManageGeofences && (
+                  <p className="mt-2 text-xs text-muted-foreground">Geofencing is switched off for your account</p>
+                )}
               </div>
 
               <ScrollArea className="flex-1">
@@ -541,33 +557,33 @@ export function GeofenceManagementDialog({
                                     </Badge>
                                   )}
                                 </div>
-                                {canManageGeofences && (
-                                  <div className="flex gap-1 mt-2">
-                                    <Button
-                                      size="sm"
-                                      variant="ghost"
-                                      className="h-7 text-xs flex-1"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleEditZone(zone);
-                                      }}
-                                    >
-                                      <Pencil className="h-3 w-3 mr-1" />
-                                      Edit
-                                    </Button>
-                                    <Button
-                                      size="sm"
-                                      variant="ghost"
-                                      className="h-7 text-xs text-destructive hover:text-destructive"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setDeleteConfirmId(zone.id);
-                                      }}
-                                    >
-                                      <Archive className="h-3 w-3" />
-                                    </Button>
-                                  </div>
-                                )}
+                                <div className="flex gap-1 mt-2">
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-7 text-xs flex-1"
+                                    disabled={!canManageGeofences}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleEditZone(zone);
+                                    }}
+                                  >
+                                    <Pencil className="h-3 w-3 mr-1" />
+                                    Edit
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-7 text-xs text-destructive hover:text-destructive"
+                                    disabled={!canManageGeofences}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setDeleteConfirmId(zone.id);
+                                    }}
+                                  >
+                                    <Archive className="h-3 w-3" />
+                                  </Button>
+                                </div>
                               </CardContent>
                             </Card>
                           ))
@@ -622,7 +638,7 @@ export function GeofenceManagementDialog({
                     </div>
                   </div>
 
-                  <ScrollArea className="h-[calc(600px-57px)]">
+                  <ScrollArea className="h-[calc(min(780px,calc(92vh-90px))-57px)]">
                     <Tabs
                       defaultValue="general"
                       className="p-4"
@@ -1183,15 +1199,14 @@ export function GeofenceManagementDialog({
                           </p>
                         </div>
                       </div>
-                      {canManageGeofences && (
-                        <Button
-                          size="sm"
-                          onClick={() => handleEditZone(selectedZone)}
-                        >
-                          <Pencil className="h-4 w-4 mr-1" />
-                          Edit
-                        </Button>
-                      )}
+                      <Button
+                        size="sm"
+                        disabled={!canManageGeofences}
+                        onClick={() => handleEditZone(selectedZone)}
+                      >
+                        <Pencil className="h-4 w-4 mr-1" />
+                        Edit
+                      </Button>
                     </div>
 
                     <div className="grid grid-cols-2 gap-4">

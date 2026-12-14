@@ -104,21 +104,31 @@ export function ProfileDetailsForm({ personal }: { personal: InstallerProfile["p
         ...designCities,
       ]
     : designCities;
-  const lgas = lgasOf(
+  const listedLgas = lgasOf(
     state ?? "",
     city,
   );
-  // ponytail: the installer profile API has no LGA field yet, so this is held on
-  // screen only and not saved.
   const [
     lgaChoice,
     setLgaChoice,
-  ] = useState("");
+  ] = useState(personal.lga ?? "");
+  // A saved LGA the list doesn't have stays an option while its city is unchanged.
+  const lgas = lgaChoice && lgaChoice === personal.lga && city === personal.city && !listedLgas.includes(lgaChoice)
+    ? [
+        lgaChoice,
+        ...listedLgas,
+      ]
+    : listedLgas;
   const lga = lgas.includes(lgaChoice) ? lgaChoice : "";
 
   function onSubmit(values: ProfileDetailsValues) {
     update.mutate(
-      { data: values },
+      {
+        data: {
+          ...values,
+          lga: lga || null,
+        },
+      },
       {
         onSuccess: () => toast.success("Profile saved."),
         onError: error => toast.error(error.message),

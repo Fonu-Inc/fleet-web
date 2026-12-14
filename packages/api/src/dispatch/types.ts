@@ -22,7 +22,8 @@ export type DispatchJobStatusFilter =
 
 export type JobsQuery = {
   params?: {
-    status?: DispatchJobStatusFilter
+    /** One status, or a comma list matching any of them, e.g. "completed,cancelled". */
+    status?: DispatchJobStatusFilter | `${DispatchJobStatusFilter},${string}`
     query?: string
     driver_id?: string
     vehicle_id?: string
@@ -30,8 +31,15 @@ export type JobsQuery = {
     weight_to?: number
     amount_from?: number
     amount_to?: number
-    /** YYYY-MM-DD */
+    /** YYYY-MM-DD, matched on the UTC day. Prefer deadline_from / deadline_to for a local day. */
     deadline?: string
+    /** RFC3339 instants bounding the deadline, inclusive. */
+    deadline_from?: string
+    deadline_to?: string
+    /** 1-based; default 1. */
+    page?: number
+    /** Default 20, at most 100. */
+    limit?: number
   }
 }
 
@@ -53,7 +61,13 @@ export type CreateJobStopPayload = {
   time_from?: string
   /** HH:MM */
   time_to?: string
+  /** In-between stops only: a pickup or a delivery; absent for a plain drop-by. */
+  kind?: DispatchStopKind
+  /** In-between stops only: pairs one pickup with one delivery, which route optimisation keeps after it. */
+  group?: string
 }
+
+export type DispatchStopKind = 'pickup' | 'delivery'
 
 export type JobDimensions = {
   length_cm?: number
@@ -338,6 +352,8 @@ export type DispatchStop = {
   date?: string
   time_from?: string
   time_to?: string
+  kind?: DispatchStopKind
+  group?: string
 }
 
 export type DispatchJobAttachment = {
@@ -488,6 +504,44 @@ export type RouteAlternative = {
   ordered_steps?: RouteStep[]
 }
 
+export type RoutePoint = {
+  latitude: number
+  longitude: number
+}
+
+export type RoutePreviewPayload = {
+  data: {
+    points: RoutePoint[]
+    /** Up to 2 other routes, built leg by leg; the server caps higher values at 2. */
+    alternatives?: number
+  }
+}
+
+export type RouteMatrixPayload = {
+  data: { points: RoutePoint[] }
+}
+
+/** One drive through the points in the order sent, as one polyline6 shape per leg. */
+export type RouteOption = {
+  shapes: string[]
+  distance_km: number
+  duration_seconds: number
+}
+
+export type RoutePreview = RouteOption & {
+  shape_encoding: 'polyline6'
+  alternatives?: RouteOption[]
+}
+
+/** Row i, column j is the truck drive from point i to point j; null where no road joins them. */
+export type RouteMatrix = {
+  distances_km: Array<Array<number | null>>
+  durations_seconds: Array<Array<number | null>>
+}
+
+export type RoutePreviewResponse = ServerResponse<RoutePreview>
+export type RouteMatrixResponse = ServerResponse<RouteMatrix>
+
 export type RoutePlan = {
   vehicle_id?: string
   vehicle_type?: string
@@ -512,7 +566,9 @@ export type EventPublishedResponse = {
 // ─── Response envelopes ───────────────────────────────────────────────────────
 
 export type DispatchJobResponse = ServerResponse<DispatchJob>
-export type DispatchJobListResponse = ServerResponse<DispatchJob[]>
+export type DispatchJobListResponse = ServerResponse<DispatchJob[]> & {
+  meta?: { total: number, page: number, limit: number, totalPages: number }
+}
 export type DispatchJobSummaryResponse = ServerResponse<DispatchJobSummary>
 export type DispatchJobTimelineResponse = ServerResponse<{
   job_id?: string

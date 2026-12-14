@@ -1,8 +1,10 @@
 import type { LucideIcon } from "lucide-react";
+import { useFeatures } from "@truckmoov/reusables/hooks/useFeatures";
 import {
   ChevronRight, Cpu, CreditCard, FileChartColumnIncreasing, MapPin, Package, Settings, Smartphone, Truck, Users, Wrench,
 } from "lucide-react";
 import { Link } from "react-router";
+import { featureKeysFor } from "@/shared/lib/featureRoutes";
 import {
   SLEEK_TITLE, SleekCard,
 } from "./DashboardListCard";
@@ -62,7 +64,11 @@ const OWNER_OPERATOR_QUICK_ACTIONS: QuickAction[] = [
 ];
 
 export function QuickActionsCard({ ownerOperator = false }: { ownerOperator?: boolean }) {
-  const actions = ownerOperator ? OWNER_OPERATOR_QUICK_ACTIONS : QUICK_ACTIONS;
+  const { isEnabled } = useFeatures();
+  const actions = (ownerOperator ? OWNER_OPERATOR_QUICK_ACTIONS : QUICK_ACTIONS)
+    .filter(action => featureKeysFor(action.href).every(isEnabled));
+  if (actions.length === 0)
+    return null;
   return (
     <SleekCard>
       <div className="flex flex-col space-y-1.5 p-6 pb-3">

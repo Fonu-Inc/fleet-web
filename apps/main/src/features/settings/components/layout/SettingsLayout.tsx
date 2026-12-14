@@ -1,3 +1,4 @@
+import { useFeatures } from "@truckmoov/reusables/hooks/useFeatures";
 import {
   Navigate, NavLink, Outlet, useLocation,
 } from "react-router";
@@ -8,6 +9,7 @@ import {
 } from "@/features/settings/utils/settingsNav";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
+import { tabFeatureKeys } from "@/shared/lib/featureRoutes";
 
 /**
  * The settings shell, mounted as a pathful layout route at `/settings` (see
@@ -24,11 +26,14 @@ export function SettingsLayout() {
   const role = useAuthStore(s => s.user?.role);
   const ownerOperatorAccount = useIsOwnerOperatorAccount();
   const { pathname } = useLocation();
-  const visibleTabs = SETTINGS_TABS.filter(tab => canSeeTab(
+  const { isEnabled } = useFeatures();
+  const canSee = (tab: (typeof SETTINGS_TABS)[number]) => canSeeTab(
     tab,
     role,
     ownerOperatorAccount,
-  )).map(tab => (ownerOperatorAccount && tab.ownerOperator
+  ) && tabFeatureKeys(tab.to).every(isEnabled)
+  && (!ownerOperatorAccount || !tab.ownerOperatorFeature || isEnabled(tab.ownerOperatorFeature));
+  const visibleTabs = SETTINGS_TABS.filter(canSee).map(tab => (ownerOperatorAccount && tab.ownerOperator
     ? {
         ...tab, ...tab.ownerOperator,
       }
@@ -45,11 +50,7 @@ export function SettingsLayout() {
   // non-empty in practice — sidebar gating keeps roles with no settings at
   // all off /settings — but if it ever is, RequireRole above catches it.
   const currentTab = SETTINGS_TABS.find(tab => tab.to === pathname);
-  if (currentTab && !canSeeTab(
-    currentTab,
-    role,
-    ownerOperatorAccount,
-  ) && visibleTabs.length > 0) {
+  if (currentTab && !canSee(currentTab) && visibleTabs.length > 0) {
     return (
       <Navigate
         to={visibleTabs[0].to}

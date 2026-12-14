@@ -22,6 +22,7 @@ describe(
           branding: {
             organizationName: "Truckmoov Logistics",
             contactEmail: "ops@truckmoov.test",
+            billingEmail: "billing@truckmoov.test",
             phoneNumber: "+2348000000000",
             address: "Lagos",
             logoUrl: "https://cdn.test/logo.png",
@@ -33,6 +34,7 @@ describe(
         })).toEqual({
           organizationName: "Truckmoov Logistics",
           contactEmail: "ops@truckmoov.test",
+          billingEmail: "billing@truckmoov.test",
           phoneNumber: "+2348000000000",
           address: "Lagos",
           logoUrl: "https://cdn.test/logo.png",
@@ -59,6 +61,7 @@ describe(
         const result = organizationSettingsSchema.safeParse({
           organizationName: " ",
           contactEmail: "not-an-email",
+          billingEmail: "",
           phoneNumber: "",
           address: "",
           logoUrl: "",
@@ -118,11 +121,12 @@ describe(
     );
 
     it(
-      "builds a supported PATCH payload without billing email",
+      "builds the PATCH payload, clearing an empty billing email",
       () => {
         const payload = organizationSettingsToPayload({
           organizationName: "Truckmoov Logistics",
           contactEmail: "ops@truckmoov.test",
+          billingEmail: "",
           phoneNumber: "+2348000000000",
           address: "Lagos",
           logoUrl: "https://cdn.test/logo.png",
@@ -136,6 +140,7 @@ describe(
             branding: {
               organizationName: "Truckmoov Logistics",
               contactEmail: "ops@truckmoov.test",
+              billingEmail: null,
               phoneNumber: "+2348000000000",
               address: "Lagos",
               logoUrl: "https://cdn.test/logo.png",
@@ -146,7 +151,6 @@ describe(
             },
           },
         });
-        expect(JSON.stringify(payload)).not.toContain("billing");
       },
     );
   },

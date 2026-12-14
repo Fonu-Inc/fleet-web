@@ -4,7 +4,7 @@ import type { AxiosError, InternalAxiosRequestConfig } from 'axios'
 import type { AuthSession } from '../auth'
 import { useAuthStore } from './auth-store'
 import { BACKEND_URL, requireBackendUrl } from './env'
-import { normalizeError } from './http-errors'
+import { ACCOUNT_TYPE_DISABLED, normalizeError, setSignOutReason } from './http-errors'
 import type { ServerErrorResponse, ServerResponse } from './types'
 
 export const axiosInstance = axios.create({
@@ -159,6 +159,8 @@ axiosInstance.interceptors.response.use(
         flushQueue(transient, null)
         return Promise.reject(transient)
       }
+      if (axios.isAxiosError(refreshFailure) && normalizeError(refreshFailure).code === ACCOUNT_TYPE_DISABLED)
+        setSignOutReason(ACCOUNT_TYPE_DISABLED)
       const refreshError: ServerErrorResponse = {
         error: 'TOKEN_REFRESH_FAILED',
         message: 'Session expired. Please log in again.',
