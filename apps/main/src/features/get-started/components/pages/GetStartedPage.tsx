@@ -186,7 +186,7 @@ export default function GetStartedPage() {
         >
           {fleetReady ? "Setup complete" : "Setup in progress"}
         </Badge>
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Welcome to Fleet Pro</h1>
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Welcome to FleetPro</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
           {fleetReady
             ? "Every device is reporting. Your fleet is live."

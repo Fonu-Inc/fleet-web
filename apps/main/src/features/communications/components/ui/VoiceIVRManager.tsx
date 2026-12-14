@@ -114,11 +114,11 @@ const DEFAULT_PROMPTS: IVRPrompt[] = [
     name: "Welcome Greeting",
     category: "greeting",
     translations: {
-      en: "Welcome to Fleet Pro driver support. Please listen carefully to the following options.",
-      ha: "Barka da zuwa Fleet Pro tallafin direba. Da fatan za a saurari zaɓuɓɓuka masu zuwa.",
-      yo: "Káàbọ̀ sí ìrànlọ́wọ́ awakọ̀ Fleet Pro. Jọ̀wọ́ tẹ́tí sílẹ̀ dáadáa.",
-      ig: "Nnọọ na nkwado onye ọkwọ ụgbọala Fleet Pro. Biko gee ntị na nhọrọ ndị a.",
-      pcm: "Welcome to Fleet Pro driver help. Abeg listen well to di options wey dey come.",
+      en: "Welcome to FleetPro driver support. Please listen carefully to the following options.",
+      ha: "Barka da zuwa FleetPro tallafin direba. Da fatan za a saurari zaɓuɓɓuka masu zuwa.",
+      yo: "Káàbọ̀ sí ìrànlọ́wọ́ awakọ̀ FleetPro. Jọ̀wọ́ tẹ́tí sílẹ̀ dáadáa.",
+      ig: "Nnọọ na nkwado onye ọkwọ ụgbọala FleetPro. Biko gee ntị na nhọrọ ndị a.",
+      pcm: "Welcome to FleetPro driver help. Abeg listen well to di options wey dey come.",
     },
     audioUrls: undefined,
   },
@@ -165,11 +165,11 @@ const DEFAULT_PROMPTS: IVRPrompt[] = [
     name: "Goodbye Message",
     category: "goodbye",
     translations: {
-      en: "Thank you for calling Fleet Pro. Drive safe, and have a great day!",
-      ha: "Mun gode da kiranka Fleet Pro. Yi tuƙi cikin aminci, kuma ka yi kyakkyawar rana!",
-      yo: "A dúpẹ́ pé o pe Fleet Pro. Wa ọkọ̀ pẹ̀lú àbojútó, kí o sì ní ọjọ́ ayọ̀!",
-      ig: "Daalụ maka ịkpọ Fleet Pro. Were nlezianya ịnya ụgbọala, nweekwa ụbọchị ọma!",
-      pcm: "Thank you for calling Fleet Pro. Drive safe and enjoy your day!",
+      en: "Thank you for calling FleetPro. Drive safe, and have a great day!",
+      ha: "Mun gode da kiranka FleetPro. Yi tuƙi cikin aminci, kuma ka yi kyakkyawar rana!",
+      yo: "A dúpẹ́ pé o pe FleetPro. Wa ọkọ̀ pẹ̀lú àbojútó, kí o sì ní ọjọ́ ayọ̀!",
+      ig: "Daalụ maka ịkpọ FleetPro. Were nlezianya ịnya ụgbọala, nweekwa ụbọchị ọma!",
+      pcm: "Thank you for calling FleetPro. Drive safe and enjoy your day!",
     },
   },
 ];
@@ -1158,7 +1158,7 @@ export function VoiceIVRManager() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Primary Support Number</Label>
-                  <Input defaultValue="+234 700 FLEET PRO" />
+                  <Input defaultValue="+234 700 FLEETPRO" />
                 </div>
                 <div className="space-y-2">
                   <Label>Emergency Hotline</Label>

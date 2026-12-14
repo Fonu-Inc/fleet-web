@@ -157,7 +157,7 @@ export function BusinessDetailsStep({
   }
 
   function handleValid(values: BusinessDetailsValues) {
-    // A taken company email opens the design's "You already have a Fleet Pro account" dialog.
+    // A taken company email opens the design's "You already have a FleetPro account" dialog.
     if (emailTaken) {
       setExistingAccountOpen(true);
       return;
@@ -507,7 +507,7 @@ export function BusinessDetailsStep({
                   <FileText className="h-5 w-5" />
                 </span>
                 <div>
-                  <p className="text-sm font-semibold text-foreground">Fleet Pro Indemnity Form</p>
+                  <p className="text-sm font-semibold text-foreground">FleetPro Indemnity Form</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {signedOnServer
                       ? "Electronically signed"
@@ -628,7 +628,7 @@ export function BusinessDetailsStep({
             <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
               <Mail className="h-6 w-6 text-primary" />
             </div>
-            <DialogTitle>You already have a Fleet Pro account</DialogTitle>
+            <DialogTitle>You already have a FleetPro account</DialogTitle>
             <DialogDescription>
               An account already exists for
               {" "}

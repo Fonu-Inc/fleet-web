@@ -447,7 +447,7 @@ export function DocumentsStep({
 
       <p className="mt-[25px] rounded-[15px] bg-surface p-4 text-xs leading-[17px] text-muted-foreground">
         Please review your information before submitting your application. Once submitted, your
-        application will be reviewed by the Fleet Pro team.
+        application will be reviewed by the FleetPro team.
       </p>
     </StepLayout>
   );

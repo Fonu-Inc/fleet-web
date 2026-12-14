@@ -436,7 +436,7 @@ export default function SupportPage() {
     <>
       <PageTitle
         title="Support"
-        description="Raise field issues with the Fleet Pro installation desk and track your tickets"
+        description="Raise field issues with the FleetPro installation desk and track your tickets"
       />
       <Tabs
         value={tab}
@@ -1765,7 +1765,7 @@ function TicketDialog({
                     : (
                         <>
                           <Textarea
-                            placeholder="Reply to Fleet Pro support"
+                            placeholder="Reply to FleetPro support"
                             rows={3}
                             maxLength={5000}
                             value={draft}

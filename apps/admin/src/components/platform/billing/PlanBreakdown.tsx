@@ -13,7 +13,7 @@ const PARTS: {
     icon: Cpu, name: "Tracking device", description: "The tracking unit supplied for the vehicle.",
   },
   {
-    icon: KeyRound, name: "Platform licence", description: "Access to the Fleet Pro platform for the vehicle.",
+    icon: KeyRound, name: "Platform licence", description: "Access to the FleetPro platform for the vehicle.",
   },
   {
     icon: Database, name: "SIM", description: "Connectivity that keeps the tracker online.",

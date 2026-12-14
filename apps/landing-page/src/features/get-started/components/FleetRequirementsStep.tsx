@@ -391,7 +391,7 @@ export function FleetRequirementsStep({
     >
       <StepHeading
         title="Fleet Requirements"
-        description="Add your vehicles and, request Tracking devices. Devices provisioned through Fleet Pro use MTN SIM connectivity."
+        description="Add your vehicles and, request Tracking devices. Devices provisioned through FleetPro use MTN SIM connectivity."
       />
 
       <div className="mt-[30px] space-y-4">
@@ -444,7 +444,7 @@ export function FleetRequirementsStep({
         <SectionCard
           icon={<Cpu className="size-5 text-brand-deep" />}
           title="Devices"
-          description="Request fleet devices from Fleet Pro. Devices provisioned through Fleet Pro use MTN SIM connectivity."
+          description="Request fleet devices from FleetPro. Devices provisioned through FleetPro use MTN SIM connectivity."
           count={deviceTotal}
           summary={`${deviceTotal} Device${deviceTotal === 1 ? "" : "s"} Requested`}
           expanded={expanded === "devices"}

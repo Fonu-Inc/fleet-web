@@ -115,7 +115,7 @@ export function RequestDevicesModal({
       title={initial ? "Edit Device Request" : "Request Devices"}
       description={initial
         ? "Update the details of this device request."
-        : "Request tracking devices to be supplied by Fleet Pro."}
+        : "Request tracking devices to be supplied by FleetPro."}
       footer={(
         <>
           <button

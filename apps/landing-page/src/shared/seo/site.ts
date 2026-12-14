@@ -11,7 +11,7 @@ export const SITE_URL = env.NEXT_PUBLIC_SITE_URL.replace(
 
 /** Fallback description for pages that don't set their own. */
 export const DEFAULT_DESCRIPTION
-  = "Fleet Pro Enterprise helps organizations manage fleets, optimize logistics, monitor live operations, automate dispatch, and scale intelligently across regions and stakeholders.";
+  = "FleetPro Enterprise helps organizations manage fleets, optimize logistics, monitor live operations, automate dispatch, and scale intelligently across regions and stakeholders.";
 
 /** Brand yellow: browser UI colour and the manifest theme. */
 export const THEME_COLOR = "#ffc105";

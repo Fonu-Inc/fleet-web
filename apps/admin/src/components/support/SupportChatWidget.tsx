@@ -62,9 +62,9 @@ const TOPICS: Topic[] = [
     blurb: "Applications, activation links, and the Get Started steps.",
     faqs: [
       {
-        question: "How does a new customer join Fleet Pro?",
+        question: "How does a new customer join FleetPro?",
         answer:
-          "Apply on the Fleet Pro landing page: choose **Fleet Provider** (more than 10 vehicles) or **Owner-Operator** (10 or fewer), fill in business details, fleet requirements and documents, then submit. You get an Application ID straight away. MTN reviews it (usually 30–60 minutes) and emails an activation link.",
+          "Apply on the FleetPro landing page: choose **Fleet Provider** (more than 10 vehicles) or **Owner-Operator** (10 or fewer), fill in business details, fleet requirements and documents, then submit. You get an Application ID straight away. MTN reviews it (usually 30–60 minutes) and emails an activation link.",
       },
       {
         question: "What happens after I sign in the first time?",
@@ -110,7 +110,7 @@ const TOPICS: Topic[] = [
       {
         question: "Who installs and configures my devices?",
         answer:
-          "An approved Fleet Pro installer does both. Installation jobs are **assigned automatically** by the platform, so nobody assigns them by hand. The installer links each device to a vehicle and each SIM to a device, completes a checklist and uploads photo evidence. Customers do not configure devices.",
+          "An approved FleetPro installer does both. Installation jobs are **assigned automatically** by the platform, so nobody assigns them by hand. The installer links each device to a vehicle and each SIM to a device, completes a checklist and uploads photo evidence. Customers do not configure devices.",
       },
       {
         question: "Device not showing online",
@@ -166,7 +166,7 @@ const TOPICS: Topic[] = [
       {
         question: "Driver isn't receiving job offers",
         answer:
-          "Job offers cascade **WhatsApp → SMS → voice call**. Check the driver's number and profile status, and review the delivery status per driver. Note that Fleet Pro support itself is not offered over WhatsApp.",
+          "Job offers cascade **WhatsApp → SMS → voice call**. Check the driver's number and profile status, and review the delivery status per driver. Note that FleetPro support itself is not offered over WhatsApp.",
       },
     ],
   },

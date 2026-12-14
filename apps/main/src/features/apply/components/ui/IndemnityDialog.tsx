@@ -224,9 +224,9 @@ export function IndemnityDialog({
       open={open}
       onOpenChange={onOpenChange}
     >
-      <DialogContent className="h-screen w-screen max-w-none grid-rows-[auto_1fr_auto] gap-0 overflow-hidden rounded-none p-0 sm:rounded-none">
+      <DialogContent className="h-screen w-screen max-w-none grid-rows-[auto_1fr_auto] gap-0 overflow-hidden rounded-none p-0 sm:rounded-none [&>button:last-child]:flex [&>button:last-child]:size-11 [&>button:last-child]:items-center [&>button:last-child]:justify-center [&>button:last-child]:border [&>button:last-child]:border-border [&>button:last-child]:bg-background [&>button:last-child]:text-foreground [&>button:last-child]:opacity-100 [&>button:last-child_svg]:size-5">
         <DialogHeader className="space-y-1.5 border-b border-border px-6 py-5 pr-16">
-          <DialogTitle>{agreement?.title ?? "Fleet Pro Indemnity Form"}</DialogTitle>
+          <DialogTitle>{agreement?.title ?? "FleetPro Indemnity Form"}</DialogTitle>
           <DialogDescription>
             {agreement ? `Version ${agreement.version}. ` : ""}
             Read the complete document, then sign electronically below.
@@ -236,7 +236,7 @@ export function IndemnityDialog({
         <div className="min-h-0 overflow-y-auto bg-muted p-4 sm:p-8">
           <article className="mx-auto max-w-3xl bg-card p-6 shadow-sm sm:p-12">
             <div className="border-b border-border pb-6 text-center">
-              <p className="text-xs font-bold uppercase tracking-widest text-primary">Fleet Pro</p>
+              <p className="text-xs font-bold uppercase tracking-widest text-primary">FleetPro</p>
               <h3 className="mt-2 text-2xl font-bold text-foreground">{agreement?.title ?? "Indemnity Agreement"}</h3>
             </div>
             <div className="py-8 text-sm leading-7 text-muted-foreground">
@@ -267,7 +267,7 @@ export function IndemnityDialog({
           <div className="mx-auto max-w-3xl space-y-3">
             {notice && <p className="text-sm text-warning">{notice}</p>}
             <p className="text-sm text-foreground">
-              By signing below, I confirm that I have read and understood the Fleet Pro Indemnity terms and agreements.
+              By signing below, I confirm that I have read and understood the FleetPro Indemnity terms and agreements.
             </p>
             <div className="space-y-1.5">
               <Label

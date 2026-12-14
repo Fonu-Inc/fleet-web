@@ -96,7 +96,7 @@ export async function generatePowerPoint(
       },
       {
         text: {
-          text: "FLEET PRO | MTN-IT Confidential",
+          text: "FLEETPRO | MTN-IT Confidential",
           options: {
             x: 0.5,
             y: 5.2,
@@ -115,7 +115,7 @@ export async function generatePowerPoint(
   const titleSlide = pptx.addSlide({ masterName: "TITLE_SLIDE" });
 
   titleSlide.addText(
-    "FLEET PRO",
+    "FLEETPRO",
     {
       x: 0.5,
       y: 1.5,

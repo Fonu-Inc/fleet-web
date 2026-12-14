@@ -17,7 +17,7 @@ export function SupportPill() {
     >
       <span className="relative hidden h-[50px] w-[230px] rounded-[20px] bg-background shadow-float md:block">
         <span className="absolute top-[9px] left-[21px] text-2xs leading-[10px] font-medium whitespace-nowrap text-brand uppercase">
-          fleet pro support
+          FleetPro support
         </span>
         <span className="absolute top-[24px] left-[21px] text-sm leading-[14px] font-semibold whitespace-nowrap text-foreground">
           Need Help? Let’s Talk.

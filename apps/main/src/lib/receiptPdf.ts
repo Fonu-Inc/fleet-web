@@ -91,7 +91,7 @@ export function generateReceiptPDF(data: ReceiptData): JsPDF {
   );
   doc.setFontSize(18);
   doc.text(
-    data.brandName ?? "Fleet Pro",
+    data.brandName ?? "FleetPro",
     margin,
     14,
   );

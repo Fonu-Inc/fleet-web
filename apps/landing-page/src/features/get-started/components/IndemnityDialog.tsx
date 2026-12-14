@@ -219,9 +219,10 @@ export function IndemnityDialog({
     <SubDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={agreement?.title ?? "Fleet Pro Indemnity Form"}
+      title={agreement?.title ?? "FleetPro Indemnity Form"}
       description={agreement ? `Version ${agreement.version}. Read the complete document, then sign electronically below.` : "Read the complete document, then sign electronically below."}
       className="h-[calc(100dvh-2rem)] sm:max-w-[720px]"
+      closeButtonClassName="top-4 flex size-11 items-center justify-center rounded-md border border-border-field bg-surface text-heading hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-deep"
       footer={(
         <>
           <button
@@ -246,7 +247,7 @@ export function IndemnityDialog({
       )}
     >
       <article className="rounded-[20px] bg-surface p-5 sm:p-8">
-        <p className="text-center text-2xs font-bold tracking-widest text-brand-deep uppercase">Fleet Pro</p>
+        <p className="text-center text-2xs font-bold tracking-widest text-brand-deep uppercase">FleetPro</p>
         <h3 className="mt-2 text-center text-lg font-semibold text-heading">{agreement?.title ?? "Indemnity Agreement"}</h3>
         <div className="mt-6 text-sm leading-7 text-heading">
           {agreementQuery.isLoading && (
@@ -274,7 +275,7 @@ export function IndemnityDialog({
       <div className="mt-6 space-y-4">
         {notice && <Notice>{notice}</Notice>}
         <p className="text-sm text-heading">
-          By signing below, I confirm that I have read and understood the Fleet Pro Indemnity
+          By signing below, I confirm that I have read and understood the FleetPro Indemnity
           terms and agreements.
         </p>
 
