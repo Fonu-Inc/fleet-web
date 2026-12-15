@@ -428,8 +428,33 @@ export type InstallerDeviceGuide = {
   photoUrls: string[]
   wiringNotes: string | null
   installGuide: string | null
-  commands: { name: string, command: string, description: string | null }[]
+  /** inputs: placeholders the installer types before sending, because the system has no value for them. */
+  commands: { name: string, command: string, description: string | null, inputs?: string[] }[]
   setupSequence: string[]
+  serverPort?: number | null
+  smsPasswordSet?: boolean
+}
+
+export type InstallerDeviceCommandSend = {
+  id: string
+  command: string
+  status: 'sent' | 'failed'
+  error: string | null
+  sentAt: string
+}
+
+export type InstallerCommandSetup = {
+  canSend: boolean
+  /** Why commands cannot be sent now; null when they can. */
+  reason: string | null
+  units: {
+    index: number
+    manufacturer: string | null
+    model: string | null
+    imei: string | null
+    simNumber: string | null
+    sends: InstallerDeviceCommandSend[]
+  }[]
 }
 
 export type InstallerJobDetail = {
@@ -507,6 +532,7 @@ export type InstallerJobDetail = {
   }
   /** How to fit and set up each model on the job: the routed partner's record, else the platform catalogue. */
   deviceGuides?: InstallerDeviceGuide[]
+  commandSetup?: InstallerCommandSetup | null
   /** Drive every button from these — never infer them from `status`. */
   actions: {
     canAccept: boolean

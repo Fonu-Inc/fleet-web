@@ -930,6 +930,18 @@ export async function deleteInstallerEvidence({ jobId, evidenceId }: DeleteInsta
   return data
 }
 
+/** Sends one of the model's saved setup commands to a unit's device by SMS. */
+export async function sendInstallerDeviceCommand({ jobId, ...body }: {
+  jobId: string
+  unit: number
+  command: string
+  values?: Record<string, string>
+  simNumber?: string
+}) {
+  const { data } = await axiosInstance.post<InstallerJobResponse>(`/auth/installer/jobs/${jobId}/device-commands`, body)
+  return data
+}
+
 export async function startInstallerDeviceVerification({ jobId }: { jobId: string }) {
   const { data } = await axiosInstance.post<InstallerJobResponse>(`/auth/installer/jobs/${jobId}/devices/verification`)
   return data

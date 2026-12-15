@@ -369,6 +369,8 @@ export default function JobDetailPage() {
             {guideCards.map(d => (
               <DeviceGuideCard
                 key={`${d.manufacturer} ${d.model}`}
+                jobId={job.id}
+                setup={job.commandSetup}
                 manufacturer={d.manufacturer}
                 model={d.model}
                 deviceType={d.deviceType}

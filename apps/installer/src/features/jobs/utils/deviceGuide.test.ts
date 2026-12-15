@@ -2,7 +2,7 @@ import {
   describe, expect, it,
 } from "vitest";
 import {
-  describeStep, featureLabel,
+  describeStep, featureLabel, inputLabel, needsDetails,
 } from "@/features/jobs/utils/deviceGuide";
 
 describe(
@@ -21,20 +21,39 @@ describe(
           "Send command: Check heartbeat",
           commands,
         )).toEqual({
-          text: "Send command: Check heartbeat", command: "HBT#",
+          text: "Send command: Check heartbeat", command: "HBT#", saved: commands[0], waitSeconds: null,
         });
         expect(describeStep(
           "Installer action: Turn the ignition on",
           commands,
         )).toEqual({
-          text: "Turn the ignition on", command: null,
+          text: "Turn the ignition on", command: null, saved: null, waitSeconds: null,
         });
         expect(describeStep(
           "Wait 20 seconds",
           commands,
         )).toEqual({
-          text: "Wait 20 seconds", command: null,
+          text: "Wait 20 seconds", command: null, saved: null, waitSeconds: 20,
         });
+      },
+    );
+
+    it(
+      "asks for typed values or a missing SIM number before sending",
+      () => {
+        expect(inputLabel("server_port")).toBe("Server port");
+        expect(needsDetails(
+          { inputs: [] },
+          "+2348031234567",
+        )).toBe(false);
+        expect(needsDetails(
+          { inputs: ["apn"] },
+          "+2348031234567",
+        )).toBe(true);
+        expect(needsDetails(
+          {},
+          null,
+        )).toBe(true);
       },
     );
 

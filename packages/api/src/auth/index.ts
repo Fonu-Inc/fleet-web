@@ -34,6 +34,7 @@ import {
   getInstallerEvidenceLink,
   getInstallerJob,
   startInstallerDeviceVerification,
+  sendInstallerDeviceCommand,
   getInstallerJobs,
   reportInstallerJobIssue,
   saveInstallerJobNotes,
@@ -1225,6 +1226,19 @@ export function useStartInstallerDeviceVerification() {
   return useMutation({
     mutationFn: startInstallerDeviceVerification,
     ...jobEditHandlers<{ jobId: string }>(),
+  })
+}
+
+export function useSendInstallerDeviceCommand() {
+  return useMutation({
+    mutationFn: sendInstallerDeviceCommand,
+    onSuccess: (res: InstallerJobResponse, { jobId }: Parameters<typeof sendInstallerDeviceCommand>[0]) => {
+      queryClient.setQueryData(AUTH_QUERY_KEY.installerJob(jobId), res)
+    },
+    // A failed send is recorded on the job, so show it.
+    onError: (_error: ServerErrorResponse, { jobId }: Parameters<typeof sendInstallerDeviceCommand>[0]) => {
+      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.installerJob(jobId) })
+    },
   })
 }
 

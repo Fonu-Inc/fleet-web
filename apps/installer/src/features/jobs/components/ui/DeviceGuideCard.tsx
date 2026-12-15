@@ -1,28 +1,224 @@
-import type { InstallerDeviceGuide } from "@truckmoov/api/auth";
-import { ChevronDown } from "lucide-react";
+import type {
+  InstallerCommandSetup, InstallerDeviceGuide,
+} from "@truckmoov/api/auth";
+import { useSendInstallerDeviceCommand } from "@truckmoov/api/auth";
+import {
+  Check, ChevronDown, Loader2, Send, Timer, X,
+} from "lucide-react";
+import {
+  useEffect, useState,
+} from "react";
+import { Button } from "@/components/shadcn/button";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/shadcn/collapsible";
 import {
-  DEFAULT_SEQUENCE, describeStep, featureLabel,
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/shadcn/dialog";
+import { Input } from "@/components/shadcn/input";
+import { Label } from "@/components/shadcn/label";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/shadcn/select";
+import {
+  DEFAULT_SEQUENCE, describeStep, featureLabel, inputLabel, needsDetails,
 } from "@/features/jobs/utils/deviceGuide";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/shared/components/ui/Card";
 
-/** The design's "Device Installation & Setup" card, one per device model on the job. */
-export function DeviceGuideCard({
-  manufacturer, model, deviceType, guide,
+type SavedCommand = InstallerDeviceGuide["commands"][number];
+type SendState = { state: "sending" } | {
+  state: "sent"; at: string;
+} | {
+  state: "failed"; error: string;
+};
+
+function lagosTime(iso: string) {
+  return new Date(iso).toLocaleTimeString(
+    "en-NG",
+    {
+      hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos",
+    },
+  );
+}
+
+function SendStatus({ status }: { status?: SendState }) {
+  if (!status)
+    return <Send className="h-4 w-4 shrink-0 text-muted-foreground" />;
+  if (status.state === "sending")
+    return <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />;
+  if (status.state === "sent") {
+    return (
+      <span className="flex shrink-0 items-center gap-1 text-xs text-emerald-600">
+        <Check className="h-3.5 w-3.5" />
+        {`Sent ${lagosTime(status.at)}`}
+      </span>
+    );
+  }
+  return (
+    <span
+      className="flex max-w-[50%] shrink-0 items-center gap-1 text-xs text-destructive"
+      title={status.error}
+    >
+      <X className="h-3.5 w-3.5 shrink-0" />
+      <span className="truncate">{status.error}</span>
+    </span>
+  );
+}
+
+function WaitStep({
+  label, seconds,
 }: {
+  label: string;
+  seconds: number;
+}) {
+  const [
+    left,
+    setLeft,
+  ] = useState<number | null>(null);
+  useEffect(
+    () => {
+      if (left === null || left <= 0)
+        return;
+      const timer = setTimeout(
+        setLeft,
+        1000,
+        left - 1,
+      );
+      return () => clearTimeout(timer);
+    },
+    [left],
+  );
+  return (
+    <button
+      type="button"
+      onClick={() => setLeft(seconds)}
+      className="flex w-full items-center justify-between gap-3 rounded-xl border p-3 text-left hover:bg-muted/40"
+    >
+      <span>{label}</span>
+      <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+        <Timer className="h-3.5 w-3.5" />
+        {left === null ? "Start timer" : left > 0 ? `${left}s` : "Done"}
+      </span>
+    </button>
+  );
+}
+
+/** The design's "Device Installation & Setup" card, one per device model on the job. Steps and commands send by SMS when tapped. */
+export function DeviceGuideCard({
+  jobId, manufacturer, model, deviceType, guide, setup,
+}: {
+  jobId: string;
   manufacturer: string;
   model: string;
   deviceType: string | null;
   guide?: InstallerDeviceGuide;
+  setup?: InstallerCommandSetup | null;
 }) {
   const features = guide?.features ?? [];
   const sequence = guide?.setupSequence.length ? guide.setupSequence : null;
+  const units = (setup?.units ?? []).filter(u => u.imei && `${u.manufacturer}|${u.model}`.toLowerCase() === `${manufacturer}|${model}`.toLowerCase());
+  const [
+    unitIndex,
+    setUnitIndex,
+  ] = useState<number | null>(null);
+  const unit = units.find(u => u.index === unitIndex) ?? units[0] ?? null;
+  const sendable = !!setup?.canSend && !!unit;
+  const [
+    results,
+    setResults,
+  ] = useState<Record<string, SendState>>({});
+  const [
+    asking,
+    setAsking,
+  ] = useState<SavedCommand | null>(null);
+  const [
+    values,
+    setValues,
+  ] = useState<Record<string, string>>({});
+  const [
+    simNumber,
+    setSimNumber,
+  ] = useState("");
+  const sendCommand = useSendInstallerDeviceCommand();
+
+  const keyOf = (command: SavedCommand) => `${unit?.index}|${command.command}`;
+
+  function send(command: SavedCommand, typed: Record<string, string> = {}, sim?: string) {
+    if (!unit)
+      return;
+    const key = keyOf(command);
+    setResults(r => ({
+      ...r, [key]: { state: "sending" },
+    }));
+    sendCommand.mutate(
+      {
+        jobId, unit: unit.index, command: command.command, values: typed, simNumber: sim || undefined,
+      },
+      {
+        onSuccess: () => {
+          setResults(r => ({
+            ...r, [key]: {
+              state: "sent", at: new Date().toISOString(),
+            },
+          }));
+          setAsking(null);
+        },
+        onError: (error) => {
+          setResults(r => ({
+            ...r, [key]: {
+              state: "failed", error: error.message,
+            },
+          }));
+        },
+      },
+    );
+  }
+
+  function tap(command: SavedCommand) {
+    if (!sendable || results[keyOf(command)]?.state === "sending")
+      return;
+    if (needsDetails(
+      command,
+      unit?.simNumber ?? null,
+    )) {
+      setValues({});
+      setSimNumber("");
+      setAsking(command);
+      return;
+    }
+    send(command);
+  }
+
+  function commandRow(command: SavedCommand, label: string) {
+    return (
+      <button
+        type="button"
+        disabled={!sendable}
+        onClick={() => tap(command)}
+        className="flex w-full items-center justify-between gap-3 rounded-xl border p-3 text-left enabled:hover:bg-muted/40 disabled:cursor-default"
+      >
+        <span className="min-w-0">
+          {label}
+          <code className="ml-2 break-all rounded bg-muted px-1.5 py-0.5 text-xs">{command.command}</code>
+        </span>
+        {sendable && <SendStatus status={results[keyOf(command)]} />}
+      </button>
+    );
+  }
+
+  const hint = sendable
+    ? "Tap a step or command to send it to the device by SMS."
+    : setup && !setup.canSend
+      ? setup.reason
+      : setup
+        ? "Bind the device to its unit to send these commands."
+        : null;
+  const askingFailed = asking ? results[keyOf(asking)] : undefined;
+
   return (
     <Card>
       <CardHeader>
@@ -111,24 +307,62 @@ export function DeviceGuideCard({
           </CollapsibleContent>
         </Collapsible>
         <div className="space-y-2">
-          <p className="font-semibold">Setup Sequence</p>
-          <p className="text-muted-foreground">The system sends these for you once the device is linked to its vehicle.</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold">Setup Sequence</p>
+            {units.length > 1 && (
+              <Select
+                value={String(unit?.index ?? "")}
+                onValueChange={v => setUnitIndex(Number(v))}
+              >
+                <SelectTrigger className="h-8 w-auto min-w-48">
+                  <SelectValue placeholder="Choose a unit" />
+                </SelectTrigger>
+                <SelectContent>
+                  {units.map(u => (
+                    <SelectItem
+                      key={u.index}
+                      value={String(u.index)}
+                    >
+                      {`Unit ${u.index} · IMEI ${u.imei}`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
+          {hint && <p className="text-muted-foreground">{hint}</p>}
           <ol className="space-y-2">
             {(sequence ?? DEFAULT_SEQUENCE).map((step, i) => {
               const {
-                text, command,
+                text, command, saved, waitSeconds,
               } = describeStep(
                 step,
                 guide?.commands ?? [],
               );
+              const label = `${i + 1}. ${text}`;
               return (
                 <li
                   // eslint-disable-next-line react/no-array-index-key -- steps may repeat
                   key={i}
-                  className={sequence ? "rounded-xl border p-3" : "rounded-xl border border-dashed bg-muted/30 p-3"}
                 >
-                  {`${i + 1}. ${text}`}
-                  {command && <code className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">{command}</code>}
+                  {saved
+                    ? commandRow(
+                        saved,
+                        label,
+                      )
+                    : waitSeconds && sequence
+                      ? (
+                          <WaitStep
+                            label={label}
+                            seconds={waitSeconds}
+                          />
+                        )
+                      : (
+                          <div className={sequence ? "rounded-xl border p-3" : "rounded-xl border border-dashed bg-muted/30 p-3"}>
+                            {label}
+                            {command && <code className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">{command}</code>}
+                          </div>
+                        )}
                 </li>
               );
             })}
@@ -139,19 +373,115 @@ export function DeviceGuideCard({
             <p className="font-semibold">Commands</p>
             <ul className="space-y-1.5">
               {guide.commands.map(c => (
+                <li key={`${c.name}|${c.command}`}>
+                  {commandRow(
+                    c,
+                    c.description ? `${c.name} · ${c.description}` : c.name,
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {!!unit?.sends.length && (
+          <div className="space-y-2">
+            <p className="font-semibold">Sent to this device</p>
+            <ul className="space-y-1 text-xs">
+              {unit.sends.slice(
+                0,
+                5,
+              ).map(s => (
                 <li
-                  key={c.name}
+                  key={s.id}
                   className="flex flex-wrap items-center gap-2"
                 >
-                  <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{c.command}</code>
-                  <span>{c.name}</span>
-                  {c.description && <span className="text-muted-foreground">{`· ${c.description}`}</span>}
+                  <span className="text-muted-foreground">{lagosTime(s.sentAt)}</span>
+                  <code className="break-all rounded bg-muted px-1.5 py-0.5">{s.command}</code>
+                  <span className={s.status === "failed" ? "text-destructive" : "text-emerald-600"}>
+                    {s.status === "failed" ? `Failed: ${s.error ?? "unknown error"}` : "Sent"}
+                  </span>
                 </li>
               ))}
             </ul>
           </div>
         )}
       </CardContent>
+      <Dialog
+        open={!!asking}
+        onOpenChange={open => !open && setAsking(null)}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{asking?.name ?? "Send command"}</DialogTitle>
+            <DialogDescription>
+              {asking && <code className="break-all rounded bg-muted px-1.5 py-0.5 text-xs">{asking.command}</code>}
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            id="device-command-form"
+            className="space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (asking) {
+                send(
+                  asking,
+                  values,
+                  simNumber.trim(),
+                );
+              }
+            }}
+          >
+            {!unit?.simNumber && (
+              <div className="space-y-1.5">
+                <Label htmlFor="device-sim">Device SIM number</Label>
+                <Input
+                  id="device-sim"
+                  inputMode="tel"
+                  placeholder="0803 123 4567"
+                  value={simNumber}
+                  onChange={event => setSimNumber(event.target.value)}
+                  required
+                />
+                <p className="text-xs text-muted-foreground">The number of the SIM inside the device. It is saved for the next commands.</p>
+              </div>
+            )}
+            {(asking?.inputs ?? []).map(name => (
+              <div
+                key={name}
+                className="space-y-1.5"
+              >
+                <Label htmlFor={`device-input-${name}`}>{inputLabel(name)}</Label>
+                <Input
+                  id={`device-input-${name}`}
+                  value={values[name] ?? ""}
+                  onChange={event => setValues(v => ({
+                    ...v, [name]: event.target.value,
+                  }))}
+                  maxLength={64}
+                  required
+                />
+              </div>
+            ))}
+            {askingFailed?.state === "failed" && <p className="text-sm text-destructive">{askingFailed.error}</p>}
+          </form>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setAsking(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="device-command-form"
+              disabled={askingFailed?.state === "sending"}
+            >
+              {askingFailed?.state === "sending" ? "Sending…" : "Send"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
