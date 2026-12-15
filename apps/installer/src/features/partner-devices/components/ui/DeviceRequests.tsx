@@ -29,15 +29,19 @@ const STATUS: Record<string, string> = {
   rejected: "Rejected",
 };
 
-const deviceOf = (r: PartnerDeviceRequest) => [
-  r.manufacturer,
-  r.model,
-].filter(Boolean).join(" ") || "Any model";
+function deviceOf(r: PartnerDeviceRequest) {
+  return [
+    r.manufacturer,
+    r.model,
+  ].filter(Boolean).join(" ") || "Any model";
+}
 const customerOf = (r: PartnerDeviceRequest) => r.organisation ?? r.requestingEmail ?? "Customer";
-const placeOf = (r: PartnerDeviceRequest) => r.pickupLocationName ?? ([
-  r.city,
-  r.state,
-].filter(Boolean).join(", ") || "-");
+function placeOf(r: PartnerDeviceRequest) {
+  return r.pickupLocationName ?? ([
+    r.city,
+    r.state,
+  ].filter(Boolean).join(", ") || "-");
+}
 
 function Detail({
   label, value,

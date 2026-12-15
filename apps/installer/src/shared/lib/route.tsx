@@ -212,10 +212,12 @@ export const router = createBrowserRouter([
           },
           {
             path: "/devices/requests",
-            element: <Navigate
-              to="/inventory?view=requests"
-              replace
-            />,
+            element: (
+              <Navigate
+                to="/inventory?view=requests"
+                replace
+              />
+            ),
           },
           {
             path: "/installations",
