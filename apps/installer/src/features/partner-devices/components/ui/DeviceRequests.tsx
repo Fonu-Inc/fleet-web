@@ -100,7 +100,7 @@ function RequestDialog({
       },
       {
         onSuccess: () => {
-          toast.success(`${request.referenceNumber} approved. ${customerOf(request)} can now pay.`);
+          toast.success(`${request.referenceNumber} approved. ${customerOf(request)} can now book installation.`);
           close();
         },
         onError: error => toast.error(error.message),
