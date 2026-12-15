@@ -113,6 +113,10 @@ it(
       screen.getByLabelText(/Phone Number/),
       { target: { value: "08000000001" } },
     );
+    fireEvent.change(
+      screen.getByLabelText(/Email Address/),
+      { target: { value: "site@acme.test" } },
+    );
     fireEvent.click(screen.getByRole(
       "button",
       { name: /Confirm Installation Appointment/ },
@@ -121,7 +125,7 @@ it(
       "request",
       {
         offerId: "offer", date: "2026-12-02", timeSlot: "afternoon",
-        vehicleIds: ["vehicle"], contactName: "Test Contact", contactPhone: "08000000001",
+        vehicleIds: ["vehicle"], contactName: "Test Contact", contactPhone: "08000000001", contactEmail: "site@acme.test",
       },
     ));
     expect(await screen.findByText("Installer assigned. Awaiting their acceptance.")).toBeInTheDocument();

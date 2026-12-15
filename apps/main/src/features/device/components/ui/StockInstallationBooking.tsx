@@ -17,7 +17,9 @@ import { Button } from "@/components/shadcn/button";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
 import { Progress } from "@/components/shadcn/progress";
+import { Skeleton } from "@/components/shadcn/skeleton";
 import { Textarea } from "@/components/shadcn/textarea";
+import { useAuthStore } from "@/features/auth/stores/authStore";
 
 const slotLabels: Record<StockInstallationSlot, string> = {
   morning: "Morning (8 am to noon)",
@@ -59,6 +61,11 @@ function BookBatch({
     contactPhone,
     setContactPhone,
   ] = useState("");
+  const accountEmail = useAuthStore(s => s.user?.email) ?? "";
+  const [
+    contactEmail,
+    setContactEmail,
+  ] = useState(accountEmail);
   const slots = useQuery({
     queryKey: [
       "stock-installation-slots",
@@ -76,7 +83,7 @@ function BookBatch({
     mutationFn: () => bookStockInstallation(
       requestId,
       {
-        offerId: batch.offerId, date, timeSlot: slot!, vehicleIds, contactName, contactPhone,
+        offerId: batch.offerId, date, timeSlot: slot!, vehicleIds, contactName, contactPhone, contactEmail: contactEmail.trim() || undefined,
       },
     ),
     onSuccess: () => Promise.all([
@@ -205,12 +212,14 @@ function BookBatch({
           <legend className="text-sm font-medium leading-none">Preferred Time</legend>
           {!date && <p className="pt-2 text-muted-foreground">Pick a date to see the available times.</p>}
           {date && slots.isFetching && (
-            <p
+            <div
               role="status"
-              className="pt-2"
+              aria-label="Loading available times"
+              className="space-y-2 pt-2"
             >
-              Checking available times…
-            </p>
+              <Skeleton className="h-5 w-48" />
+              <Skeleton className="h-5 w-52" />
+            </div>
           )}
           {slots.isError && (
             <p
@@ -220,7 +229,7 @@ function BookBatch({
               {slots.error.message}
             </p>
           )}
-          {slots.data?.length === 0 && (
+          {!slots.isFetching && slots.data?.length === 0 && (
             <p
               role="status"
               className="pt-2"
@@ -228,7 +237,7 @@ function BookBatch({
               No installer is available that day. Try another date.
             </p>
           )}
-          {slots.data?.map(time => (
+          {!slots.isFetching && slots.data?.map(time => (
             <label
               key={time}
               className="flex items-center gap-2 pt-1"
@@ -270,11 +279,12 @@ function BookBatch({
         </div>
         <div className="space-y-1.5">
           <Label htmlFor={`${id}-email`}>Email Address (optional)</Label>
-          {/* ponytail: bookStockInstallation has no contactEmail field. */}
           <Input
             id={`${id}-email`}
             type="email"
-            disabled
+            value={contactEmail}
+            onChange={event => setContactEmail(event.target.value)}
+            maxLength={254}
           />
         </div>
       </div>

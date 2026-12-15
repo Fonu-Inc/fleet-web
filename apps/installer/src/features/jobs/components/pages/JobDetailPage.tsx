@@ -315,6 +315,10 @@ export default function JobDetailPage() {
                 value={job.customer.phone}
               />
               <InfoTile
+                label="Site Contact Email"
+                value={job.customer.email}
+              />
+              <InfoTile
                 label="Installation Address"
                 value={job.customer.address}
               />

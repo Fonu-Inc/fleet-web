@@ -35,6 +35,7 @@ import {
 } from "@/components/shadcn/select";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { useAuthStore } from "@/features/auth/stores/authStore";
+import { ReadyToBookBanner } from "@/features/device/components/ui/ReadyToBookBanner";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
 import {
   clearSectionError, reportSectionError,
@@ -346,6 +347,7 @@ export default function EnterpriseLogisticsDashboard() {
         isOwnerOperator={isOwnerOperator}
       />
       <div className="space-y-6">
+        <ReadyToBookBanner />
         <QuickActionsCard ownerOperator={isOwnerOperator} />
 
         <div className={isOwnerOperator ? "grid gap-4 md:grid-cols-3" : "grid gap-4 md:grid-cols-2 lg:grid-cols-4"}>
