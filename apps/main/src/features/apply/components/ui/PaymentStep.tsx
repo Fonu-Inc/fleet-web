@@ -379,6 +379,10 @@ export function PaymentStep({
   // The server prices the order on the application's saved cycle; the draft only fills in for an older API.
   const orderCycle = order.billingCycle ?? billingCycle;
   const cycleUnit = orderCycle === "annual" ? "year" : "month";
+  const planSummary = subscriptionSummary(
+    orderCycle,
+    order.planName,
+  );
 
   const total = formatCurrency(order.totalNgn);
 
@@ -452,10 +456,7 @@ export function PaymentStep({
         </div>
 
         <div className="mt-4 rounded-xl border border-border/60 bg-muted/20 p-4">
-          <p className="text-sm font-medium text-foreground/80">{subscriptionSummary(
-            orderCycle,
-            order.planName,
-          )}</p>
+          <p className="text-sm font-medium text-foreground/80">{planSummary}</p>
           <div className="mt-2 flex flex-wrap items-baseline gap-x-6 gap-y-1">
             <p className="text-lg font-semibold text-foreground">
               {`${formatCurrency(order.perDeviceNgn)}/${cycleUnit === "year" ? "yr" : "mo"}`}

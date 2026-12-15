@@ -62,6 +62,10 @@ export function ReviewStep({
   const pickupId = savedFulfilment?.method === "pickup" ? savedFulfilment.pickupLocationId : null;
   const pickup = useQuery(getPickupLocationsQueryOptions()).data?.data.find(location => location.id === pickupId);
   const planName = useQuery(getOnboardingM2mPlansQueryOptions()).data?.data.plans.find(plan => plan.code === application.m2mPlanCode)?.name;
+  const planSummary = subscriptionSummary(
+    billingCycle,
+    planName,
+  );
   const isEnterprise = customerType === "enterprise";
   const deviceTotal = requestedDeviceTotal(application);
   const documentRows = requiredDocuments.map(document => ({
@@ -143,10 +147,7 @@ export function ReviewStep({
             )}
             <Field
               label="Subscription Plan"
-              value={subscriptionSummary(
-              billingCycle,
-              planName,
-            )}
+              value={planSummary}
             />
             {application.telecomMaster?.numberType && (
               <Field
