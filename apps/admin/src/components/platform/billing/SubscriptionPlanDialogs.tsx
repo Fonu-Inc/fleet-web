@@ -322,11 +322,12 @@ function FeaturePicker({
     if (!name)
       return;
     if (listed.has(name)) {
-      if (!value.includes(name))
+      if (!value.includes(name)) {
         toggle(
           name,
           true,
         );
+      }
       setNewName("");
       return;
     }
@@ -338,11 +339,12 @@ function FeaturePicker({
       },
       {
         onSuccess: () => {
-          if (!value.includes(name))
+          if (!value.includes(name)) {
             toggle(
               name,
               true,
             );
+          }
           setNewName("");
         },
         onError: err => toast.error(err.message),
