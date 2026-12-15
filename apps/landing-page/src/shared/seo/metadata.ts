@@ -35,7 +35,7 @@ export function pageMetadata({
   absoluteTitle,
   noindex,
 }: PageMetadataInput): Metadata {
-  const fullTitle = absoluteTitle ? title : `${title} | ${SITE_NAME}`;
+  const fullTitle = absoluteTitle ? title : `${SITE_NAME} | ${title}`;
   return {
     title: absoluteTitle ? { absolute: title } : title,
     description,

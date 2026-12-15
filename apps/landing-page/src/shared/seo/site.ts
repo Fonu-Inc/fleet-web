@@ -1,7 +1,7 @@
 import { env } from "@/shared/env";
 
 /** Product name: page titles, Open Graph site name, structured data. */
-export const SITE_NAME = "FleetPro Enterprise";
+export const SITE_NAME = "FleetPro";
 
 /** Public origin of this site, without a trailing slash. */
 export const SITE_URL = env.NEXT_PUBLIC_SITE_URL.replace(
