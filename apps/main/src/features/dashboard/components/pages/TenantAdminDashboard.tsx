@@ -39,6 +39,7 @@ import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/components/shadcn/card";
 import { ChartDateFilter } from "@/components/shadcn/chart-date-filter";
+import { ReadyToBookBanner } from "@/features/device/components/ui/ReadyToBookBanner";
 
 export default function TenantAdminDashboard() {
   const navigate = useNavigate();
@@ -195,6 +196,7 @@ export default function TenantAdminDashboard() {
   return (
     <div className="space-y-6">
       <TrialBanner />
+      <ReadyToBookBanner />
 
       {/* Quick Actions container with descriptive cards (horizontal scroll) */}
       <Card>

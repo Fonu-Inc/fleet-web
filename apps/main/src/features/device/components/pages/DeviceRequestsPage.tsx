@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
 import { DeviceRequestsTracker } from "@/features/device/components/ui/DeviceRequestsTracker";
+import { ReadyToBookBanner } from "@/features/device/components/ui/ReadyToBookBanner";
 import { RequestDeviceDialog } from "@/features/device/components/ui/RequestDeviceDialog";
 import { InstallationGate } from "@/features/get-started/components/ui/InstallationGate";
 import { useInstallationPending } from "@/features/get-started/hooks/useInstallationPending";
@@ -56,6 +57,8 @@ export default function DeviceRequestsPage() {
           </InstallationGate>
         )}
       />
+
+      <ReadyToBookBanner />
 
       <DeviceRequestsTracker withKpis />
 
