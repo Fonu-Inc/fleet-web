@@ -25,6 +25,16 @@ export function DashboardLayout() {
   const navigating = useNavigation().state !== "idle";
   const submitted = useKycSubmitted();
   useRetireGetStarted(pathname);
+  useEffect(
+    () => {
+      const previous = document.title;
+      document.title = "FleetPro | Partner Portal";
+      return () => {
+        document.title = previous;
+      };
+    },
+    [],
+  );
   useIdleSignOut(useQuery(partnerSecurityQueryOptions()).data?.sessionTimeoutMinutes);
 
   return (
