@@ -45,7 +45,6 @@ import {
 import { cn } from "@/lib/utils";
 
 const DIALOG = "max-h-[88vh] overflow-y-auto rounded-2xl";
-const MONTHLY_VALIDITY_MAX = 366;
 
 function ComingSoon() {
   return <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">Coming soon</span>;
@@ -89,8 +88,8 @@ export function SubscriptionPlanDetailsDialog({
             <div className="space-y-5">
               <dl className="grid gap-4 rounded-xl border border-border/60 p-4 sm:grid-cols-3">
                 <Fact label="Billing cycles">{cyclesLabel(plan)}</Fact>
-                <Fact label="Monthly price">{plan.perDeviceMonthlyNgn == null ? "-" : `${formatNgn(plan.perDeviceMonthlyNgn)} · ${plan.monthlyValidityDays} days`}</Fact>
-                <Fact label="Annual price">{plan.perDeviceYear1Ngn == null ? "-" : `${formatNgn(plan.perDeviceYear1Ngn)} · ${plan.validityDays} days`}</Fact>
+                <Fact label="Monthly price">{plan.perDeviceMonthlyNgn == null ? "-" : formatNgn(plan.perDeviceMonthlyNgn)}</Fact>
+                <Fact label="Annual price">{plan.perDeviceYear1Ngn == null ? "-" : formatNgn(plan.perDeviceYear1Ngn)}</Fact>
                 <Fact label="Annual renewal">{plan.perDeviceRenewalNgn == null ? "-" : formatNgn(plan.perDeviceRenewalNgn)}</Fact>
                 <Fact label="Plan ID">
                   <span className="font-mono">{plan.code}</span>
@@ -170,14 +169,12 @@ const schema = z.object({
     "annual",
   ]),
   monthlyPrice: amount,
-  monthlyValidity: amount,
   annualPrice: amount,
   renewalPrice: amount,
-  annualValidity: amount,
   components: z.array(z.string()),
   reason: z.string().trim(),
 }).superRefine((v, ctx) => {
-  const need = (field: "monthlyPrice" | "monthlyValidity" | "annualPrice" | "renewalPrice" | "annualValidity", message: string) => {
+  const need = (field: "monthlyPrice" | "annualPrice" | "renewalPrice", message: string) => {
     if (!(Number(v[field]) > 0)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom, path: [field], message,
@@ -189,15 +186,6 @@ const schema = z.object({
       "monthlyPrice",
       "Enter the monthly price.",
     );
-    need(
-      "monthlyValidity",
-      "Enter the days a month covers.",
-    );
-    if (Number(v.monthlyValidity) > MONTHLY_VALIDITY_MAX) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom, path: ["monthlyValidity"], message: `At most ${MONTHLY_VALIDITY_MAX} days.`,
-      });
-    }
   }
   if (v.offered !== "monthly") {
     need(
@@ -207,10 +195,6 @@ const schema = z.object({
     need(
       "renewalPrice",
       "Enter the renewal price.",
-    );
-    need(
-      "annualValidity",
-      "Enter the days a year covers.",
     );
   }
 });
@@ -235,10 +219,8 @@ function defaultsOf(plan: PlanView | null): Values {
     status: plan && !plan.isActive ? "inactive" : "active",
     offered: offeredOf(plan),
     monthlyPrice: text(plan?.perDeviceMonthlyNgn),
-    monthlyValidity: text(plan?.monthlyValidityDays ?? 30),
     annualPrice: text(plan?.perDeviceYear1Ngn),
     renewalPrice: text(plan?.perDeviceRenewalNgn),
-    annualValidity: text(plan?.validityDays ?? 365),
     components: plan?.components ?? [],
     reason: "",
   };
@@ -466,8 +448,6 @@ function PlanForm({
       description: v.description,
       components: v.components,
       ...pricesOf(v),
-      ...(v.offered !== "annual" ? { monthlyValidityDays: Number(v.monthlyValidity) } : {}),
-      ...(v.offered !== "monthly" ? { validityDays: Number(v.annualValidity) } : {}),
     };
     try {
       if (plan) {
@@ -497,7 +477,7 @@ function PlanForm({
     }
   };
 
-  const field = (name: "monthlyPrice" | "monthlyValidity" | "annualPrice" | "renewalPrice" | "annualValidity", label: string, placeholder?: string) => (
+  const field = (name: "monthlyPrice" | "annualPrice" | "renewalPrice", label: string, placeholder?: string) => (
     <FormField
       control={form.control}
       name={name}
@@ -627,17 +607,13 @@ function PlanForm({
                   "Price per month",
                   "0",
                 )}
-                {field(
-                  "monthlyValidity",
-                  "Days covered",
-                )}
               </div>
             </div>
           )}
           {showAnnual && (
             <div className="rounded-xl border border-border/60 p-4">
               <p className="mb-3 text-sm font-medium">Annual</p>
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 {field(
                   "annualPrice",
                   "First-year price",
@@ -647,10 +623,6 @@ function PlanForm({
                   "renewalPrice",
                   "Renewal price (year 2 on)",
                   "0",
-                )}
-                {field(
-                  "annualValidity",
-                  "Days covered",
                 )}
               </div>
             </div>

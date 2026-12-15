@@ -65,9 +65,6 @@ export type CreatePlanBody = {
   perDeviceYear1Ngn?: number | null
   perDeviceRenewalNgn?: number | null
   perDeviceMonthlyNgn?: number | null
-  validityDays?: number
-  /** 1-366; the server defaults it to 30. */
-  monthlyValidityDays?: number
   components?: string[]
   isActive?: boolean
 }
@@ -76,9 +73,6 @@ export type CreatePlanPayload = { data: CreatePlanBody }
 export type UpdatePlanBody = {
   name?: string
   description?: string
-  validityDays?: number
-  /** 1-366. */
-  monthlyValidityDays?: number
   components?: string[]
   /** Null with perDeviceRenewalNgn stops selling the plan annually. */
   perDeviceYear1Ngn?: number | null

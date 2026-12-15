@@ -21,10 +21,6 @@ export function cyclePriceNgn(plan: PlanView, cycle: BillingCycle) {
   return cycle === "monthly" ? plan.perDeviceMonthlyNgn : plan.perDeviceYear1Ngn;
 }
 
-export function cycleValidityDays(plan: PlanView, cycle: BillingCycle) {
-  return cycle === "monthly" ? plan.monthlyValidityDays : plan.validityDays;
-}
-
 /** "₦77,000 per month" / "₦77,000 per year"; "-" when the plan isn't sold on the cycle. */
 export function cyclePriceLabel(plan: PlanView, cycle: BillingCycle) {
   const price = cyclePriceNgn(

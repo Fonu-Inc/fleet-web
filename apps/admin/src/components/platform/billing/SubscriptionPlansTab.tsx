@@ -1,7 +1,6 @@
 import type {
   BillingPlanStatusFilter, PlanView,
 } from "@truckmoov/api/billing";
-import type { BillingCycle } from "@/components/platform/billing/subscriptionPlans";
 import {
   useActivateBillingPlan, useBillingPlans, useDeactivateBillingPlan,
 } from "@truckmoov/api/billing";
@@ -10,7 +9,9 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { formatIsoDate } from "@/components/platform/billing/billingFormat";
+import {
+  formatIsoDate, formatNgn,
+} from "@/components/platform/billing/billingFormat";
 import {
   BillingCard,
   BillingCardBody,
@@ -23,12 +24,8 @@ import {
   SubscriptionPlanDetailsDialog, SubscriptionPlanFormDialog,
 } from "@/components/platform/billing/SubscriptionPlanDialogs";
 import {
-  CYCLE_LABEL,
   cyclePriceLabel,
   cyclesLabel,
-  cycleValidityDays,
-  isUpcoming,
-  offeredCycles,
 } from "@/components/platform/billing/subscriptionPlans";
 import { useBillingList } from "@/components/platform/billing/useBillingList";
 import {
@@ -53,7 +50,14 @@ import {
   SelectValue,
 } from "@/components/shadcn/select";
 import { Skeleton } from "@/components/shadcn/skeleton";
-import { cn } from "@/lib/utils";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/shadcn/table";
 
 const PLAN_LIMIT = 100;
 
@@ -83,158 +87,6 @@ const EXPORT_COLUMNS = [
     header: "Last Updated", accessor: (p: PlanView) => formatIsoDate(p.updatedAt),
   },
 ];
-
-function CycleToggle({
-  value, onChange,
-}: {
-  value: BillingCycle; onChange: (cycle: BillingCycle) => void;
-}) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label="Billing cycle"
-      className="relative grid w-fit shrink-0 grid-cols-2 rounded-full border border-border bg-background p-0.5"
-    >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded-full border border-primary/30 bg-primary/20 transition-transform duration-300 ease-out motion-reduce:transition-none",
-          value === "annual" && "translate-x-full",
-        )}
-      />
-      {([
-        "monthly",
-        "annual",
-      ] as const).map(cycle => (
-        <Button
-          key={cycle}
-          type="button"
-          role="radio"
-          variant="ghost"
-          aria-checked={value === cycle}
-          onClick={() => onChange(cycle)}
-          className={cn(
-            "relative z-10 h-7 rounded-full px-3 text-xs font-semibold transition-colors",
-            value === cycle ? "text-foreground dark:text-primary" : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {CYCLE_LABEL[cycle]}
-        </Button>
-      ))}
-    </div>
-  );
-}
-
-function PlanCard({
-  plan, onView, onEdit, onToggle,
-}: {
-  plan: PlanView;
-  onView: () => void;
-  onEdit: () => void;
-  onToggle: () => void;
-}) {
-  const offered = offeredCycles(plan);
-  const [
-    picked,
-    setPicked,
-  ] = useState<BillingCycle>("monthly");
-  const cycle = offered.includes(picked) ? picked : (offered[0] ?? "annual");
-
-  return (
-    <article className="flex flex-col rounded-2xl border border-border bg-card p-5">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-8">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h4 className="text-base font-semibold text-foreground">{plan.name}</h4>
-            <PlanStatusBadge isActive={plan.isActive} />
-          </div>
-          {plan.description && <p className="mt-1 text-sm text-muted-foreground">{plan.description}</p>}
-          <p className="mt-2 truncate text-2xl font-bold text-foreground">
-            {cyclePriceLabel(
-              plan,
-              cycle,
-            )}
-          </p>
-          <p className="mt-0.5 text-sm font-medium text-muted-foreground">
-            {`${CYCLE_LABEL[cycle]} (${cycleValidityDays(
-              plan,
-              cycle,
-            )} days)`}
-          </p>
-        </div>
-        {offered.length === 2
-          ? (
-              <CycleToggle
-                value={cycle}
-                onChange={setPicked}
-              />
-            )
-          : <span className="w-fit shrink-0 rounded-full border border-border px-3 py-1 text-xs font-semibold text-muted-foreground">{cyclesLabel(plan)}</span>}
-      </div>
-
-      <div className="mt-4 flex-1">
-        <h5 className="mb-2 text-sm font-semibold text-foreground">What’s included</h5>
-        {plan.components.length === 0
-          ? <p className="text-sm text-muted-foreground">No features listed yet.</p>
-          : (
-              <ul className="grid gap-x-8 gap-y-1.5 sm:grid-cols-2">
-                {plan.components.map(feature => (
-                  <li
-                    key={feature}
-                    className="flex items-start gap-3 text-sm leading-6 text-muted-foreground"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground"
-                    />
-                    <span>
-                      {feature}
-                      {isUpcoming(
-                        plan,
-                        feature,
-                      ) && <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-[11px] font-medium">Coming soon</span>}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-      </div>
-
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-4">
-        <p className="text-xs text-muted-foreground">{`Last updated ${formatIsoDate(plan.updatedAt)}`}</p>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-xl"
-            onClick={onView}
-          >
-            <Eye className="mr-1.5 h-4 w-4" />
-            View
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-xl"
-            onClick={onEdit}
-          >
-            <Pencil className="mr-1.5 h-4 w-4" />
-            Edit
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-xl"
-            onClick={onToggle}
-          >
-            <Power className={plan.isActive ? "mr-1.5 h-4 w-4 text-destructive" : "mr-1.5 h-4 w-4 text-success"} />
-            {plan.isActive ? "Deactivate" : "Activate"}
-          </Button>
-        </div>
-      </div>
-    </article>
-  );
-}
 
 type FormState = { open: false } | {
   open: true; plan: PlanView | null;
@@ -286,7 +138,6 @@ export function SubscriptionPlansTab() {
           icon={Package}
           title="Subscription Plans"
           subtitle="Details and current information for subscription plans."
-          description="Each card is one plan. Switch between Monthly and Annual to see its price for each billing cycle."
           action={(
             <div className="flex shrink-0 items-center gap-2">
               <ExportButton
@@ -349,27 +200,79 @@ export function SubscriptionPlansTab() {
             </div>
           )}
           {!isLoading && !isError && (
-            <div className={cn(
-              "grid gap-4",
-              plans.length > 1 && "lg:grid-cols-2",
-            )}
-            >
-              {plans.map(plan => (
-                <PlanCard
-                  key={plan.code}
-                  plan={plan}
-                  onView={() => setViewing(plan)}
-                  onEdit={() => setForm({
-                    open: true, plan,
-                  })}
-                  onToggle={() => setToggling(plan)}
-                />
-              ))}
-              {plans.length === 0 && (
-                <p className="py-10 text-center text-sm text-muted-foreground">
-                  {list.debouncedSearch || list.filters.status !== "all" ? "No subscription plans match your search." : "No subscription plans yet."}
-                </p>
-              )}
+            <div className="overflow-x-auto rounded-xl border border-border/60">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Subscription Plan</TableHead>
+                    <TableHead>Billing Cycles</TableHead>
+                    <TableHead>Monthly Price</TableHead>
+                    <TableHead>Annual Price</TableHead>
+                    <TableHead>Renewal Price</TableHead>
+                    <TableHead>Features</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Last Updated</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {plans.map(plan => (
+                    <TableRow key={plan.code}>
+                      <TableCell className="max-w-[280px]">
+                        <p className="font-medium text-foreground">{plan.name}</p>
+                        {plan.description && <p className="truncate text-xs text-muted-foreground">{plan.description}</p>}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">{cyclesLabel(plan)}</TableCell>
+                      <TableCell className="whitespace-nowrap">{plan.perDeviceMonthlyNgn == null ? "-" : formatNgn(plan.perDeviceMonthlyNgn)}</TableCell>
+                      <TableCell className="whitespace-nowrap">{plan.perDeviceYear1Ngn == null ? "-" : formatNgn(plan.perDeviceYear1Ngn)}</TableCell>
+                      <TableCell className="whitespace-nowrap">{plan.perDeviceRenewalNgn == null ? "-" : formatNgn(plan.perDeviceRenewalNgn)}</TableCell>
+                      <TableCell>{plan.components.length}</TableCell>
+                      <TableCell><PlanStatusBadge isActive={plan.isActive} /></TableCell>
+                      <TableCell className="whitespace-nowrap text-muted-foreground">{formatIsoDate(plan.updatedAt)}</TableCell>
+                      <TableCell>
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`View ${plan.name}`}
+                            onClick={() => setViewing(plan)}
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Edit ${plan.name}`}
+                            onClick={() => setForm({
+                              open: true, plan,
+                            })}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`${plan.isActive ? "Deactivate" : "Activate"} ${plan.name}`}
+                            onClick={() => setToggling(plan)}
+                          >
+                            <Power className={plan.isActive ? "h-4 w-4 text-destructive" : "h-4 w-4 text-success"} />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {plans.length === 0 && (
+                    <TableRow>
+                      <TableCell
+                        colSpan={9}
+                        className="py-10 text-center text-sm text-muted-foreground"
+                      >
+                        {list.debouncedSearch || list.filters.status !== "all" ? "No subscription plans match your search." : "No subscription plans yet."}
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
             </div>
           )}
           {!isLoading && plans.length > 0 && (
