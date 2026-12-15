@@ -4,6 +4,7 @@ import { queryClient } from '../lib/query-client'
 import {
   activateBillingPlan,
   createBillingPlan,
+  createPlanFeature,
   deactivateBillingPlan,
   getBillingInvoice,
   getEnforcementPreview,
@@ -20,6 +21,7 @@ import {
   getBillingQuotations,
   getBillingSummary,
   getInstallationPrice,
+  getPlanFeatures,
   getTenantBillingActivity,
   getTenantBillingOverview,
   getTenantInvoice,
@@ -33,6 +35,7 @@ import {
   payTenantInvoiceFromWallet,
   updateBillingPlan,
   updateInstallationPrice,
+  updatePlanFeature,
 } from './requests'
 
 export type * from './types'
@@ -58,6 +61,7 @@ export const BILLING_QUERY_KEY = {
   plansRoot: ['billing', 'plans'],
   plans: (payload?: PlansQuery) => ['billing', 'plans', 'list', payload],
   plan: (code: string) => ['billing', 'plans', 'detail', code],
+  planFeatures: ['billing', 'planFeatures'],
   priceHistoryRoot: ['billing', 'priceHistory'],
   priceHistory: (payload?: PriceHistoryQuery) => ['billing', 'priceHistory', payload],
   installationPrice: ['billing', 'installationPrice'],
@@ -87,6 +91,13 @@ export const BILLING_QUERY_KEY = {
 } as const
 
 // ─── queryOptions factories ───────────────────────────────────────────────────
+
+export function getPlanFeaturesQueryOptions() {
+  return queryOptions({
+    queryKey: BILLING_QUERY_KEY.planFeatures,
+    queryFn: getPlanFeatures,
+  })
+}
 
 export function getBillingSummaryQueryOptions() {
   return queryOptions({
@@ -326,6 +337,23 @@ export function useCreateBillingPlan() {
 
 export function useUpdateBillingPlan() {
   return useMutation({ mutationFn: updateBillingPlan, onSuccess: invalidatePlanQueries })
+}
+
+export function usePlanFeatures() {
+  return useQuery(getPlanFeaturesQueryOptions())
+}
+
+function invalidatePlanFeatures() {
+  queryClient.invalidateQueries({ queryKey: BILLING_QUERY_KEY.planFeatures })
+  queryClient.invalidateQueries({ queryKey: BILLING_QUERY_KEY.plansRoot })
+}
+
+export function useCreatePlanFeature() {
+  return useMutation({ mutationFn: createPlanFeature, onSuccess: invalidatePlanFeatures })
+}
+
+export function useUpdatePlanFeature() {
+  return useMutation({ mutationFn: updatePlanFeature, onSuccess: invalidatePlanFeatures })
 }
 
 export function useActivateBillingPlan() {

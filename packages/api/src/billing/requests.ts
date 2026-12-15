@@ -3,6 +3,7 @@ import { axiosInstance } from '../lib/axios-instance'
 import type {
   BillingIdPayload,
   BillingSummaryResponse,
+  CreatePlanFeaturePayload,
   CreatePlanPayload,
   EnforcementListResponse,
   EnforcementPreviewResponse,
@@ -34,6 +35,8 @@ import type {
   PlanActionResponse,
   PlanCodePayload,
   PlanDetailResponse,
+  PlanFeatureResponse,
+  PlanFeaturesResponse,
   PlansQuery,
   PlansResponse,
   PriceHistoryQuery,
@@ -42,6 +45,7 @@ import type {
   QuotationsQuery,
   QuotationsResponse,
   UpdateInstallationPricePayload,
+  UpdatePlanFeaturePayload,
   UpdatePlanPayload,
   UpdatePlanResponse,
 } from './types'
@@ -54,6 +58,21 @@ export async function getBillingSummary() {
 }
 
 // ─── Plans ────────────────────────────────────────────────────────────────────
+
+export async function getPlanFeatures() {
+  const { data } = await axiosInstance.get<PlanFeaturesResponse>(`${BASE}/plan-features`)
+  return data
+}
+
+export async function createPlanFeature({ data: body }: CreatePlanFeaturePayload) {
+  const { data } = await axiosInstance.post<PlanFeatureResponse>(`${BASE}/plan-features`, body)
+  return data
+}
+
+export async function updatePlanFeature({ id, data: body }: UpdatePlanFeaturePayload) {
+  const { data } = await axiosInstance.patch<PlanFeatureResponse>(`${BASE}/plan-features/${encodeURIComponent(id)}`, body)
+  return data
+}
 
 export async function getBillingPlans(payload?: PlansQuery) {
   const { data } = await axiosInstance.get<PlansResponse>(`${BASE}/plans`, { params: payload?.params })

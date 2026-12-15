@@ -4824,12 +4824,15 @@ export type OnboardingM2mPlan = {
   code: string
   name: string
   description: string
-  perDeviceYear1Ngn: number
-  perDeviceRenewalNgn: number
-  /** Null until an admin prices the plan monthly; until then it sells annually only. */
+  /** Null with perDeviceRenewalNgn: not sold annually. */
+  perDeviceYear1Ngn: number | null
+  perDeviceRenewalNgn: number | null
+  /** Null: not sold monthly. */
   perDeviceMonthlyNgn: number | null
   validityDays: number
   monthlyValidityDays: number
+  components?: string[]
+  upcomingComponents?: string[]
 }
 export type OnboardingM2mPlansResponse = ServerResponse<{ plans: OnboardingM2mPlan[], telecomMasterSimNgn?: number }>
 export type OnboardingEmailAvailabilityResponse = ServerResponse<{ available: boolean }>

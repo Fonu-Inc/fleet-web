@@ -517,8 +517,8 @@ export function DeviceSetupRequestsQueue({ readOnly = false }: { readOnly?: bool
                 >
                   {plan.name}
                   : ₦
-                  {plan.perDeviceYear1Ngn.toLocaleString("en-NG")}
-                  {" per device (year one)"}
+                  {(plan.perDeviceYear1Ngn ?? plan.perDeviceMonthlyNgn ?? 0).toLocaleString("en-NG")}
+                  {plan.perDeviceYear1Ngn == null ? " per device per month" : " per device (year one)"}
                 </SelectItem>
               ))}
             </SelectContent>

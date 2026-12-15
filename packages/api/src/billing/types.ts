@@ -21,14 +21,16 @@ export type PlanView = {
   code: string
   name: string
   description: string
-  perDeviceYear1Ngn: number
-  perDeviceRenewalNgn: number
+  /** Null with perDeviceRenewalNgn: not sold annually. */
+  perDeviceYear1Ngn: number | null
+  perDeviceRenewalNgn: number | null
   /** Null: not sold monthly. */
   perDeviceMonthlyNgn: number | null
   validityDays: number
   /** Days one monthly payment covers. */
   monthlyValidityDays: number
   components: string[]
+  upcomingComponents?: string[]
   isActive: boolean
   sortOrder: number
   lastPriceChangedAt: string | null
@@ -56,11 +58,12 @@ export type PlansQuery = {
 export type PlanCodePayload = { code: string }
 
 export type CreatePlanBody = {
-  code: string
+  /** Derived from the name when left out. */
+  code?: string
   name: string
   description?: string
-  perDeviceYear1Ngn: number
-  perDeviceRenewalNgn: number
+  perDeviceYear1Ngn?: number | null
+  perDeviceRenewalNgn?: number | null
   perDeviceMonthlyNgn?: number | null
   validityDays?: number
   /** 1-366; the server defaults it to 30. */
@@ -77,8 +80,9 @@ export type UpdatePlanBody = {
   /** 1-366. */
   monthlyValidityDays?: number
   components?: string[]
-  perDeviceYear1Ngn?: number
-  perDeviceRenewalNgn?: number
+  /** Null with perDeviceRenewalNgn stops selling the plan annually. */
+  perDeviceYear1Ngn?: number | null
+  perDeviceRenewalNgn?: number | null
   /** Null stops selling the plan monthly. */
   perDeviceMonthlyNgn?: number | null
   reason?: string
@@ -87,6 +91,13 @@ export type UpdatePlanBody = {
 export type UpdatePlanPayload = { code: string, data: UpdatePlanBody }
 
 export type PlansResponse = BillingPagedResponse<PlanView>
+
+export type PlanFeatureStatus = 'current' | 'upcoming'
+export type PlanFeature = { id: string, name: string, status: PlanFeatureStatus, sortOrder: number }
+export type PlanFeaturesResponse = ServerResponse<{ features: PlanFeature[] }>
+export type PlanFeatureResponse = ServerResponse<{ feature: PlanFeature }>
+export type CreatePlanFeaturePayload = { data: { name: string, status: PlanFeatureStatus } }
+export type UpdatePlanFeaturePayload = { id: string, data: { name?: string, status?: PlanFeatureStatus } }
 export type PlanDetailResponse = ServerResponse<{ plan: PlanView, priceHistory: PriceChangeView[] }>
 export type PlanActionResponse = ServerResponse<{ plan: PlanView }>
 export type UpdatePlanResponse = ServerResponse<{ plan: PlanView, priceChanges: PriceChangeView[] }>

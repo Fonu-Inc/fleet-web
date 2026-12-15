@@ -3,8 +3,8 @@ import type { OnboardingM2mPlan } from "@truckmoov/api/auth";
 /**
  * The one customer subscription, Fleet Management Subscription, billed monthly or annually
  * with the same inclusions (the design app's `Wu`, `dmt`, `qse`, `r_`, `eW`). Prices come
- * from the onboarding plans API (`SUBSCRIPTION_PLAN_CODE`); a plan sells monthly only once
- * an admin gives it a monthly price.
+ * from the onboarding plans API (`SUBSCRIPTION_PLAN_CODE`); a plan sells on each cycle an
+ * admin gives a price for.
  */
 
 export type BillingCycle = "monthly" | "annual";
@@ -60,15 +60,48 @@ export function subscriptionPlanOf(plans: OnboardingM2mPlan[] | undefined) {
   return plans?.find(plan => plan.code === SUBSCRIPTION_PLAN_CODE) ?? null;
 }
 
-export function sellsMonthly(plan: OnboardingM2mPlan | null) {
-  return plan?.perDeviceMonthlyNgn != null;
+/** First-period price per device on each cycle; null on a cycle the plan isn't sold on. */
+export function subscriptionPrices(plan: OnboardingM2mPlan | null): Record<BillingCycle, number | null> | null {
+  return plan
+    ? {
+        monthly: plan.perDeviceMonthlyNgn,
+        annual: plan.perDeviceYear1Ngn,
+      }
+    : null;
 }
 
-/** First-period price per device on a cycle; null when the plan isn't sold on it. */
-export function subscriptionPriceNgn(plan: OnboardingM2mPlan | null, cycle: BillingCycle) {
-  if (!plan)
-    return null;
-  return cycle === "monthly" ? plan.perDeviceMonthlyNgn : plan.perDeviceYear1Ngn;
+export function offeredCycles(prices: Record<BillingCycle, number | null> | null): BillingCycle[] {
+  return prices ? BILLING_CYCLES.map(c => c.value).filter(cycle => prices[cycle] != null) : [];
+}
+
+/** The cycle to show: the current one while it's offered, else annual, else monthly. */
+export function offeredCycleFor(offered: BillingCycle[], current: BillingCycle): BillingCycle {
+  if (offered.length === 0 || offered.includes(current))
+    return current;
+  return offered.includes("annual") ? "annual" : "monthly";
+}
+
+/** "Monthly only" / "Annual only" for a plan sold on one cycle. */
+export function singleCycleLabel(cycle: BillingCycle) {
+  return cycle === "monthly" ? "Monthly only" : "Annual only";
+}
+
+export type PlanInclusion = {
+  name: string;
+  upcoming: boolean;
+};
+
+/** The plan's listed features, upcoming ones flagged; the standard list until the plan has its own. */
+export function planInclusions(plan: Pick<OnboardingM2mPlan, "components" | "upcomingComponents"> | null): PlanInclusion[] {
+  const upcoming = new Set(plan?.upcomingComponents ?? []);
+  const names = plan?.components?.length ? plan.components : [...FLEET_SUBSCRIPTION.features];
+  return [
+    ...names,
+    ...[...upcoming].filter(name => !names.includes(name)),
+  ].map(name => ({
+    name,
+    upcoming: upcoming.has(name),
+  }));
 }
 
 /** "₦77,000 per month" / "₦128,000 per year". */
