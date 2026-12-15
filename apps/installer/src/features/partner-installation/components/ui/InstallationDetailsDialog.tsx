@@ -1,12 +1,20 @@
 import type { ReactNode } from "react";
 import type { Installation } from "@/shared/utils/partnerDemoSeed";
 import { useQuery } from "@tanstack/react-query";
-import { partnerInstallationQueryOptions } from "@truckmoov/api/auth/device-partner";
+import {
+  partnerInstallationQueryOptions, useAssignPartnerInstallation,
+} from "@truckmoov/api/auth/device-partner";
 import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/shadcn/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from "@/components/shadcn/dialog";
 import { Progress } from "@/components/shadcn/progress";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/shadcn/select";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/shadcn/table";
@@ -42,6 +50,70 @@ function Section({
       <h3 className={className}>{title}</h3>
       {children}
     </section>
+  );
+}
+
+const ASSIGNABLE = new Set<Installation["status"]>([
+  "Unassigned",
+  "Offered",
+  "Scheduled",
+  "Overdue",
+]);
+
+/** Lets the partner put one of its own active, verified installers on the job instead of the automatic pick. */
+function AssignInstaller({
+  job, current,
+}: {
+  job: Installation;
+  current?: string;
+}) {
+  const installers = usePartnerStore(s => s.installers).filter(i => i.status === "Active" && i.kycCompleted);
+  const assign = useAssignPartnerInstallation();
+  const [
+    picked,
+    setPicked,
+  ] = useState(current ?? "");
+  if (!ASSIGNABLE.has(job.status))
+    return null;
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center">
+      <span className="text-sm font-medium sm:w-28">Installer</span>
+      <Select
+        value={picked}
+        onValueChange={setPicked}
+      >
+        <SelectTrigger className="h-9 sm:flex-1">
+          <SelectValue placeholder={installers.length ? "Pick a verified installer" : "No verified installer yet"} />
+        </SelectTrigger>
+        <SelectContent>
+          {installers.map(i => (
+            <SelectItem
+              key={i.id}
+              value={i.id}
+            >
+              {i.name}
+              {i.states.length ? ` · ${i.states.join(", ")}` : ""}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Button
+        size="sm"
+        className="h-9"
+        disabled={!picked || picked === current || assign.isPending}
+        onClick={() => assign.mutate(
+          {
+            id: job.id, installerId: picked,
+          },
+          {
+            onSuccess: res => toast.success(`${res.jobNumber} assigned to ${res.installer.fullName}`),
+            onError: error => toast.error(error.message),
+          },
+        )}
+      >
+        {current ? "Reassign" : "Assign"}
+      </Button>
+    </div>
   );
 }
 
@@ -94,6 +166,11 @@ export function InstallationDetailsDialog({
         <div className="flex flex-wrap gap-2">
           <StatusBadge value={waitStatus ?? JOB_STATUS_LABEL[job.status]} />
         </div>
+        <AssignInstaller
+          key={job.id}
+          job={job}
+          current={job.installerId ?? undefined}
+        />
         {help && (
           <div
             role="alert"

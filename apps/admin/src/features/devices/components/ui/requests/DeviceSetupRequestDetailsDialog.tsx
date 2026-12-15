@@ -95,7 +95,7 @@ export function DeviceSetupRequestDetailsDialog({
     onClose();
   }
 
-  const isPending = !readOnly && isPendingReview(request?.status);
+  const isPending = !readOnly && isPendingReview(request?.status) && !!request?.needsPlatform;
   const location = [
     request?.city,
     request?.state,

@@ -1,4 +1,5 @@
 import {
+  ClipboardCheck,
   Cpu,
   Hourglass,
   ShieldCheck,
@@ -11,6 +12,7 @@ import {
   TabsTrigger,
 } from "@/components/shadcn/tabs";
 import { DeviceModelApprovalTab } from "@/features/devices/components/ui/DeviceModelApprovalTab";
+import { DeviceSetupRequestsQueue } from "@/features/devices/components/ui/DeviceSetupRequestsQueue";
 import { DeviceStockWaitlist } from "@/features/devices/components/ui/DeviceStockWaitlist";
 import { PlatformDeviceManagement } from "@/features/devices/components/ui/PlatformDeviceManagement";
 import { UnpaidStockHolds } from "@/features/devices/components/ui/UnpaidStockHolds";
@@ -27,6 +29,10 @@ const TAB_HEADINGS: Record<string, {
   "model-approval": {
     title: "Device Approval",
     description: "Review the device models submitted by device partners, then approve or reject each request.",
+  },
+  "requests": {
+    title: "Device Requests",
+    description: "Customer device requests. Device partners approve the ones they can fill; you approve or reject the rest.",
   },
   "waitlist": {
     title: "Stock Waitlist",
@@ -67,6 +73,13 @@ export default function PlatformDevices() {
               Device Approval
             </TabsTrigger>
             <TabsTrigger
+              value="requests"
+              className="flex items-center gap-2"
+            >
+              <ClipboardCheck className="h-4 w-4" />
+              Device Requests
+            </TabsTrigger>
+            <TabsTrigger
               value="waitlist"
               className="flex items-center gap-2"
             >
@@ -93,6 +106,13 @@ export default function PlatformDevices() {
           className="mt-4"
         >
           <DeviceModelApprovalTab />
+        </TabsContent>
+
+        <TabsContent
+          value="requests"
+          className="mt-4"
+        >
+          <DeviceSetupRequestsQueue />
         </TabsContent>
 
         <TabsContent

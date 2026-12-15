@@ -141,7 +141,7 @@ export function DeviceSetupRequestsTable({
       header: "Actions",
       meta: { className: "text-right" },
       cell: ({ row: { original: request } }) => {
-        const isPending = !readOnly && isPendingReview(request.status);
+        const isPending = !readOnly && isPendingReview(request.status) && !!request.needsPlatform;
         const ready = request.status === "ready_for_installation" && !request.stockManaged;
         return (
           <div className="flex items-center justify-end gap-2">
@@ -179,6 +179,9 @@ export function DeviceSetupRequestsTable({
                   Reject
                 </Button>
               </>
+            )}
+            {!readOnly && isPendingReview(request.status) && !request.needsPlatform && (
+              <span className="text-xs text-muted-foreground">With device partners</span>
             )}
             {!readOnly && request.status === "awaiting_payment" && (
               <Button

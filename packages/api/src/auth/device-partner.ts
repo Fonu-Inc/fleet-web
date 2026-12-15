@@ -522,6 +522,11 @@ export const partnerRequests = {
     post<PartnerWaitlistDetail>(`${P}/waitlist/${id(requestId)}/assign`, { deviceIds }),
   installations: (q?: PartnerInstallationsQuery) => get<PartnerInstallationsPage>(`${P}/installations`, q),
   installation: (orderId: string) => get<SystemInstallationJobDetail>(`${P}/installations/${id(orderId)}`),
+  assignInstallation: ({ id: orderId, installerId }: { id: string; installerId: string }) =>
+    post<{ id: string; jobNumber: string; status: string; installer: { id: string; code: string; fullName: string } }>(
+      `${P}/installations/${id(orderId)}/assign`,
+      { installerId },
+    ),
   changePassword: (body: { currentPassword: string; newPassword: string }) => post<AuthSession>(`${P}/password`, body),
   security: () => get<{ sessionTimeoutMinutes: SessionTimeoutMinutes }>(`${P}/preferences/security`),
   updateSecurity: (body: { sessionTimeoutMinutes: SessionTimeoutMinutes }) =>
@@ -694,6 +699,7 @@ export const useMarkPartnerUnitFaulty = partnerMutation(partnerRequests.markUnit
 export const useDeletePartnerModel = partnerMutation(partnerRequests.deleteModel);
 export const useAssignPartnerWaitlistRequest = partnerMutation(partnerRequests.assignWaitlistRequest);
 export const useApprovePartnerDeviceRequest = partnerMutation(partnerRequests.approveDeviceRequest);
+export const useAssignPartnerInstallation = partnerMutation(partnerRequests.assignInstallation);
 export const useUpdatePartnerSecurity = partnerMutation(partnerRequests.updateSecurity);
 export const useUpdatePartnerNotificationPreferences = partnerMutation(partnerRequests.updateNotificationPreferences);
 export const useReadPartnerNotification = partnerMutation(partnerRequests.readNotification);

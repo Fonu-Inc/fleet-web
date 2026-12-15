@@ -1964,6 +1964,8 @@ export type SystemDeviceSetupSummary = {
 // `kycStatus` can be null on rows with no onboarding on file — fall back to
 // `tenantId` in the UI; do not render null kycStatus as Verified.
 export type SystemDeviceSetupRequest = {
+  /** Under review with no device partner able to fill it, so the platform decides. */
+  needsPlatform?: boolean
   id: string
   tenantId: string
   organisationName: string | null
