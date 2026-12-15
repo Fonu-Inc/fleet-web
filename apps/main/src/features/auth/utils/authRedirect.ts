@@ -23,14 +23,16 @@ export function getPostLoginRedirectPath(role: UserRole): string {
   return ROLE_REDIRECT_MAP[role] ?? FALLBACK_PATH;
 }
 
-/** The page AuthGuard bounced the visitor from, if it is safe to return to. */
+/** The page the visitor was sent to sign-in from, if it is safe to return to: AuthGuard's state, or an expired session's `returnTo`. */
 export function getReturnPath(state: unknown): string | null {
   const from = (state as {
     from?: {
       pathname?: string; search?: string; hash?: string;
     };
   } | null)?.from;
-  return from?.pathname ? safeReturnPath(`${from.pathname}${from.search ?? ""}${from.hash ?? ""}`) : null;
+  if (from?.pathname)
+    return safeReturnPath(`${from.pathname}${from.search ?? ""}${from.hash ?? ""}`);
+  return safeReturnPath(new URLSearchParams(window.location.search).get("returnTo"));
 }
 
 /**

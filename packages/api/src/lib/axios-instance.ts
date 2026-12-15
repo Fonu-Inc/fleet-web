@@ -69,8 +69,10 @@ function flushQueue(error: ServerErrorResponse | null, token: string | null = nu
 
 function redirectToLogin() {
   if (typeof window === 'undefined') return
-  if (window.location.pathname.startsWith('/auth')) return
-  window.location.assign('/auth')
+  const { pathname, search, hash } = window.location
+  if (pathname.startsWith('/auth')) return
+  const here = `${pathname}${search}${hash}`
+  window.location.assign(here === '/' ? '/auth' : `/auth?returnTo=${encodeURIComponent(here)}`)
 }
 
 // Every tab of the app shares one refresh token, and the server spends it on use: one tab at a time.
