@@ -3,51 +3,47 @@ import { formatNgn } from "@/components/platform/billing/billingFormat";
 
 export type BillingCycle = "monthly" | "annual";
 
-/** One row of the design's Subscription Plans table: a plan sold monthly or annually. */
-export type SubscriptionProduct = {
-  key: string;
-  plan: PlanView;
-  cycle: BillingCycle;
-  name: string;
-  priceNgn: number;
-  validityDays: number;
-};
-
-const CYCLE_LABEL: Record<BillingCycle, string> = {
+export const CYCLE_LABEL: Record<BillingCycle, string> = {
   monthly: "Monthly",
   annual: "Annual",
 };
 
-/** Monthly rows first, then annual, as the design lists them. The renewal price has no row. */
-export function toSubscriptionProducts(plans: PlanView[]): SubscriptionProduct[] {
-  const monthly = plans.flatMap(plan => plan.perDeviceMonthlyNgn == null
-    ? []
-    : [
-        {
-          key: `${plan.code}:monthly`,
-          plan,
-          cycle: "monthly" as const,
-          name: `${plan.name} (${CYCLE_LABEL.monthly})`,
-          priceNgn: plan.perDeviceMonthlyNgn,
-          validityDays: plan.monthlyValidityDays,
-        },
-      ]);
-  const annual = plans.map(plan => ({
-    key: `${plan.code}:annual`,
-    plan,
-    cycle: "annual" as const,
-    name: `${plan.name} (${CYCLE_LABEL.annual})`,
-    priceNgn: plan.perDeviceYear1Ngn,
-    validityDays: plan.validityDays,
-  }));
-  return [
-    ...monthly,
-    ...annual,
-  ];
+export function offeredCycles(plan: PlanView): BillingCycle[] {
+  const cycles: BillingCycle[] = [];
+  if (plan.perDeviceMonthlyNgn != null)
+    cycles.push("monthly");
+  if (plan.perDeviceYear1Ngn != null)
+    cycles.push("annual");
+  return cycles;
 }
 
-export function productPrice(p: Pick<SubscriptionProduct, "priceNgn" | "cycle">) {
-  return `${formatNgn(p.priceNgn)} per ${p.cycle === "monthly" ? "month" : "year"}`;
+export function cyclePriceNgn(plan: PlanView, cycle: BillingCycle) {
+  return cycle === "monthly" ? plan.perDeviceMonthlyNgn : plan.perDeviceYear1Ngn;
+}
+
+export function cycleValidityDays(plan: PlanView, cycle: BillingCycle) {
+  return cycle === "monthly" ? plan.monthlyValidityDays : plan.validityDays;
+}
+
+/** "₦77,000 per month" / "₦77,000 per year"; "-" when the plan isn't sold on the cycle. */
+export function cyclePriceLabel(plan: PlanView, cycle: BillingCycle) {
+  const price = cyclePriceNgn(
+    plan,
+    cycle,
+  );
+  return price == null ? "-" : `${formatNgn(price)} per ${cycle === "monthly" ? "month" : "year"}`;
+}
+
+/** "Monthly and Annual" / "Monthly only" / "Annual only". */
+export function cyclesLabel(plan: PlanView) {
+  const cycles = offeredCycles(plan);
+  if (cycles.length === 2)
+    return "Monthly and Annual";
+  return cycles.length === 1 ? `${CYCLE_LABEL[cycles[0]]} only` : "Not priced";
+}
+
+export function isUpcoming(plan: PlanView, feature: string) {
+  return plan.upcomingComponents?.includes(feature) ?? false;
 }
 
 export type PlanCharge = {

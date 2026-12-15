@@ -1,11 +1,12 @@
-import type { ColumnDef } from "@tanstack/react-table";
-import type { BillingPlanStatusFilter } from "@truckmoov/api/billing";
-import type { SubscriptionProduct } from "@/components/platform/billing/subscriptionPlans";
+import type {
+  BillingPlanStatusFilter, PlanView,
+} from "@truckmoov/api/billing";
+import type { BillingCycle } from "@/components/platform/billing/subscriptionPlans";
 import {
   useActivateBillingPlan, useBillingPlans, useDeactivateBillingPlan,
 } from "@truckmoov/api/billing";
 import {
-  Eye, Package, Pencil, Power, Search,
+  Eye, Package, Pencil, Plus, Power, Search,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -16,18 +17,31 @@ import {
   BillingCardHeader,
   FILTER_TRIGGER,
   PlanStatusBadge,
-  RowIcon,
 } from "@/components/platform/billing/billingUi";
 import { InstallationPriceCard } from "@/components/platform/billing/InstallationPriceCard";
 import {
-  SubscriptionPlanDetailsDialog, SubscriptionPlanEditDialog,
+  SubscriptionPlanDetailsDialog, SubscriptionPlanFormDialog,
 } from "@/components/platform/billing/SubscriptionPlanDialogs";
 import {
-  productPrice, toSubscriptionProducts,
+  CYCLE_LABEL,
+  cyclePriceLabel,
+  cyclesLabel,
+  cycleValidityDays,
+  isUpcoming,
+  offeredCycles,
 } from "@/components/platform/billing/subscriptionPlans";
 import { useBillingList } from "@/components/platform/billing/useBillingList";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/shadcn/alert-dialog";
 import { Button } from "@/components/shadcn/button";
-import { DataTable } from "@/components/shadcn/data-table";
 import { ExportButton } from "@/components/shadcn/export-button";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
@@ -38,9 +52,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
-import { TooltipWrapper } from "@/components/shadcn/tooltip-wrapper";
+import { Skeleton } from "@/components/shadcn/skeleton";
+import { cn } from "@/lib/utils";
 
-// Every plan fits on one page, so the table has no pager, as in the design app.
 const PLAN_LIMIT = 100;
 
 const EXPORT_COLUMNS = [
@@ -48,38 +62,183 @@ const EXPORT_COLUMNS = [
     header: "Subscription Plan", accessor: "name" as const,
   },
   {
-    header: "Price", accessor: (r: SubscriptionProduct) => productPrice(r),
+    header: "Billing Cycles", accessor: (p: PlanView) => cyclesLabel(p),
   },
   {
-    header: "Validity (days)", accessor: "validityDays" as const,
+    header: "Monthly Price", accessor: (p: PlanView) => cyclePriceLabel(
+      p,
+      "monthly",
+    ),
   },
   {
-    header: "Status", accessor: (r: SubscriptionProduct) => (r.plan.isActive ? "Active" : "Inactive"),
+    header: "Annual Price", accessor: (p: PlanView) => cyclePriceLabel(
+      p,
+      "annual",
+    ),
   },
   {
-    header: "Last Updated", accessor: (r: SubscriptionProduct) => formatIsoDate(r.plan.updatedAt),
+    header: "Status", accessor: (p: PlanView) => (p.isActive ? "Active" : "Inactive"),
+  },
+  {
+    header: "Last Updated", accessor: (p: PlanView) => formatIsoDate(p.updatedAt),
   },
 ];
 
-function IconAction({
-  label, onClick, children,
+function CycleToggle({
+  value, onChange,
 }: {
-  label: string; onClick: () => void; children: React.ReactNode;
+  value: BillingCycle; onChange: (cycle: BillingCycle) => void;
 }) {
   return (
-    <TooltipWrapper content={label}>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-9 w-9 rounded-xl"
-        aria-label={label}
-        onClick={onClick}
-      >
-        {children}
-      </Button>
-    </TooltipWrapper>
+    <div
+      role="radiogroup"
+      aria-label="Billing cycle"
+      className="relative grid w-fit shrink-0 grid-cols-2 rounded-full border border-border bg-background p-0.5"
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded-full border border-primary/30 bg-primary/20 transition-transform duration-300 ease-out motion-reduce:transition-none",
+          value === "annual" && "translate-x-full",
+        )}
+      />
+      {([
+        "monthly",
+        "annual",
+      ] as const).map(cycle => (
+        <Button
+          key={cycle}
+          type="button"
+          role="radio"
+          variant="ghost"
+          aria-checked={value === cycle}
+          onClick={() => onChange(cycle)}
+          className={cn(
+            "relative z-10 h-7 rounded-full px-3 text-xs font-semibold transition-colors",
+            value === cycle ? "text-foreground dark:text-primary" : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {CYCLE_LABEL[cycle]}
+        </Button>
+      ))}
+    </div>
   );
 }
+
+function PlanCard({
+  plan, onView, onEdit, onToggle,
+}: {
+  plan: PlanView;
+  onView: () => void;
+  onEdit: () => void;
+  onToggle: () => void;
+}) {
+  const offered = offeredCycles(plan);
+  const [
+    picked,
+    setPicked,
+  ] = useState<BillingCycle>("monthly");
+  const cycle = offered.includes(picked) ? picked : (offered[0] ?? "annual");
+
+  return (
+    <article className="flex flex-col rounded-2xl border border-border bg-card p-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-8">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="text-base font-semibold text-foreground">{plan.name}</h4>
+            <PlanStatusBadge isActive={plan.isActive} />
+          </div>
+          {plan.description && <p className="mt-1 text-sm text-muted-foreground">{plan.description}</p>}
+          <p className="mt-2 truncate text-2xl font-bold text-foreground">
+            {cyclePriceLabel(
+              plan,
+              cycle,
+            )}
+          </p>
+          <p className="mt-0.5 text-sm font-medium text-muted-foreground">
+            {`${CYCLE_LABEL[cycle]} (${cycleValidityDays(
+              plan,
+              cycle,
+            )} days)`}
+          </p>
+        </div>
+        {offered.length === 2
+          ? (
+              <CycleToggle
+                value={cycle}
+                onChange={setPicked}
+              />
+            )
+          : <span className="w-fit shrink-0 rounded-full border border-border px-3 py-1 text-xs font-semibold text-muted-foreground">{cyclesLabel(plan)}</span>}
+      </div>
+
+      <div className="mt-4 flex-1">
+        <h5 className="mb-2 text-sm font-semibold text-foreground">What’s included</h5>
+        {plan.components.length === 0
+          ? <p className="text-sm text-muted-foreground">No features listed yet.</p>
+          : (
+              <ul className="grid gap-x-8 gap-y-1.5 sm:grid-cols-2">
+                {plan.components.map(feature => (
+                  <li
+                    key={feature}
+                    className="flex items-start gap-3 text-sm leading-6 text-muted-foreground"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground"
+                    />
+                    <span>
+                      {feature}
+                      {isUpcoming(
+                        plan,
+                        feature,
+                      ) && <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-[11px] font-medium">Coming soon</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-4">
+        <p className="text-xs text-muted-foreground">{`Last updated ${formatIsoDate(plan.updatedAt)}`}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-xl"
+            onClick={onView}
+          >
+            <Eye className="mr-1.5 h-4 w-4" />
+            View
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-xl"
+            onClick={onEdit}
+          >
+            <Pencil className="mr-1.5 h-4 w-4" />
+            Edit
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-xl"
+            onClick={onToggle}
+          >
+            <Power className={plan.isActive ? "mr-1.5 h-4 w-4 text-destructive" : "mr-1.5 h-4 w-4 text-success"} />
+            {plan.isActive ? "Deactivate" : "Activate"}
+          </Button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+type FormState = { open: false } | {
+  open: true; plan: PlanView | null;
+};
 
 export function SubscriptionPlansTab() {
   const list = useBillingList<{ status: BillingPlanStatusFilter }>({ status: "all" });
@@ -98,16 +257,20 @@ export function SubscriptionPlansTab() {
   const [
     viewing,
     setViewing,
-  ] = useState<SubscriptionProduct | null>(null);
+  ] = useState<PlanView | null>(null);
   const [
-    editing,
-    setEditing,
-  ] = useState<SubscriptionProduct | null>(null);
+    form,
+    setForm,
+  ] = useState<FormState>({ open: false });
+  const [
+    toggling,
+    setToggling,
+  ] = useState<PlanView | null>(null);
 
-  const products = toSubscriptionProducts(data?.data.items ?? []);
+  const plans = data?.data.items ?? [];
+  const total = data?.data.total ?? plans.length;
 
-  // The design app toggles straight away, with no confirmation. A plan's monthly and annual rows share one active flag.
-  const toggle = ({ plan }: SubscriptionProduct) =>
+  const toggle = (plan: PlanView) =>
     (plan.isActive ? deactivate : activate).mutate(
       { code: plan.code },
       {
@@ -116,66 +279,6 @@ export function SubscriptionPlansTab() {
       },
     );
 
-  const columns: ColumnDef<SubscriptionProduct>[] = [
-    {
-      id: "name",
-      header: "Subscription Plan",
-      meta: { className: "font-medium" },
-      cell: ({ row: { original: p } }) => (
-        <RowIcon>{p.name}</RowIcon>
-      ),
-    },
-    {
-      id: "price",
-      header: "Price",
-      meta: { className: "font-medium" },
-      cell: ({ row: { original: p } }) => productPrice(p),
-    },
-    {
-      id: "validity",
-      header: "Validity",
-      cell: ({ row: { original: p } }) => `${p.validityDays} days`,
-    },
-    {
-      id: "status",
-      header: "Status",
-      cell: ({ row: { original: p } }) => <PlanStatusBadge isActive={p.plan.isActive} />,
-    },
-    {
-      id: "updated",
-      header: "Last Updated",
-      meta: { className: "text-sm text-muted-foreground" },
-      cell: ({ row: { original: p } }) => formatIsoDate(p.plan.updatedAt),
-    },
-    {
-      id: "actions",
-      header: "Actions",
-      meta: { className: "text-right" },
-      cell: ({ row: { original: p } }) => (
-        <div className="flex justify-end gap-1">
-          <IconAction
-            label="View details"
-            onClick={() => setViewing(p)}
-          >
-            <Eye className="h-4 w-4" />
-          </IconAction>
-          <IconAction
-            label="Edit subscription plan"
-            onClick={() => setEditing(p)}
-          >
-            <Pencil className="h-4 w-4" />
-          </IconAction>
-          <IconAction
-            label={p.plan.isActive ? "Deactivate product" : "Activate product"}
-            onClick={() => toggle(p)}
-          >
-            <Power className={p.plan.isActive ? "h-4 w-4 text-success" : "h-4 w-4 text-destructive"} />
-          </IconAction>
-        </div>
-      ),
-    },
-  ];
-
   return (
     <div className="space-y-4">
       <BillingCard>
@@ -183,14 +286,23 @@ export function SubscriptionPlansTab() {
           icon={Package}
           title="Subscription Plans"
           subtitle="Details and current information for subscription plans."
-          description="Monthly and annual billing for the Fleet Management Subscription."
+          description="Each card is one plan. Switch between Monthly and Annual to see its price for each billing cycle."
           action={(
             <div className="flex shrink-0 items-center gap-2">
               <ExportButton
-                rows={products}
+                rows={plans}
                 filename="subscription-plans"
                 columns={EXPORT_COLUMNS}
               />
+              <Button
+                className="rounded-xl"
+                onClick={() => setForm({
+                  open: true, plan: null,
+                })}
+              >
+                <Plus className="mr-1.5 h-4 w-4" />
+                Add Subscription Plan
+              </Button>
             </div>
           )}
         />
@@ -223,24 +335,46 @@ export function SubscriptionPlansTab() {
             </Select>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-border/60">
-            <DataTable
-              columns={columns}
-              data={products}
-              className="w-max min-w-full"
-              pagination={false}
-              isLoading={isLoading}
-              isError={isError}
-              errorMessage={error?.message ?? "Couldn't load subscription plans."}
-              onRetry={() => void refetch()}
-              hasActiveFilters={!!list.debouncedSearch || list.filters.status !== "all"}
-              emptyState="No subscription plans yet."
-              filteredEmptyState="No subscription plans match your search."
-            />
-          </div>
-          {!isLoading && products.length > 0 && (
+          {isLoading && <Skeleton className="h-64 w-full rounded-2xl" />}
+          {isError && (
+            <div className="flex flex-col items-center gap-3 py-10 text-center text-sm text-muted-foreground">
+              <p>{error?.message ?? "Couldn't load subscription plans."}</p>
+              <Button
+                variant="outline"
+                className="rounded-xl"
+                onClick={() => void refetch()}
+              >
+                Try again
+              </Button>
+            </div>
+          )}
+          {!isLoading && !isError && (
+            <div className={cn(
+              "grid gap-4",
+              plans.length > 1 && "lg:grid-cols-2",
+            )}
+            >
+              {plans.map(plan => (
+                <PlanCard
+                  key={plan.code}
+                  plan={plan}
+                  onView={() => setViewing(plan)}
+                  onEdit={() => setForm({
+                    open: true, plan,
+                  })}
+                  onToggle={() => setToggling(plan)}
+                />
+              ))}
+              {plans.length === 0 && (
+                <p className="py-10 text-center text-sm text-muted-foreground">
+                  {list.debouncedSearch || list.filters.status !== "all" ? "No subscription plans match your search." : "No subscription plans yet."}
+                </p>
+              )}
+            </div>
+          )}
+          {!isLoading && plans.length > 0 && (
             <Label className="text-xs text-muted-foreground">
-              {`Showing ${products.length} of ${products.length} subscription plans`}
+              {`Showing ${plans.length} of ${total} subscription plans`}
             </Label>
           )}
         </BillingCardBody>
@@ -248,17 +382,45 @@ export function SubscriptionPlansTab() {
 
       <InstallationPriceCard />
 
+      <AlertDialog
+        open={!!toggling}
+        onOpenChange={o => !o && setToggling(null)}
+      >
+        <AlertDialogContent className="rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{toggling?.isActive ? "Deactivate this plan?" : "Activate this plan?"}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {toggling?.isActive
+                ? `Customers won't be able to select ${toggling.name} until it's activated again.`
+                : `${toggling?.name ?? "This plan"} will be available for customers to select again.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="rounded-xl">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className={toggling?.isActive ? "rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90" : "rounded-xl"}
+              onClick={() => toggling && toggle(toggling)}
+            >
+              {toggling?.isActive ? "Yes, deactivate" : "Yes, activate"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <SubscriptionPlanDetailsDialog
-        product={viewing}
+        plan={viewing}
         onClose={() => setViewing(null)}
-        onEdit={(p) => {
+        onEdit={(plan) => {
           setViewing(null);
-          setEditing(p);
+          setForm({
+            open: true, plan,
+          });
         }}
       />
-      <SubscriptionPlanEditDialog
-        product={editing}
-        onClose={() => setEditing(null)}
+      <SubscriptionPlanFormDialog
+        open={form.open}
+        plan={form.open ? form.plan : null}
+        onClose={() => setForm({ open: false })}
       />
     </div>
   );

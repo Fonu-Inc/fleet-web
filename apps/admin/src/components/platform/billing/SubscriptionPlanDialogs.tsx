@@ -1,20 +1,32 @@
-import type { LucideIcon } from "lucide-react";
+import type {
+  CreatePlanBody, PlanFeatureStatus, PlanView,
+} from "@truckmoov/api/billing";
 import type { ReactNode } from "react";
-import type { SubscriptionProduct } from "@/components/platform/billing/subscriptionPlans";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  useActivateBillingPlan, useDeactivateBillingPlan, useUpdateBillingPlan,
+  useActivateBillingPlan,
+  useCreateBillingPlan,
+  useCreatePlanFeature,
+  useDeactivateBillingPlan,
+  usePlanFeatures,
+  useUpdateBillingPlan,
 } from "@truckmoov/api/billing";
 import {
-  CalendarClock, Coins, Hash, Pencil,
+  Pencil, Plus,
 } from "lucide-react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import * as z from "zod";
-import { formatIsoDate } from "@/components/platform/billing/billingFormat";
+import {
+  formatIsoDate, formatNgn,
+} from "@/components/platform/billing/billingFormat";
 import { PlanStatusBadge } from "@/components/platform/billing/billingUi";
-import { productPrice } from "@/components/platform/billing/subscriptionPlans";
+import {
+  cyclesLabel, isUpcoming,
+} from "@/components/platform/billing/subscriptionPlans";
 import { Button } from "@/components/shadcn/button";
+import { Checkbox } from "@/components/shadcn/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -30,93 +42,85 @@ import { Input } from "@/components/shadcn/input";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
-import { Textarea } from "@/components/shadcn/textarea";
+import { cn } from "@/lib/utils";
 
 const DIALOG = "max-h-[88vh] overflow-y-auto rounded-2xl";
-const BOX_LABEL = "text-xs uppercase tracking-wide text-muted-foreground";
+const MONTHLY_VALIDITY_MAX = 366;
+
+function ComingSoon() {
+  return <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">Coming soon</span>;
+}
 
 function Fact({
-  icon: Icon, label, children,
+  label, children,
 }: {
-  icon: LucideIcon; label: string; children: ReactNode;
+  label: string; children: ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-border/60 p-4">
-      <p className={`flex items-center gap-1.5 ${BOX_LABEL}`}>
-        <Icon className="h-3.5 w-3.5" />
-        {label}
-      </p>
-      <p className="mt-1.5 text-base font-semibold">{children}</p>
+    <div>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 text-sm font-medium">{children}</dd>
     </div>
   );
 }
 
 export function SubscriptionPlanDetailsDialog({
-  product, onClose, onEdit,
+  plan, onClose, onEdit,
 }: {
-  product: SubscriptionProduct | null; onClose: () => void; onEdit: (p: SubscriptionProduct) => void;
+  plan: PlanView | null; onClose: () => void; onEdit: (plan: PlanView) => void;
 }) {
-  const plan = product?.plan;
   return (
     <Dialog
-      open={!!product}
+      open={!!plan}
       onOpenChange={o => !o && onClose()}
     >
-      <DialogContent className={`${DIALOG} max-w-3xl`}>
-        {product && plan && (
+      <DialogContent className={`${DIALOG} max-w-2xl`}>
+        {plan && (
           <>
             <DialogHeader>
               <div className="flex flex-wrap items-start justify-between gap-3 pr-6">
                 <div>
-                  <DialogTitle className="text-xl leading-normal">{product.name}</DialogTitle>
+                  <DialogTitle className="text-xl leading-normal">{plan.name}</DialogTitle>
                   <DialogDescription>{plan.description || "-"}</DialogDescription>
                 </div>
                 <PlanStatusBadge isActive={plan.isActive} />
               </div>
             </DialogHeader>
-            <div className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Fact
-                  icon={Coins}
-                  label="Subscription amount"
-                >
-                  {productPrice(product)}
+            <div className="space-y-5">
+              <dl className="grid gap-4 rounded-xl border border-border/60 p-4 sm:grid-cols-3">
+                <Fact label="Billing cycles">{cyclesLabel(plan)}</Fact>
+                <Fact label="Monthly price">{plan.perDeviceMonthlyNgn == null ? "-" : `${formatNgn(plan.perDeviceMonthlyNgn)} · ${plan.monthlyValidityDays} days`}</Fact>
+                <Fact label="Annual price">{plan.perDeviceYear1Ngn == null ? "-" : `${formatNgn(plan.perDeviceYear1Ngn)} · ${plan.validityDays} days`}</Fact>
+                <Fact label="Annual renewal">{plan.perDeviceRenewalNgn == null ? "-" : formatNgn(plan.perDeviceRenewalNgn)}</Fact>
+                <Fact label="Plan ID">
+                  <span className="font-mono">{plan.code}</span>
                 </Fact>
-                <Fact
-                  icon={CalendarClock}
-                  label={product.cycle === "monthly" ? "Monthly validity" : "Validity"}
-                >
-                  {`${product.validityDays} days`}
-                </Fact>
-                <Fact
-                  icon={Hash}
-                  label="Product ID"
-                >
-                  <span className="font-mono text-sm">{plan.code}</span>
-                </Fact>
-              </div>
-              <section className="space-y-2">
-                <h3 className="text-sm font-medium">What is included</h3>
-                <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">
-                  {plan.components.length > 0 ? plan.components.join("\n") : "-"}
-                </p>
+                <Fact label="Last updated">{formatIsoDate(plan.updatedAt)}</Fact>
+              </dl>
+              <section>
+                <h3 className="mb-2 text-sm font-semibold">What’s included</h3>
+                {plan.components.length === 0
+                  ? <p className="text-sm text-muted-foreground">No features listed yet.</p>
+                  : (
+                      <ul className="grid gap-x-8 gap-y-1.5 text-sm text-muted-foreground sm:grid-cols-2">
+                        {plan.components.map(feature => (
+                          <li key={feature}>
+                            {feature}
+                            {isUpcoming(
+                              plan,
+                              feature,
+                            ) && <ComingSoon />}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
               </section>
-              <div className="grid gap-3 rounded-xl border border-border/60 p-4 text-sm sm:grid-cols-2">
-                <div>
-                  <p className="text-xs text-muted-foreground">Created</p>
-                  <p className="font-medium">{formatIsoDate(plan.createdAt)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Last updated</p>
-                  <p className="font-medium">{formatIsoDate(plan.updatedAt)}</p>
-                </div>
-              </div>
             </div>
             <DialogFooter className="pt-2">
               <Button
                 variant="outline"
                 className="rounded-xl"
-                onClick={() => onEdit(product)}
+                onClick={() => onEdit(plan)}
               >
                 <Pencil className="mr-1.5 h-4 w-4" />
                 Edit subscription plan
@@ -129,92 +133,361 @@ export function SubscriptionPlanDetailsDialog({
   );
 }
 
-const MONTHLY_VALIDITY_MAX = 366;
+type Offered = "both" | "monthly" | "annual";
+
+const OFFERED: Array<{
+  value: Offered; label: string;
+}> = [
+  {
+    value: "both", label: "Monthly and Annual",
+  },
+  {
+    value: "monthly", label: "Monthly only",
+  },
+  {
+    value: "annual", label: "Annual only",
+  },
+];
+
+const amount = z.string().trim().regex(
+  /^\d*$/,
+  "Enter whole naira.",
+);
 
 const schema = z.object({
   name: z.string().trim().min(
     1,
-    "Enter the subscription plan name.",
-  ),
-  description: z.string().trim(),
-  included: z.string(),
-  validityDays: z.coerce.number({ invalid_type_error: "Enter the validity in days." }).int("Enter a whole number of days.").min(
-    1,
-    "Validity must be at least 1 day.",
-  ),
-  monthly: z.boolean(),
-  price: z.coerce.number({ invalid_type_error: "Enter the price." }).int("Enter whole naira.").min(
-    1,
-    "The price must be at least ₦1.",
-  ),
-  addMonthlyPrice: z.string().trim().regex(
-    /^\d*$/,
-    "Enter whole naira.",
-  ),
-  reason: z.string().trim(),
-  originalPrice: z.number(),
+    "Enter the plan name.",
+  ).max(120),
+  description: z.string().trim().max(255),
   status: z.enum([
     "active",
     "inactive",
   ]),
-}).refine(
-  v => !v.monthly || v.validityDays <= MONTHLY_VALIDITY_MAX,
-  {
-    path: ["validityDays"], message: `Monthly validity can be at most ${MONTHLY_VALIDITY_MAX} days.`,
-  },
-).refine(
-  v => (v.price === v.originalPrice && !Number(v.addMonthlyPrice)) || v.reason.length > 0,
-  {
-    path: ["reason"], message: "Give a reason for the price change.",
-  },
-);
+  offered: z.enum([
+    "both",
+    "monthly",
+    "annual",
+  ]),
+  monthlyPrice: amount,
+  monthlyValidity: amount,
+  annualPrice: amount,
+  renewalPrice: amount,
+  annualValidity: amount,
+  components: z.array(z.string()),
+  reason: z.string().trim(),
+}).superRefine((v, ctx) => {
+  const need = (field: "monthlyPrice" | "monthlyValidity" | "annualPrice" | "renewalPrice" | "annualValidity", message: string) => {
+    if (!(Number(v[field]) > 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom, path: [field], message,
+      });
+    }
+  };
+  if (v.offered !== "annual") {
+    need(
+      "monthlyPrice",
+      "Enter the monthly price.",
+    );
+    need(
+      "monthlyValidity",
+      "Enter the days a month covers.",
+    );
+    if (Number(v.monthlyValidity) > MONTHLY_VALIDITY_MAX) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom, path: ["monthlyValidity"], message: `At most ${MONTHLY_VALIDITY_MAX} days.`,
+      });
+    }
+  }
+  if (v.offered !== "monthly") {
+    need(
+      "annualPrice",
+      "Enter the first-year price.",
+    );
+    need(
+      "renewalPrice",
+      "Enter the renewal price.",
+    );
+    need(
+      "annualValidity",
+      "Enter the days a year covers.",
+    );
+  }
+});
 type Values = z.infer<typeof schema>;
 
-function EditForm({
-  product, onClose,
+function offeredOf(plan: PlanView | null): Offered {
+  if (!plan)
+    return "both";
+  const monthly = plan.perDeviceMonthlyNgn != null;
+  const annual = plan.perDeviceYear1Ngn != null;
+  if (monthly && annual)
+    return "both";
+  return monthly ? "monthly" : "annual";
+}
+
+const text = (n: number | null | undefined) => (n == null ? "" : String(n));
+
+function defaultsOf(plan: PlanView | null): Values {
+  return {
+    name: plan?.name ?? "",
+    description: plan?.description ?? "",
+    status: plan && !plan.isActive ? "inactive" : "active",
+    offered: offeredOf(plan),
+    monthlyPrice: text(plan?.perDeviceMonthlyNgn),
+    monthlyValidity: text(plan?.monthlyValidityDays ?? 30),
+    annualPrice: text(plan?.perDeviceYear1Ngn),
+    renewalPrice: text(plan?.perDeviceRenewalNgn),
+    annualValidity: text(plan?.validityDays ?? 365),
+    components: plan?.components ?? [],
+    reason: "",
+  };
+}
+
+/** The prices the form would save; null on a cycle it doesn't offer. */
+function pricesOf(v: Values) {
+  const monthly = v.offered !== "annual";
+  const annual = v.offered !== "monthly";
+  return {
+    perDeviceMonthlyNgn: monthly ? Number(v.monthlyPrice) : null,
+    perDeviceYear1Ngn: annual ? Number(v.annualPrice) : null,
+    perDeviceRenewalNgn: annual ? Number(v.renewalPrice) : null,
+  };
+}
+
+function pricesChanged(plan: PlanView | null, v: Values) {
+  if (!plan)
+    return false;
+  const next = pricesOf(v);
+  return next.perDeviceMonthlyNgn !== plan.perDeviceMonthlyNgn
+    || next.perDeviceYear1Ngn !== plan.perDeviceYear1Ngn
+    || next.perDeviceRenewalNgn !== plan.perDeviceRenewalNgn;
+}
+
+function Section({
+  title, hint, children,
 }: {
-  product: SubscriptionProduct; onClose: () => void;
+  title: string; hint?: string; children: ReactNode;
 }) {
-  const { plan } = product;
+  return (
+    <section className="space-y-3 border-t border-border/60 pt-5 first:border-t-0 first:pt-0">
+      <div>
+        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function FeaturePicker({
+  value, onChange,
+}: {
+  value: string[]; onChange: (next: string[]) => void;
+}) {
+  const featuresQuery = usePlanFeatures();
+  const createFeature = useCreatePlanFeature();
+  const [
+    newName,
+    setNewName,
+  ] = useState("");
+  const [
+    newStatus,
+    setNewStatus,
+  ] = useState<PlanFeatureStatus>("current");
+  const catalog = featuresQuery.data?.data.features ?? [];
+  const listed = new Set(catalog.map(f => f.name));
+  const groups: Array<{
+    title: string; names: string[];
+  }> = [
+    {
+      title: "Current", names: catalog.filter(f => f.status === "current").map(f => f.name),
+    },
+    {
+      title: "Upcoming", names: catalog.filter(f => f.status === "upcoming").map(f => f.name),
+    },
+    {
+      title: "Not in the feature list", names: value.filter(name => !listed.has(name)),
+    },
+  ];
+
+  const toggle = (name: string, on: boolean) =>
+    onChange(on ? [
+      ...value,
+      name,
+    ] : value.filter(n => n !== name));
+
+  const add = () => {
+    const name = newName.trim();
+    if (!name)
+      return;
+    if (listed.has(name)) {
+      if (!value.includes(name))
+        toggle(
+          name,
+          true,
+        );
+      setNewName("");
+      return;
+    }
+    createFeature.mutate(
+      {
+        data: {
+          name, status: newStatus,
+        },
+      },
+      {
+        onSuccess: () => {
+          if (!value.includes(name))
+            toggle(
+              name,
+              true,
+            );
+          setNewName("");
+        },
+        onError: err => toast.error(err.message),
+      },
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      {featuresQuery.isLoading && <p className="text-sm text-muted-foreground">Loading features…</p>}
+      {featuresQuery.isError && <p className="text-sm text-destructive">Couldn't load the feature list.</p>}
+      {groups.filter(g => g.names.length > 0).map(group => (
+        <div
+          key={group.title}
+          className="space-y-2"
+        >
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{group.title}</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {group.names.map(name => (
+              <label
+                key={name}
+                className={cn(
+                  "flex cursor-pointer items-center gap-2.5 rounded-xl border border-border/60 px-3 py-2 text-sm",
+                  value.includes(name) && "border-primary/40 bg-primary/5",
+                )}
+              >
+                <Checkbox
+                  checked={value.includes(name)}
+                  onCheckedChange={c => toggle(
+                    name,
+                    c === true,
+                  )}
+                />
+                {name}
+              </label>
+            ))}
+          </div>
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          value={newName}
+          onChange={e => setNewName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              add();
+            }
+          }}
+          placeholder="Add a feature to the list"
+          aria-label="New feature"
+          className="min-w-[200px] flex-1 rounded-xl"
+        />
+        <Select
+          value={newStatus}
+          onValueChange={v => setNewStatus(v as PlanFeatureStatus)}
+        >
+          <SelectTrigger
+            aria-label="New feature status"
+            className="h-10 w-[130px] rounded-xl"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="current">Current</SelectItem>
+            <SelectItem value="upcoming">Upcoming</SelectItem>
+          </SelectContent>
+        </Select>
+        <Button
+          type="button"
+          variant="outline"
+          className="rounded-xl"
+          disabled={!newName.trim() || createFeature.isPending}
+          onClick={add}
+        >
+          <Plus className="mr-1.5 h-4 w-4" />
+          Add
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function PlanForm({
+  plan, onClose,
+}: {
+  plan: PlanView | null; onClose: () => void;
+}) {
+  const create = useCreateBillingPlan();
   const update = useUpdateBillingPlan();
   const activate = useActivateBillingPlan();
   const deactivate = useDeactivateBillingPlan();
-  const monthly = product.cycle === "monthly";
-  const canAddMonthly = !monthly && plan.perDeviceMonthlyNgn == null;
   const form = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      name: plan.name,
-      description: plan.description ?? "",
-      included: plan.components.join("\n"),
-      validityDays: product.validityDays,
-      monthly,
-      price: product.priceNgn,
-      addMonthlyPrice: "",
-      reason: "",
-      originalPrice: product.priceNgn,
-      status: plan.isActive ? "active" : "inactive",
-    },
+    defaultValues: defaultsOf(plan),
   });
-  const saving = update.isPending || activate.isPending || deactivate.isPending;
+  const values = form.watch();
+  const showMonthly = values.offered !== "annual";
+  const showAnnual = values.offered !== "monthly";
+  const needsReason = pricesChanged(
+    plan,
+    values,
+  );
+  const saving = create.isPending || update.isPending || activate.isPending || deactivate.isPending;
 
   const save = async (v: Values) => {
+    if (pricesChanged(
+      plan,
+      v,
+    ) && !v.reason) {
+      form.setError(
+        "reason",
+        { message: "Give a reason for the price change." },
+      );
+      return;
+    }
+    const body: CreatePlanBody = {
+      name: v.name,
+      description: v.description,
+      components: v.components,
+      ...pricesOf(v),
+      ...(v.offered !== "annual" ? { monthlyValidityDays: Number(v.monthlyValidity) } : {}),
+      ...(v.offered !== "monthly" ? { validityDays: Number(v.annualValidity) } : {}),
+    };
     try {
-      await update.mutateAsync({
-        code: plan.code,
-        data: {
-          name: v.name,
-          description: v.description,
-          components: v.included.split("\n").map(line => line.trim()).filter(Boolean),
-          ...(monthly ? { monthlyValidityDays: v.validityDays } : { validityDays: v.validityDays }),
-          ...(v.price === product.priceNgn ? {} : monthly ? { perDeviceMonthlyNgn: v.price } : { perDeviceYear1Ngn: v.price }),
-          ...(Number(v.addMonthlyPrice) > 0 ? { perDeviceMonthlyNgn: Number(v.addMonthlyPrice) } : {}),
-          ...(v.reason ? { reason: v.reason } : {}),
-        },
-      });
-      if ((v.status === "active") !== plan.isActive)
-        await (v.status === "active" ? activate : deactivate).mutateAsync({ code: plan.code });
-      toast.success("Subscription plan saved");
+      if (plan) {
+        await update.mutateAsync({
+          code: plan.code,
+          data: {
+            ...body,
+            ...(v.reason ? { reason: v.reason } : {}),
+          },
+        });
+        if ((v.status === "active") !== plan.isActive)
+          await (v.status === "active" ? activate : deactivate).mutateAsync({ code: plan.code });
+      }
+      else {
+        await create.mutateAsync({
+          data: {
+            ...body,
+            isActive: v.status === "active",
+          },
+        });
+      }
+      toast.success(plan ? `${v.name} updated` : `${v.name} added to the subscription plans`);
       onClose();
     }
     catch (err) {
@@ -222,151 +495,201 @@ function EditForm({
     }
   };
 
-  const boxed = (label: string, control: ReactNode) => (
-    <FormItem className="rounded-xl border border-border/60 p-4 space-y-0">
-      <FormLabel className={BOX_LABEL}>{label}</FormLabel>
-      <div className="mt-2">{control}</div>
-      <FormMessage className="mt-1.5" />
-    </FormItem>
+  const field = (name: "monthlyPrice" | "monthlyValidity" | "annualPrice" | "renewalPrice" | "annualValidity", label: string, placeholder?: string) => (
+    <FormField
+      control={form.control}
+      name={name}
+      render={({ field: f }) => (
+        <FormItem>
+          <FormLabel className="text-xs text-muted-foreground">{label}</FormLabel>
+          <FormControl>
+            <Input
+              {...f}
+              inputMode="numeric"
+              placeholder={placeholder}
+              className="rounded-xl"
+            />
+          </FormControl>
+          <FormMessage />
+        </FormItem>
+      )}
+    />
   );
 
   return (
     <Form {...form}>
       <form
-        className="space-y-4"
+        className="space-y-5"
         onSubmit={form.handleSubmit(save)}
       >
-        <div className="space-y-3">
-          <FormField
-            control={form.control}
-            name="name"
-            render={({ field }) => boxed(
-              "Subscription plan name",
-              <FormControl>
-                <Input
-                  {...field}
-                  className="rounded-xl"
-                />
-              </FormControl>,
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="description"
-            render={({ field }) => boxed(
-              "Description",
-              <FormControl>
-                <Input
-                  {...field}
-                  className="rounded-xl"
-                />
-              </FormControl>,
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="included"
-            render={({ field }) => boxed(
-              "What is included",
-              <FormControl>
-                <Textarea
-                  {...field}
-                  rows={8}
-                  aria-label="What is included"
-                  className="rounded-xl"
-                />
-              </FormControl>,
-            )}
-          />
-          <div className="grid gap-3 sm:grid-cols-3">
+        <Section title="Details">
+          <div className="grid gap-3 sm:grid-cols-[1fr_160px]">
             <FormField
               control={form.control}
-              name="price"
-              render={({ field }) => boxed(
-                monthly ? "Monthly price (NGN)" : "Annual price (NGN)",
-                <FormControl>
-                  <Input
-                    {...field}
-                    type="number"
-                    min={1}
-                    className="rounded-xl"
-                  />
-                </FormControl>,
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="validityDays"
-              render={({ field }) => boxed(
-                monthly ? "Monthly validity (days)" : "Validity (days)",
-                <FormControl>
-                  <Input
-                    {...field}
-                    type="number"
-                    min={1}
-                    max={monthly ? MONTHLY_VALIDITY_MAX : undefined}
-                    className="rounded-xl"
-                  />
-                </FormControl>,
+              name="name"
+              render={({ field: f }) => (
+                <FormItem>
+                  <FormLabel className="text-xs text-muted-foreground">Plan name</FormLabel>
+                  <FormControl>
+                    <Input
+                      {...f}
+                      placeholder="e.g. Fleet Management Subscription"
+                      className="rounded-xl"
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
               )}
             />
             <FormField
               control={form.control}
               name="status"
-              render={({ field }) => boxed(
-                "Status",
-                <Select
-                  value={field.value}
-                  onValueChange={field.onChange}
-                >
-                  <FormControl>
-                    <SelectTrigger className="h-10 rounded-xl">
-                      <SelectValue />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="inactive">Inactive</SelectItem>
-                  </SelectContent>
-                </Select>,
+              render={({ field: f }) => (
+                <FormItem>
+                  <FormLabel className="text-xs text-muted-foreground">Status</FormLabel>
+                  <Select
+                    value={f.value}
+                    onValueChange={f.onChange}
+                  >
+                    <FormControl>
+                      <SelectTrigger className="h-10 rounded-xl">
+                        <SelectValue />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      <SelectItem value="active">Active</SelectItem>
+                      <SelectItem value="inactive">Inactive</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </FormItem>
               )}
             />
           </div>
-          {canAddMonthly && (
+          <FormField
+            control={form.control}
+            name="description"
+            render={({ field: f }) => (
+              <FormItem>
+                <FormLabel className="text-xs text-muted-foreground">Description</FormLabel>
+                <FormControl>
+                  <Input
+                    {...f}
+                    placeholder="e.g. Tracking device, platform licence, SIM and data connectivity, per device"
+                    className="rounded-xl"
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </Section>
+
+        <Section
+          title="Billing"
+          hint="Prices are per device, in naira."
+        >
+          <FormField
+            control={form.control}
+            name="offered"
+            render={({ field: f }) => (
+              <div
+                role="radiogroup"
+                aria-label="Billing cycles offered"
+                className="grid gap-2 sm:grid-cols-3"
+              >
+                {OFFERED.map(o => (
+                  <Button
+                    key={o.value}
+                    type="button"
+                    role="radio"
+                    variant="outline"
+                    aria-checked={f.value === o.value}
+                    onClick={() => f.onChange(o.value)}
+                    className={cn(
+                      "rounded-xl",
+                      f.value === o.value && "border-primary bg-primary/10 text-foreground",
+                    )}
+                  >
+                    {o.label}
+                  </Button>
+                ))}
+              </div>
+            )}
+          />
+          {showMonthly && (
+            <div className="rounded-xl border border-border/60 p-4">
+              <p className="mb-3 text-sm font-medium">Monthly</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {field(
+                  "monthlyPrice",
+                  "Price per month",
+                  "0",
+                )}
+                {field(
+                  "monthlyValidity",
+                  "Days covered",
+                )}
+              </div>
+            </div>
+          )}
+          {showAnnual && (
+            <div className="rounded-xl border border-border/60 p-4">
+              <p className="mb-3 text-sm font-medium">Annual</p>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {field(
+                  "annualPrice",
+                  "First-year price",
+                  "0",
+                )}
+                {field(
+                  "renewalPrice",
+                  "Renewal price (year 2 on)",
+                  "0",
+                )}
+                {field(
+                  "annualValidity",
+                  "Days covered",
+                )}
+              </div>
+            </div>
+          )}
+          {needsReason && (
             <FormField
               control={form.control}
-              name="addMonthlyPrice"
-              render={({ field }) => boxed(
-                "Monthly price (NGN)",
-                <>
+              name="reason"
+              render={({ field: f }) => (
+                <FormItem>
+                  <FormLabel className="text-xs text-muted-foreground">Reason for price change</FormLabel>
                   <FormControl>
                     <Input
-                      {...field}
-                      inputMode="numeric"
-                      placeholder="Not sold monthly"
+                      {...f}
+                      placeholder="Recorded in the price history"
                       className="rounded-xl"
                     />
                   </FormControl>
-                  <p className="mt-1.5 text-xs text-muted-foreground">Set a price to also sell this plan monthly.</p>
-                </>,
+                  <FormMessage />
+                </FormItem>
               )}
             />
           )}
+        </Section>
+
+        <Section
+          title="Features"
+          hint="Pick what the plan includes. The same features apply to every billing cycle."
+        >
           <FormField
             control={form.control}
-            name="reason"
-            render={({ field }) => boxed(
-              "Reason for price change",
-              <FormControl>
-                <Input
-                  {...field}
-                  placeholder="Needed when a price changes"
-                  className="rounded-xl"
-                />
-              </FormControl>,
+            name="components"
+            render={({ field: f }) => (
+              <FeaturePicker
+                value={f.value}
+                onChange={f.onChange}
+              />
             )}
           />
-        </div>
+        </Section>
+
         <DialogFooter className="pt-2">
           <Button
             type="button"
@@ -381,7 +704,7 @@ function EditForm({
             className="rounded-xl"
             disabled={saving}
           >
-            Save changes
+            {plan ? "Save changes" : "Add plan"}
           </Button>
         </DialogFooter>
       </form>
@@ -389,25 +712,26 @@ function EditForm({
   );
 }
 
-export function SubscriptionPlanEditDialog({
-  product, onClose,
+/** Add or edit a plan in one go: details, the cycles it sells on with their prices, and its features. */
+export function SubscriptionPlanFormDialog({
+  open, plan, onClose,
 }: {
-  product: SubscriptionProduct | null; onClose: () => void;
+  open: boolean; plan: PlanView | null; onClose: () => void;
 }) {
   return (
     <Dialog
-      open={!!product}
+      open={open}
       onOpenChange={o => !o && onClose()}
     >
       <DialogContent className={`${DIALOG} max-w-2xl`}>
         <DialogHeader>
-          <DialogTitle>Edit Subscription Plan</DialogTitle>
-          <DialogDescription>Monthly and annual billing share the same subscription inclusions.</DialogDescription>
+          <DialogTitle>{plan ? "Edit Subscription Plan" : "Add Subscription Plan"}</DialogTitle>
+          <DialogDescription>One plan, one set of features. Choose the billing cycles it sells on and set a price for each.</DialogDescription>
         </DialogHeader>
-        {product && (
-          <EditForm
-            key={product.key}
-            product={product}
+        {open && (
+          <PlanForm
+            key={plan?.code ?? "new"}
+            plan={plan}
             onClose={onClose}
           />
         )}
