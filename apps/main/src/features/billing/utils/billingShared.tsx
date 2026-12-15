@@ -344,17 +344,17 @@ export function PlanSummary({ lines }: { lines: BillingLine[] }) {
           <p className="text-base font-semibold">{subscriptionPlanName(plan.name)}</p>
         </div>
         <div className="text-right">
-          <p className="text-xs text-muted-foreground">Price per device</p>
+          <p className="text-xs text-muted-foreground">Subscription price</p>
           <p className="text-lg font-semibold tabular-nums">{ngn(plan.unitPriceNgn)}</p>
         </div>
       </div>
       <div className="rounded-xl border border-border bg-background/60 p-3 text-center">
         <p className="text-lg font-semibold tabular-nums">
-          {`${plan.quantity} Devices × ${ngn(plan.unitPriceNgn)} = ${ngn(plan.lineTotalNgn)}`}
+          {plan.quantity > 1 ? `${plan.quantity} × ${ngn(plan.unitPriceNgn)} = ${ngn(plan.lineTotalNgn)}` : ngn(plan.lineTotalNgn)}
         </p>
       </div>
       <p className="text-xs text-muted-foreground">
-        Your subscription is charged per device and covers the tracking device, platform licence, SIM
+        One subscription covers your account: the tracking devices, platform licence, SIM
         and data connectivity. Installation is charged separately.
       </p>
     </div>

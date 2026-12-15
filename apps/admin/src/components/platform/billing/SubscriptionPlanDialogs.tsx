@@ -556,7 +556,7 @@ function PlanForm({
                 <FormControl>
                   <Input
                     {...f}
-                    placeholder="e.g. Tracking device, platform licence, SIM and data connectivity, per device"
+                    placeholder="e.g. Tracking device, platform licence, SIM and data connectivity"
                     className="rounded-xl"
                   />
                 </FormControl>
@@ -568,7 +568,7 @@ function PlanForm({
 
         <Section
           title="Billing"
-          hint="Prices are per device, in naira."
+          hint="One price per account for each billing cycle, in naira."
         >
           <FormField
             control={form.control}

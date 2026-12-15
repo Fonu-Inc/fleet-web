@@ -61,7 +61,7 @@ function AcceptPriceDialog({
             {`${change.planName} renews at ${formatCurrency(
               change.newPerDeviceNgn,
               "NGN",
-            )} per device instead of ${formatCurrency(
+            )} instead of ${formatCurrency(
               change.oldPerDeviceNgn,
               "NGN",
             )}. Type your full name to sign and accept.`}
@@ -122,7 +122,7 @@ function PendingPriceChanges() {
               )} to ${formatCurrency(
                 change.newPerDeviceNgn,
                 "NGN",
-              )} per device. You keep the current price until you accept.`}
+              )}. You keep the current price until you accept.`}
               {!change.demoted && ` Accept by ${formatLongDate(change.deadline)} to avoid your account being paused.`}
             </p>
             <Button

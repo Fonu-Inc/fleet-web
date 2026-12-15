@@ -390,21 +390,21 @@ export function PaymentStep({
             <p className="text-xs text-muted-foreground">Selected Subscription Plan</p>
             <p className="mt-1 text-lg font-semibold text-heading">{planSummary}</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {`Subscription price: ${formatCurrency(order.perDeviceNgn)} per ${cycleUnit}, per device`}
+              {`Subscription price: ${formatCurrency(order.perDeviceNgn)} per ${cycleUnit}`}
             </p>
             <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
               <ShieldCheck className="mt-px size-4 shrink-0 text-brand-deep" />
-              Your subscription is charged per device and covers the tracking device, platform licence, SIM
+              One subscription covers your account: the tracking devices, platform licence, SIM
               and data connectivity. Installation is quoted separately below.
             </p>
           </div>
           <dl className="mt-4 space-y-2 text-sm">
             <Line
-              label={`${order.planName || FLEET_SUBSCRIPTION.name}, first ${cycleUnit} (${order.deviceCount} device${plural})`}
+              label={`${order.planName || FLEET_SUBSCRIPTION.name}, first ${cycleUnit}`}
               value={formatCurrency(order.devicesNgn)}
             />
             <Line
-              label="Installation"
+              label={`Installation (${order.deviceCount} device${plural})`}
               value={formatCurrency(order.installationNgn)}
             />
             {(order.telecomMasterSimNgn ?? 0) > 0 && (

@@ -69,7 +69,7 @@ export function chosenPlan(plans: OnboardingM2mPlan[] | undefined, code: string 
   return sellable.find(plan => plan.code === code) ?? sellable[0] ?? null;
 }
 
-/** First-period price per device on each cycle; null on a cycle the plan isn't sold on. */
+/** First-period price on each cycle; null on a cycle the plan isn't sold on. */
 export function subscriptionPrices(plan: OnboardingM2mPlan | null): Record<BillingCycle, number | null> | null {
   return plan
     ? {
