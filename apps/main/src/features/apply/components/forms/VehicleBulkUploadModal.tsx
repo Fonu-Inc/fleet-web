@@ -1,11 +1,19 @@
-import type { OnboardingVehicleInput } from "@truckmoov/api/auth";
+import type {
+  OnboardingVehicleDocumentType,
+  OnboardingVehicleInput,
+  OnboardingVehiclePapers,
+} from "@truckmoov/api/auth";
+import type { VehiclePaperFiles } from "@truckmoov/app-core/apply/vehiclePapers";
 import type {
   ParsedVehicleRow,
   SheetCell,
 } from "@truckmoov/app-core/apply/vehicleSheet";
 import {
+  hasAllPapers,
+  VEHICLE_PAPERS,
+} from "@truckmoov/app-core/apply/vehiclePapers";
+import {
   parseVehicleSheet,
-  VEHICLE_LICENCE_ACCEPT,
   VEHICLE_SHEET_COLUMNS,
   vehicleLicenceError,
 } from "@truckmoov/app-core/apply/vehicleSheet";
@@ -17,17 +25,12 @@ import {
   ArrowLeft,
   ChevronRight,
   Download,
-  Eye,
   FileSpreadsheet,
-  FileText,
   Info,
-  Paperclip,
   Trash2,
-  X,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import {
   Dialog,
@@ -36,6 +39,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/shadcn/dialog";
+import { VehiclePaperField } from "@/features/apply/components/ui/VehiclePaperField";
 import { cn } from "@/lib/utils";
 
 type SheetFile = {
@@ -45,8 +49,7 @@ type SheetFile = {
 };
 
 type RowState = {
-  licence: File | null;
-  attachedAt?: Date;
+  papers: VehiclePaperFiles;
   added?: boolean;
   failure?: string;
 };
@@ -59,19 +62,11 @@ const STEP_ONE_POINTS = [
 ];
 
 const STEP_TWO_POINTS = [
-  "Every vehicle from your sheet is listed below with its own attach button.",
-  "Attach that vehicle's license document, PDF, JPG or PNG up to 10MB.",
-  "You can view or replace a document at any time before finishing.",
-  "A vehicle cannot be added until its license document is attached.",
+  "Every vehicle from your sheet is listed below with its three papers.",
+  "Attach its proof of ownership, vehicle licence and roadworthiness certificate, PDF, JPG or PNG up to 10MB each.",
+  "You can replace a paper at any time before finishing.",
+  "A vehicle cannot be added until all three papers are attached.",
 ];
-
-function fileSize(bytes: number) {
-  if (bytes < 1024)
-    return `${bytes} B`;
-  if (bytes < 1024 * 1024)
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
 
 function cellText(cell: SheetCell) {
   if (cell === null || cell === undefined)
@@ -107,8 +102,8 @@ function StepPanel({
 
 /**
  * The design's "Bulk Upload Vehicles" wizard. Step 1 reads an Excel sheet in the browser;
- * step 2 attaches a licence to each vehicle. Each ready vehicle is then added through the
- * single add-vehicle endpoint (the server's import takes CSV only, with no licences).
+ * step 2 attaches the three papers to each vehicle. Each ready vehicle is then added through the
+ * single add-vehicle endpoint (the server's import takes CSV only, with no papers).
  */
 export function VehicleBulkUploadModal({
   open,
@@ -124,7 +119,7 @@ export function VehicleBulkUploadModal({
   /** Owner Operator accounts stop at 10 vehicles; `Infinity` otherwise. */
   vehiclesLeft: number;
   /** Rejects with the server error on failure. */
-  onAdd: (data: OnboardingVehicleInput, licence: File) => Promise<unknown>;
+  onAdd: (data: OnboardingVehicleInput, papers: OnboardingVehiclePapers) => Promise<unknown>;
 }) {
   const [
     step,
@@ -181,8 +176,8 @@ export function VehicleBulkUploadModal({
   ) : null;
   const rows = parsed?.rows ?? [];
   const sheetError = readError ?? parsed?.error ?? null;
-  const rowOf = (row: ParsedVehicleRow): RowState => rowState[row.sheetRow] ?? { licence: null };
-  const ready = rows.filter(row => row.data && rowOf(row).licence && !rowOf(row).added);
+  const rowOf = (row: ParsedVehicleRow): RowState => rowState[row.sheetRow] ?? { papers: {} };
+  const ready = rows.filter(row => row.data && hasAllPapers(rowOf(row).papers) && !rowOf(row).added);
   const toAdd = ready.slice(
     0,
     Math.max(
@@ -211,8 +206,8 @@ export function VehicleBulkUploadModal({
     }
   }
 
-  function attach(row: ParsedVehicleRow, file: File) {
-    const problem = vehicleLicenceError(file);
+  function attach(row: ParsedVehicleRow, type: OnboardingVehicleDocumentType, file: File | undefined) {
+    const problem = file ? vehicleLicenceError(file) : null;
     if (problem) {
       toast.error(problem);
       return;
@@ -220,30 +215,12 @@ export function VehicleBulkUploadModal({
     setRowState(state => ({
       ...state,
       [row.sheetRow]: {
-        licence: file,
-        attachedAt: new Date(),
+        papers: {
+          ...state[row.sheetRow]?.papers,
+          [type]: file,
+        },
       },
     }));
-  }
-
-  function detach(row: ParsedVehicleRow) {
-    setRowState(state => ({
-      ...state,
-      [row.sheetRow]: { licence: null },
-    }));
-  }
-
-  function view(file: File) {
-    const url = URL.createObjectURL(file);
-    window.open(
-      url,
-      "_blank",
-      "noopener",
-    );
-    setTimeout(
-      () => URL.revokeObjectURL(url),
-      60_000,
-    );
   }
 
   async function addVehicles() {
@@ -252,11 +229,11 @@ export function VehicleBulkUploadModal({
     let failed = 0;
     // One at a time: the server checks each against the vehicles already added.
     for (const row of toAdd) {
-      const { licence } = rowOf(row);
+      const { papers } = rowOf(row);
       try {
         await onAdd(
           row.data as OnboardingVehicleInput,
-          licence as File,
+          papers as OnboardingVehiclePapers,
         );
         added += 1;
         setRowState(state => ({
@@ -351,7 +328,7 @@ export function VehicleBulkUploadModal({
                         ))}
                         <li className="pt-1">
                           <span className="font-medium text-foreground">Documents</span>
-                          , every vehicle needs Vehicle License. Attach files to each vehicle in the next step.
+                          , every vehicle needs its proof of ownership, vehicle licence and roadworthiness certificate. Attach them to each vehicle in the next step.
                         </li>
                       </ul>
                     </div>
@@ -460,20 +437,21 @@ export function VehicleBulkUploadModal({
               <>
                 <StepPanel
                   title="Step 2, Upload Documents"
-                  description="Attach the vehicle license document that belongs to each vehicle you uploaded."
+                  description="Attach the three papers that belong to each vehicle you uploaded."
                   points={STEP_TWO_POINTS}
                 />
                 <div className="space-y-4">
                   <p className="text-sm text-muted-foreground">
                     {`${rows.length} ${rows.length === 1 ? "vehicle" : "vehicles"} read from `}
                     <span className="font-medium text-foreground">{sheet?.name}</span>
-                    . Attach each vehicle&apos;s vehicle license document below.
+                    . Attach each vehicle&apos;s papers below.
                   </p>
                   <div>
-                    <p className="text-sm font-medium">Attach vehicle license per vehicle</p>
-                    <div className="mt-2 max-h-72 space-y-2 overflow-y-auto pr-1">
+                    <p className="text-sm font-medium">Attach papers per vehicle</p>
+                    <div className="mt-2 max-h-[28rem] space-y-2 overflow-y-auto pr-1">
                       {rows.map((row) => {
                         const state = rowOf(row);
+                        const attachedCount = VEHICLE_PAPERS.filter(paper => state.papers[paper.type]).length;
                         const title = [
                           row.ref,
                           row.registrationNumber,
@@ -495,82 +473,31 @@ export function VehicleBulkUploadModal({
                                     ? `Row ${row.sheetRow}: ${row.errors.join(" ")} Fix it in the Excel file and upload again.`
                                     : state.added
                                       ? "Added to your vehicles"
-                                      : state.failure ?? (state.licence ? "1 document attached to this vehicle" : "No vehicle license attached")}
+                                      : state.failure ?? `${attachedCount} of 3 papers attached`}
                                 </p>
                               </div>
-                              {!row.errors.length && !state.added && (
-                                <div className="relative">
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    tabIndex={-1}
-                                  >
-                                    <Paperclip className="mr-2 h-4 w-4" />
-                                    {state.licence ? "Replace Vehicle License" : "Attach Vehicle License"}
-                                  </Button>
-                                  <input
-                                    type="file"
-                                    accept={VEHICLE_LICENCE_ACCEPT}
-                                    aria-label={`Attach vehicle license for ${title}`}
-                                    disabled={adding}
-                                    className="absolute inset-0 cursor-pointer opacity-0"
-                                    onChange={(event) => {
-                                      const file = event.target.files?.[0];
-                                      if (file) {
-                                        attach(
-                                          row,
-                                          file,
-                                        );
-                                      }
-                                      event.target.value = "";
-                                    }}
-                                  />
-                                </div>
-                              )}
                             </div>
-                            {state.licence && !state.added && (
-                              <div className="mt-3 rounded-lg border border-border/60 bg-muted/20 p-2">
-                                <p className="px-1 pb-2 text-xs font-medium text-muted-foreground">Attached to this vehicle</p>
-                                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3">
-                                  <div className="flex min-w-0 items-center gap-3">
-                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-                                      <FileText className="h-5 w-5 text-primary" />
-                                    </div>
-                                    <div className="min-w-0">
-                                      <p className="truncate text-sm font-medium">{state.licence.name}</p>
-                                      <p className="text-xs text-muted-foreground">
-                                        {`Vehicle License · ${fileSize(state.licence.size)} · Uploaded ${(state.attachedAt ?? new Date()).toLocaleDateString(
-                                          "en-GB",
-                                          {
-                                            day: "numeric",
-                                            month: "short",
-                                            year: "numeric",
-                                          },
-                                        )}`}
-                                      </p>
-                                    </div>
-                                  </div>
-                                  <div className="flex items-center gap-2">
-                                    <Badge variant="secondary">Valid</Badge>
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() => view(state.licence as File)}
-                                    >
-                                      <Eye className="mr-2 h-4 w-4" />
-                                      View
-                                    </Button>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      aria-label="Remove vehicle license"
-                                      disabled={adding}
-                                      onClick={() => detach(row)}
-                                    >
-                                      <X className="h-4 w-4" />
-                                    </Button>
-                                  </div>
-                                </div>
+                            {!row.errors.length && !state.added && (
+                              <div className="mt-2 space-y-1.5">
+                                {VEHICLE_PAPERS.map(paper => (
+                                  <VehiclePaperField
+                                    key={paper.type}
+                                    paper={paper}
+                                    file={state.papers[paper.type]}
+                                    required
+                                    disabled={adding}
+                                    onPick={file => attach(
+                                      row,
+                                      paper.type,
+                                      file,
+                                    )}
+                                    onRemove={() => attach(
+                                      row,
+                                      paper.type,
+                                      undefined,
+                                    )}
+                                  />
+                                ))}
                               </div>
                             )}
                           </div>

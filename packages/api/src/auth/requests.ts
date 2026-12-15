@@ -2627,14 +2627,16 @@ export async function deleteOnboardingApplicationDocument({
   return data
 }
 
-/** The vehicle licence travels with the vehicle: the server refuses a vehicle without it. */
-export async function addOnboardingVehicle({ id, data, licence, onUploadProgress }: AddOnboardingVehiclePayload) {
+/** All three papers travel with the vehicle: the server refuses a vehicle without them. */
+export async function addOnboardingVehicle({ id, data, papers, onUploadProgress }: AddOnboardingVehiclePayload) {
   const form = new FormData()
   for (const [key, value] of Object.entries(data)) {
     if (value !== undefined)
       form.append(key, String(value))
   }
-  form.append('file', licence)
+  form.append('file', papers.vehicle_license)
+  form.append('proofOfOwnership', papers.proof_of_ownership)
+  form.append('roadworthiness', papers.roadworthiness_certificate)
   const { data: res } = await onboardingInstance.post<OnboardingVehicleResponse>(
     `${ONBOARDING}/${id}/vehicles`,
     form,
@@ -2653,7 +2655,7 @@ export async function updateOnboardingVehicle({ id, vehicleId, data }: UpdateOnb
   return res
 }
 
-/** Also removes any licence filed against the vehicle. */
+/** Also removes the papers filed against the vehicle. */
 export async function deleteOnboardingVehicle({ id, vehicleId }: DeleteOnboardingVehiclePayload) {
   const { data } = await onboardingInstance.delete<OnboardingApplicationResponse>(`${ONBOARDING}/${id}/vehicles/${vehicleId}`)
   return data

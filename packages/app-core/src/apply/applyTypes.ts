@@ -341,6 +341,7 @@ export const DOCUMENT_LABELS: Record<string, string> = {
   identification_card: "Identification Card",
   proof_of_ownership: "Proof of Ownership",
   vehicle_license: "Vehicle Licence",
+  roadworthiness_certificate: "Roadworthiness Certificate",
   signed_indemnity_form: "Signed Indemnity Form",
 };
 

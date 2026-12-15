@@ -25,6 +25,7 @@ export const DOCUMENT_TYPE_LABELS: Record<SystemOnboardingDocument["documentType
   utility_bill: "Utility Bill",
   identification_card: "Identification Card",
   proof_of_ownership: "Proof of Ownership",
+  roadworthiness_certificate: "Roadworthiness Certificate",
   vehicle_license: "Vehicle Licence",
   signed_indemnity_form: "Signed Indemnity Form",
 };

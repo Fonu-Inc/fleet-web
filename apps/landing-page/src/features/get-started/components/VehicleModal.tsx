@@ -1,19 +1,26 @@
 "use client";
 
+import type { OnboardingVehicleDocumentType } from "@truckmoov/api/auth";
 import type { ServerErrorResponse } from "@truckmoov/api/lib/types";
+import type {
+  PaperStatus,
+  VehiclePaperErrors,
+  VehiclePaperFiles,
+} from "@truckmoov/app-core/apply/vehiclePapers";
 import type { VehicleValues } from "@/features/get-started/schemas/applySchemas";
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  CloudArrowUp,
-  FileText,
-} from "@phosphor-icons/react/dist/ssr";
 import {
   PURCHASE_TYPE_LABELS,
   VEHICLE_TYPE_LABELS,
 } from "@truckmoov/app-core/apply/applyTypes";
 import {
+  hasAllPapers,
+  missingPaperErrors,
+  PAPER_ERROR_FIELD,
+  VEHICLE_PAPERS,
+} from "@truckmoov/app-core/apply/vehiclePapers";
+import {
   useEffect,
-  useRef,
   useState,
 } from "react";
 import {
@@ -22,6 +29,7 @@ import {
 } from "react-hook-form";
 import { Notice } from "@/features/get-started/components/StepParts";
 import { SubDialog } from "@/features/get-started/components/SubDialog";
+import { VehiclePaperField } from "@/features/get-started/components/VehiclePaperField";
 import {
   checkFile,
   SERVER_VEHICLE_FIELD,
@@ -30,7 +38,6 @@ import {
 import {
   FIELD_CLASS,
   LABEL_CLASS,
-  LINK_CLASS,
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
 } from "@/features/get-started/utils/getStartedContent";
@@ -61,7 +68,6 @@ const EMPTY_VEHICLE: VehicleValues = {
 };
 
 const FORM_ID = "apply-vehicle-form";
-const LICENCE_REQUIRED = "Upload the vehicle licence to add this vehicle.";
 
 type TextName = Exclude<keyof VehicleValues, "vehicleType" | "purchaseType">;
 type SelectName = "vehicleType" | "purchaseType";
@@ -70,14 +76,17 @@ type SelectName = "vehicleType" | "purchaseType";
 export function VehicleModal({
   open,
   initial,
+  paperStatuses,
   onOpenChange,
   onSubmit,
 }: {
   open: boolean;
   initial?: VehicleValues | null;
+  /** On edit: the check on each paper already filed. */
+  paperStatuses?: Partial<Record<OnboardingVehicleDocumentType, PaperStatus | null>>;
   onOpenChange: (open: boolean) => void;
-  /** `licence` is required when adding and only present when replacing on edit. Rejects with the server error on failure. */
-  onSubmit: (values: VehicleValues, licence: File | null) => Promise<unknown>;
+  /** All three papers when adding; on edit only the ones being replaced. Rejects with the server error on failure. */
+  onSubmit: (values: VehicleValues, papers: VehiclePaperFiles) => Promise<unknown>;
 }) {
   const form = useForm<VehicleValues>({
     resolver: zodResolver(vehicleSchema),
@@ -93,14 +102,13 @@ export function VehicleModal({
     setFormError,
   ] = useState<string | null>(null);
   const [
-    licence,
-    setLicence,
-  ] = useState<File | null>(null);
+    papers,
+    setPapers,
+  ] = useState<VehiclePaperFiles>({});
   const [
-    licenceError,
-    setLicenceError,
-  ] = useState<string | null>(null);
-  const licenceInputRef = useRef<HTMLInputElement>(null);
+    paperErrors,
+    setPaperErrors,
+  ] = useState<VehiclePaperErrors>({});
   const purchaseType = useWatch({
     control: form.control,
     name: "purchaseType",
@@ -112,8 +120,8 @@ export function VehicleModal({
         return;
       form.reset(initial ?? EMPTY_VEHICLE);
       setFormError(null);
-      setLicence(null);
-      setLicenceError(null);
+      setPapers({});
+      setPaperErrors({});
     },
     [
       open,
@@ -122,30 +130,35 @@ export function VehicleModal({
     ],
   );
 
-  function pickLicence(file: File | undefined) {
-    if (!file)
-      return;
-    const problem = checkFile(file);
-    setLicenceError(problem);
-    setLicence(problem ? null : file);
+  function pickPaper(type: OnboardingVehicleDocumentType, file: File | null) {
+    const problem = file ? checkFile(file) : null;
+    setPaperErrors(errors => ({
+      ...errors,
+      [type]: problem ?? undefined,
+    }));
+    setPapers(current => ({
+      ...current,
+      [type]: problem ? undefined : file ?? undefined,
+    }));
   }
 
   async function handleSubmit(values: VehicleValues) {
-    if (!initial && !licence)
+    if (!initial && !hasAllPapers(papers))
       return;
     setSaving(true);
     setFormError(null);
     try {
       await onSubmit(
         values,
-        licence,
+        papers,
       );
       onOpenChange(false);
     }
     catch (error) {
       const err = error as ServerErrorResponse;
-      if (err.field === "vehicleLicense") {
-        setLicenceError(err.message);
+      const paper = err.field ? PAPER_ERROR_FIELD[err.field] : undefined;
+      if (paper) {
+        setPaperErrors({ [paper]: err.message });
         return;
       }
       const field = err.field ? SERVER_VEHICLE_FIELD[err.field] : undefined;
@@ -239,7 +252,7 @@ export function VehicleModal({
       onOpenChange={next => !saving && onOpenChange(next)}
       title={initial ? "Edit Vehicle" : "Add Vehicle"}
       description={initial
-        ? "Update the vehicle's details. Choose a file only to replace its licence."
+        ? "Update the vehicle's details. Choose a file only to replace that paper."
         : "Enter the details of the vehicle you want to onboard."}
       className="sm:max-w-[640px]"
       footer={(
@@ -271,8 +284,12 @@ export function VehicleModal({
           id={FORM_ID}
           className="grid gap-x-[15px] gap-y-[19px] sm:grid-cols-2"
           onSubmit={(event) => {
-            if (!initial && !licence)
-              setLicenceError(licenceError ?? LICENCE_REQUIRED);
+            if (!initial && !hasAllPapers(papers)) {
+              setPaperErrors(errors => ({
+                ...missingPaperErrors(papers),
+                ...errors,
+              }));
+            }
             return form.handleSubmit(handleSubmit)(event);
           }}
         >
@@ -344,80 +361,34 @@ export function VehicleModal({
             true,
           )}
 
-          <div className="space-y-1.5 sm:col-span-2">
-            <span className={cn(
-              LABEL_CLASS,
-              licenceError && "text-destructive",
-            )}
-            >
-              Vehicle License Document
-              {!initial && (
-                <span
-                  aria-hidden="true"
-                  className="ml-0.5 text-destructive"
-                >
-                  *
-                </span>
-              )}
-            </span>
-            <input
-              ref={licenceInputRef}
-              type="file"
-              accept="application/pdf,.pdf,image/jpeg,image/png,.jpg,.jpeg,.png"
-              className="hidden"
-              onChange={(event) => {
-                pickLicence(event.target.files?.[0]);
-                event.target.value = "";
-              }}
-            />
-            {licence
-              ? (
-                  <div className="space-y-2">
-                    <div className="flex min-w-0 items-center gap-3 rounded-[15px] border-[0.5px] border-border p-4">
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-brand-tint">
-                        <FileText className="size-5 text-brand-deep" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-heading">{licence.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {`Vehicle License Document · ${(licence.size / 1024 / 1024).toFixed(2)} MB`}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className={cn(
-                        LINK_CLASS,
-                        "text-xs",
-                      )}
-                      onClick={() => setLicence(null)}
-                    >
-                      Remove document
-                    </button>
-                  </div>
-                )
-              : (
-                  <button
-                    type="button"
-                    onClick={() => licenceInputRef.current?.click()}
-                    onDragOver={event => event.preventDefault()}
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      pickLicence(event.dataTransfer.files?.[0]);
-                    }}
-                    className={cn(
-                      "flex w-full cursor-pointer flex-col items-center gap-1 rounded-[15px] border border-dashed border-border-field px-4 py-6 text-center transition-colors hover:border-border-deep hover:bg-surface",
-                      licenceError && "border-destructive",
-                    )}
-                  >
-                    <CloudArrowUp className="size-6 text-muted-foreground" />
-                    <span className="text-sm font-medium text-heading">Upload vehicle license</span>
-                    <span className="text-xs text-muted-foreground">
-                      {initial ? "Leave empty to keep the licence already uploaded" : "PDF, JPG or PNG, max 10MB"}
-                    </span>
-                  </button>
+          <div className="space-y-2 sm:col-span-2">
+            <div>
+              <p className={LABEL_CLASS}>Vehicle Papers</p>
+              <p className="text-xs text-muted-foreground">
+                {initial
+                  ? "Each paper is checked against the details above. Leave one alone to keep the file already uploaded."
+                  : "All three are required. Each is checked against the details above."}
+              </p>
+            </div>
+            {VEHICLE_PAPERS.map(paper => (
+              <VehiclePaperField
+                key={paper.type}
+                paper={paper}
+                file={papers[paper.type]}
+                status={paperStatuses?.[paper.type]}
+                required={!initial}
+                error={paperErrors[paper.type]}
+                disabled={saving}
+                onPick={file => pickPaper(
+                  paper.type,
+                  file,
                 )}
-            {licenceError && <p className="text-xs text-destructive">{licenceError}</p>}
+                onRemove={() => pickPaper(
+                  paper.type,
+                  null,
+                )}
+              />
+            ))}
           </div>
         </form>
       </Form>

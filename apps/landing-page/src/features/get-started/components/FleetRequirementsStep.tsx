@@ -4,6 +4,7 @@ import type {
   OnboardingApplication,
   OnboardingApplicationVehicle,
   OnboardingDeviceRequestShortfall,
+  OnboardingVehiclePapers,
 } from "@truckmoov/api/auth";
 import type { ServerErrorResponse } from "@truckmoov/api/lib/types";
 import type { ReactNode } from "react";
@@ -41,6 +42,11 @@ import {
   VEHICLE_TYPE_LABELS,
   vehicleSummary,
 } from "@truckmoov/app-core/apply/applyTypes";
+import {
+  paperStatus,
+  VEHICLE_PAPERS,
+  vehiclePapersState,
+} from "@truckmoov/app-core/apply/vehiclePapers";
 import {
   useEffect,
   useState,
@@ -135,7 +141,12 @@ export function FleetRequirementsStep({
     0,
     vehicles.length - deviceTotal,
   );
-  const canProceed = vehicles.length > 0;
+  const blockedVehicles = vehicles.filter(vehicle => ["failed", "missing"].includes(vehiclePapersState(
+    application,
+    vehicle.id,
+  ).state ?? ""));
+  // A vehicle with a refused or missing paper doesn't count until it is fixed or removed.
+  const canProceed = vehicles.length > 0 && blockedVehicles.length === 0;
   const isOwnerOperator = application.applicantType === "owner_operator";
   const atVehicleLimit = isOwnerOperator && vehicles.length >= OWNER_OPERATOR_VEHICLE_LIMIT;
   const fulfilment = useApplyDraftStore(state => state.fulfilment);
@@ -208,15 +219,15 @@ export function FleetRequirementsStep({
   }
 
   async function removeVehicle(vehicle: OnboardingApplicationVehicle) {
-    const hasLicence = application.documents.some(document => document.vehicleId === vehicle.id);
+    const hasPapers = application.documents.some(document => document.vehicleId === vehicle.id);
     const devicesAfter = vehicles.length - 1;
     if (deviceTotal > devicesAfter) {
       onError(`Remove a device request first: ${deviceTotal} devices can't be fitted to ${devicesAfter} vehicle${devicesAfter === 1 ? "" : "s"}.`);
       return;
     }
-    if (hasLicence && !(await confirm({
+    if (hasPapers && !(await confirm({
       title: `Remove ${vehicle.registrationNumber}?`,
-      description: "The vehicle licence you uploaded for it will be removed too.",
+      description: "The papers you uploaded for it will be removed too.",
       confirmLabel: "Remove vehicle",
     }))) {
       return;
@@ -428,17 +439,29 @@ export function FleetRequirementsStep({
             </>
           )}
         >
-          {vehicles.map(vehicle => (
-            <Row
-              key={vehicle.id}
-              primary={vehicle.registrationNumber}
-              secondary={vehicleSummary(vehicle)}
-              removing={removingId === vehicle.id}
-              onView={() => openVehicleDetail(vehicle)}
-              onEdit={() => setVehicleModal({ vehicle })}
-              onRemove={() => void removeVehicle(vehicle)}
-            />
-          ))}
+          {vehicles.map((vehicle) => {
+            const papers = vehiclePapersState(
+              application,
+              vehicle.id,
+            );
+            return (
+              <Row
+                key={vehicle.id}
+                primary={vehicle.registrationNumber}
+                secondary={vehicleSummary(vehicle)}
+                status={papers.badge
+                  ? {
+                      label: papers.badge,
+                      tone: papers.state === "review" ? "warning" : "danger",
+                    }
+                  : undefined}
+                removing={removingId === vehicle.id}
+                onView={() => openVehicleDetail(vehicle)}
+                onEdit={() => setVehicleModal({ vehicle })}
+                onRemove={() => void removeVehicle(vehicle)}
+              />
+            );
+          })}
         </SectionCard>
 
         <SectionCard
@@ -515,7 +538,9 @@ export function FleetRequirementsStep({
           <p className="text-xs text-muted-foreground">
             {canProceed
               ? "Requesting devices is optional. If you request any, choose a pickup point."
-              : "Add at least one vehicle to continue. Requesting devices is optional."}
+              : vehicles.length === 0
+                ? "Add at least one vehicle to continue. Requesting devices is optional."
+                : `Fix the papers for ${blockedVehicles.map(vehicle => vehicle.registrationNumber).join(", ")}: upload any that are missing, replace any that failed, or remove the vehicle.`}
           </p>
         )}
       </div>
@@ -523,8 +548,18 @@ export function FleetRequirementsStep({
       <VehicleModal
         open={Boolean(vehicleModal)}
         initial={vehicleModal?.vehicle ? vehicleToValues(vehicleModal.vehicle) : null}
+        paperStatuses={vehicleModal?.vehicle
+          ? Object.fromEntries(VEHICLE_PAPERS.map(paper => [
+              paper.type,
+              paperStatus(
+                application,
+                (vehicleModal.vehicle as OnboardingApplicationVehicle).id,
+                paper.type,
+              ),
+            ]))
+          : undefined}
         onOpenChange={open => !open && setVehicleModal(null)}
-        onSubmit={async (values, licence) => {
+        onSubmit={async (values, papers) => {
           const editing = vehicleModal?.vehicle;
           if (editing) {
             await updateVehicle.mutateAsync({
@@ -532,13 +567,16 @@ export function FleetRequirementsStep({
               vehicleId: editing.id,
               data: vehicleToPayload(values),
             });
-            if (licence) {
-              await uploadDocument.mutateAsync({
-                id,
-                documentType: "vehicle_license",
-                vehicleId: editing.id,
-                file: licence,
-              });
+            for (const paper of VEHICLE_PAPERS) {
+              const file = papers[paper.type];
+              if (file) {
+                await uploadDocument.mutateAsync({
+                  id,
+                  documentType: paper.type,
+                  vehicleId: editing.id,
+                  file,
+                });
+              }
             }
             onSuccess("Vehicle updated.");
             return;
@@ -546,7 +584,7 @@ export function FleetRequirementsStep({
           await addVehicle.mutateAsync({
             id,
             data: vehicleToPayload(values),
-            licence: licence as File,
+            papers: papers as OnboardingVehiclePapers,
           });
           onSuccess(`${values.registrationNumber} added.`);
         }}
@@ -579,10 +617,10 @@ export function FleetRequirementsStep({
         onOpenChange={setUploadOpen}
         existingRegistrations={vehicles.map(vehicle => vehicle.registrationNumber)}
         vehiclesLeft={isOwnerOperator ? OWNER_OPERATOR_VEHICLE_LIMIT - vehicles.length : Infinity}
-        onAdd={(data, licence) => addVehicle.mutateAsync({
+        onAdd={(data, papers) => addVehicle.mutateAsync({
           id,
           data,
-          licence,
+          papers,
         })}
       />
       <DetailDialog
@@ -661,6 +699,7 @@ function SectionCard({
 function Row({
   primary,
   secondary,
+  status,
   badge,
   removing,
   onView,
@@ -669,6 +708,8 @@ function Row({
 }: {
   primary: string;
   secondary: string;
+  /** Shown under the summary so the row stays one line of actions on phones. */
+  status?: { label: string, tone: "warning" | "danger" };
   badge?: string;
   removing?: boolean;
   onView: () => void;
@@ -680,6 +721,14 @@ function Row({
       <div className="min-w-0">
         <p className="truncate text-sm font-medium text-heading">{primary}</p>
         <p className="truncate text-xs text-muted-foreground">{secondary}</p>
+        {status && (
+          <Pill
+            tone={status.tone}
+            className="mt-1"
+          >
+            {status.label}
+          </Pill>
+        )}
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {badge && <Pill tone="success">{badge}</Pill>}

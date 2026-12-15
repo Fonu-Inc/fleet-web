@@ -4554,7 +4554,10 @@ export type OnboardingApplicationDocumentType =
   | 'identification_card'
   | 'proof_of_ownership'
   | 'vehicle_license'
+  | 'roadworthiness_certificate'
   | 'signed_indemnity_form'
+
+export type OnboardingVehicleDocumentType = 'proof_of_ownership' | 'vehicle_license' | 'roadworthiness_certificate'
 
 export type OnboardingUploadableDocumentType = Exclude<OnboardingApplicationDocumentType, 'signed_indemnity_form'>
 
@@ -4589,13 +4592,14 @@ export type OnboardingIdCheck = {
   steps: { read: OnboardingIdCheckVerdict; name: OnboardingIdCheckVerdict; registry: OnboardingIdCheckVerdict }
 }
 
-/** A vehicle licence check, on the add, edit or licence upload answer and on its refusal. Never carries registry names or numbers. */
+/** One vehicle paper's check, on the add, edit or upload answer and on its refusal. Never carries registry names or numbers. */
 export type OnboardingVehicleCheck = {
   vehicleId: string
+  documentType: OnboardingVehicleDocumentType
   outcome: 'passed' | 'failed' | 'review'
   reason: string | null
   message: string
-  /** Typed details the licence contradicts: make, model, chassis_number, engine_number. */
+  /** Typed details the paper contradicts: make, model, chassis_number, engine_number. */
   mismatchedFields: string[]
   steps: { read: OnboardingIdCheckVerdict; details: OnboardingIdCheckVerdict; registry: OnboardingIdCheckVerdict }
 }
@@ -4608,7 +4612,7 @@ export type OnboardingClaimType = 'rc_number' | 'tax_identification_number' | 'i
 
 export type OnboardingApplicationDocument = {
   id: string
-  /** Set only on a `vehicle_license`. */
+  /** Set only on a vehicle paper. */
   vehicleId: string | null
   documentType: OnboardingApplicationDocumentType
   documentName: string
@@ -4776,8 +4780,11 @@ export type UploadOnboardingApplicationDocumentResponse = OnboardingApplicationR
   vehicleCheck?: OnboardingVehicleCheck
 }
 
-/** Adding or editing a vehicle answers with the licence check when one ran. */
-export type OnboardingVehicleResponse = OnboardingApplicationResponse & { vehicleCheck?: OnboardingVehicleCheck }
+/** Adding or editing a vehicle answers with one check per paper. */
+export type OnboardingVehicleResponse = OnboardingApplicationResponse & {
+  vehicleCheck?: OnboardingVehicleCheck
+  vehicleChecks?: OnboardingVehicleCheck[]
+}
 
 export type DeleteOnboardingApplicationDocumentPayload = {
   id: string
@@ -4903,10 +4910,11 @@ export type OnboardingVehicleInput = {
 export type AddOnboardingVehiclePayload = {
   id: string
   data: OnboardingVehicleInput
-  licence: File
-  /** 0 to 1 as the licence is sent. */
+  papers: OnboardingVehiclePapers
+  /** 0 to 1 as the papers are sent. */
   onUploadProgress?: (fraction: number) => void
 }
+export type OnboardingVehiclePapers = Record<OnboardingVehicleDocumentType, File>
 export type UpdateOnboardingVehiclePayload = { id: string, vehicleId: string, data: OnboardingVehicleInput }
 export type DeleteOnboardingVehiclePayload = { id: string, vehicleId: string }
 export type ImportOnboardingVehiclesPayload = { id: string, file: File }
@@ -5161,6 +5169,7 @@ export type SystemOnboardingDocument = {
     | 'identification_card'
     | 'proof_of_ownership'
     | 'vehicle_license'
+    | 'roadworthiness_certificate'
     | 'signed_indemnity_form'
   documentName: string
   fileSize: number

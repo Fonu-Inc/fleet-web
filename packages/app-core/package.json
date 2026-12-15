@@ -14,6 +14,7 @@
     "./apply/liveness": "./src/apply/liveness.ts",
     "./apply/maskDestination": "./src/apply/maskDestination.ts",
     "./apply/subscriptionPlan": "./src/apply/subscriptionPlan.ts",
+    "./apply/vehiclePapers": "./src/apply/vehiclePapers.ts",
     "./apply/vehicleSheet": "./src/apply/vehicleSheet.ts",
     "./apply/vehicleSheetFile": "./src/apply/vehicleSheetFile.ts",
     "./address/nigeriaTowns": "./src/address/nigeriaTowns.ts",
