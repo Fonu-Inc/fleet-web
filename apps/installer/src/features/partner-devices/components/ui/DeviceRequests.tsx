@@ -22,7 +22,7 @@ import { ToneBadge } from "@/shared/components/ui/ToneBadge";
 const STATUS: Record<string, string> = {
   under_review: "Waiting for you",
   awaiting_payment: "Awaiting payment",
-  ready_for_installation: "Paid",
+  ready_for_installation: "Ready to book",
   installation_in_progress: "Installation",
   completed: "Completed",
   cancelled: "Cancelled",
