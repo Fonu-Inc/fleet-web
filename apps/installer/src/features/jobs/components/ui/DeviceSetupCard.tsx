@@ -41,8 +41,10 @@ const STATE_ICON = {
  * (POST /auth/installer/jobs/:id/devices/verification and its monitor). Set Up and Retry start
  * verification for every device on the job: the endpoint is per job, not per device.
  *
- * ponytail: the design's per-device "fitted" tick, IMEI link, pre-checks, step list, Troubleshooting
- * commands, Send It Myself and setup log have no installer API yet; add them when it does.
+ * A failed unit lists its model's saved commands for troubleshooting.
+ *
+ * ponytail: the design's per-device "fitted" tick, IMEI link, pre-checks, Send It Myself and setup
+ * log have no installer API yet; add them when it does.
  */
 export function DeviceSetupCard({ job }: { job: InstallerJobDetail }) {
   const verification = useJobVerification(job);
@@ -53,6 +55,9 @@ export function DeviceSetupCard({ job }: { job: InstallerJobDetail }) {
   const count = (state: string) => units.filter(u => stateOf(u) === state).length;
   const canSetUp = units.some(u => u.device && stateOf(u) === "Not Started");
   const canRetry = units.some(u => u.device && stateOf(u) === "Problem");
+  const guideOf = (u: Unit) => (u.device
+    ? job.deviceGuides?.find(g => `${g.manufacturer}|${g.model}`.toLowerCase() === `${u.device?.manufacturer}|${u.device?.model}`.toLowerCase())
+    : undefined);
 
   const setUp = () => start.mutate(
     { jobId: job.id },
@@ -130,6 +135,7 @@ export function DeviceSetupCard({ job }: { job: InstallerJobDetail }) {
             const state = stateOf(u);
             const plate = u.vehicle?.registrationNumber ?? `Unit ${u.index + 1}`;
             const confirmed = state === "Confirmed";
+            const commands = guideOf(u)?.commands ?? [];
             return (
               <div
                 key={u.index}
@@ -179,6 +185,22 @@ export function DeviceSetupCard({ job }: { job: InstallerJobDetail }) {
                       <span className="text-muted-foreground">Next: </span>
                       {confirmed ? "Hand over the vehicle." : "Check ignition is on and the SIM has data, then retry."}
                     </p>
+                    {!confirmed && commands.length > 0 && (
+                      <div className="space-y-1">
+                        <p className="text-xs font-semibold">Troubleshooting commands</p>
+                        <ul className="space-y-1 text-xs">
+                          {commands.map(c => (
+                            <li
+                              key={c.name}
+                              className="flex flex-wrap items-center gap-2"
+                            >
+                              <code className="rounded bg-muted px-1.5 py-0.5">{c.command}</code>
+                              <span>{c.name}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                     {!confirmed && (
                       <div className="flex flex-wrap gap-1.5 text-xs">
                         <ToneBadge variant="secondary">You can fix this on site</ToneBadge>

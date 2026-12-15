@@ -418,6 +418,20 @@ export type InstallerChecklistItem = {
 /** null = verification never started. */
 export type InstallerDeviceVerificationStatus = 'waiting' | 'verified' | 'failed'
 
+export type InstallerDeviceGuide = {
+  manufacturer: string
+  model: string
+  source: 'partner' | 'catalog'
+  brand: string | null
+  deviceType: string | null
+  features: string[]
+  photoUrls: string[]
+  wiringNotes: string | null
+  installGuide: string | null
+  commands: { name: string, command: string, description: string | null }[]
+  setupSequence: string[]
+}
+
 export type InstallerJobDetail = {
   id: string
   jobNumber: string
@@ -489,6 +503,8 @@ export type InstallerJobDetail = {
     evidenceCount: number
     notes: string | null
   }
+  /** How to fit and set up each model on the job: the routed partner's record, else the platform catalogue. */
+  deviceGuides?: InstallerDeviceGuide[]
   /** Drive every button from these — never infer them from `status`. */
   actions: {
     canAccept: boolean
@@ -578,6 +594,8 @@ export type SystemInstaller = {
   averageRating: number | null
   ratingCount: number
   reportCount: number
+  /** Short-lived link to the profile photo; null when none was uploaded. */
+  photoUrl?: string | null
 }
 
 export type SystemInstallerReportReason =

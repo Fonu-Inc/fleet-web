@@ -198,6 +198,33 @@ export default function JobDetailPage() {
         ]
       : []))).values(),
   ];
+  const guides = job.deviceGuides ?? [];
+  const sameModel = (a: {
+    manufacturer: string; model: string;
+  }, b: {
+    manufacturer: string; model: string;
+  }) =>
+    `${a.manufacturer}|${a.model}`.toLowerCase() === `${b.manufacturer}|${b.model}`.toLowerCase();
+  const guideCards = [
+    ...models.map(d => ({
+      manufacturer: d.manufacturer,
+      model: d.model,
+      deviceType: d.deviceType,
+      guide: guides.find(g => sameModel(
+        g,
+        d,
+      )),
+    })),
+    ...guides.filter(g => !models.some(d => sameModel(
+      g,
+      d,
+    ))).map(g => ({
+      manufacturer: g.manufacturer,
+      model: g.model,
+      deviceType: g.deviceType,
+      guide: g,
+    })),
+  ];
 
   return (
     <>
@@ -336,12 +363,13 @@ export default function JobDetailPage() {
               </CardContent>
             </Card>
             {(inProgress || job.status === "issue_reported") && <DeviceSetupCard job={job} />}
-            {models.map(d => (
+            {guideCards.map(d => (
               <DeviceGuideCard
                 key={`${d.manufacturer} ${d.model}`}
                 manufacturer={d.manufacturer}
                 model={d.model}
                 deviceType={d.deviceType}
+                guide={d.guide}
               />
             ))}
           </div>

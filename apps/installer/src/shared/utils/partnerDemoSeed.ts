@@ -84,6 +84,8 @@ export type InstallerStatus = "Active" | "Invited" | "Suspended" | "Removed";
 export type Installer = {
   id: string;
   name: string;
+  /** Short-lived link to the installer's profile photo. */
+  photoUrl?: string;
   email: string;
   phone: string;
   states: string[];
@@ -118,6 +120,7 @@ export type Installation = {
   tenantType: "Enterprise" | "Owner-Operator" | "Not recorded";
   createdAt: string;
   customer: string;
+  customerEmail?: string;
   status: JobStatus;
   installerId?: string;
   installerName?: string;

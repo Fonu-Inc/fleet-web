@@ -258,6 +258,7 @@ function toInstaller(i: PartnerInstaller): Installer {
   return {
     id: i.id,
     name: i.fullName,
+    photoUrl: i.photoUrl ?? undefined,
     email: i.email,
     phone: i.phoneNumber,
     states: i.state ? [i.state] : [],
@@ -300,6 +301,7 @@ export function toInstallation(j: SystemInstallationJob, modelIds: Map<string, s
     tenantType: tenantTypeLabel(j.tenantType),
     createdAt: j.createdAt,
     customer: j.customer,
+    customerEmail: j.customerEmail ?? undefined,
     status: JOB_STATUS[j.status],
     installerId: j.installer?.id,
     installerName: j.installer?.fullName,

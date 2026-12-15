@@ -61,59 +61,106 @@ const ASSIGNABLE = new Set<Installation["status"]>([
   "Overdue",
 ]);
 
-/** Lets the partner put one of its own active, verified installers on the job instead of the automatic pick. */
-function AssignInstaller({
-  job, current,
+/** The installer row: who is on the job, with a small Change that picks another active, verified installer inline. */
+function InstallerRow({
+  job, name,
 }: {
   job: Installation;
-  current?: string;
+  name: string;
 }) {
   const installers = usePartnerStore(s => s.installers).filter(i => i.status === "Active" && i.kycCompleted);
   const assign = useAssignPartnerInstallation();
+  const current = job.installerId ?? "";
+  const [
+    editing,
+    setEditing,
+  ] = useState(false);
   const [
     picked,
     setPicked,
-  ] = useState(current ?? "");
-  if (!ASSIGNABLE.has(job.status))
-    return null;
-  return (
-    <div className="flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center">
-      <span className="text-sm font-medium sm:w-28">Installer</span>
-      <Select
-        value={picked}
-        onValueChange={setPicked}
-      >
-        <SelectTrigger className="h-9 sm:flex-1">
-          <SelectValue placeholder={installers.length ? "Pick a verified installer" : "No verified installer yet"} />
-        </SelectTrigger>
-        <SelectContent>
-          {installers.map(i => (
-            <SelectItem
-              key={i.id}
-              value={i.id}
+  ] = useState(current);
+  const canChange = ASSIGNABLE.has(job.status);
+
+  if (!editing) {
+    return (
+      <div className="min-w-0">
+        <dt className="text-xs text-muted-foreground">Installer</dt>
+        <dd className="mt-1 flex flex-wrap items-center gap-2 text-sm font-medium">
+          <span className="break-words">{name}</span>
+          {canChange && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={() => {
+                setPicked(current);
+                setEditing(true);
+              }}
             >
-              {i.name}
-              {i.states.length ? ` · ${i.states.join(", ")}` : ""}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Button
-        size="sm"
-        className="h-9"
-        disabled={!picked || picked === current || assign.isPending}
-        onClick={() => assign.mutate(
-          {
-            id: job.id, installerId: picked,
-          },
-          {
-            onSuccess: res => toast.success(`${res.jobNumber} assigned to ${res.installer.fullName}`),
-            onError: error => toast.error(error.message),
-          },
-        )}
-      >
-        {current ? "Reassign" : "Assign"}
-      </Button>
+              {current ? "Change" : "Assign"}
+            </Button>
+          )}
+        </dd>
+      </div>
+    );
+  }
+
+  const save = () => assign.mutate(
+    {
+      id: job.id, installerId: picked,
+    },
+    {
+      onSuccess: (res) => {
+        toast.success(`${res.jobNumber} assigned to ${res.installer.fullName}`);
+        setEditing(false);
+      },
+      onError: error => toast.error(error.message),
+    },
+  );
+
+  return (
+    <div className="min-w-0 sm:col-span-2">
+      <dt className="text-xs text-muted-foreground">Installer</dt>
+      <dd className="mt-1 flex flex-wrap items-center gap-2">
+        <Select
+          value={picked}
+          onValueChange={setPicked}
+        >
+          <SelectTrigger className="h-8 w-full sm:w-72">
+            <SelectValue placeholder={installers.length ? "Pick a verified installer" : "No verified installer yet"} />
+          </SelectTrigger>
+          <SelectContent>
+            {installers.map(i => (
+              <SelectItem
+                key={i.id}
+                value={i.id}
+              >
+                {i.name}
+                {i.states.length ? ` · ${i.states.join(", ")}` : ""}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-8"
+          disabled={!picked || picked === current || assign.isPending}
+          loading={assign.isPending}
+          onClick={save}
+        >
+          Save
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-8"
+          disabled={assign.isPending}
+          onClick={() => setEditing(false)}
+        >
+          Cancel
+        </Button>
+      </dd>
     </div>
   );
 }
@@ -167,11 +214,6 @@ export function InstallationDetailsDialog({
         <div className="flex flex-wrap gap-2">
           <StatusBadge value={waitStatus ?? JOB_STATUS_LABEL[job.status]} />
         </div>
-        <AssignInstaller
-          key={job.id}
-          job={job}
-          current={job.installerId ?? undefined}
-        />
         {help && (
           <div
             role="alert"
@@ -187,8 +229,15 @@ export function InstallationDetailsDialog({
         <Section title="Customer & Fleet">
           <dl className="grid gap-3 sm:grid-cols-2">
             <Item
-              label="Customer / Organisation"
-              value={job.customer}
+              label="Customer"
+              value={(
+                <>
+                  {job.customer || detail?.customer.customerName}
+                  {(job.customerEmail ?? detail?.customer.email) && (
+                    <span className="block text-xs font-normal text-muted-foreground">{job.customerEmail ?? detail?.customer.email}</span>
+                  )}
+                </>
+              )}
             />
             <Item
               label="Tenant Type"
@@ -225,9 +274,13 @@ export function InstallationDetailsDialog({
         </Section>
         <Section title="Assigned Installer">
           <dl className="grid gap-3 sm:grid-cols-2">
-            <Item
-              label="Installer"
-              value={detail?.installer?.fullName ?? job.installerName ?? "Awaiting assignment"}
+            <InstallerRow
+              key={`${job.id}-${job.installerId ?? ""}`}
+              job={job}
+              name={[
+                detail?.installer?.fullName ?? job.installerName ?? "Awaiting assignment",
+                installer?.states.join(", "),
+              ].filter(Boolean).join(" · ")}
             />
             <Item
               label="Phone"
