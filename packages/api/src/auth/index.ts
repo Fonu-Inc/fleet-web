@@ -1061,7 +1061,7 @@ export function useInstallerJobs(params?: InstallerJobsQuery) {
 export function useInstallerJob(jobId: string | undefined) {
   return useQuery({
     queryKey: AUTH_QUERY_KEY.installerJob(jobId ?? ''),
-    queryFn: () => getInstallerJob({ jobId: jobId! }),
+    queryFn: async () => withQueuedTicks(await getInstallerJob({ jobId: jobId! }), jobId!),
     enabled: !!jobId,
     // Poll while a device command waits for its reply or a device check runs.
     refetchInterval: (query) => {
@@ -1165,9 +1165,21 @@ function withTick(res: InstallerJobResponse, itemKey: string, checked: boolean):
 }
 
 /** Optimistic: the box flips at once and the server's answer replaces it. Ticks run in order. */
+const CHECKLIST_MUTATION_KEY = ['installerChecklist']
+
+/** Ticks still on their way to the server, re-applied so a server copy taken before them can't untick them on screen. */
+function withQueuedTicks(res: InstallerJobResponse, jobId: string, except?: SetInstallerChecklistItemPayload): InstallerJobResponse {
+  return queryClient.getMutationCache()
+    .findAll({ mutationKey: CHECKLIST_MUTATION_KEY, status: 'pending' })
+    .map(m => m.state.variables as SetInstallerChecklistItemPayload | undefined)
+    .filter((v): v is SetInstallerChecklistItemPayload => !!v && v.jobId === jobId && v !== except)
+    .reduce((job, v) => withTick(job, v.itemKey, v.data.checked), res)
+}
+
 export function useSetInstallerChecklistItem() {
   return useMutation({
     mutationFn: setInstallerChecklistItem,
+    mutationKey: CHECKLIST_MUTATION_KEY,
     scope: { id: 'installerChecklist' },
     onMutate: async ({ jobId, itemKey, data }) => {
       const key = AUTH_QUERY_KEY.installerJob(jobId)
@@ -1177,7 +1189,9 @@ export function useSetInstallerChecklistItem() {
         queryClient.setQueryData(key, withTick(previous, itemKey, data.checked))
       return { previous }
     },
-    onSuccess: jobEditHandlers<SetInstallerChecklistItemPayload>().onSuccess,
+    onSuccess: (res: InstallerJobResponse, vars: SetInstallerChecklistItemPayload) => {
+      queryClient.setQueryData(AUTH_QUERY_KEY.installerJob(vars.jobId), withQueuedTicks(res, vars.jobId, vars))
+    },
     onError: (error, vars, context) => {
       if (context?.previous)
         queryClient.setQueryData(AUTH_QUERY_KEY.installerJob(vars.jobId), context.previous)
