@@ -9,11 +9,13 @@ import type { RequiredDocument } from "@truckmoov/app-core/apply/applyTypes";
 
 import type { IdCheckRun } from "@/features/apply/components/ui/IdCheckDialog";
 import {
+  getOnboardingLivenessQueryOptions,
   useDeleteOnboardingApplicationDocument,
   useUpdateOnboardingApplication,
   useUploadOnboardingApplicationDocument,
 } from "@truckmoov/api/auth";
 import { documentFormatHint } from "@truckmoov/app-core/apply/applyTypes";
+import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowLeft,
@@ -41,6 +43,7 @@ import {
 } from "@/components/shadcn/select";
 import { ApplicationSaveButton } from "@/features/apply/components/ui/ApplicationSaveButton";
 import { IdCheckDialog } from "@/features/apply/components/ui/IdCheckDialog";
+import { LivenessCheck } from "@/features/apply/components/ui/LivenessCheck";
 import {
   applicationToDetails,
   checkFile,
@@ -188,6 +191,13 @@ export function DocumentsStep({
   const uploadedCount = slots.filter(counts).length;
   const total = slots.length;
   const allPresent = total > 0 && uploadedCount === total;
+  const idCard = application.documents.find(item => item.documentType === "identification_card");
+  const needsLiveness = application.applicantType === "owner_operator" && Boolean(idCard) && idCard?.status !== "rejected";
+  const liveness = useQuery({
+    ...getOnboardingLivenessQueryOptions(application.id),
+    enabled: needsLiveness,
+  });
+  const livenessDone = !needsLiveness || liveness.data?.data.status === "passed";
 
   function setRow<T>(setter: (update: (previous: Record<string, T>) => Record<string, T>) => void, key: string, value?: T) {
     setter((previous) => {
@@ -376,6 +386,7 @@ export function DocumentsStep({
           );
         })}
 
+        {needsLiveness && <LivenessCheck application={application} />}
       </div>
 
       <IdCheckDialog
@@ -409,7 +420,7 @@ export function DocumentsStep({
         <Button
           size="lg"
           className="min-w-48"
-          disabled={!allPresent}
+          disabled={!allPresent || !livenessDone}
           onClick={onNext}
         >
           {nextLabel ?? "Next"}

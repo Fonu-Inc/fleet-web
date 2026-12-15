@@ -380,6 +380,8 @@ import {
   signOnboardingIndemnity,
   updateOnboardingVehicle,
   deleteOnboardingApplicationDocument,
+  getOnboardingLiveness,
+  startOnboardingLiveness,
   exportBundleAdoption,
   exportBundleCatalog,
   getBundleAdoption,
@@ -694,6 +696,7 @@ export const AUTH_QUERY_KEY = {
 
   onboardingApplication: (id: string) => ['onboardingApplication', id],
   onboardingApplicationStatus: (id: string) => ['onboardingApplicationStatus', id],
+  onboardingLiveness: (id: string) => ['onboardingLiveness', id],
   onboardingOrder: (id: string) => ['onboardingOrder', id],
   onboardingM2mPlans: ['onboardingM2mPlans'],
   onboardingEmailAvailability: (email: string, applicationId?: string) => ['onboardingEmailAvailability', email, applicationId],
@@ -3392,6 +3395,16 @@ export function useUploadOnboardingApplicationDocument() {
   })
 }
 export const useDeleteOnboardingApplicationDocument = applicationMutation(deleteOnboardingApplicationDocument)
+
+export function getOnboardingLivenessQueryOptions(id: string) {
+  return queryOptions({
+    queryKey: AUTH_QUERY_KEY.onboardingLiveness(id),
+    queryFn: () => getOnboardingLiveness(id),
+  })
+}
+export function useStartOnboardingLiveness() {
+  return useMutation({ mutationFn: startOnboardingLiveness })
+}
 export const useVerifyOnboardingApplicationEmail = applicationMutation(verifyOnboardingApplicationEmail)
 export const useVerifyOnboardingApplicationPhone = applicationMutation(verifyOnboardingApplicationPhone)
 // A licence the checks refused stays on the vehicle, so a failure reloads the application too.
@@ -4052,3 +4065,4 @@ export function useSubmitInstallationFeedback() {
 
 export { acceptTenantPriceChange, getTenantAutoRenew, getTenantPriceChanges, setTenantAutoRenew } from './requests'
 export type { TenantAutoRenew, TenantPriceChange } from './types'
+export type { OnboardingLivenessLaunch, OnboardingLivenessProvider, OnboardingLivenessSession, OnboardingLivenessStatus } from './types'

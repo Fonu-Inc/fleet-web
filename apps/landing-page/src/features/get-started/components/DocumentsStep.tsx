@@ -9,17 +9,20 @@ import type { ServerErrorResponse } from "@truckmoov/api/lib/types";
 import type { RequiredDocument } from "@truckmoov/app-core/apply/applyTypes";
 import type { DraftFile } from "@/features/get-started/utils/draftFiles";
 import {
+  getOnboardingLivenessQueryOptions,
   useDeleteOnboardingApplicationDocument,
   useUpdateOnboardingApplication,
   useUploadOnboardingApplicationDocument,
 } from "@truckmoov/api/auth";
 import { documentFormatHint } from "@truckmoov/app-core/apply/applyTypes";
+import { useQuery } from "@tanstack/react-query";
 import {
   useEffect,
   useEffectEvent,
   useState,
 } from "react";
 import { DialogFooter } from "@/features/get-started/components/DialogFooter";
+import { LivenessCheck } from "@/features/get-started/components/LivenessCheck";
 import {
   Pill,
   ProgressBar,
@@ -209,6 +212,13 @@ export function DocumentsStep({
   const uploadedCount = slots.filter(slot => filed(slot)).length;
   const total = slots.length;
   const allPresent = total > 0 && uploadedCount === total;
+  const idCard = application.documents.find(item => item.documentType === "identification_card");
+  const needsLiveness = application.applicantType === "owner_operator" && Boolean(idCard) && idCard?.status !== "rejected";
+  const liveness = useQuery({
+    ...getOnboardingLivenessQueryOptions(application.id),
+    enabled: needsLiveness,
+  });
+  const livenessDone = !needsLiveness || liveness.data?.data.status === "passed";
 
   function setRow<T>(setter: (update: (previous: Record<string, T>) => Record<string, T>) => void, key: string, value?: T) {
     setter((previous) => {
@@ -347,7 +357,7 @@ export function DocumentsStep({
         <DialogFooter
           onBack={onBack}
           continueLabel="Next"
-          continueDisabled={!allPresent}
+          continueDisabled={!allPresent || !livenessDone}
           onContinue={onNext}
         />
       )}
@@ -443,6 +453,7 @@ export function DocumentsStep({
           );
         })}
 
+        {needsLiveness && <LivenessCheck application={application} />}
       </div>
 
       <p className="mt-[25px] rounded-[15px] bg-surface p-4 text-xs leading-[17px] text-muted-foreground">

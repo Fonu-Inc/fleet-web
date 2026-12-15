@@ -4735,6 +4735,26 @@ export type CreateOnboardingApplicationResponse = ServerResponse<OnboardingAppli
 
 export type OnboardingApplicationResponse = ServerResponse<OnboardingApplication>
 
+export type OnboardingLivenessProvider = 'dojah' | 'qoreid'
+export type OnboardingLivenessLaunch =
+  | { provider: 'dojah', appId: string, publicKey: string, widgetId: string, referenceId: string, idType: string | null, idNumber: string | null }
+  | { provider: 'qoreid', token: string, customerReference: string, productCode: string, expiresAt: string | null, idType: string | null, idNumber: string | null }
+/** `launch` is null once nothing is left to do (passed, or KYC switched off). */
+export type OnboardingLivenessSession = {
+  sessionId: string | null
+  status: 'pending' | 'passed'
+  provider: OnboardingLivenessProvider | null
+  launch: OnboardingLivenessLaunch | null
+}
+export type OnboardingLivenessStatus = {
+  status: 'none' | 'pending' | 'passed' | 'failed' | 'abandoned'
+  provider: OnboardingLivenessProvider | null
+  reason: string | null
+  livenessScore: number | null
+  matchScore: number | null
+  updatedAt: string | null
+}
+
 /** PATCH replaces the org and contact details, so the whole set is sent. */
 export type UpdateOnboardingApplicationPayload = {
   id: string

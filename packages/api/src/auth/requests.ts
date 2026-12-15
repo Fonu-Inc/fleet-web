@@ -4,6 +4,8 @@ import { onboardingInstance } from '../lib/onboarding-instance'
 import type { ServerResponse } from '../lib/types'
 
 import type {
+  OnboardingLivenessSession,
+  OnboardingLivenessStatus,
   ActivityLogQuery,
   ActivityLogResponse,
   ActivityLogVerifyResponse,
@@ -2603,6 +2605,17 @@ export async function uploadOnboardingApplicationDocument({
         : undefined,
     },
   )
+  return data
+}
+
+/** Called on every start: the server picks the provider that leads at that moment. */
+export async function startOnboardingLiveness(id: string) {
+  const { data } = await onboardingInstance.post<ServerResponse<OnboardingLivenessSession>>(`${ONBOARDING}/${id}/liveness/session`)
+  return data
+}
+
+export async function getOnboardingLiveness(id: string) {
+  const { data } = await onboardingInstance.get<ServerResponse<OnboardingLivenessStatus>>(`${ONBOARDING}/${id}/liveness`)
   return data
 }
 
