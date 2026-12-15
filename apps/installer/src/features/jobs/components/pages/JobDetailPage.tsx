@@ -332,10 +332,9 @@ export default function JobDetailPage() {
                 label="Company Name"
                 value={job.customer.customerName}
               />
-              {/* ponytail: the job detail API has no site contact name or installation notes yet. */}
               <InfoTile
                 label="Site Contact Name"
-                value={null}
+                value={job.customer.contactName}
               />
               <InfoTile
                 label="Site Contact Phone No."
@@ -352,6 +351,10 @@ export default function JobDetailPage() {
               <InfoTile
                 label="Installation Date and Time"
                 value={`${job.customer.scheduledDate}, ${time}`}
+              />
+              <InfoTile
+                label="Installation Notes"
+                value={job.customer.notes}
               />
             </SectionCard>
             <Card>

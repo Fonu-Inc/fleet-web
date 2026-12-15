@@ -439,9 +439,11 @@ export type InstallerJobDetail = {
   customer: {
     customerName: string
     customerType: 'Enterprise' | 'Owner operator' | null
+    contactName: string | null
     phone: string
     email: string | null
     address: string
+    notes: string | null
     scheduledDate: string
     scheduledAt: string
     scheduledUntil: string

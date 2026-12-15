@@ -66,6 +66,10 @@ function BookBatch({
     contactEmail,
     setContactEmail,
   ] = useState(accountEmail);
+  const [
+    notes,
+    setNotes,
+  ] = useState("");
   const slots = useQuery({
     queryKey: [
       "stock-installation-slots",
@@ -83,7 +87,7 @@ function BookBatch({
     mutationFn: () => bookStockInstallation(
       requestId,
       {
-        offerId: batch.offerId, date, timeSlot: slot!, vehicleIds, contactName, contactPhone, contactEmail: contactEmail.trim() || undefined,
+        offerId: batch.offerId, date, timeSlot: slot!, vehicleIds, contactName, contactPhone, contactEmail: contactEmail.trim() || undefined, notes: notes.trim() || undefined,
       },
     ),
     onSuccess: () => Promise.all([
@@ -290,12 +294,13 @@ function BookBatch({
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={`${id}-notes`}>Installation Notes (Optional)</Label>
-        {/* ponytail: bookStockInstallation has no notes field. */}
         <Textarea
           id={`${id}-notes`}
           rows={3}
           placeholder="Add any important information the installer should know."
-          disabled
+          value={notes}
+          onChange={event => setNotes(event.target.value)}
+          maxLength={1000}
         />
       </div>
       {booking.isError && (
