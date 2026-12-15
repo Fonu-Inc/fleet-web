@@ -14,6 +14,7 @@ import {
   ArrowLeft,
   CaretRight,
   DownloadSimple,
+  Eye,
   FileXls,
   Info,
   Trash,

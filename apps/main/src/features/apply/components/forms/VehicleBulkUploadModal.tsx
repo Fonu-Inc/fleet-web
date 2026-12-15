@@ -25,6 +25,7 @@ import {
   ArrowLeft,
   ChevronRight,
   Download,
+  Eye,
   FileSpreadsheet,
   Info,
   Trash2,

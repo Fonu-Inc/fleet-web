@@ -3,7 +3,7 @@ import type {
   OnboardingVehicleCheck,
   OnboardingVehicleDocumentType,
   OnboardingVehiclePapers,
-} from "@truckmoov/api/auth/types";
+} from "@truckmoov/api/auth";
 
 export type VehiclePaper = {
   type: OnboardingVehicleDocumentType;
