@@ -7,6 +7,8 @@ import {
   CircleAlert,
   CircleCheck,
   Clock,
+  Eye,
+  EyeOff,
   GripVertical,
   Hand,
   Plus,
@@ -87,6 +89,10 @@ export function DeviceModelDialog({
     step,
     setStep,
   ] = useState(0);
+  const [
+    showPassword,
+    setShowPassword,
+  ] = useState(false);
   const [
     showProblems,
     setShowProblems,
@@ -615,17 +621,35 @@ export function DeviceModelDialog({
                 <h3 className="font-semibold">Security</h3>
                 <div className="space-y-1.5 sm:w-1/2">
                   <Label htmlFor="m-pass">SMS Password (if required)</Label>
-                  <Input
-                    id="m-pass"
-                    type="password"
-                    autoComplete="new-password"
-                    placeholder={(model?.pendingRevision ?? model)?.smsPasswordSet ? "Saved. Leave blank to keep it" : undefined}
-                    value={draft.smsPassword}
-                    onChange={e => set(
-                      "smsPassword",
-                      e.target.value,
-                    )}
-                  />
+                  {/* A real password input makes the browser treat Model Name as a login username. */}
+                  <div className="relative">
+                    <Input
+                      id="m-pass"
+                      type="text"
+                      autoComplete="off"
+                      spellCheck={false}
+                      data-1p-ignore
+                      data-lpignore="true"
+                      className={cn(
+                        "pr-10",
+                        !showPassword && "[-webkit-text-security:disc]",
+                      )}
+                      placeholder={(model?.pendingRevision ?? model)?.smsPasswordSet ? "Saved. Leave blank to keep it" : undefined}
+                      value={draft.smsPassword}
+                      onChange={e => set(
+                        "smsPassword",
+                        e.target.value,
+                      )}
+                    />
+                    <button
+                      type="button"
+                      aria-label={showPassword ? "Hide SMS password" : "Show SMS password"}
+                      className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground"
+                      onClick={() => setShowPassword(shown => !shown)}
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
                 </div>
               </section>
             </div>
