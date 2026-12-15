@@ -601,7 +601,7 @@ export function RequestDevicesModal({
           <DialogDescription>
             {initial
               ? "Update the details of this device request."
-              : "Request tracking devices to be supplied by Fleet Pro."}
+              : "Request tracking devices to be supplied by FleetPro."}
           </DialogDescription>
         </DialogHeader>
 

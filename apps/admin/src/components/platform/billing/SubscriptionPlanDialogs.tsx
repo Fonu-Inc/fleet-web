@@ -143,6 +143,16 @@ const schema = z.object({
     "Validity must be at least 1 day.",
   ),
   monthly: z.boolean(),
+  price: z.coerce.number({ invalid_type_error: "Enter the price." }).int("Enter whole naira.").min(
+    1,
+    "The price must be at least ₦1.",
+  ),
+  addMonthlyPrice: z.string().trim().regex(
+    /^\d*$/,
+    "Enter whole naira.",
+  ),
+  reason: z.string().trim(),
+  originalPrice: z.number(),
   status: z.enum([
     "active",
     "inactive",
@@ -151,6 +161,11 @@ const schema = z.object({
   v => !v.monthly || v.validityDays <= MONTHLY_VALIDITY_MAX,
   {
     path: ["validityDays"], message: `Monthly validity can be at most ${MONTHLY_VALIDITY_MAX} days.`,
+  },
+).refine(
+  v => (v.price === v.originalPrice && !Number(v.addMonthlyPrice)) || v.reason.length > 0,
+  {
+    path: ["reason"], message: "Give a reason for the price change.",
   },
 );
 type Values = z.infer<typeof schema>;
@@ -165,6 +180,7 @@ function EditForm({
   const activate = useActivateBillingPlan();
   const deactivate = useDeactivateBillingPlan();
   const monthly = product.cycle === "monthly";
+  const canAddMonthly = !monthly && plan.perDeviceMonthlyNgn == null;
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -173,6 +189,10 @@ function EditForm({
       included: plan.components.join("\n"),
       validityDays: product.validityDays,
       monthly,
+      price: product.priceNgn,
+      addMonthlyPrice: "",
+      reason: "",
+      originalPrice: product.priceNgn,
       status: plan.isActive ? "active" : "inactive",
     },
   });
@@ -187,6 +207,9 @@ function EditForm({
           description: v.description,
           components: v.included.split("\n").map(line => line.trim()).filter(Boolean),
           ...(monthly ? { monthlyValidityDays: v.validityDays } : { validityDays: v.validityDays }),
+          ...(v.price === product.priceNgn ? {} : monthly ? { perDeviceMonthlyNgn: v.price } : { perDeviceYear1Ngn: v.price }),
+          ...(Number(v.addMonthlyPrice) > 0 ? { perDeviceMonthlyNgn: Number(v.addMonthlyPrice) } : {}),
+          ...(v.reason ? { reason: v.reason } : {}),
         },
       });
       if ((v.status === "active") !== plan.isActive)
@@ -256,18 +279,21 @@ function EditForm({
             )}
           />
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl border border-border/60 p-4">
-              <p className={`font-medium ${BOX_LABEL}`}>Price (NGN)</p>
-              <div className="mt-2">
-                <Input
-                  aria-label="Price (NGN)"
-                  readOnly
-                  disabled
-                  value={productPrice(product)}
-                  className="rounded-xl"
-                />
-              </div>
-            </div>
+            <FormField
+              control={form.control}
+              name="price"
+              render={({ field }) => boxed(
+                monthly ? "Monthly price (NGN)" : "Annual price (NGN)",
+                <FormControl>
+                  <Input
+                    {...field}
+                    type="number"
+                    min={1}
+                    className="rounded-xl"
+                  />
+                </FormControl>,
+              )}
+            />
             <FormField
               control={form.control}
               name="validityDays"
@@ -306,6 +332,40 @@ function EditForm({
               )}
             />
           </div>
+          {canAddMonthly && (
+            <FormField
+              control={form.control}
+              name="addMonthlyPrice"
+              render={({ field }) => boxed(
+                "Monthly price (NGN)",
+                <>
+                  <FormControl>
+                    <Input
+                      {...field}
+                      inputMode="numeric"
+                      placeholder="Not sold monthly"
+                      className="rounded-xl"
+                    />
+                  </FormControl>
+                  <p className="mt-1.5 text-xs text-muted-foreground">Set a price to also sell this plan monthly.</p>
+                </>,
+              )}
+            />
+          )}
+          <FormField
+            control={form.control}
+            name="reason"
+            render={({ field }) => boxed(
+              "Reason for price change",
+              <FormControl>
+                <Input
+                  {...field}
+                  placeholder="Needed when a price changes"
+                  className="rounded-xl"
+                />
+              </FormControl>,
+            )}
+          />
         </div>
         <DialogFooter className="pt-2">
           <Button

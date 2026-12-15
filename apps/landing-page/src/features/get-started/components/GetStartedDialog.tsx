@@ -611,7 +611,7 @@ export function GetStartedDialog({
     }
     if (err.statusCode === 409 && /email/i.test(err.message)) {
       setEmailConflict(count => count + 1);
-      // "taken" makes the next Continue open the "You already have a Fleet Pro account" dialog.
+      // "taken" makes the next Continue open the "You already have a FleetPro account" dialog.
       form.setError(
         "businessEmail",
         {

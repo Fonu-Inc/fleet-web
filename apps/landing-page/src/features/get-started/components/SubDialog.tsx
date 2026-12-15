@@ -23,6 +23,7 @@ export function SubDialog({
   children,
   footer,
   className,
+  closeButtonClassName,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -31,6 +32,7 @@ export function SubDialog({
   children?: ReactNode;
   footer?: ReactNode;
   className?: string;
+  closeButtonClassName?: string;
 }) {
   return (
     <Dialog
@@ -53,7 +55,11 @@ export function SubDialog({
           >
             {description ?? title}
           </DialogDescription>
-          <DialogClose className="absolute top-6 right-7 cursor-pointer rounded-sm text-foreground transition-opacity hover:opacity-70 max-sm:right-4">
+          <DialogClose className={cn(
+            "absolute top-6 right-7 cursor-pointer rounded-sm text-foreground transition-opacity hover:opacity-70 max-sm:right-4",
+            closeButtonClassName,
+          )}
+          >
             <X className="size-5" />
             <span className="sr-only">Close</span>
           </DialogClose>

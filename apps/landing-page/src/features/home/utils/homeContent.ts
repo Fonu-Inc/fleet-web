@@ -49,7 +49,7 @@ export type IndustryCard = HomeCard & {
 
 export const hero = {
   title: "Modern Fleet Management Built for Africa",
-  description: "Fleet Pro Enterprise helps organizations manage fleets, optimize logistics, monitor live operations, automate dispatch, and scale intelligently across regions and stakeholders.",
+  description: "FleetPro Enterprise helps organizations manage fleets, optimize logistics, monitor live operations, automate dispatch, and scale intelligently across regions and stakeholders.",
   image: "/images/hero.jpg",
   highlights: [
     "10+ GPS Device Brands",
@@ -126,7 +126,7 @@ export const operationsIntelligence: {
   title: string;
   items: HomeCard[];
 } = {
-  title: "How Businesses and operations Think using fleet Pro",
+  title: "How Businesses and operations Think using FleetPro",
   items: [
     {
       title: "Predictive routing",
@@ -203,7 +203,7 @@ export const industryUseCases: IndustryCard[] = [
 
 export const integrationsCopy: SectionCopy = {
   eyebrow: "Integrations & ecosystem",
-  title: "How Fleet Pro fits into your operational ecosystem.",
+  title: "How FleetPro fits into your operational ecosystem.",
 };
 
 export const integrations: HomeCard[] = [
@@ -241,7 +241,7 @@ export const integrations: HomeCard[] = [
 
 export const faqCopy: SectionCopy = {
   eyebrow: "Frequently Asked questions",
-  title: "everything you need to know about Fleet pro",
+  title: "everything you need to know about FleetPro",
 };
 
 export const faqMoreLink = {
@@ -252,15 +252,15 @@ export const faqMoreLink = {
 
 export const homeFaqs: FaqItem[] = [
   {
-    question: "What is Fleet pro Enterprise?",
-    answer: "Fleet pro Enterprise is a multi-tenant logistics and fleet operations platform that helps organizations manage vehicles, dispatch operations, live tracking, IoT devices, drivers, subscriptions, and operational workflows from one centralized system.",
+    question: "What is FleetPro Enterprise?",
+    answer: "FleetPro Enterprise is a multi-tenant logistics and fleet operations platform that helps organizations manage vehicles, dispatch operations, live tracking, IoT devices, drivers, subscriptions, and operational workflows from one centralized system.",
   },
   {
-    question: "Who can use Fleet pro Enterprise?",
-    answer: "Fleet Pro Enterprise is built for enterprises running their own fleets and for independent owner operators. Each organization gets its own workspace, with role-based access for operations managers, dispatchers, finance officers, maintenance supervisors, drivers and analysts.",
+    question: "Who can use FleetPro Enterprise?",
+    answer: "FleetPro Enterprise is built for enterprises running their own fleets and for independent owner operators. Each organization gets its own workspace, with role-based access for operations managers, dispatchers, finance officers, maintenance supervisors, drivers and analysts.",
   },
   {
-    question: "How do I get started on Fleet Pro?",
+    question: "How do I get started on FleetPro?",
     answer: "Select \"Apply for Account Creation\", choose your customer type and submit your organization details. Once your application is approved and your subscription is paid, your workspace is activated and you can invite your team, register vehicles and connect devices.",
   },
   {

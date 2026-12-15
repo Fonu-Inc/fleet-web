@@ -154,7 +154,7 @@ export function ApplicationStatusScreen({
             : awaitingProvisioning
               ? "We're allocating your devices and SIMs. Payment opens as soon as that's done. We'll email you."
               : approved
-                ? "You can now make payment for your Fleet Pro package to continue."
+                ? "You can now make payment for your FleetPro package to continue."
                 : rejected
                   ? `${status?.decisionReason ?? "We couldn't approve this application."} You can start a new application with the same email address.`
                   : changesRequested

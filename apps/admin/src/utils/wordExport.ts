@@ -60,7 +60,7 @@ export async function generateWordDocument(
     new Paragraph({
       children: [
         new TextRun({
-          text: "FLEET PRO",
+          text: "FLEETPRO",
           bold: true,
           size: 72,
           color: COLORS.primary,

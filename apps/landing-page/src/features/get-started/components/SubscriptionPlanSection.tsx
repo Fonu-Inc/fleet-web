@@ -59,7 +59,7 @@ export function SubscriptionPlanSection({
     cycle,
   );
 
-  // Monthly shows only once the plan has a monthly price; the server refuses it otherwise.
+  // Monthly is selectable only once the plan has a monthly price; the server refuses it otherwise.
   useEffect(
     () => {
       if (plan && !monthly && cycle === "monthly")
@@ -99,37 +99,41 @@ export function SubscriptionPlanSection({
                     cycle,
                   )}
             </p>
+            {plan && !monthly && (
+              <p className="mt-1 text-xs text-muted-foreground">Monthly billing isn't available yet. You'll be billed annually.</p>
+            )}
           </div>
-          {monthly && (
-            <div
-              role="radiogroup"
-              aria-label="Billing cycle"
-              className="relative grid w-fit shrink-0 grid-cols-2 rounded-full border-[0.5px] border-border bg-surface p-0.5"
-            >
-              <span
-                aria-hidden="true"
+          {/* The design always shows the switch; Monthly waits for a monthly price. */}
+          <div
+            role="radiogroup"
+            aria-label="Billing cycle"
+            className="relative grid w-fit shrink-0 grid-cols-2 rounded-full border-[0.5px] border-border bg-surface p-0.5"
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded-full bg-brand-deep transition-transform duration-300 ease-out motion-reduce:transition-none",
+                cycle === "annual" && "translate-x-full",
+              )}
+            />
+            {BILLING_CYCLES.map(option => (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={cycle === option.value}
+                disabled={option.value === "monthly" && !monthly}
+                title={option.value === "monthly" && !monthly ? "Monthly billing isn't available yet" : undefined}
+                onClick={() => onCycleChange(option.value)}
                 className={cn(
-                  "pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded-full bg-brand-deep transition-transform duration-300 ease-out motion-reduce:transition-none",
-                  cycle === "annual" && "translate-x-full",
+                  "relative z-10 h-7 cursor-pointer rounded-full px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                  cycle === option.value ? "text-field-soft" : "text-muted-foreground hover:text-heading",
                 )}
-              />
-              {BILLING_CYCLES.map(option => (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={cycle === option.value}
-                  onClick={() => onCycleChange(option.value)}
-                  className={cn(
-                    "relative z-10 h-7 cursor-pointer rounded-full px-3 text-xs font-semibold transition-colors",
-                    cycle === option.value ? "text-field-soft" : "text-muted-foreground hover:text-heading",
-                  )}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          )}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="mt-4">
           <h5 className="mb-2 text-sm font-semibold text-heading">What’s included</h5>

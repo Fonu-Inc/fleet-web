@@ -58,7 +58,7 @@ const PUBLIC_PAGES = [
   ["P3 invite without token", "/auth/invite", byText("This invitation link is incomplete", { exact: false })],
   ["P4 verify email without token", "/auth/verify-email", byText("Verification link is invalid", { exact: false })],
   ["P5 complete profile without token", "/auth/complete-profile", byText("This profile link is invalid", { exact: false })],
-  ["P6 apply for an account", "/apply", byText("Apply for a Fleet Pro account", { exact: false })],
+  ["P6 apply for an account", "/apply", byText("Apply for a FleetPro account", { exact: false })],
   [
     "P7 unknown tracking link",
     "/track/k6-not-a-real-token",

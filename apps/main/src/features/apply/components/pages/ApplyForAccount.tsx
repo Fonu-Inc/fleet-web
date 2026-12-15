@@ -548,7 +548,7 @@ export default function ApplyForAccount() {
     }
     if (err.statusCode === 409 && /email/i.test(err.message)) {
       setEmailConflict(count => count + 1);
-      // "taken" makes the next Continue open the "You already have a Fleet Pro account" dialog.
+      // "taken" makes the next Continue open the "You already have a FleetPro account" dialog.
       form.setError(
         "businessEmail",
         {
@@ -870,7 +870,7 @@ export default function ApplyForAccount() {
       </h1>
       {phase === "form" && (
         <p className="mt-2 text-sm text-foreground/80">
-          Complete the steps below to submit your application for a Fleet Pro account.
+          Complete the steps below to submit your application for a FleetPro account.
         </p>
       )}
 
@@ -1120,7 +1120,7 @@ function ApplyShell({
           </div>
 
           <h1 className="mb-4 text-3xl font-bold leading-tight text-sidebar-foreground">
-            {returning ? "Returning MTN customer onboarding" : "Apply for a Fleet Pro account"}
+            {returning ? "Returning MTN customer onboarding" : "Apply for a FleetPro account"}
           </h1>
           <p className="max-w-sm text-sm leading-relaxed text-sidebar-foreground/70">
             {returning

@@ -39,8 +39,7 @@ export function CustomerTypeStep({
   ] = useState(false);
   const featuresQuery = useQuery(getPublicFeaturesQueryOptions());
   const roots = featuresQuery.data?.data;
-  // Enterprise always shows: picking it explains that enterprise onboarding is on EBOD.
-  const types = CUSTOMER_TYPES.filter(type => type.id === "enterprise" || roots?.[type.id] === true);
+  const types = CUSTOMER_TYPES.filter(type => roots?.[type.id] === true);
   const selected = types.find(type => type.id === selection && type.id === "owner_operator");
 
   if (featuresQuery.isLoading)

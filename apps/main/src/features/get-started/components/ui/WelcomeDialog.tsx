@@ -183,10 +183,10 @@ export function WelcomeDialog() {
           </svg>
           <div className="relative z-10 flex flex-col items-center gap-5 text-center">
             <DialogTitle className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              Welcome to Fleet Pro 👋
+              Welcome to FleetPro 👋
             </DialogTitle>
             <DialogDescription className="mx-auto max-w-sm text-sm leading-relaxed text-muted-foreground">
-              Complete the following tasks to get your Fleet Pro dashboard ready.
+              Complete the following tasks to get your FleetPro dashboard ready.
             </DialogDescription>
             <Button
               className="h-11 rounded-full px-10 text-base font-semibold shadow-md"

@@ -28,7 +28,7 @@ export const DEVICE_PROVISIONING_STEPS: ProvisioningStep[] = [
     key: "generate_keys", label: "Generate device security keys & certificates", status: "pending",
   },
   {
-    key: "register_platform", label: "Register device on Fleet Pro telemetry platform", status: "pending",
+    key: "register_platform", label: "Register device on FleetPro telemetry platform", status: "pending",
   },
   {
     key: "push_firmware", label: "Push firmware & APN configuration", status: "pending",

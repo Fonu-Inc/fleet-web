@@ -160,7 +160,7 @@ export const EMPTY_LICENCE_AND_INDEMNITY: LicenceAndIndemnity = {
   indemnityAccepted: false,
 };
 
-/** The only IoT carrier Fleet Pro provisions today. */
+/** The only IoT carrier FleetPro provisions today. */
 export const DEFAULT_SIM_CARRIER = "MTN Nigeria";
 
 /**

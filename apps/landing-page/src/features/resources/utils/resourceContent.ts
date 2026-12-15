@@ -86,7 +86,7 @@ export const DOC_CATEGORIES: ResourceCategory[] = [
     docs: [
       {
         title: "Installing IoT devices",
-        description: "Approved hardware list, wiring diagrams, activation steps, and how to bind a tracker to a vehicle inside the Fleet Pro console.",
+        description: "Approved hardware list, wiring diagrams, activation steps, and how to bind a tracker to a vehicle inside the FleetPro console.",
       },
       {
         title: "SIM provisioning",
@@ -251,7 +251,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
     icon: Rocket,
     items: [
       {
-        question: "How Do I Create A Fleet Pro Account?",
+        question: "How Do I Create A FleetPro Account?",
         answer: "Click “Get Started”, choose your organisation type and fill in your company details. Once your business email and phone number are verified and your documents are approved, your workspace is ready.",
       },
       {
@@ -259,7 +259,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         answer: "Most organisations are set up within one to two business days, depending on how quickly verification documents are submitted and approved.",
       },
       {
-        question: "Can I Try Fleet Pro Before Paying?",
+        question: "Can I Try FleetPro Before Paying?",
         answer: "Yes. Contact our team to book a guided demo or request a trial workspace so you can explore the platform with your own vehicles before committing to a plan.",
       },
     ],
@@ -291,7 +291,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
     icon: WifiHigh,
     items: [
       {
-        question: "Do I Have To Buy IoT Devices From Fleet Pro?",
+        question: "Do I Have To Buy IoT Devices From FleetPro?",
         answer: "No. You can use any tracker on our approved hardware list, or order pre-configured devices and M2M SIMs directly through FleetPro.",
       },
       {
@@ -299,7 +299,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         answer: "The vehicle is marked offline in Live Tracking and an alert is raised. Most devices buffer location data and upload it once they reconnect, so trip history is preserved.",
       },
       {
-        question: "Does Fleet Pro Work Without Internet?",
+        question: "Does FleetPro Work Without Internet?",
         answer: "The driver app keeps working offline and syncs jobs, proof of delivery and location data once a connection is available. The web console needs an internet connection.",
       },
     ],
@@ -313,7 +313,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         answer: "Data is stored in the regional data zone you choose during setup, in line with GDPR and NDPR requirements.",
       },
       {
-        question: "Does Fleet Pro Support SSO?",
+        question: "Does FleetPro Support SSO?",
         answer: "Yes. FleetPro supports SAML and OIDC single sign-on with your identity provider, and you can enforce two-factor authentication for all users.",
       },
       {

@@ -2,7 +2,7 @@
 
 The public marketing site, built to match the Figma file **"Fleet Pro (Landing Page)"**
 (`JakSWfBz5JgHM4NKaGMvfL`, page "Landing page") at 1440px wide, and responsive below that.
-Brand copy follows the design ("FleetPro" / "Fleet Pro Enterprise").
+Brand copy uses "FleetPro" and "FleetPro Enterprise".
 
 It is a **Next.js 16** app (App Router) with `reactCompiler` and `output: "export"` (see
 `next.config.ts`). React 19, Tailwind v4 via PostCSS, zod 4. Every page prerenders at build

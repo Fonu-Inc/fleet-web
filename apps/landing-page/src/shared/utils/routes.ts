@@ -274,7 +274,7 @@ export const resourceLinks: AppLink[] = [
   {
     title: "FAQs",
     href: routes.resources.faqs,
-    description: "Answers to the most common questions about Fleet Pro Enterprise.",
+    description: "Answers to the most common questions about FleetPro Enterprise.",
     icon: Question,
     menuTextWidth: 293,
   },

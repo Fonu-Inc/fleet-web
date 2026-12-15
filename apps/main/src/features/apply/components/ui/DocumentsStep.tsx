@@ -394,7 +394,7 @@ export function DocumentsStep({
 
       <div className="rounded-xl border border-border/60 bg-muted/30 p-4 text-xs text-muted-foreground">
         Please review your information before submitting your application. Once submitted, your
-        application will be reviewed by the Fleet Pro team.
+        application will be reviewed by the FleetPro team.
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-6">

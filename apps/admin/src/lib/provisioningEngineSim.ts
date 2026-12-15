@@ -35,7 +35,7 @@ export const DEVICE_PROVISIONING_STEPS: ProvisioningStep[] = [
   },
   {
     key: "register_platform",
-    label: "Register device on Fleet Pro telemetry platform",
+    label: "Register device on FleetPro telemetry platform",
     status: "pending",
   },
   {

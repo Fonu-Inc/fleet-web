@@ -170,7 +170,7 @@ export function WelcomeDialog({
           <TopRightDecor />
           <BottomLeftDecor />
           <div className="relative z-10 flex flex-col items-center gap-5 text-center">
-            <DialogTitle className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Welcome to Fleet Pro 👋</DialogTitle>
+            <DialogTitle className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Welcome to FleetPro 👋</DialogTitle>
             <DialogDescription className="mx-auto max-w-sm text-sm leading-relaxed text-muted-foreground">
               Your Installer account is ready. Complete your KYC and a few setup steps to start receiving installation offers and completing installations.
             </DialogDescription>

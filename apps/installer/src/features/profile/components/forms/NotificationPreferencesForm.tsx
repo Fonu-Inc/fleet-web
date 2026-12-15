@@ -47,7 +47,7 @@ const TYPES = [
   [
     "supportTicketUpdates",
     "Support ticket updates",
-    "Notify me when Fleet Pro responds to a support ticket.",
+    "Notify me when FleetPro responds to a support ticket.",
   ],
 ] as const;
 
