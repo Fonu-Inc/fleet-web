@@ -8,7 +8,9 @@ import RouteError from "@truckmoov/reusables/components/pages/RouteError";
 import {
   lazy, Suspense,
 } from "react";
-import { createBrowserRouter } from "react-router";
+import {
+  createBrowserRouter, Navigate,
+} from "react-router";
 import App from "@/App";
 import { AuthLayout } from "@/features/auth/components/layout/AuthLayout";
 import AuthPage from "@/features/auth/components/pages/AuthPage";
@@ -207,6 +209,13 @@ export const router = createBrowserRouter([
               DEVICE_PARTNER_ROLES,
               () => import("@/features/partner-devices/components/pages/DevicesPage"),
             ),
+          },
+          {
+            path: "/devices/requests",
+            element: <Navigate
+              to="/inventory?view=requests"
+              replace
+            />,
           },
           {
             path: "/installations",

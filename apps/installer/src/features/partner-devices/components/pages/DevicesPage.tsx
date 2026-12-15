@@ -1,6 +1,6 @@
 import type { DeviceModel } from "@/shared/utils/partnerDemoSeed";
 import {
-  Boxes, Cpu, Hourglass, PackageCheck, Plus,
+  Boxes, Cpu, Hourglass, Inbox, PackageCheck, Plus,
 } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
@@ -13,11 +13,12 @@ import { AddStockDialog } from "@/features/partner-devices/components/ui/AddStoc
 import { AssignedDevices } from "@/features/partner-devices/components/ui/AssignedDevices";
 import { AvailableStock } from "@/features/partner-devices/components/ui/AvailableStock";
 import { DeviceModelDialog } from "@/features/partner-devices/components/ui/DeviceModelDialog";
+import { DeviceRequests } from "@/features/partner-devices/components/ui/DeviceRequests";
 import { StockWaitlist } from "@/features/partner-devices/components/ui/StockWaitlist";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import { usePartnerStore } from "@/shared/stores/partnerStore";
 
-type View = "management" | "stock" | "waitlist";
+type View = "management" | "requests" | "stock" | "waitlist";
 
 const TITLES: Record<View, {
   title: string;
@@ -26,6 +27,10 @@ const TITLES: Record<View, {
   management: {
     title: "Devices Assigned",
     description: "View devices assigned to your customers and their installation jobs.",
+  },
+  requests: {
+    title: "Device Requests",
+    description: "Approve customer requests for your models by picking the units you will send.",
   },
   stock: {
     title: "Available Stock",
@@ -45,10 +50,12 @@ function viewOf(params: URLSearchParams): View {
   const view = params.get("view");
   if (view === "waitlist" || params.get("screen") === "waitlist")
     return "waitlist";
+  if (view === "requests")
+    return "requests";
   return view === "stock" || view === "catalog" ? "stock" : "management";
 }
 
-/** Devices (`/inventory`): Assigned Devices, Stock and Stock Waitlist, switched by `?view=` like the design. */
+/** Devices (`/inventory`): Assigned Devices, Device Requests, Stock and Stock Waitlist, switched by `?view=` like the design. */
 export default function DevicesPage() {
   const [
     params,
@@ -81,6 +88,13 @@ export default function DevicesPage() {
             >
               <Cpu className="h-4 w-4" />
               Assigned Devices
+            </TabsTrigger>
+            <TabsTrigger
+              value="requests"
+              className={TRIGGER_CLASS}
+            >
+              <Inbox className="h-4 w-4" />
+              Device Requests
             </TabsTrigger>
             <TabsTrigger
               value="stock"
@@ -124,6 +138,12 @@ export default function DevicesPage() {
           className="mt-4"
         >
           <AssignedDevices />
+        </TabsContent>
+        <TabsContent
+          value="requests"
+          className="mt-4"
+        >
+          <DeviceRequests />
         </TabsContent>
         <TabsContent
           value="stock"

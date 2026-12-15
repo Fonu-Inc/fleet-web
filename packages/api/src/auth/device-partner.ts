@@ -298,6 +298,26 @@ export type PartnerWaitlistDetail = PartnerWaitlistRow & {
   paidUnits: { id: string; imei: string; offerId: string }[];
 };
 
+export type PartnerDeviceRequest = {
+  id: string;
+  referenceNumber: string;
+  organisation: string | null;
+  requestingEmail: string | null;
+  tenantType: string | null;
+  quantity: number;
+  manufacturer: string | null;
+  model: string | null;
+  state: string | null;
+  city: string | null;
+  pickupLocationName: string | null;
+  waitForRemainder: boolean;
+  status: string;
+  decisionNote: string | null;
+  heldImeis: string[];
+  availableImeis: string[];
+  createdAt: string;
+};
+
 export type PartnerWaitlist = {
   requests: PartnerWaitlistRow[];
   counts: { customersWaiting: number; unitsStillNeeded: number; offersAwaitingPayment: number; paidReadyToAssign: number };
@@ -495,6 +515,9 @@ export const partnerRequests = {
   markUnitFaulty: ({ imei, reason }: { imei: string; reason: string }) => post<PartnerUnit>(`${P}/stock/units/${id(imei)}/faulty`, { reason }),
   deleteModel: (modelId: string) => del<{ deleted: true }>(`${P}/models/${id(modelId)}`),
   waitlistRequest: (requestId: string) => get<PartnerWaitlistDetail>(`${P}/waitlist/${id(requestId)}`),
+  deviceRequests: () => get<{ requests: PartnerDeviceRequest[] }>(`${P}/device-requests`),
+  approveDeviceRequest: ({ id: requestId, imeis, note }: { id: string; imeis: string[]; note?: string }) =>
+    post<PartnerDeviceRequest>(`${P}/device-requests/${id(requestId)}/approve`, { imeis, note }),
   assignWaitlistRequest: ({ id: requestId, deviceIds }: { id: string; deviceIds: string[] }) =>
     post<PartnerWaitlistDetail>(`${P}/waitlist/${id(requestId)}/assign`, { deviceIds }),
   installations: (q?: PartnerInstallationsQuery) => get<PartnerInstallationsPage>(`${P}/installations`, q),
@@ -565,6 +588,7 @@ export const DEVICE_PARTNER_QUERY_KEY = {
   stock: ["devicePartner", "stock"],
   units: (q?: PartnerUnitsQuery) => ["devicePartner", "units", q],
   devices: (q?: PartnerDevicesQuery) => ["devicePartner", "devices", q],
+  deviceRequests: ["devicePartner", "deviceRequests"],
   waitlist: ["devicePartner", "waitlist"],
   waitlistRequest: (requestId: string) => ["devicePartner", "waitlist", requestId],
   security: ["devicePartner", "security"],
@@ -614,6 +638,8 @@ export const partnerTicketsQueryOptions = (q?: PartnerTicketsQuery) =>
   queryOptions({ queryKey: K.tickets(q), queryFn: () => partnerRequests.tickets(q), placeholderData: keepPreviousData });
 export const partnerTicketQueryOptions = (ticketId: string) =>
   queryOptions({ queryKey: K.ticket(ticketId), queryFn: () => partnerRequests.ticket(ticketId), enabled: !!ticketId });
+export const partnerDeviceRequestsQueryOptions = () =>
+  queryOptions({ queryKey: K.deviceRequests, queryFn: partnerRequests.deviceRequests, refetchInterval: 60_000 });
 export const partnerWaitlistQueryOptions = () => queryOptions({ queryKey: K.waitlist, queryFn: partnerRequests.waitlist });
 export const partnerInstallationsQueryOptions = (q?: PartnerInstallationsQuery) =>
   queryOptions({ queryKey: K.installations(q), queryFn: () => partnerRequests.installations(q), placeholderData: keepPreviousData });
@@ -667,6 +693,7 @@ export const useReactivatePartnerDevice = partnerMutation(partnerRequests.reacti
 export const useMarkPartnerUnitFaulty = partnerMutation(partnerRequests.markUnitFaulty);
 export const useDeletePartnerModel = partnerMutation(partnerRequests.deleteModel);
 export const useAssignPartnerWaitlistRequest = partnerMutation(partnerRequests.assignWaitlistRequest);
+export const useApprovePartnerDeviceRequest = partnerMutation(partnerRequests.approveDeviceRequest);
 export const useUpdatePartnerSecurity = partnerMutation(partnerRequests.updateSecurity);
 export const useUpdatePartnerNotificationPreferences = partnerMutation(partnerRequests.updateNotificationPreferences);
 export const useReadPartnerNotification = partnerMutation(partnerRequests.readNotification);
