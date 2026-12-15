@@ -12,6 +12,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   PURCHASE_TYPE_LABELS,
   VEHICLE_TYPE_LABELS,
+  VEHICLE_TYPE_OPTIONS,
+  yearFromVin,
 } from "@truckmoov/app-core/apply/applyTypes";
 import {
   hasAllPapers,
@@ -21,6 +23,7 @@ import {
 } from "@truckmoov/app-core/apply/vehiclePapers";
 import {
   useEffect,
+  useRef,
   useState,
 } from "react";
 import {
@@ -61,13 +64,17 @@ const EMPTY_VEHICLE: VehicleValues = {
   engineNumber: "",
   chassisNumber: "",
   color: "",
-  engineCapacity: "",
   odometer: "",
   purchaseType: "",
   otherPurchaseType: "",
 };
 
 const FORM_ID = "apply-vehicle-form";
+
+const TYPE_OPTIONS = Object.fromEntries(VEHICLE_TYPE_OPTIONS.map(type => [
+  type,
+  VEHICLE_TYPE_LABELS[type],
+]));
 
 type TextName = Exclude<keyof VehicleValues, "vehicleType" | "purchaseType">;
 type SelectName = "vehicleType" | "purchaseType";
@@ -113,6 +120,29 @@ export function VehicleModal({
     control: form.control,
     name: "purchaseType",
   });
+  const chassisNumber = useWatch({
+    control: form.control,
+    name: "chassisNumber",
+  });
+  const autoYearRef = useRef("");
+  useEffect(
+    () => {
+      const year = yearFromVin(chassisNumber ?? "");
+      const current = form.getValues("year");
+      if (year && (!current || current === autoYearRef.current)) {
+        autoYearRef.current = String(year);
+        form.setValue(
+          "year",
+          String(year),
+          { shouldValidate: true },
+        );
+      }
+    },
+    [
+      chassisNumber,
+      form,
+    ],
+  );
 
   useEffect(
     () => {
@@ -179,7 +209,7 @@ export function VehicleModal({
     }
   }
 
-  const textField = (name: TextName, label: string, placeholder?: string, required = false) => (
+  const textField = (name: TextName, label: string, placeholder?: string, required = false, hint?: string) => (
     <FormField
       control={form.control}
       name={name}
@@ -198,6 +228,7 @@ export function VehicleModal({
               {...field}
             />
           </FormControl>
+          {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
           <FormMessage className="text-xs" />
         </FormItem>
       )}
@@ -295,7 +326,7 @@ export function VehicleModal({
         >
           {textField(
             "registrationNumber",
-            "Registration Number",
+            "Plate / Registration Number",
             "LAG-123-ABC",
             true,
           )}
@@ -303,7 +334,7 @@ export function VehicleModal({
             "vehicleType",
             "Vehicle Type",
             "Select type",
-            VEHICLE_TYPE_LABELS,
+            TYPE_OPTIONS,
             true,
           )}
           {textField(
@@ -319,6 +350,13 @@ export function VehicleModal({
             true,
           )}
           {textField(
+            "chassisNumber",
+            "VIN (Chassis Number)",
+            "2T2ZK1BA1AC032049",
+            false,
+            "On your vehicle licence",
+          )}
+          {textField(
             "year",
             "Vehicle Year",
             "2021",
@@ -329,19 +367,9 @@ export function VehicleModal({
             "ENG-000123",
           )}
           {textField(
-            "chassisNumber",
-            "Chassis Number",
-            "JTEBU5JR9...",
-          )}
-          {textField(
             "color",
             "Vehicle Color",
             "White",
-          )}
-          {textField(
-            "engineCapacity",
-            "Engine Capacity",
-            "2.8L",
           )}
           {textField(
             "odometer",

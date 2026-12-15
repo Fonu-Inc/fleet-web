@@ -92,6 +92,7 @@ const MISMATCH_FIELD: Record<string, keyof VehicleValues> = {
   model: "model",
   chassis_number: "chassisNumber",
   engine_number: "engineNumber",
+  color: "color",
 };
 
 const CHECKED_FIELDS: Array<keyof VehicleValues> = [
@@ -100,6 +101,7 @@ const CHECKED_FIELDS: Array<keyof VehicleValues> = [
   "model",
   "chassisNumber",
   "engineNumber",
+  "color",
 ];
 
 function mismatchErrors(check: OnboardingVehicleCheck): Partial<Record<keyof VehicleValues, string>> | null {
@@ -562,7 +564,7 @@ export function FleetRequirementsStep({
       editing: false,
       fields: [
         {
-          key: "registrationNumber", label: "Registration Number", value: vehicle.registrationNumber,
+          key: "registrationNumber", label: "Plate / Registration Number", value: vehicle.registrationNumber,
         },
         {
           key: "vehicleType", label: "Vehicle Type", value: VEHICLE_TYPE_LABELS[vehicle.vehicleType] ?? vehicle.vehicleType,
@@ -580,13 +582,10 @@ export function FleetRequirementsStep({
           key: "engineNumber", label: "Engine Number", value: vehicle.engineNumber ?? "",
         },
         {
-          key: "chassisNumber", label: "Chassis Number", value: vehicle.chassisNumber ?? "",
+          key: "chassisNumber", label: "VIN (Chassis Number)", value: vehicle.chassisNumber ?? "",
         },
         {
           key: "color", label: "Vehicle Color", value: vehicle.color ?? "",
-        },
-        {
-          key: "engineCapacity", label: "Engine Capacity", value: vehicle.engineCapacity ?? "",
         },
         {
           key: "odometer", label: "Odometer Reading", value: vehicle.odometerReading != null ? `${vehicle.odometerReading} km` : "",

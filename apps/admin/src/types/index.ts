@@ -101,7 +101,7 @@ export type Vehicle = {
   make: string;
   model: string;
   year: number;
-  type: "truck" | "van" | "trailer";
+  type: "truck" | "van" | "trailer" | "pickup" | "sedan" | "suv" | "hatchback" | "bus" | "motorcycle";
   status: "active" | "inactive" | "maintenance" | "decommissioned";
   capacity: number;
   currentDriver?: string;

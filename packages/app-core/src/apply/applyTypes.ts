@@ -163,21 +163,60 @@ export const EMPTY_LICENCE_AND_INDEMNITY: LicenceAndIndemnity = {
 /** The only IoT carrier FleetPro provisions today. */
 export const DEFAULT_SIM_CARRIER = "MTN Nigeria";
 
-/**
- * The server's vehicle types, in the design's order (TRU-FE-12 notes the list was inferred —
- * confirm with backend). The design also offers "Pickup" and "Other"; the API has no value
- * for either, and "Tricycle" is the API's own extra.
- */
+/** Every vehicle type the server reads; car and tricycle only label vehicles added before. */
 export const VEHICLE_TYPE_LABELS: Record<OnboardingVehicleType, string> = {
-  car: "Car",
-  suv: "SUV",
-  van: "Van",
   truck: "Truck",
+  van: "Van",
   trailer: "Trailer",
+  pickup: "Pickup",
+  sedan: "Sedan",
+  suv: "SUV",
+  hatchback: "Hatchback",
   bus: "Bus",
   motorcycle: "Motorcycle",
+  car: "Car",
   tricycle: "Tricycle",
 };
+
+/** What a type select offers, in this order. */
+export const VEHICLE_TYPE_OPTIONS = [
+  "truck",
+  "van",
+  "trailer",
+  "pickup",
+  "sedan",
+  "suv",
+  "hatchback",
+  "bus",
+  "motorcycle",
+] as const satisfies readonly OnboardingVehicleType[];
+
+/** Types that carry goods, so a load capacity means something. */
+export const GOODS_VEHICLE_TYPES: readonly string[] = [
+  "truck",
+  "van",
+  "trailer",
+  "pickup",
+];
+
+const VIN_YEAR_LETTERS = "ABCDEFGHJKLMNPRSTVWXY";
+
+/**
+ * The model year a 17-character VIN encodes in its 10th character. Each code repeats every
+ * 30 years; a letter in the 7th character marks the newer cycle (2010 on).
+ */
+export function yearFromVin(vin: string, now = new Date()): number | null {
+  const value = vin.trim().toUpperCase();
+  if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(value))
+    return null;
+  const code = value[9];
+  const letter = VIN_YEAR_LETTERS.indexOf(code);
+  const older = letter >= 0 ? 1980 + letter : /[1-9]/.test(code) ? 2000 + Number(code) : null;
+  if (older === null)
+    return null;
+  const newer = older + 30;
+  return /[A-Z]/.test(value[6]) && newer <= now.getFullYear() + 1 ? newer : older;
+}
 
 /** In the design's order and wording. Its "Rental" option has no API value. */
 export const PURCHASE_TYPE_LABELS: Record<OnboardingVehiclePurchaseType, string> = {

@@ -1,7 +1,11 @@
 import {
+  VEHICLE_TYPE_LABELS,
+  VEHICLE_TYPE_OPTIONS,
+} from "@truckmoov/app-core/apply/applyTypes";
+
+import {
   useEffect, useState,
 } from "react";
-
 import { Button } from "@/components/shadcn/button";
 import { Checkbox } from "@/components/shadcn/checkbox";
 import { Input } from "@/components/shadcn/input";
@@ -214,9 +218,14 @@ export function VehiclesFilterDialog({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All types</SelectItem>
-                <SelectItem value="truck">Truck</SelectItem>
-                <SelectItem value="van">Van</SelectItem>
-                <SelectItem value="trailer">Trailer</SelectItem>
+                {VEHICLE_TYPE_OPTIONS.map(type => (
+                  <SelectItem
+                    key={type}
+                    value={type}
+                  >
+                    {VEHICLE_TYPE_LABELS[type]}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>

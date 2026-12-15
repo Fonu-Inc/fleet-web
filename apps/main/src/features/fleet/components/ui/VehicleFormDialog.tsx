@@ -1,8 +1,32 @@
+import type { OnboardingVehicleDocumentType } from "@truckmoov/api/auth";
+import type {
+  VehiclePaperErrors,
+  VehiclePaperFiles,
+} from "@truckmoov/app-core/apply/vehiclePapers";
 import type { VehicleFormValues } from "@/features/fleet/utils/vehicleForm";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useCapacityUnits } from "@truckmoov/api/fleet";
-import { useEffect } from "react";
+import {
+  useUploadVehiclePaper,
+  useVehiclePapers,
+} from "@truckmoov/api/auth/vehicle-papers";
+import {
+  VEHICLE_TYPE_LABELS,
+  VEHICLE_TYPE_OPTIONS,
+  yearFromVin,
+} from "@truckmoov/app-core/apply/applyTypes";
+import {
+  fleetPaperStatus,
+  hasAllPapers,
+  missingPaperErrors,
+  VEHICLE_PAPERS,
+} from "@truckmoov/app-core/apply/vehiclePapers";
+import {
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useForm } from "react-hook-form";
+import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/shadcn/button";
 import {
@@ -21,6 +45,7 @@ import {
   FormMessage,
 } from "@/components/shadcn/form";
 import { Input } from "@/components/shadcn/input";
+import { Label } from "@/components/shadcn/label";
 import {
   Select,
   SelectContent,
@@ -28,16 +53,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
-import { parseEngineCc } from "@/features/fleet/utils/vehicleForm";
+import { VehiclePaperField } from "@/features/apply/components/ui/VehiclePaperField";
+import { carriesGoods } from "@/features/fleet/utils/vehicleForm";
 
-// Server rejects capacity above these per unit (TRU-FE-2 § 4) — mirror them so the error is inline.
-const CAPACITY_MAX = {
-  tons: 100,
-  kg: 100000,
-  lb: 220000,
-  m3: 200,
-  pallets: 100,
-} as const;
+const MAX_TONS = 100;
 
 function optionalWholeNumber(min: number, max: number, message: string) {
   return z.string().refine(
@@ -47,13 +66,12 @@ function optionalWholeNumber(min: number, max: number, message: string) {
 }
 
 const vehicleSchema = z.object({
-  requireYear: z.boolean(),
-  plateNumber: z.string().min(
+  plateNumber: z.string().trim().min(
     1,
-    "Plate number is required",
+    "Plate / registration number is required",
   ).max(
     20,
-    "Plate number too long",
+    "Plate / registration number too long",
   ),
   vin: z.string().min(
     17,
@@ -61,13 +79,6 @@ const vehicleSchema = z.object({
   ).max(
     17,
     "VIN must be 17 characters",
-  ),
-  registrationNumber: z.string().min(
-    1,
-    "Registration number is required",
-  ).max(
-    20,
-    "Registration too long",
   ),
   make: z.string().min(
     1,
@@ -88,22 +99,14 @@ const vehicleSchema = z.object({
     new Date().getFullYear() + 1,
     `Year must be between 1990 and ${new Date().getFullYear() + 1}`,
   ),
-  type: z.enum([
-    "truck",
-    "van",
-    "trailer",
-  ]),
-  capacity: z.string().refine(
-    v => v.trim() === "" || Number(v) >= 0,
-    "Capacity must be positive",
+  type: z.string().min(
+    1,
+    "Select a vehicle type",
   ),
-  capacityUnit: z.enum([
-    "kg",
-    "lb",
-    "tons",
-    "m3",
-    "pallets",
-  ]),
+  capacity: z.string().refine(
+    v => v.trim() === "" || (Number(v) >= 0 && Number(v) <= MAX_TONS),
+    `Capacity must be between 0 and ${MAX_TONS} tons`,
+  ),
   engineNumber: z.string().max(
     50,
     "Engine number too long",
@@ -112,79 +115,33 @@ const vehicleSchema = z.object({
     40,
     "Colour too long",
   ),
-  engineCapacityCc: z.string().refine(
-    (v) => {
-      const cc = parseEngineCc(v);
-      return cc === null || (Number.isInteger(cc) && cc >= 1 && cc <= 50000);
-    },
-    "Enter cc (e.g. 2800) or litres (e.g. 2.8L), up to 50,000 cc",
-  ),
   purchaseType: z.enum([
     "new",
     "used",
     "",
   ]),
-}).superRefine((v, ctx) => {
-  if (v.requireYear && v.year.trim() === "") {
-    ctx.addIssue({
-      code: "custom", path: ["year"], message: "Year is required",
-    });
-  }
-  const max = CAPACITY_MAX[v.capacityUnit];
-  if (v.capacity.trim() !== "" && Number(v.capacity) > max) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["capacity"],
-      message: `Max ${max.toLocaleString()} ${v.capacityUnit}`,
-    });
-  }
 });
 
-// ponytail: server-truthful fallback if /capacity-units hasn't loaded yet
-const FALLBACK_UNITS: {
-  value: "kg" | "lb" | "tons" | "m3" | "pallets"; label: string;
-}[] = [
-  {
-    value: "kg", label: "Kilograms (kg)",
-  },
-  {
-    value: "lb", label: "Pounds (lb)",
-  },
-  {
-    value: "tons", label: "Tons",
-  },
-  {
-    value: "m3", label: "Cubic metres (m³)",
-  },
-  {
-    value: "pallets", label: "Pallets",
-  },
-];
-
-function emptyForm(unit: VehicleFormValues["capacityUnit"]): VehicleFormValues {
-  return {
-    requireYear: true,
-    plateNumber: "",
-    vin: "",
-    registrationNumber: "",
-    make: "",
-    model: "",
-    year: "",
-    type: "truck",
-    capacity: "",
-    capacityUnit: unit,
-    engineNumber: "",
-    color: "",
-    engineCapacityCc: "",
-    purchaseType: "",
-  };
-}
+const EMPTY_FORM: VehicleFormValues = {
+  plateNumber: "",
+  vin: "",
+  make: "",
+  model: "",
+  year: "",
+  type: "",
+  capacity: "",
+  engineNumber: "",
+  color: "",
+  purchaseType: "",
+};
 
 type VehicleFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSubmit: (data: VehicleFormValues) => void;
+  /** Creates the vehicle, or updates it when `vehicleId` is set; resolves to the vehicle's id. */
+  onSubmit: (data: VehicleFormValues, vehicleId: string | null) => Promise<string>;
   vehicle?: VehicleFormValues | null;
+  vehicleId?: string | null;
   title: string;
   isSubmitting?: boolean;
 };
@@ -194,99 +151,204 @@ export function VehicleFormDialog({
   onOpenChange,
   onSubmit,
   vehicle,
+  vehicleId = null,
   title,
   isSubmitting = false,
 }: VehicleFormDialogProps) {
-  const { data: capacityUnitsResp } = useCapacityUnits();
-  const defaultUnit = capacityUnitsResp?.data?.default ?? "tons";
   const form = useForm<VehicleFormValues>({
     resolver: zodResolver(vehicleSchema),
-    defaultValues: emptyForm("tons"),
+    defaultValues: EMPTY_FORM,
   });
+  // Set once an add has created the vehicle, so a failed paper is fixed on that vehicle, not a second one.
+  const [
+    savedId,
+    setSavedId,
+  ] = useState<string | null>(vehicleId);
+  const [
+    papers,
+    setPapers,
+  ] = useState<VehiclePaperFiles>({});
+  const [
+    paperErrors,
+    setPaperErrors,
+  ] = useState<VehiclePaperErrors>({});
+  const [
+    uploading,
+    setUploading,
+  ] = useState(false);
+  const autoYearRef = useRef("");
+  const upload = useUploadVehiclePaper();
+  const standing = useVehiclePapers(open ? savedId : null);
+
+  const initialRef = useRef(vehicle);
+  initialRef.current = vehicle;
 
   useEffect(
     () => {
-      form.reset(vehicle ?? emptyForm(defaultUnit));
+      if (!open)
+        return;
+      form.reset(initialRef.current ?? EMPTY_FORM);
+      setSavedId(vehicleId);
+      setPapers({});
+      setPaperErrors({});
+      autoYearRef.current = "";
     },
     [
-      vehicle,
+      vehicleId,
       form,
       open,
-      defaultUnit,
     ],
   );
 
-  const handleSubmit = (data: VehicleFormValues) => {
-    onSubmit(data);
+  const vin = form.watch("vin");
+  useEffect(
+    () => {
+      const year = yearFromVin(vin ?? "");
+      const current = form.getValues("year");
+      if (year && (!current || current === autoYearRef.current)) {
+        autoYearRef.current = String(year);
+        form.setValue(
+          "year",
+          String(year),
+          { shouldValidate: true },
+        );
+      }
+    },
+    [
+      vin,
+      form,
+    ],
+  );
+
+  const type = form.watch("type");
+  const editing = Boolean(savedId);
+  const busy = isSubmitting || uploading;
+
+  function pickPaper(paper: OnboardingVehicleDocumentType, file: File | null) {
+    setPapers(current => ({
+      ...current,
+      [paper]: file ?? undefined,
+    }));
+    setPaperErrors(({
+      [paper]: _cleared, ...rest
+    }) => rest);
+  }
+
+  const handleSubmit = async (data: VehicleFormValues) => {
+    if (!editing && !hasAllPapers(papers))
+      return;
+    let id: string;
+    try {
+      id = await onSubmit(
+        data,
+        savedId,
+      );
+    }
+    catch {
+      return;
+    }
+    setSavedId(id);
+    const chosen = VEHICLE_PAPERS.filter(paper => papers[paper.type]);
+    if (chosen.length === 0) {
+      onOpenChange(false);
+      return;
+    }
+    setUploading(true);
+    const errors: VehiclePaperErrors = {};
+    let review = false;
+    for (const paper of chosen) {
+      try {
+        const result = await upload.mutateAsync({
+          vehicleId: id,
+          documentType: paper.type,
+          file: papers[paper.type]!,
+        });
+        if (result.check.outcome === "failed")
+          errors[paper.type] = result.check.message;
+        else
+          review ||= result.check.outcome === "review";
+        pickPaper(
+          paper.type,
+          null,
+        );
+      }
+      catch (error) {
+        errors[paper.type] = error instanceof Error ? error.message : "The paper couldn't be uploaded.";
+      }
+    }
+    setUploading(false);
+    setPaperErrors(errors);
+    if (Object.keys(errors).length) {
+      toast.error(
+        editing ? "Some papers didn't pass" : "Vehicle added, but some papers didn't pass",
+        { description: "Correct the details or upload the paper again. The vehicle can't be used for device requests until every paper clears." },
+      );
+      return;
+    }
+    if (review)
+      toast.info("Our team is checking a paper. The vehicle can be used for device requests once it's verified.");
+    onOpenChange(false);
   };
 
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={next => !busy && onOpenChange(next)}
     >
-      <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[560px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+          <DialogTitle>{editing && !vehicleId ? "Fix Vehicle Papers" : title}</DialogTitle>
           <DialogDescription>
-            {vehicle ? "Update the vehicle details below." : "Fill in the vehicle details to add to your fleet."}
+            {editing ? "Update the vehicle details below. Choose a file only to replace that paper." : "Fill in the vehicle details and upload its papers to add it to your fleet."}
           </DialogDescription>
         </DialogHeader>
 
         <Form {...form}>
           <form
-            onSubmit={form.handleSubmit(handleSubmit)}
+            onSubmit={(event) => {
+              if (!editing && !hasAllPapers(papers)) {
+                setPaperErrors(errors => ({
+                  ...missingPaperErrors(papers),
+                  ...errors,
+                }));
+              }
+              return form.handleSubmit(handleSubmit)(event);
+            }}
             className="space-y-4"
           >
-            <div className="grid gap-4 md:grid-cols-2">
-              <FormField
-                control={form.control}
-                name="plateNumber"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel required>Plate Number</FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder="e.g. LAG-123-XY"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="registrationNumber"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel required>Registration Number</FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder="e.g. RC-0001234"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
+            <FormField
+              control={form.control}
+              name="plateNumber"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel required>Plate / Registration Number</FormLabel>
+                  <FormControl>
+                    <Input
+                      placeholder="e.g. LAG-123-XY"
+                      maxLength={20}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
             <FormField
               control={form.control}
               name="vin"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel required>VIN</FormLabel>
+                  <FormLabel required>VIN (Chassis Number)</FormLabel>
                   <FormControl>
                     <Input
-                      placeholder="e.g. JTEBU5JR9A5012345"
+                      placeholder="e.g. 2T2ZK1BA1AC032049"
                       maxLength={17}
+                      autoComplete="off"
                       {...field}
                     />
                   </FormControl>
+                  <p className="text-xs text-muted-foreground">On your vehicle licence</p>
                   <FormMessage />
                 </FormItem>
               )}
@@ -302,6 +364,7 @@ export function VehicleFormDialog({
                     <FormControl>
                       <Input
                         placeholder="e.g. Mercedes-Benz"
+                        autoComplete="off"
                         {...field}
                       />
                     </FormControl>
@@ -319,6 +382,7 @@ export function VehicleFormDialog({
                     <FormControl>
                       <Input
                         placeholder="e.g. Actros"
+                        autoComplete="off"
                         {...field}
                       />
                     </FormControl>
@@ -328,16 +392,17 @@ export function VehicleFormDialog({
               />
             </div>
 
-            <div className="grid gap-4 md:grid-cols-4">
+            <div className="grid gap-4 md:grid-cols-3">
               <FormField
                 control={form.control}
                 name="year"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel required={!vehicle}>Year</FormLabel>
+                    <FormLabel>Year</FormLabel>
                     <FormControl>
                       <Input
-                        type="number"
+                        inputMode="numeric"
+                        maxLength={4}
                         placeholder="e.g. 2024"
                         {...field}
                       />
@@ -355,7 +420,7 @@ export function VehicleFormDialog({
                     <FormLabel required>Type</FormLabel>
                     <Select
                       onValueChange={field.onChange}
-                      value={field.value}
+                      value={field.value || undefined}
                     >
                       <FormControl>
                         <SelectTrigger>
@@ -363,9 +428,14 @@ export function VehicleFormDialog({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="truck">Truck</SelectItem>
-                        <SelectItem value="van">Van</SelectItem>
-                        <SelectItem value="trailer">Trailer</SelectItem>
+                        {VEHICLE_TYPE_OPTIONS.map(option => (
+                          <SelectItem
+                            key={option}
+                            value={option}
+                          >
+                            {VEHICLE_TYPE_LABELS[option]}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                     <FormMessage />
@@ -373,57 +443,25 @@ export function VehicleFormDialog({
                 )}
               />
 
-              <FormField
-                control={form.control}
-                name="capacity"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Capacity</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="number"
-                        placeholder="e.g. 40"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="capacityUnit"
-                render={({ field }) => {
-                  const units = capacityUnitsResp?.data?.units ?? FALLBACK_UNITS;
-                  return (
+              {carriesGoods(type) && (
+                <FormField
+                  control={form.control}
+                  name="capacity"
+                  render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Unit</FormLabel>
-                      <Select
-                        onValueChange={field.onChange}
-                        value={field.value}
-                      >
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Unit" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {units.map(u => (
-                            <SelectItem
-                              key={u.value}
-                              value={u.value}
-                            >
-                              {u.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <FormLabel>Capacity (tons)</FormLabel>
+                      <FormControl>
+                        <Input
+                          inputMode="decimal"
+                          placeholder="e.g. 40"
+                          {...field}
+                        />
+                      </FormControl>
                       <FormMessage />
                     </FormItem>
-                  );
-                }}
-              />
+                  )}
+                />
+              )}
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
@@ -436,6 +474,7 @@ export function VehicleFormDialog({
                     <FormControl>
                       <Input
                         placeholder="e.g. OM501LA-123456"
+                        autoComplete="off"
                         {...field}
                       />
                     </FormControl>
@@ -449,10 +488,11 @@ export function VehicleFormDialog({
                 name="color"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Color</FormLabel>
+                    <FormLabel>Colour</FormLabel>
                     <FormControl>
                       <Input
                         placeholder="e.g. White"
+                        autoComplete="off"
                         {...field}
                       />
                     </FormControl>
@@ -462,55 +502,62 @@ export function VehicleFormDialog({
               />
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2">
-              <FormField
-                control={form.control}
-                name="engineCapacityCc"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Engine Capacity</FormLabel>
-                    <div className="relative">
-                      <FormControl>
-                        <Input
-                          inputMode="decimal"
-                          placeholder="e.g. 11946"
-                          className="pr-12"
-                          {...field}
-                        />
-                      </FormControl>
-                      <span className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-sm text-muted-foreground">
-                        cc
-                      </span>
-                    </div>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+            <FormField
+              control={form.control}
+              name="purchaseType"
+              render={({ field }) => (
+                <FormItem className="md:w-1/2 md:pr-2">
+                  <FormLabel>Type of Purchase</FormLabel>
+                  <Select
+                    onValueChange={field.onChange}
+                    value={field.value || undefined}
+                  >
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      <SelectItem value="new">New</SelectItem>
+                      <SelectItem value="used">Used</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-              <FormField
-                control={form.control}
-                name="purchaseType"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Type of Purchase</FormLabel>
-                    <Select
-                      onValueChange={field.onChange}
-                      value={field.value || undefined}
-                    >
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="new">New</SelectItem>
-                        <SelectItem value="used">Used</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+            <div className="space-y-2">
+              <div>
+                <Label className="text-sm">Vehicle Papers</Label>
+                <p className="text-xs text-muted-foreground">
+                  {editing
+                    ? "Each paper is checked against the details above. Leave one alone to keep the file already uploaded."
+                    : "All three are required. Each is checked against the details above before the vehicle can be used for device requests."}
+                </p>
+              </div>
+              {VEHICLE_PAPERS.map((paper) => {
+                const filed = standing.data?.papers.find(entry => entry.documentType === paper.type);
+                return (
+                  <VehiclePaperField
+                    key={paper.type}
+                    paper={paper}
+                    file={papers[paper.type]}
+                    status={fleetPaperStatus(filed?.status)}
+                    required={!editing}
+                    error={paperErrors[paper.type] ?? (filed && filed.status !== "passed" && filed.status !== "verified" ? filed.message : null)}
+                    disabled={busy}
+                    onPick={file => pickPaper(
+                      paper.type,
+                      file,
+                    )}
+                    onRemove={() => pickPaper(
+                      paper.type,
+                      null,
+                    )}
+                  />
+                );
+              })}
             </div>
 
             <div className="flex justify-end gap-3 pt-4">
@@ -518,15 +565,15 @@ export function VehicleFormDialog({
                 type="button"
                 variant="outline"
                 onClick={() => onOpenChange(false)}
-                disabled={isSubmitting}
+                disabled={busy}
               >
-                Cancel
+                {editing && !vehicleId ? "Close" : "Cancel"}
               </Button>
               <Button
                 type="submit"
-                loading={isSubmitting}
+                loading={busy}
               >
-                {vehicle ? "Save Changes" : "Add Vehicle"}
+                {editing ? "Save Changes" : "Add Vehicle"}
               </Button>
             </div>
           </form>

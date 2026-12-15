@@ -26,7 +26,6 @@ describe(
           chassisNumber: "JTEBU5JR9K5000001",
           engineNumber: "ENG-000123",
           color: "White",
-          engineCapacity: "2.8L",
           odometerReading: 84500,
           purchaseType: "outright",
           purchaseTypeOther: undefined,
@@ -77,7 +76,7 @@ describe(
             [
               "V-1",
               "LAG-1",
-              "Pickup",
+              "Spaceship",
               "Toyota",
               "Hilux",
               2021,
@@ -106,7 +105,7 @@ describe(
           3,
           4,
         ]);
-        expect(rows[0].errors[0]).toMatch(/Pickup/);
+        expect(rows[0].errors[0]).toMatch(/Spaceship/);
         expect(rows[1].errors).toEqual([
           "Make is required.",
           "Vehicle ID V-1 is used more than once.",
@@ -119,13 +118,42 @@ describe(
     );
 
     it(
+      "reads the year from the VIN when the cell is empty",
+      () => {
+        const { rows } = parseVehicleSheet([
+          [
+            "Vehicle ID",
+            "Plate / Registration Number",
+            "Vehicle Type",
+            "Make",
+            "Model",
+            "VIN (Chassis Number)",
+          ],
+          [
+            "V-9",
+            "LAG-909-ZZ",
+            "SUV",
+            "Lexus",
+            "RX350",
+            "2T2ZK1BA1AC032049",
+          ],
+        ]);
+        expect(rows[0].data).toMatchObject({
+          vehicleType: "suv",
+          year: 2010,
+          chassisNumber: "2T2ZK1BA1AC032049",
+        });
+      },
+    );
+
+    it(
       "reports a sheet without the required columns or rows",
       () => {
         expect(parseVehicleSheet([]).error).toMatch(/no rows/);
         expect(parseVehicleSheet([[
           "Make",
           "Model",
-        ]]).error).toMatch(/Vehicle ID, Registration Number, Vehicle Type, Year/);
+        ]]).error).toMatch(/Vehicle ID, Plate \/ Registration Number, Vehicle Type\. /);
         expect(parseVehicleSheet([HEADERS]).error).toMatch(/no vehicles/);
       },
     );

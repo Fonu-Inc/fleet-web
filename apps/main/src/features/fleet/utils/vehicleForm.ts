@@ -1,22 +1,21 @@
 import type {
-  CapacityUnit, Vehicle, VehicleInput, VehiclePurchaseType, VehicleType,
+  Vehicle, VehicleInput, VehiclePurchaseType, VehicleType,
 } from "@truckmoov/api/fleet";
+import { GOODS_VEHICLE_TYPES } from "@truckmoov/app-core/apply/applyTypes";
 
 /** Numbers are kept as typed text so an unknown value stays empty instead of becoming 0 or this year. */
 export type VehicleFormValues = {
-  requireYear: boolean;
+  /** One number: the plate is the registration number. */
   plateNumber: string;
   vin: string;
-  registrationNumber: string;
   make: string;
   model: string;
   year: string;
-  type: VehicleType;
+  type: VehicleType | "";
+  /** In tons; only for goods vehicles. */
   capacity: string;
-  capacityUnit: CapacityUnit;
   engineNumber: string;
   color: string;
-  engineCapacityCc: string;
   purchaseType: VehiclePurchaseType | "";
 };
 
@@ -24,46 +23,46 @@ const text = (value: number | null | undefined) => (value === null || value === 
 const numberOrNull = (value: string) => (value.trim() === "" ? null : Number(value));
 const textOrNull = (value: string) => value.trim() || null;
 
-/** "2800", "2,800 cc", "2.8L" -> 2800. NaN when unreadable, null when empty. */
-export function parseEngineCc(value: string): number | null {
-  const text = value.trim().toLowerCase().replace(
-    /\s+/g,
-    "",
-  ).replace(
-    /,(?=\d{3}(?!\d))/g,
-    "",
-  );
-  if (text === "")
+export function carriesGoods(type: string): boolean {
+  return GOODS_VEHICLE_TYPES.includes(type);
+}
+
+/** A stored capacity in tons; null for volume and pallet capacities, which tons can't express. */
+function capacityTons(vehicle: Vehicle): number | null {
+  if (vehicle.capacity === null || vehicle.capacity === undefined)
     return null;
-  const match = /^(\d+(?:\.\d+)?)(l|litres?|liters?|cc|cm3)?$/.exec(text);
-  if (!match)
-    return Number.NaN;
-  const amount = Number(match[1]);
-  // A bare number under 50 is litres; nothing on the road has a 50-litre engine.
-  const litres = match[2] ? ![
-    "cc",
-    "cm3",
-  ].includes(match[2]) : amount < 50;
-  return litres ? Math.round(amount * 1000) : amount;
+  switch (vehicle.capacityUnit ?? "tons") {
+    case "tons":
+      return vehicle.capacity;
+    case "kg":
+      return Math.round(vehicle.capacity / 10) / 100;
+    case "lb":
+      return Math.round(vehicle.capacity * 0.045359237) / 100;
+    default:
+      return null;
+  }
 }
 
 /** The edit form's starting values for a server vehicle. */
 export function toVehicleFormValue(vehicle: Vehicle): VehicleFormValues {
   return {
-    requireYear: false,
-    plateNumber: vehicle.plateNumber ?? "",
+    plateNumber: vehicle.plateNumber || vehicle.registrationNumber,
     vin: vehicle.vin ?? "",
-    registrationNumber: vehicle.registrationNumber,
     make: vehicle.make ?? "",
     model: vehicle.model,
     year: text(vehicle.year),
-    type: vehicle.type ?? "truck",
-    capacity: text(vehicle.capacity),
-    capacityUnit: vehicle.capacityUnit ?? "tons",
+    type: vehicle.type ?? "",
+    capacity: text(capacityTons(vehicle)),
     engineNumber: vehicle.engineNumber ?? "",
     color: vehicle.color ?? "",
-    engineCapacityCc: text(vehicle.engineCapacityCc),
     purchaseType: vehicle.purchaseType ?? "",
+  };
+}
+
+function capacityFields(values: VehicleFormValues): Pick<VehicleInput, "capacity" | "capacityUnit"> {
+  const capacity = carriesGoods(values.type) ? numberOrNull(values.capacity) : null;
+  return capacity === null ? {} : {
+    capacity, capacityUnit: "tons",
   };
 }
 
@@ -71,17 +70,15 @@ export function toVehicleFormValue(vehicle: Vehicle): VehicleFormValues {
 export function toVehicleCreate(values: VehicleFormValues): VehicleInput {
   return {
     plateNumber: values.plateNumber,
-    registrationNumber: values.registrationNumber,
+    registrationNumber: values.plateNumber,
     vin: values.vin,
     make: values.make,
     model: values.model,
     year: numberOrNull(values.year) ?? undefined,
-    type: values.type,
-    capacity: numberOrNull(values.capacity) ?? undefined,
-    capacityUnit: values.capacityUnit,
+    type: values.type || undefined,
+    ...capacityFields(values),
     engineNumber: textOrNull(values.engineNumber) ?? undefined,
     color: textOrNull(values.color) ?? undefined,
-    engineCapacityCc: parseEngineCc(values.engineCapacityCc) ?? undefined,
     purchaseType: values.purchaseType || undefined,
     status: "active",
   };
@@ -90,9 +87,12 @@ export function toVehicleCreate(values: VehicleFormValues): VehicleInput {
 /** The PATCH body. An optional field left empty is sent as null only when it held a value before. */
 export function toVehicleUpdate(values: VehicleFormValues, original: Vehicle): Partial<VehicleInput> {
   const cleared = <T>(next: T | null, before: unknown) => (next === null && (before === null || before === undefined) ? undefined : next);
+  const capacity = capacityFields(values);
+  // A volume or pallet capacity has no tons field to show, so leaving it empty keeps it.
+  const keepsCapacity = carriesGoods(values.type) && values.capacity.trim() === "" && capacityTons(original) === null;
   return {
     plateNumber: values.plateNumber,
-    registrationNumber: values.registrationNumber,
+    registrationNumber: values.plateNumber,
     vin: values.vin,
     make: values.make,
     model: values.model,
@@ -100,12 +100,17 @@ export function toVehicleUpdate(values: VehicleFormValues, original: Vehicle): P
       numberOrNull(values.year),
       original.year,
     ),
-    type: values.type,
-    capacity: cleared(
-      numberOrNull(values.capacity),
-      original.capacity,
-    ),
-    capacityUnit: values.capacityUnit,
+    type: values.type || undefined,
+    ...(capacity.capacity !== undefined
+      ? capacity
+      : keepsCapacity
+        ? {}
+        : {
+            capacity: cleared(
+              null,
+              original.capacity,
+            ),
+          }),
     engineNumber: cleared(
       textOrNull(values.engineNumber),
       original.engineNumber,
@@ -113,10 +118,6 @@ export function toVehicleUpdate(values: VehicleFormValues, original: Vehicle): P
     color: cleared(
       textOrNull(values.color),
       original.color,
-    ),
-    engineCapacityCc: cleared(
-      parseEngineCc(values.engineCapacityCc),
-      original.engineCapacityCc,
     ),
     purchaseType: cleared(
       values.purchaseType || null,

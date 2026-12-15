@@ -1,4 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table";
+import type { VehicleType } from "@truckmoov/api/fleet";
 import type { DeviceWithTelemetry } from "@/hooks/useDeviceTelemetry";
 import type { IoTDevice } from "@/types";
 import { useQueryClient } from "@tanstack/react-query";
@@ -757,7 +758,7 @@ export default function DispatcherDevices() {
                   make: vehicleData.make,
                   model: vehicleData.model,
                   year: vehicleData.year,
-                  type: vehicleData.type as "truck" | "van" | "trailer",
+                  type: vehicleData.type as VehicleType,
                   status: vehicleData.status,
                   capacity: vehicleData.capacity || 0,
                 }

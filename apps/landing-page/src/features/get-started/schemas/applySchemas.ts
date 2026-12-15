@@ -522,7 +522,7 @@ export const vehicleSchema = z
   .object({
     registrationNumber: z.string().trim().min(
       1,
-      "Registration number is required.",
+      "Plate / registration number is required.",
     ),
     vehicleType: z.string().min(
       1,
@@ -543,7 +543,6 @@ export const vehicleSchema = z
     engineNumber: z.string().trim().optional(),
     chassisNumber: z.string().trim().optional(),
     color: z.string().trim().optional(),
-    engineCapacity: z.string().trim().optional(),
     odometer: z.string().trim().refine(
       value => !value || /^\d+$/.test(value),
       "Whole kilometres only.",
@@ -572,7 +571,6 @@ export function vehicleToPayload(values: VehicleValues): OnboardingVehicleInput 
     engineNumber: optional(values.engineNumber),
     chassisNumber: optional(values.chassisNumber),
     color: optional(values.color),
-    engineCapacity: optional(values.engineCapacity),
     odometerReading: values.odometer ? Number(values.odometer) : undefined,
     purchaseType: (values.purchaseType || undefined) as OnboardingVehicleInput["purchaseType"],
     purchaseTypeOther: values.purchaseType === "other" ? optional(values.otherPurchaseType) : undefined,
@@ -589,7 +587,6 @@ export function vehicleToValues(vehicle: OnboardingApplicationVehicle): VehicleV
     engineNumber: vehicle.engineNumber ?? "",
     chassisNumber: vehicle.chassisNumber ?? "",
     color: vehicle.color ?? "",
-    engineCapacity: vehicle.engineCapacity ?? "",
     odometer: vehicle.odometerReading != null ? String(vehicle.odometerReading) : "",
     purchaseType: vehicle.purchaseType ?? "",
     otherPurchaseType: vehicle.purchaseTypeOther ?? "",
@@ -606,7 +603,6 @@ export const SERVER_VEHICLE_FIELD: Record<string, keyof VehicleValues> = {
   engineNumber: "engineNumber",
   chassisNumber: "chassisNumber",
   color: "color",
-  engineCapacity: "engineCapacity",
   odometerReading: "odometer",
   purchaseType: "purchaseType",
   purchaseTypeOther: "otherPurchaseType",

@@ -2,7 +2,7 @@ import {
   describe, expect, it,
 } from "vitest";
 import {
-  documentFormatHint, ENTERPRISE_DOCUMENTS, pickupLocationLabel, verificationCodeError,
+  documentFormatHint, ENTERPRISE_DOCUMENTS, pickupLocationLabel, verificationCodeError, yearFromVin,
 } from "./applyTypes";
 
 describe(
@@ -94,6 +94,27 @@ describe(
         expect(documentFormatHint(letter)).toContain("PDF only");
         for (const document of others)
           expect(documentFormatHint(document)).toContain("JPG");
+      },
+    );
+  },
+);
+
+describe(
+  "yearFromVin",
+  () => {
+    it(
+      "reads the model year from the 10th character",
+      () => {
+        expect(yearFromVin("2T2ZK1BA1AC032049")).toBe(2010);
+        expect(yearFromVin("1HGCM82633A004352")).toBe(2003);
+        expect(yearFromVin("1FTRW08L1YKA12345")).toBe(2000);
+      },
+    );
+    it(
+      "ignores anything that isn't a full VIN",
+      () => {
+        expect(yearFromVin("2T2ZK1BA1AC03204")).toBeNull();
+        expect(yearFromVin("2T2ZK1BA1IC032049")).toBeNull();
       },
     );
   },

@@ -209,24 +209,23 @@ export function FleetDetailsDialog({
     setSelectedVehicle(null);
   };
 
-  const handleEdit = (updated: VehicleFormValues) => {
-    if (!editVehicle)
-      return;
-    updateVehicle.mutate(
-      {
-        id: editVehicle.id, data: toVehicleUpdate(
+  const handleEdit = async (updated: VehicleFormValues) => {
+    const vehicle = editVehicle!;
+    try {
+      await updateVehicle.mutateAsync({
+        id: vehicle.id,
+        data: toVehicleUpdate(
           updated,
-          editVehicle,
+          vehicle,
         ),
-      },
-      {
-        onSuccess: () => {
-          toast.success("Vehicle updated");
-          setEditVehicle(null);
-        },
-        onError,
-      },
-    );
+      });
+      toast.success("Vehicle updated");
+      return vehicle.id;
+    }
+    catch (error) {
+      onError(error as Error);
+      throw error;
+    }
   };
 
   return (
@@ -527,6 +526,7 @@ export function FleetDetailsDialog({
         open={Boolean(editVehicle)}
         onOpenChange={o => !o && setEditVehicle(null)}
         vehicle={editVehicle ? toVehicleFormValue(editVehicle) : null}
+        vehicleId={editVehicle?.id ?? null}
         title="Edit Vehicle"
         isSubmitting={updateVehicle.isPending}
         onSubmit={handleEdit}

@@ -4626,7 +4626,7 @@ export type OnboardingVehicleCheck = {
   steps: { read: OnboardingIdCheckVerdict; details: OnboardingIdCheckVerdict; registry: OnboardingIdCheckVerdict }
 }
 
-export type OnboardingVehicleType = 'truck' | 'van' | 'bus' | 'car' | 'suv' | 'trailer' | 'motorcycle' | 'tricycle'
+export type OnboardingVehicleType = 'truck' | 'van' | 'trailer' | 'pickup' | 'sedan' | 'suv' | 'hatchback' | 'bus' | 'motorcycle' | 'car' | 'tricycle'
 
 export type OnboardingVehiclePurchaseType = 'outright' | 'lease' | 'hire_purchase' | 'financed' | 'other'
 

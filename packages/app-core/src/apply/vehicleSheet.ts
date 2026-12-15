@@ -12,9 +12,13 @@ import type {
 import {
   PURCHASE_TYPE_LABELS,
   VEHICLE_TYPE_LABELS,
+  VEHICLE_TYPE_OPTIONS,
+  yearFromVin,
 } from "./applyTypes";
 
 export type SheetCell = string | number | boolean | Date | null | undefined;
+
+const TYPE_NAMES = VEHICLE_TYPE_OPTIONS.map(type => VEHICLE_TYPE_LABELS[type]).join(", ");
 
 type ColumnKey
   = | "ref"
@@ -26,7 +30,6 @@ type ColumnKey
     | "chassisNumber"
     | "engineNumber"
     | "color"
-    | "engineCapacity"
     | "odometer"
     | "purchaseType";
 
@@ -45,10 +48,10 @@ export const VEHICLE_SHEET_COLUMNS: VehicleSheetColumn[] = [
     key: "ref", header: "Vehicle ID", required: true, hint: "Unique reference, e.g. V-001.",
   },
   {
-    key: "registrationNumber", header: "Registration Number", required: true, hint: "Plate number, e.g. LAG-123-ABC. Must be unique.", aliases: ["registration", "plate number"],
+    key: "registrationNumber", header: "Plate / Registration Number", required: true, hint: "e.g. LAG-123-ABC. Must be unique.", aliases: ["registration number", "registration", "plate number", "plate"],
   },
   {
-    key: "vehicleType", header: "Vehicle Type", required: true, hint: `One of: ${Object.values(VEHICLE_TYPE_LABELS).join(", ")}`, aliases: ["type"],
+    key: "vehicleType", header: "Vehicle Type", required: true, hint: `One of: ${TYPE_NAMES}`, aliases: ["type"],
   },
   {
     key: "make", header: "Make", required: true, hint: "Manufacturer, e.g. Toyota", aliases: ["vehicle make"],
@@ -57,19 +60,16 @@ export const VEHICLE_SHEET_COLUMNS: VehicleSheetColumn[] = [
     key: "model", header: "Model", required: true, hint: "Model name, e.g. Hilux", aliases: ["vehicle model"],
   },
   {
-    key: "year", header: "Year", required: true, hint: "4-digit year, e.g. 2021", aliases: ["vehicle year"],
+    key: "year", header: "Year", required: false, hint: "4-digit year, e.g. 2021. Read from the VIN when left empty.", aliases: ["vehicle year"],
   },
   {
-    key: "chassisNumber", header: "Chassis Number", required: false, hint: "VIN / chassis number", aliases: ["vin"],
+    key: "chassisNumber", header: "VIN (Chassis Number)", required: false, hint: "On your vehicle licence", aliases: ["vin", "chassis number"],
   },
   {
     key: "engineNumber", header: "Engine Number", required: false, hint: "Engine number",
   },
   {
     key: "color", header: "Color", required: false, hint: "e.g. White", aliases: ["colour", "vehicle color", "vehicle colour"],
-  },
-  {
-    key: "engineCapacity", header: "Engine Capacity", required: false, hint: "e.g. 2.8L",
   },
   {
     key: "odometer", header: "Odometer Reading", required: false, hint: "Numeric, in kilometres, e.g. 84500", aliases: ["odometer", "odometer (km)"],
@@ -226,9 +226,10 @@ export function parseVehicleSheet(sheet: SheetCell[][], existingRegistrations: s
     const typeText = get("vehicleType");
     const vehicleType = VEHICLE_TYPES.get(normalize(typeText));
     if (typeText && !vehicleType)
-      errors.push(`Vehicle type "${typeText}" isn't supported. Use one of: ${Object.values(VEHICLE_TYPE_LABELS).join(", ")}.`);
+      errors.push(`Vehicle type "${typeText}" isn't supported. Use one of: ${TYPE_NAMES}.`);
 
-    const yearText = get("year");
+    const vinYear = yearFromVin(get("chassisNumber"));
+    const yearText = get("year") || (vinYear ? String(vinYear) : "");
     const year = Number(yearText);
     if (yearText && (!/^\d{4}$/.test(yearText) || year < 1950 || year > thisYear + 1))
       errors.push("Year must be four digits, 1950 or later.");
@@ -255,11 +256,10 @@ export function parseVehicleSheet(sheet: SheetCell[][], existingRegistrations: s
             vehicleType,
             make: get("make"),
             model: get("model"),
-            year,
+            year: yearText ? year : undefined,
             chassisNumber: optional("chassisNumber"),
             engineNumber: optional("engineNumber"),
             color: optional("color"),
-            engineCapacity: optional("engineCapacity"),
             odometerReading: odometerText ? Math.round(Number(odometerText)) : undefined,
             purchaseType: purchase?.type,
             purchaseTypeOther: purchase?.other,
@@ -289,7 +289,6 @@ export function vehicleTemplateRows(): SheetCell[][] {
       "JTEBU5JR9K5000001",
       "ENG-000123",
       "White",
-      "2.8L",
       84500,
       "Owned",
     ],

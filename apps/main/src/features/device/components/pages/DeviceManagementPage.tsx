@@ -1,6 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type {
-  DeviceLastSeenBucket, FleetDevice,
+  DeviceLastSeenBucket,
+  FleetDevice, VehicleType,
 } from "@truckmoov/api/fleet";
 import type {
   IoTDevice, SIMCard,
@@ -1035,7 +1036,7 @@ export default function DeviceManagement() {
                 make: detailVehicle.make,
                 model: detailVehicle.model,
                 year: detailVehicle.year,
-                type: detailVehicle.type as "truck" | "van" | "trailer",
+                type: detailVehicle.type as VehicleType,
                 status: detailVehicle.status,
                 capacity: detailVehicle.capacity || 0,
                 currentDriver: detailVehicle.assignedDriverName ?? undefined,

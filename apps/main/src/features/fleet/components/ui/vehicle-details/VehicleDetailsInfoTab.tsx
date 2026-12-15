@@ -1,7 +1,14 @@
 import type {
   ComplianceDocument, Vehicle,
 } from "@truckmoov/api/fleet";
+import { useVehiclePapers } from "@truckmoov/api/auth/vehicle-papers";
 import { useComplianceDocs } from "@truckmoov/api/fleet";
+import { VEHICLE_TYPE_LABELS } from "@truckmoov/app-core/apply/applyTypes";
+import {
+  fleetPaperStatus,
+  PAPER_STATUS_LABEL,
+  VEHICLE_PAPERS,
+} from "@truckmoov/app-core/apply/vehiclePapers";
 import { formatBytes } from "@truckmoov/app-core/utils/general-utils";
 import {
   Download, Eye, FileText, Loader2,
@@ -17,6 +24,56 @@ const STATUS_CLASS: Record<ComplianceDocument["status"], string> = {
   expiring: "bg-warning/20 text-warning border-warning/30",
   expired: "bg-destructive/20 text-destructive border-destructive/30",
 };
+
+const PAPER_CLASS = {
+  verified: "bg-success/20 text-success border-success/30",
+  review: "bg-warning/20 text-warning border-warning/30",
+  failed: "bg-destructive/20 text-destructive border-destructive/30",
+  checking: "bg-muted text-muted-foreground border-border",
+};
+
+/** The licence, proof of ownership and roadworthiness certificate filed in the app, and whether they cleared. */
+function VehiclePapersPanel({ vehicleId }: { vehicleId: string }) {
+  const { data } = useVehiclePapers(vehicleId);
+  if (!data || (!data.required && data.papers.every(paper => paper.status === "missing")))
+    return null;
+  return (
+    <div className="space-y-2 rounded-xl border border-border p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium">Vehicle Papers</p>
+        <p className={cn(
+          "text-xs",
+          data.cleared ? "text-success" : "text-muted-foreground",
+        )}
+        >
+          {data.cleared ? "Cleared for device requests" : "Not yet usable for device requests"}
+        </p>
+      </div>
+      {VEHICLE_PAPERS.map((paper) => {
+        const filed = data.papers.find(entry => entry.documentType === paper.type);
+        const status = fleetPaperStatus(filed?.status);
+        return (
+          <div
+            key={paper.type}
+            className="space-y-0.5 text-sm"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">{paper.label}</span>
+              <span className={cn(
+                BADGE_CLASS,
+                status ? PAPER_CLASS[status] : PAPER_CLASS.checking,
+              )}
+              >
+                {status ? PAPER_STATUS_LABEL[status] : "Missing"}
+              </span>
+            </div>
+            {filed?.message && status !== "verified" && <p className="text-xs text-muted-foreground">{filed.message}</p>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 const LICENCE_TYPES = new Set([
   "vehicle_license",
@@ -49,12 +106,12 @@ export function VehicleDetailsInfoTab({ vehicle }: { vehicle: Vehicle }) {
   const licence = currentLicence(documentsQuery.data?.data ?? []);
   const rows: [string, string | number | null | undefined][] = [
     [
-      "Vehicle Registration Number",
+      "Plate / Registration Number",
       plate,
     ],
     [
       "Type of Vehicle",
-      vehicle.type,
+      vehicle.type ? VEHICLE_TYPE_LABELS[vehicle.type] : null,
     ],
     [
       "Vehicle Make",
@@ -73,16 +130,12 @@ export function VehicleDetailsInfoTab({ vehicle }: { vehicle: Vehicle }) {
       vehicle.engineNumber,
     ],
     [
-      "Chassis No",
+      "VIN (Chassis Number)",
       vehicle.vin,
     ],
     [
       "Color",
       vehicle.color,
-    ],
-    [
-      "Engine Capacity",
-      vehicle.engineCapacityCc == null ? null : `${vehicle.engineCapacityCc.toLocaleString()} cc`,
     ],
     [
       "ODO Meter Readings",
@@ -133,6 +186,9 @@ export function VehicleDetailsInfoTab({ vehicle }: { vehicle: Vehicle }) {
             <span className="text-right break-all font-mono">{value === null || value === undefined || value === "" ? "-" : value}</span>
           </div>
         ))}
+        <div className="pt-2">
+          <VehiclePapersPanel vehicleId={vehicle.id} />
+        </div>
         <div className="pt-2">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4">
             <div className="flex min-w-0 items-center gap-3">

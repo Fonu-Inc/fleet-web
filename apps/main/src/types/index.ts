@@ -117,7 +117,7 @@ export type Vehicle = {
   make: string;
   model: string;
   year: number;
-  type: "truck" | "van" | "trailer";
+  type: import("@truckmoov/api/fleet").VehicleType;
   status: "active" | "inactive" | "maintenance" | "decommissioned";
   capacity: number;
   capacityUnit?: "kg" | "lb" | "tons" | "m3" | "pallets";

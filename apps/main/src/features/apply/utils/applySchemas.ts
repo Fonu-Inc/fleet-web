@@ -535,30 +535,6 @@ export function parseOdometer(value: string): number | null {
   return km <= MAX_ODOMETER_KM ? km : null;
 }
 
-/** "2.8", "2.8 L", "2,800cc", "2800" -> "2.8L", the litres form the server documents. Null when unreadable. */
-export function parseEngineCapacity(value: string): string | null {
-  const text = value.trim().toLowerCase().replace(
-    /\s+/g,
-    "",
-  ).replace(
-    /,(?=\d{3}(?!\d))/g,
-    "",
-  ).replace(
-    ",",
-    ".",
-  );
-  const match = /^(\d+(?:\.\d+)?)(l|litres?|liters?|cc|cm3)?$/.exec(text);
-  if (!match)
-    return null;
-  const amount = Number(match[1]);
-  // A bare number of 50 or more is cc; nothing on the road has a 50-litre engine.
-  const cc = match[2] ? match[2] === "cc" || match[2] === "cm3" : amount >= 50;
-  const litres = cc ? amount / 1000 : amount;
-  if (litres < 0.05 || litres > 30)
-    return null;
-  return `${Number(litres.toFixed(3))}L`;
-}
-
 function collapseSpaces(value: string) {
   return value.replace(
     /\s+/g,
@@ -579,7 +555,7 @@ export const vehicleSchema = z
   .object({
     registrationNumber: z.string().trim().min(
       1,
-      "Registration number is required.",
+      "Plate / registration number is required.",
     ).refine(
       value => !value || (collapseSpaces(value).length >= 4 && collapseSpaces(value).length <= 20 && /^[a-z0-9][a-z0-9 -]*$/i.test(value)),
       "Use 4 to 20 letters, digits, spaces or hyphens, e.g. LAG-123-AB.",
@@ -618,10 +594,6 @@ export const vehicleSchema = z
       40,
       "Colour",
     ),
-    engineCapacity: z.string().trim().refine(
-      value => !value || parseEngineCapacity(value) !== null,
-      "Enter litres (e.g. 2.8) or cc (e.g. 2800cc).",
-    ).optional(),
     odometer: z.string().trim().refine(
       value => !value || parseOdometer(value) !== null,
       "Enter whole kilometres, e.g. 84500.",
@@ -650,7 +622,6 @@ export function vehicleToPayload(values: VehicleValues): OnboardingVehicleInput 
     engineNumber: optional(values.engineNumber)?.toUpperCase(),
     chassisNumber: optional(values.chassisNumber)?.toUpperCase(),
     color: optional(values.color),
-    engineCapacity: values.engineCapacity ? parseEngineCapacity(values.engineCapacity) ?? undefined : undefined,
     odometerReading: values.odometer ? parseOdometer(values.odometer) ?? undefined : undefined,
     purchaseType: (values.purchaseType || undefined) as OnboardingVehicleInput["purchaseType"],
     purchaseTypeOther: values.purchaseType === "other" ? optional(values.otherPurchaseType) : undefined,
@@ -667,11 +638,6 @@ export function vehicleToValues(vehicle: OnboardingApplicationVehicle): VehicleV
     engineNumber: vehicle.engineNumber ?? "",
     chassisNumber: vehicle.chassisNumber ?? "",
     color: vehicle.color ?? "",
-    // The input carries the "L" itself.
-    engineCapacity: (vehicle.engineCapacity ?? "").replace(
-      /^(\d+(?:\.\d+)?)\s*l$/i,
-      "$1",
-    ),
     odometer: vehicle.odometerReading != null ? String(vehicle.odometerReading) : "",
     purchaseType: vehicle.purchaseType ?? "",
     otherPurchaseType: vehicle.purchaseTypeOther ?? "",
@@ -688,7 +654,6 @@ export const SERVER_VEHICLE_FIELD: Record<string, keyof VehicleValues> = {
   engineNumber: "engineNumber",
   chassisNumber: "chassisNumber",
   color: "color",
-  engineCapacity: "engineCapacity",
   odometerReading: "odometer",
   purchaseType: "purchaseType",
   purchaseTypeOther: "otherPurchaseType",

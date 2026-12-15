@@ -6,7 +6,7 @@ export type LatLng = {
 }
 
 export type VehicleStatus = 'active' | 'inactive' | 'maintenance' | 'decommissioned'
-export type VehicleType = 'truck' | 'van' | 'trailer'
+export type VehicleType = 'truck' | 'van' | 'trailer' | 'pickup' | 'sedan' | 'suv' | 'hatchback' | 'bus' | 'motorcycle'
 export type FuelType = 'diesel' | 'petrol' | 'ev' | 'hybrid'
 
 export type DeviceStatus =

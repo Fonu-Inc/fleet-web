@@ -1,3 +1,4 @@
+import type { VehicleType } from "@truckmoov/api/fleet";
 import type { ChartDateRange } from "@/components/shadcn/chart-date-filter";
 import { getInitials } from "@truckmoov/app-core/utils/general-utils";
 import {
@@ -94,7 +95,7 @@ export default function DispatcherDashboard() {
       make: v.make,
       model: v.model,
       year: v.year,
-      type: v.type as "truck" | "van" | "trailer",
+      type: v.type as VehicleType,
       status: v.status,
       capacity: v.capacity || 0,
       currentDriver: v.currentDriverId || undefined,

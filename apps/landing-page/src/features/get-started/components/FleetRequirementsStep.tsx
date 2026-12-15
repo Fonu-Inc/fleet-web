@@ -332,7 +332,7 @@ export function FleetRequirementsStep({
       fields: [
         {
           key: "registrationNumber",
-          label: "Registration Number",
+          label: "Plate / Registration Number",
           value: vehicle.registrationNumber,
         },
         {
@@ -362,18 +362,13 @@ export function FleetRequirementsStep({
         },
         {
           key: "chassisNumber",
-          label: "Chassis Number",
+          label: "VIN (Chassis Number)",
           value: vehicle.chassisNumber ?? "",
         },
         {
           key: "color",
           label: "Vehicle Color",
           value: vehicle.color ?? "",
-        },
-        {
-          key: "engineCapacity",
-          label: "Engine Capacity",
-          value: vehicle.engineCapacity ?? "",
         },
         {
           key: "odometer",

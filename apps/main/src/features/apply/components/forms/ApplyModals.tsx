@@ -15,6 +15,8 @@ import {
   deviceUseCaseOptions,
   PURCHASE_TYPE_LABELS,
   VEHICLE_TYPE_LABELS,
+  VEHICLE_TYPE_OPTIONS,
+  yearFromVin,
 } from "@truckmoov/app-core/apply/applyTypes";
 import {
   hasAllPapers,
@@ -25,6 +27,7 @@ import {
 import { DeviceStockModelSelects } from "@truckmoov/reusables/components/devices-stock-model-selects";
 import {
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { useForm } from "react-hook-form";
@@ -74,7 +77,6 @@ const EMPTY_VEHICLE: VehicleValues = {
   engineNumber: "",
   chassisNumber: "",
   color: "",
-  engineCapacity: "",
   odometer: "",
   purchaseType: "",
   otherPurchaseType: "",
@@ -182,6 +184,26 @@ export function VehicleModal({
   );
 
   const purchaseType = form.watch("purchaseType");
+  const chassisNumber = form.watch("chassisNumber");
+  const autoYearRef = useRef("");
+  useEffect(
+    () => {
+      const year = yearFromVin(chassisNumber ?? "");
+      const current = form.getValues("year");
+      if (year && (!current || current === autoYearRef.current)) {
+        autoYearRef.current = String(year);
+        form.setValue(
+          "year",
+          String(year),
+          { shouldValidate: true },
+        );
+      }
+    },
+    [
+      chassisNumber,
+      form,
+    ],
+  );
 
   async function handleSubmit(values: VehicleValues) {
     if (!initial && !hasAllPapers(papers))
@@ -226,12 +248,13 @@ export function VehicleModal({
     label: string,
     placeholder: string,
     {
-      required = false, suffix, inputMode, maxLength,
+      required = false, suffix, inputMode, maxLength, hint,
     }: {
       required?: boolean;
       suffix?: string;
       inputMode?: "numeric" | "decimal";
       maxLength?: number;
+      hint?: string;
     } = {},
   ) => (
     <FormField
@@ -261,6 +284,7 @@ export function VehicleModal({
               </span>
             )}
           </div>
+          {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
           <FormMessage />
         </FormItem>
       )}
@@ -298,7 +322,7 @@ export function VehicleModal({
           >
             {textField(
               "registrationNumber",
-              "Registration Number",
+              "Plate / Registration Number",
               "e.g. LAG-123-AB",
               {
                 required: true, maxLength: 20,
@@ -326,15 +350,12 @@ export function VehicleModal({
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      {Object.entries(VEHICLE_TYPE_LABELS).map(([
-                        value,
-                        label,
-                      ]) => (
+                      {VEHICLE_TYPE_OPTIONS.map(value => (
                         <SelectItem
                           key={value}
                           value={value}
                         >
-                          {label}
+                          {VEHICLE_TYPE_LABELS[value]}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -357,6 +378,14 @@ export function VehicleModal({
               { required: true },
             )}
             {textField(
+              "chassisNumber",
+              "VIN (Chassis Number)",
+              "e.g. 2T2ZK1BA1AC032049",
+              {
+                maxLength: 17, hint: "On your vehicle licence",
+              },
+            )}
+            {textField(
               "year",
               "Vehicle Year",
               "e.g. 2021",
@@ -370,22 +399,9 @@ export function VehicleModal({
               "e.g. 2GD-1234567",
             )}
             {textField(
-              "chassisNumber",
-              "Chassis Number",
-              "e.g. AHTKB8CD402123456",
-            )}
-            {textField(
               "color",
               "Vehicle Color",
               "e.g. White",
-            )}
-            {textField(
-              "engineCapacity",
-              "Engine Capacity",
-              "e.g. 2.8",
-              {
-                suffix: "L", inputMode: "decimal",
-              },
             )}
             {textField(
               "odometer",

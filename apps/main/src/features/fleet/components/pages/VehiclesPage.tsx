@@ -1,4 +1,6 @@
-import type { Vehicle as FleetApiVehicle } from "@truckmoov/api/fleet";
+import type {
+  Vehicle as FleetApiVehicle, VehicleType,
+} from "@truckmoov/api/fleet";
 import type { VehiclesFilterValue } from "@/features/fleet/components/ui/VehiclesFilterDialog";
 import type { VehicleFormValues } from "@/features/fleet/utils/vehicleForm";
 import {
@@ -29,7 +31,7 @@ import {
   Wrench,
 } from "lucide-react";
 import {
-  useEffect, useMemo, useState,
+  useEffect, useMemo, useRef, useState,
 } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -196,7 +198,7 @@ export default function VehiclesPage() {
         : undefined,
     type:
       filterValue.typeEnabled && filterValue.type !== "all"
-        ? (filterValue.type as "truck" | "van" | "trailer")
+        ? (filterValue.type as VehicleType)
         : undefined,
     yearFrom: filterValue.yearEnabled && yearFrom > 0 ? yearFrom : undefined,
     yearTo: filterValue.yearEnabled && yearTo > 0 ? yearTo : undefined,
@@ -252,11 +254,26 @@ export default function VehiclesPage() {
     [selectedVehicle],
   );
 
-  const handleAddVehicle = async (newVehicle: VehicleFormValues) => {
+  // An add whose papers failed stays open on the vehicle it created; later saves update that one.
+  const addedVehicleRef = useRef<FleetApiVehicle | null>(null);
+
+  const handleAddVehicle = async (values: VehicleFormValues, vehicleId: string | null) => {
     try {
-      await createVehicleMutation.mutateAsync({ data: toVehicleCreate(newVehicle) });
+      if (vehicleId && addedVehicleRef.current) {
+        const res = await updateVehicleMutation.mutateAsync({
+          id: vehicleId,
+          data: toVehicleUpdate(
+            values,
+            addedVehicleRef.current,
+          ),
+        });
+        addedVehicleRef.current = res?.data ?? addedVehicleRef.current;
+        return vehicleId;
+      }
+      const res = await createVehicleMutation.mutateAsync({ data: toVehicleCreate(values) });
+      addedVehicleRef.current = res.data;
       toast.success("Vehicle added");
-      setIsAddDialogOpen(false);
+      return res.data.id;
     }
     catch (error) {
       const err = error as {
@@ -272,26 +289,26 @@ export default function VehiclesPage() {
       else {
         toast.error(msg);
       }
+      throw error;
     }
   };
 
   const handleEditVehicle = async (updatedVehicle: VehicleFormValues) => {
-    if (!selectedVehicle)
-      return;
+    const vehicle = selectedVehicle!;
     try {
       await updateVehicleMutation.mutateAsync({
-        id: selectedVehicle.id,
+        id: vehicle.id,
         data: toVehicleUpdate(
           updatedVehicle,
-          selectedVehicle,
+          vehicle,
         ),
       });
       toast.success("Vehicle updated");
-      setIsEditDialogOpen(false);
-      setSelectedVehicle(null);
+      return vehicle.id;
     }
     catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to update vehicle");
+      throw error;
     }
   };
 
@@ -658,7 +675,11 @@ export default function VehiclesPage() {
 
       <VehicleFormDialog
         open={isAddDialogOpen}
-        onOpenChange={setIsAddDialogOpen}
+        onOpenChange={(open) => {
+          setIsAddDialogOpen(open);
+          if (!open)
+            addedVehicleRef.current = null;
+        }}
         onSubmit={handleAddVehicle}
         title="Add New Vehicle"
         isSubmitting={createVehicleMutation.isPending}
@@ -669,6 +690,7 @@ export default function VehiclesPage() {
         onOpenChange={setIsEditDialogOpen}
         onSubmit={handleEditVehicle}
         vehicle={selectedVehicleFormValue}
+        vehicleId={selectedVehicle?.id ?? null}
         title="Edit Vehicle"
         isSubmitting={updateVehicleMutation.isPending}
       />

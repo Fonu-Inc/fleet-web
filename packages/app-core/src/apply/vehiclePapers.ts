@@ -136,3 +136,12 @@ export function leadingCheck(checks: OnboardingVehicleCheck[] | undefined, fallb
     return fallback;
   return [...checks].sort((a, b) => OUTCOME_RANK[a.outcome] - OUTCOME_RANK[b.outcome])[0];
 }
+
+/** A vehicle added in the app: its paper's standing in the same badges the apply flow uses. */
+export function fleetPaperStatus(status: "passed" | "verified" | "review" | "failed" | "missing" | null | undefined): PaperStatus | null {
+  if (status === "passed" || status === "verified")
+    return "verified";
+  if (status === "review" || status === "failed")
+    return status;
+  return null;
+}
