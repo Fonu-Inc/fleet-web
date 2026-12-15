@@ -84,7 +84,9 @@ export function CustomerTypeStep({
   ] = useState(false);
   const featuresQuery = useQuery(getPublicFeaturesQueryOptions());
   const options = OPTIONS.filter(option => featuresQuery.data?.data?.[option.id] === true);
-  const chosen = selection === "owner_operator" && options.some(option => option.id === selection) ? selection : null;
+  const single = options.length === 1;
+  const picked = single ? options[0]?.id : selection;
+  const chosen = picked === "owner_operator" && options.some(option => option.id === picked) ? picked : null;
 
   function handleContinue() {
     if (!chosen)
@@ -99,9 +101,9 @@ export function CustomerTypeStep({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-semibold text-foreground">What type of customer are you?</h2>
+        <h2 className="text-lg font-semibold text-foreground">{single ? "Your account type" : "What type of customer are you?"}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Select the option that best describes you to get started with the right onboarding process.
+          {single ? "Here's what this account includes." : "Select the option that best describes you to get started with the right onboarding process."}
         </p>
       </div>
 
@@ -120,13 +122,18 @@ export function CustomerTypeStep({
               aria-pressed={selected}
               onClick={() => option.id === "enterprise" ? setEbodOpen(true) : setSelection(option.id)}
               className={cn(
-                "group relative rounded-2xl border p-5 text-left transition-all",
+                "group relative rounded-2xl border text-left transition-all",
+                single ? "p-4" : "p-5",
                 selected
                   ? "border-primary bg-primary/5 shadow-sm ring-2 ring-primary/20"
                   : "border-border/70 bg-card/50 hover:border-primary/40",
               )}
             >
-              <div className="flex items-start justify-between">
+              <div className={cn(
+                "flex items-start",
+                single ? "gap-4" : "justify-between",
+              )}
+              >
                 <div
                   className={cn(
                     "flex h-11 w-11 items-center justify-center rounded-xl",
@@ -135,15 +142,29 @@ export function CustomerTypeStep({
                 >
                   <option.icon className="h-5 w-5" />
                 </div>
-                {selected && (
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                    <Check className="h-3.5 w-3.5" />
-                  </span>
-                )}
+                {single
+                  ? (
+                      <div>
+                        <p className="text-base font-semibold text-foreground">{option.title}</p>
+                        <p className="mt-1 text-xs font-medium text-primary">{option.subtitle}</p>
+                      </div>
+                    )
+                  : selected && (
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                      <Check className="h-3.5 w-3.5" />
+                    </span>
+                  )}
               </div>
-              <p className="mt-6 text-base font-semibold text-foreground">{option.title}</p>
-              <p className="mt-1.5 text-xs font-medium text-primary">{option.subtitle}</p>
-              <ul className="mt-5 space-y-2.5">
+              {!single && (
+                <>
+                  <p className="mt-6 text-base font-semibold text-foreground">{option.title}</p>
+                  <p className="mt-1.5 text-xs font-medium text-primary">{option.subtitle}</p>
+                </>
+              )}
+              <ul className={cn(
+                single ? "mt-4 grid gap-x-6 gap-y-2 sm:grid-cols-2" : "mt-5 space-y-2.5",
+              )}
+              >
                 {option.points.map(point => (
                   <li
                     key={point}
