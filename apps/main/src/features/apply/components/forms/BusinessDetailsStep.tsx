@@ -491,6 +491,8 @@ export function BusinessDetailsStep({
           <SubscriptionPlanCard
             cycle={licence.billingCycle ?? "monthly"}
             onCycleChange={billingCycle => setLicence({ billingCycle })}
+            planCode={licence.licensePlan}
+            onPlanChange={licensePlan => setLicence({ licensePlan })}
           />
 
           {/* ─── Indemnity Agreement ──────────────────────────────────────── */}

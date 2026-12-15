@@ -452,7 +452,10 @@ export function PaymentStep({
         </div>
 
         <div className="mt-4 rounded-xl border border-border/60 bg-muted/20 p-4">
-          <p className="text-sm font-medium text-foreground/80">{subscriptionSummary(orderCycle)}</p>
+          <p className="text-sm font-medium text-foreground/80">{subscriptionSummary(
+            orderCycle,
+            order.planName,
+          )}</p>
           <div className="mt-2 flex flex-wrap items-baseline gap-x-6 gap-y-1">
             <p className="text-lg font-semibold text-foreground">
               {`${formatCurrency(order.perDeviceNgn)}/${cycleUnit === "year" ? "yr" : "mo"}`}
@@ -471,7 +474,7 @@ export function PaymentStep({
 
         <dl className="mt-4 space-y-2 text-sm">
           <Line
-            label={`${FLEET_SUBSCRIPTION.name}, first ${cycleUnit} (${order.deviceCount} device${order.deviceCount === 1 ? "" : "s"})`}
+            label={`${order.planName || FLEET_SUBSCRIPTION.name}, first ${cycleUnit} (${order.deviceCount} device${order.deviceCount === 1 ? "" : "s"})`}
             value={formatCurrency(order.devicesNgn)}
           />
           <Line

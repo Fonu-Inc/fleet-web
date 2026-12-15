@@ -384,7 +384,10 @@ export function PaymentStep({
           />
           <div className="rounded-[15px] bg-surface p-4">
             <p className="text-xs text-muted-foreground">Selected Subscription Plan</p>
-            <p className="mt-1 text-lg font-semibold text-heading">{subscriptionSummary(orderCycle)}</p>
+            <p className="mt-1 text-lg font-semibold text-heading">{subscriptionSummary(
+            orderCycle,
+            order.planName,
+          )}</p>
             <p className="mt-1 text-sm text-muted-foreground">
               {`Subscription price: ${formatCurrency(order.perDeviceNgn)} per ${cycleUnit}, per device`}
             </p>
@@ -396,7 +399,7 @@ export function PaymentStep({
           </div>
           <dl className="mt-4 space-y-2 text-sm">
             <Line
-              label={`${FLEET_SUBSCRIPTION.name}, first ${cycleUnit} (${order.deviceCount} device${plural})`}
+              label={`${order.planName || FLEET_SUBSCRIPTION.name}, first ${cycleUnit} (${order.deviceCount} device${plural})`}
               value={formatCurrency(order.devicesNgn)}
             />
             <Line

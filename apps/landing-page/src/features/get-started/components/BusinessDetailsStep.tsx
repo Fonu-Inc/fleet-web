@@ -504,6 +504,8 @@ export function BusinessDetailsStep({
           <SubscriptionPlanSection
             cycle={licence.billingCycle ?? "monthly"}
             onCycleChange={billingCycle => setLicence({ billingCycle })}
+            planCode={licence.licensePlan}
+            onPlanChange={licensePlan => setLicence({ licensePlan })}
           />
 
           <section>

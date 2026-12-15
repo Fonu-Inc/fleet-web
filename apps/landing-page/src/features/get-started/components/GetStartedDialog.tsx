@@ -260,6 +260,7 @@ export function GetStartedDialog({
 
   const setLicence = useApplyDraftStore(state => state.setLicence);
   const billingCycle = useApplyDraftStore(state => state.licence.billingCycle);
+  const licensePlan = useApplyDraftStore(state => state.licence.licensePlan);
   const storedReturning = useApplyDraftStore(state => state.returning);
   const setReturning = useApplyDraftStore(state => state.setReturning);
   const pendingSignature = useApplyDraftStore(state => state.pendingSignature);
@@ -637,8 +638,7 @@ export function GetStartedDialog({
         identificationType: application?.registry.identificationType ?? values.identificationType,
       },
       customerType,
-      // One subscription now: every application carries the same plan code.
-      SUBSCRIPTION_PLAN_CODE,
+      licensePlan || SUBSCRIPTION_PLAN_CODE,
       isReturning,
       billingCycle,
     );

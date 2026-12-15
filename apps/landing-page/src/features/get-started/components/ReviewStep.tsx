@@ -8,7 +8,9 @@ import type {
 import type { ReactNode } from "react";
 import { PencilSimple } from "@phosphor-icons/react/dist/ssr";
 import { useQuery } from "@tanstack/react-query";
-import { getPickupLocationsQueryOptions } from "@truckmoov/api/auth";
+import {
+  getOnboardingM2mPlansQueryOptions, getPickupLocationsQueryOptions,
+} from "@truckmoov/api/auth";
 import {
   pickupLocationLabel,
   requestedDeviceTotal,
@@ -59,6 +61,7 @@ export function ReviewStep({
   const savedFulfilment = application.fulfilment;
   const pickupId = savedFulfilment?.method === "pickup" ? savedFulfilment.pickupLocationId : null;
   const pickup = useQuery(getPickupLocationsQueryOptions()).data?.data.find(location => location.id === pickupId);
+  const planName = useQuery(getOnboardingM2mPlansQueryOptions()).data?.data.plans.find(plan => plan.code === application.m2mPlanCode)?.name;
   const isEnterprise = customerType === "enterprise";
   const deviceTotal = requestedDeviceTotal(application);
   const documentRows = requiredDocuments.map(document => ({
@@ -140,7 +143,10 @@ export function ReviewStep({
             )}
             <Field
               label="Subscription Plan"
-              value={subscriptionSummary(billingCycle)}
+              value={subscriptionSummary(
+              billingCycle,
+              planName,
+            )}
             />
             {application.telecomMaster?.numberType && (
               <Field

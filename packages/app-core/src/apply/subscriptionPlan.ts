@@ -1,10 +1,8 @@
 import type { OnboardingM2mPlan } from "@truckmoov/api/auth";
 
 /**
- * The one customer subscription, Fleet Management Subscription, billed monthly or annually
- * with the same inclusions (the design app's `Wu`, `dmt`, `qse`, `r_`, `eW`). Prices come
- * from the onboarding plans API (`SUBSCRIPTION_PLAN_CODE`); a plan sells on each cycle an
- * admin gives a price for.
+ * Customer subscription plans from the onboarding plans API. Each plan sells on every
+ * cycle an admin gives it a price for; the applicant picks a plan and a cycle.
  */
 
 export type BillingCycle = "monthly" | "annual";
@@ -23,7 +21,7 @@ export const BILLING_CYCLES: Array<{
   },
 ];
 
-/** The server plan code every application is sent with. */
+/** The plan an application falls back to before the plans list loads. */
 export const SUBSCRIPTION_PLAN_CODE = "m2m_standard";
 
 export const FLEET_SUBSCRIPTION = {
@@ -58,6 +56,17 @@ export const SUBSCRIPTION_COVERS = [
 /** The subscription's plan in the onboarding plans list. */
 export function subscriptionPlanOf(plans: OnboardingM2mPlan[] | undefined) {
   return plans?.find(plan => plan.code === SUBSCRIPTION_PLAN_CODE) ?? null;
+}
+
+/** Active plans an applicant can buy: priced on at least one cycle, in the API's order. */
+export function sellablePlans(plans: OnboardingM2mPlan[] | undefined): OnboardingM2mPlan[] {
+  return (plans ?? []).filter(plan => offeredCycles(subscriptionPrices(plan)).length > 0);
+}
+
+/** The picked plan while it's still sellable, else the first sellable one. */
+export function chosenPlan(plans: OnboardingM2mPlan[] | undefined, code: string | null | undefined): OnboardingM2mPlan | null {
+  const sellable = sellablePlans(plans);
+  return sellable.find(plan => plan.code === code) ?? sellable[0] ?? null;
 }
 
 /** First-period price per device on each cycle; null on a cycle the plan isn't sold on. */
@@ -109,9 +118,9 @@ export function subscriptionAmountLabel(priceNgn: number, cycle: BillingCycle) {
   return `₦${priceNgn.toLocaleString("en-NG")} per ${cycle === "annual" ? "year" : "month"}`;
 }
 
-/** "Fleet Management Subscription, billed monthly". */
-export function subscriptionSummary(cycle: BillingCycle) {
-  return `${FLEET_SUBSCRIPTION.name}, ${cycle === "annual" ? "billed annually" : "billed monthly"}`;
+/** "M2M Standard License, billed monthly"; the subscription's name when the plan is unknown. */
+export function subscriptionSummary(cycle: BillingCycle, planName?: string | null) {
+  return `${planName || FLEET_SUBSCRIPTION.name}, ${cycle === "annual" ? "billed annually" : "billed monthly"}`;
 }
 
 /** A plan that runs a month or less is monthly; anything longer is annual. */
