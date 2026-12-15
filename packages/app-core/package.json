@@ -17,6 +17,7 @@
     "./apply/vehiclePapers": "./src/apply/vehiclePapers.ts",
     "./apply/vehicleSheet": "./src/apply/vehicleSheet.ts",
     "./apply/vehicleSheetFile": "./src/apply/vehicleSheetFile.ts",
+    "./address/formatAddress": "./src/address/formatAddress.ts",
     "./address/nigeriaTowns": "./src/address/nigeriaTowns.ts",
     "./geo/nigeria": "./src/geo/nigeria.ts",
     "./utils/general-utils": "./src/utils/general-utils.ts",

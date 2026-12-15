@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   partnerInstallationQueryOptions, useAssignPartnerInstallation,
 } from "@truckmoov/api/auth/device-partner";
+import { formatAddress } from "@truckmoov/app-core/address/formatAddress";
 import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -143,11 +144,11 @@ export function InstallationDetailsDialog({
   const verified = devices.filter(u => u.device?.verificationStatus === "verified").length;
   const checklist = detail?.checklist;
   const progress = checklist?.total ? Math.round(checklist.completed / checklist.total * 100) : 0;
-  const location = [
+  const location = formatAddress(
     detail?.customer.address,
     job.city,
     job.state,
-  ].filter(Boolean).join(", ");
+  );
 
   return (
     <Dialog

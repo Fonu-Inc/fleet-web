@@ -10,6 +10,7 @@ import {
   useInstallerDisplayPreferences,
   useInstallerProfile,
 } from "@truckmoov/api/auth";
+import { formatAddress } from "@truckmoov/app-core/address/formatAddress";
 import {
   formatDayMonthYearTimeInTimezone,
   formatRelative,
@@ -245,11 +246,11 @@ export default function DashboardPage() {
                             />
                             <Field
                               label="Installation Location"
-                              value={[
+                              value={formatAddress(
                                 job.address,
                                 job.city,
                                 job.state,
-                              ].filter(Boolean).join(", ")}
+                              )}
                             />
                             <Field
                               label="Scheduled"
@@ -488,10 +489,10 @@ function JobsCard({
                         />
                         <Field
                           label="Location"
-                          value={[
+                          value={formatAddress(
                             job.address,
                             job.city,
-                          ].filter(Boolean).join(", ")}
+                          )}
                           icon={MapPin}
                         />
                         <Field

@@ -145,7 +145,7 @@ export default function StockOfferPage() {
       aria-label="Device stock offer"
     >
       <h1 className="text-2xl font-semibold">Device stock offer</h1>
-      {!setupRequest && !token && <p role="alert">Open the full link in your TruckMoov stock email.</p>}
+      {!setupRequest && !token && <p role="alert">Open the full link in your FleetPro stock email.</p>}
       {setupRequest && authReady && !signedIn && (
         <Button asChild>
           <Link

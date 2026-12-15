@@ -139,7 +139,7 @@ function LivePreview({ colors }: { colors: Record<BrandingColorKey, string> }) {
             >
               T
             </div>
-            <span className="font-semibold tracking-tight">TruckMoov</span>
+            <span className="font-semibold tracking-tight">FleetPro</span>
           </div>
           <div
             className="flex items-center gap-2 rounded-md px-2 py-1.5"

@@ -2,6 +2,7 @@ import type {
   InstallerJobDetail, InstallerJobListItem,
 } from "@truckmoov/api/auth";
 import type { FilterValues } from "@/components/shadcn/table-toolbar";
+import { formatAddress } from "@truckmoov/app-core/address/formatAddress";
 import { inDateFilter } from "@/shared/utils/filters";
 
 /** The text a job list search matches against. */
@@ -45,10 +46,10 @@ export function jobPlace(job: InstallerJobListItem) {
 
 /** "Address, City", as in the offers table. */
 export function jobAddress(job: InstallerJobListItem) {
-  return [
+  return formatAddress(
     job.address,
     job.city,
-  ].filter(Boolean).join(", ") || "-";
+  ) || "-";
 }
 
 /** The device a job unit fits: its name, else "Manufacturer Model", else "-". */

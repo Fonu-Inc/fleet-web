@@ -538,7 +538,7 @@ export function SupportChatWidget({
               </div>
               <div className="min-w-0">
                 <p className="font-semibold text-sm leading-tight tracking-tight truncate">
-                  {view === "topic" && activeTopic ? activeTopic.label : "TruckMoov Support"}
+                  {view === "topic" && activeTopic ? activeTopic.label : "FleetPro Support"}
                 </p>
                 <p className="text-[11px] text-background/70 mt-0.5">
                   Our support team replies in this chat

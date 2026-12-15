@@ -37,7 +37,7 @@ export function generateBundleTransactionReceipt(transaction: BundleReceiptTrans
   );
   doc.setFontSize(20);
   doc.text(
-    "TruckMoov",
+    "FleetPro",
     20,
     24,
   );

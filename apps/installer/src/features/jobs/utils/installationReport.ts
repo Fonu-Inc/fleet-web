@@ -40,7 +40,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}
 td,th{border:1px solid #ddd;padding:6px 8px;text-align:left}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:13px}
 </style></head><body>
-<h1>Truckmoov, Installation Report</h1>
+<h1>FleetPro, Installation Report</h1>
 <p>Work order <strong>${esc(job.jobNumber)}</strong> · Status: ${job.status === "completed" ? "Completed" : esc(job.status)}</p>
 <h2>Customer</h2>
 <div class="grid">

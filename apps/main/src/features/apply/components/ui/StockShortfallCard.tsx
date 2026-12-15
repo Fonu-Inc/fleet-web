@@ -87,7 +87,7 @@ export function StockShortfallCard({
         {shortfall.shortfalls.map(item => (
           <p key={item.id}>
             {item.status === "waitlist" && `${plural(item.short)} (${item.manufacturer} ${item.model}) will be assigned to you as soon as they're back in stock. There is nothing more to pay.`}
-            {(item.status === "refunded" || item.status === "refund_pending") && `${formatCurrency((item.refundKobo ?? 0) / 100)} for ${plural(item.short)} (${item.manufacturer} ${item.model}) ${item.status === "refunded" ? "was refunded" : "is being refunded"} to your TruckMoov wallet.`}
+            {(item.status === "refunded" || item.status === "refund_pending") && `${formatCurrency((item.refundKobo ?? 0) / 100)} for ${plural(item.short)} (${item.manufacturer} ${item.model}) ${item.status === "refunded" ? "was refunded" : "is being refunded"} to your FleetPro wallet.`}
             {item.status === "resolved" && `All ${item.manufacturer} ${item.model} devices you paid for are now assigned to you.`}
           </p>
         ))}
