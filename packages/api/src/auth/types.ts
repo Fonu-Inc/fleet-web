@@ -438,9 +438,28 @@ export type InstallerDeviceGuide = {
 export type InstallerDeviceCommandSend = {
   id: string
   command: string
-  status: 'sent' | 'failed'
+  /** gprs: the platform sent it and waits for the reply; installer_phone: opened in the installer's Messages app. */
+  via: 'gprs' | 'installer_phone' | 'sms'
+  status: 'awaiting_reply' | 'replied' | 'no_reply' | 'opened_on_phone' | 'failed' | 'sent'
+  reply: string | null
+  replyAt: string | null
   error: string | null
   sentAt: string
+}
+
+export type InstallerDeviceCheck = {
+  status: 'running' | 'passed' | 'failed' | 'skipped'
+  reason: string | null
+  online: boolean | null
+  gpsFix: boolean | null
+  readBack: { gprsOn: boolean | null, apn: string | null, serverMode: number | null, host: string | null, port: number | null } | null
+  expected: { host: string | null, port: number | null, apn: string | null } | null
+  mismatches: { field: string, actual: string | null, expected: string }[]
+  corrected: boolean
+  gprssetReply: string | null
+  paramReply: string | null
+  startedAt: string
+  finishedAt: string | null
 }
 
 export type InstallerCommandSetup = {
@@ -454,6 +473,7 @@ export type InstallerCommandSetup = {
     imei: string | null
     simNumber: string | null
     sends: InstallerDeviceCommandSend[]
+    check?: InstallerDeviceCheck | null
   }[]
 }
 
@@ -3495,6 +3515,7 @@ export type SystemLoginTwoFactorResponse = ServerResponse<AuthSession & { recove
 export type InstallerDashboardResponse = ServerResponse<InstallerDashboard>
 /** Accept, start, checklist, notes, issue and complete all answer with the whole job. */
 export type InstallerJobResponse = ServerResponse<InstallerJobDetail>
+export type InstallerDeviceCommandResponse = ServerResponse<InstallerJobDetail & { sentVia: 'gprs' | 'installer_phone', smsLink: string | null }>
 export type InstallerJobsResponse = ServerResponse<InstallerJobsPage>
 // ponytail: Swagger documents no body for the evidence upload (201) or link (200); the upload is
 // read back through the job refetch, and the link is read from `url` — confirm once dev has a job.

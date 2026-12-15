@@ -140,6 +140,7 @@ import type {
   UpdateInstallerWorkPreferencesPayload,
   DeleteInstallerEvidencePayload,
   InstallerEvidenceLinkResponse,
+  InstallerDeviceCommandResponse,
   InstallerJobResponse,
   InstallerJobsExportQuery,
   InstallerJobsQuery,
@@ -930,7 +931,7 @@ export async function deleteInstallerEvidence({ jobId, evidenceId }: DeleteInsta
   return data
 }
 
-/** Sends one of the model's saved setup commands to a unit's device by SMS. */
+/** Sends one of the model's saved setup commands: over GPRS when the device is online, else back comes an sms: link for the installer's phone. */
 export async function sendInstallerDeviceCommand({ jobId, ...body }: {
   jobId: string
   unit: number
@@ -938,7 +939,13 @@ export async function sendInstallerDeviceCommand({ jobId, ...body }: {
   values?: Record<string, string>
   simNumber?: string
 }) {
-  const { data } = await axiosInstance.post<InstallerJobResponse>(`/auth/installer/jobs/${jobId}/device-commands`, body)
+  const { data } = await axiosInstance.post<InstallerDeviceCommandResponse>(`/auth/installer/jobs/${jobId}/device-commands`, body)
+  return data
+}
+
+/** Runs a unit's device check again; it reads the settings back over GPRS in the background. */
+export async function runInstallerDeviceCheck({ jobId, unit }: { jobId: string, unit: number }) {
+  const { data } = await axiosInstance.post<InstallerJobResponse>(`/auth/installer/jobs/${jobId}/units/${unit}/device-check`)
   return data
 }
 

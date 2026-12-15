@@ -34,6 +34,7 @@ import {
   getInstallerEvidenceLink,
   getInstallerJob,
   startInstallerDeviceVerification,
+  runInstallerDeviceCheck,
   sendInstallerDeviceCommand,
   getInstallerJobs,
   reportInstallerJobIssue,
@@ -490,6 +491,7 @@ import type {
   SystemActionHistoryQuery,
   SystemOnboardingApplicationsQuery,
   SystemTenantResourcesPayload,
+  InstallerDeviceCommandResponse,
   InstallerJobResponse,
   InstallerJobDetail,
   DeleteInstallerEvidencePayload,
@@ -1061,6 +1063,12 @@ export function useInstallerJob(jobId: string | undefined) {
     queryKey: AUTH_QUERY_KEY.installerJob(jobId ?? ''),
     queryFn: () => getInstallerJob({ jobId: jobId! }),
     enabled: !!jobId,
+    // Poll while a device command waits for its reply or a device check runs.
+    refetchInterval: (query) => {
+      const units = query.state.data?.data?.commandSetup?.units ?? []
+      const pending = units.some(u => u.check?.status === 'running' || u.sends.some(s => s.status === 'awaiting_reply'))
+      return pending ? 4000 : false
+    },
     // A 404 is an answer ("not found, or not yours"), not a blip worth retrying.
     retry: (count, error) => error.statusCode !== 404 && count < 2,
   })
@@ -1232,12 +1240,21 @@ export function useStartInstallerDeviceVerification() {
 export function useSendInstallerDeviceCommand() {
   return useMutation({
     mutationFn: sendInstallerDeviceCommand,
-    onSuccess: (res: InstallerJobResponse, { jobId }: Parameters<typeof sendInstallerDeviceCommand>[0]) => {
+    onSuccess: (res: InstallerDeviceCommandResponse, { jobId }: Parameters<typeof sendInstallerDeviceCommand>[0]) => {
       queryClient.setQueryData(AUTH_QUERY_KEY.installerJob(jobId), res)
     },
     // A failed send is recorded on the job, so show it.
     onError: (_error: ServerErrorResponse, { jobId }: Parameters<typeof sendInstallerDeviceCommand>[0]) => {
       queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.installerJob(jobId) })
+    },
+  })
+}
+
+export function useRunInstallerDeviceCheck() {
+  return useMutation({
+    mutationFn: runInstallerDeviceCheck,
+    onSuccess: (res: InstallerJobResponse, { jobId }: Parameters<typeof runInstallerDeviceCheck>[0]) => {
+      queryClient.setQueryData(AUTH_QUERY_KEY.installerJob(jobId), res)
     },
   })
 }

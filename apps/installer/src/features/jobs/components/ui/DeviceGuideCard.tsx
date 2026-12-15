@@ -22,6 +22,7 @@ import { Label } from "@/components/shadcn/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
+import { DeviceCheckPanel } from "@/features/jobs/components/ui/DeviceCheckPanel";
 import {
   DEFAULT_SEQUENCE, describeStep, featureLabel, inputLabel, needsDetails,
 } from "@/features/jobs/utils/deviceGuide";
@@ -31,9 +32,18 @@ import {
 
 type SavedCommand = InstallerDeviceGuide["commands"][number];
 type SendState = { state: "sending" } | {
-  state: "sent"; at: string;
+  state: "sent"; at: string; via: "gprs" | "installer_phone";
 } | {
   state: "failed"; error: string;
+};
+
+const SEND_LABELS: Record<string, string> = {
+  awaiting_reply: "Waiting for reply",
+  replied: "Replied",
+  no_reply: "No reply",
+  opened_on_phone: "Opened in Messages",
+  failed: "Failed",
+  sent: "Sent",
 };
 
 function lagosTime(iso: string) {
@@ -54,7 +64,7 @@ function SendStatus({ status }: { status?: SendState }) {
     return (
       <span className="flex shrink-0 items-center gap-1 text-xs text-emerald-600">
         <Check className="h-3.5 w-3.5" />
-        {`Sent ${lagosTime(status.at)}`}
+        {status.via === "gprs" ? `Sent ${lagosTime(status.at)}` : "Opened in Messages"}
       </span>
     );
   }
@@ -159,13 +169,15 @@ export function DeviceGuideCard({
         jobId, unit: unit.index, command: command.command, values: typed, simNumber: sim || undefined,
       },
       {
-        onSuccess: () => {
+        onSuccess: (res) => {
           setResults(r => ({
             ...r, [key]: {
-              state: "sent", at: new Date().toISOString(),
+              state: "sent", at: new Date().toISOString(), via: res.data.sentVia,
             },
           }));
           setAsking(null);
+          if (res.data.smsLink)
+            window.location.href = res.data.smsLink;
         },
         onError: (error) => {
           setResults(r => ({
@@ -211,7 +223,7 @@ export function DeviceGuideCard({
   }
 
   const hint = sendable
-    ? "Tap a step or command to send it to the device by SMS."
+    ? "Tap a step or command to send it. Before the device is online, your Messages app opens with the SMS ready to send. Once it is online, the platform sends it and shows the reply."
     : setup && !setup.canSend
       ? setup.reason
       : setup
@@ -383,13 +395,21 @@ export function DeviceGuideCard({
             </ul>
           </div>
         )}
+        {unit && (
+          <DeviceCheckPanel
+            jobId={jobId}
+            unit={unit.index}
+            check={unit.check}
+            canRun={!!setup?.canSend}
+          />
+        )}
         {!!unit?.sends.length && (
           <div className="space-y-2">
             <p className="font-semibold">Sent to this device</p>
             <ul className="space-y-1 text-xs">
               {unit.sends.slice(
                 0,
-                5,
+                8,
               ).map(s => (
                 <li
                   key={s.id}
@@ -397,9 +417,11 @@ export function DeviceGuideCard({
                 >
                   <span className="text-muted-foreground">{lagosTime(s.sentAt)}</span>
                   <code className="break-all rounded bg-muted px-1.5 py-0.5">{s.command}</code>
-                  <span className={s.status === "failed" ? "text-destructive" : "text-emerald-600"}>
-                    {s.status === "failed" ? `Failed: ${s.error ?? "unknown error"}` : "Sent"}
+                  <span className={s.status === "failed" || s.status === "no_reply" ? "text-destructive" : "text-emerald-600"}>
+                    {SEND_LABELS[s.status] ?? s.status}
+                    {s.status === "failed" && s.error ? `: ${s.error}` : ""}
                   </span>
+                  {s.reply && <code className="block w-full break-all rounded bg-muted px-1.5 py-1">{s.reply}</code>}
                 </li>
               ))}
             </ul>
