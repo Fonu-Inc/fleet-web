@@ -2,6 +2,7 @@
 
 import type { OnboardingApplication } from "@truckmoov/api/auth";
 import type { ServerErrorResponse } from "@truckmoov/api/lib/types";
+import { useQuery } from "@tanstack/react-query";
 import {
   getOnboardingLivenessQueryOptions,
   useStartOnboardingLiveness,
@@ -11,7 +12,6 @@ import {
   livenessPollInterval,
   openLivenessWidget,
 } from "@truckmoov/app-core/apply/liveness";
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Pill } from "@/features/get-started/components/StepParts";
 import {

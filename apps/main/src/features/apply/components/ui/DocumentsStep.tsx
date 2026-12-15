@@ -8,6 +8,7 @@ import type { ServerErrorResponse } from "@truckmoov/api/lib/types";
 import type { RequiredDocument } from "@truckmoov/app-core/apply/applyTypes";
 
 import type { IdCheckRun } from "@/features/apply/components/ui/IdCheckDialog";
+import { useQuery } from "@tanstack/react-query";
 import {
   getOnboardingLivenessQueryOptions,
   useDeleteOnboardingApplicationDocument,
@@ -15,7 +16,6 @@ import {
   useUploadOnboardingApplicationDocument,
 } from "@truckmoov/api/auth";
 import { documentFormatHint } from "@truckmoov/app-core/apply/applyTypes";
-import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowLeft,
