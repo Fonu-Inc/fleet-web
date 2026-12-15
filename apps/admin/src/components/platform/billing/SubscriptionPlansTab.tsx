@@ -138,6 +138,7 @@ export function SubscriptionPlansTab() {
           icon={Package}
           title="Subscription Plans"
           subtitle="Details and current information for subscription plans."
+          description="Prices are per device. Annual plans renew at the renewal price from year 2."
           action={(
             <div className="flex shrink-0 items-center gap-2">
               <ExportButton
