@@ -141,7 +141,10 @@ export function FleetRequirementsStep({
     0,
     vehicles.length - deviceTotal,
   );
-  const blockedVehicles = vehicles.filter(vehicle => ["failed", "missing"].includes(vehiclePapersState(
+  const blockedVehicles = vehicles.filter(vehicle => [
+    "failed",
+    "missing",
+  ].includes(vehiclePapersState(
     application,
     vehicle.id,
   ).state ?? ""));
@@ -709,7 +712,10 @@ function Row({
   primary: string;
   secondary: string;
   /** Shown under the summary so the row stays one line of actions on phones. */
-  status?: { label: string, tone: "warning" | "danger" };
+  status?: {
+    label: string;
+    tone: "warning" | "danger";
+  };
   badge?: string;
   removing?: boolean;
   onView: () => void;

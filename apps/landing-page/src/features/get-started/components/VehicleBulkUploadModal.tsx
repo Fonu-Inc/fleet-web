@@ -36,7 +36,6 @@ import { Notice } from "@/features/get-started/components/StepParts";
 import { SubDialog } from "@/features/get-started/components/SubDialog";
 import { VehiclePaperField } from "@/features/get-started/components/VehiclePaperField";
 import {
-  ICON_BUTTON_CLASS,
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
 } from "@/features/get-started/utils/getStartedContent";

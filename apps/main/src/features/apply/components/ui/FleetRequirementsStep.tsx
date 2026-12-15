@@ -116,7 +116,10 @@ function mismatchErrors(check: OnboardingVehicleCheck): Partial<Record<keyof Veh
     ]));
 }
 
-type CheckAnswer = { vehicleCheck?: OnboardingVehicleCheck, vehicleChecks?: OnboardingVehicleCheck[] } | null | undefined;
+type CheckAnswer = {
+  vehicleCheck?: OnboardingVehicleCheck;
+  vehicleChecks?: OnboardingVehicleCheck[];
+} | null | undefined;
 
 function checkOf(answer: CheckAnswer): OnboardingVehicleCheck | undefined {
   return leadingCheck(
@@ -209,7 +212,10 @@ export function FleetRequirementsStep({
     0,
     vehicles.length - deviceTotal,
   );
-  const failedVehicles = vehicles.filter(vehicle => ["failed", "missing"].includes(vehiclePapersState(
+  const failedVehicles = vehicles.filter(vehicle => [
+    "failed",
+    "missing",
+  ].includes(vehiclePapersState(
     application,
     vehicle.id,
   ).state ?? ""));
