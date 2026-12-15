@@ -180,7 +180,7 @@ export default function LiveMap() {
   const [
     selectedVehicle,
     setSelectedVehicle,
-  ] = useState<string | null>(null);
+  ] = useState<string | null>(() => new URLSearchParams(window.location.search).get("vehicle"));
   const [
     trackedVehicle,
     setTrackedVehicle,

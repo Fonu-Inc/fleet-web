@@ -1,10 +1,13 @@
 import type { TrackingAlert } from "@truckmoov/api/fleet";
 import { useQueryClient } from "@tanstack/react-query";
+import { getInstallationStatusQueryOptions } from "@truckmoov/api/auth";
 import {
   FLEET_QUERY_KEY, useTrackingAlerts, useVehicles,
 } from "@truckmoov/api/fleet";
 import { formatRelative } from "@truckmoov/app-core/utils/time-utils";
 import { Bell } from "lucide-react";
+import { useNavigate } from "react-router";
+import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
 import {
   Popover,
@@ -30,6 +33,10 @@ const SEVERITY_DOT: Record<string, string> = {
   low: "bg-muted-foreground",
 };
 
+type DeviceLive = {
+  vehicle_id?: string; vehicle_name?: string; plate?: string;
+};
+
 /** The top-bar bell: the account's open alerts, refreshed the moment a new one fires. */
 export function NotificationCenter() {
   const queryClient = useQueryClient();
@@ -37,6 +44,26 @@ export function NotificationCenter() {
   const vehiclesQuery = useVehicles();
   const alerts: TrackingAlert[] = alertsQuery.data?.data?.items ?? [];
   const total = alertsQuery.data?.data?.total ?? 0;
+
+  const navigate = useNavigate();
+  useRealtimeEvent<DeviceLive>(
+    "device.live",
+    (live) => {
+      void queryClient.invalidateQueries({ queryKey: getInstallationStatusQueryOptions().queryKey });
+      toast.success(
+        `Your tracker on ${live.plate ?? live.vehicle_name ?? "your vehicle"} is live`,
+        {
+          description: "It is connected and sending its location.",
+          duration: 15_000,
+          action: live.vehicle_id
+            ? {
+                label: "View on map", onClick: () => navigate(`/map?vehicle=${encodeURIComponent(live.vehicle_id!)}`),
+              }
+            : undefined,
+        },
+      );
+    },
+  );
 
   useRealtimeEvent(
     "alert.triggered",

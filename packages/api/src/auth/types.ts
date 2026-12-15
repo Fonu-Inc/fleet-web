@@ -5918,7 +5918,13 @@ export type InstallationStatus = {
     email: string
     photoUrl: string | null
   } | null
-  assignments: { deviceIndex: number; vehicleId: string }[]
+  assignments: {
+    deviceIndex: number
+    vehicleId: string
+    vehicleName: string | null
+    /** Null until the unit's tracker is verified. */
+    connection: { connected: boolean; lastSignalAt: string | null } | null
+  }[]
   progress: { stage: OnboardingApplicationStage; complete: boolean; current: boolean }[]
   /** Where the devices are collected; null when none was chosen. */
   pickup: InstallationPickup | null

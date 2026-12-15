@@ -29,6 +29,7 @@ import {
 import { Label } from "@/components/shadcn/label";
 import { Textarea } from "@/components/shadcn/textarea";
 import { InstallationFeedbackCard } from "@/features/get-started/components/ui/InstallationFeedbackCard";
+import { TrackerConnectionCard } from "@/features/get-started/components/ui/TrackerConnectionCard";
 import { WelcomeDialog } from "@/features/get-started/components/ui/WelcomeDialog";
 import { cn } from "@/lib/utils";
 
@@ -432,6 +433,8 @@ export default function GetStartedPage() {
                   </div>
                 )}
               </Card>
+
+              {(order.status === "in_progress" || order.status === "completed") && <TrackerConnectionCard units={assignments} />}
 
               {order.status === "completed" && <InstallationFeedbackCard feedback={feedback} />}
 

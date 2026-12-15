@@ -333,6 +333,8 @@ export function LiveTrackingMap({
   useEffect(() => {
     vehiclesRef.current = vehicles;
   });
+  // Also when the selection arrives before its position, as from a ?vehicle= link.
+  const selectedHasPosition = vehicles.some(v => v.vehicleId === selectedVehicleId && v.position);
   useEffect(
     () => {
       const map = mapRef.current;
@@ -352,7 +354,10 @@ export function LiveTrackingMap({
       );
       markersRef.current.get(selectedVehicleId)?.openPopup();
     },
-    [selectedVehicleId],
+    [
+      selectedVehicleId,
+      selectedHasPosition,
+    ],
   );
 
   useEffect(
