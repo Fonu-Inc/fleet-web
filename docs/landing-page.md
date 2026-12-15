@@ -127,9 +127,8 @@ The site should not render anything it doesn't need to:
    `<DialogTrigger dialog="get-started" intent="returning">` opens the wizard for a returning
    (existing MTN) customer (see [Apply wizard](#apply-wizard-get-started)).
 6. **Header.** The desktop mega menu is CSS-only. `MobileMenu` is the header's only client
-   island. The header logo is `<Logo variant="header">` (`public/brand/header-logo.png`): the
-   wordmark with the FleetPro "P" mark (the app icon, `fleetpro-mark.png`) in place of the
-   truck tile. The footer keeps the original wordmark (`public/brand/logo.png`).
+   island. The header and footer logo is `Logo` (`public/brand/logo.png`): the wordmark with
+   the FleetPro "P" mark (the app icon, `fleetpro-mark.png`) in place of the old truck tile.
 7. **Images** use `next/image` with an explicit `width`/`height`, or `fill` + `sizes`. The
    above-the-fold LCP image gets `preload`. Public assets live in `public/brand/*` and
    `public/images/*`. The static export sets `images.unoptimized`, so the original file is

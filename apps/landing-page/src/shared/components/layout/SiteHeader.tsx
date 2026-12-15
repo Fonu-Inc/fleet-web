@@ -28,7 +28,6 @@ export async function SiteHeader() {
         >
           <Logo
             priority
-            variant="header"
             className="h-14 w-auto lg:h-[77px] lg:w-[210px]"
           />
         </Link>
