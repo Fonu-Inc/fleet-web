@@ -2,7 +2,7 @@ import {
   describe, expect, it,
 } from "vitest";
 import {
-  featureLabel, inputLabel, needsDetails, stepSent,
+  featureLabel, inputHint, inputLabel, needsDetails, stepSent, stepSetsText,
 } from "@/features/jobs/utils/deviceGuide";
 
 describe(
@@ -55,6 +55,35 @@ describe(
           {},
           null,
         )).toBe(true);
+      },
+    );
+
+    it(
+      "says in plain words what a step sets",
+      () => {
+        expect(stepSetsText([
+          {
+            key: "interval_moving", label: "Moving", unit: "seconds", value: 30,
+          },
+          {
+            key: "interval_parked", label: "Parked", unit: "seconds", value: 300,
+          },
+        ])).toBe("Sets reporting to every 30 seconds while moving and every 300 seconds while parked");
+        expect(stepSetsText([
+          {
+            key: "heartbeat_minutes", label: "Heartbeat", unit: "minutes", value: 3,
+          },
+        ])).toBe("Heartbeat every 3 minutes");
+        expect(stepSetsText([])).toBe("");
+      },
+    );
+
+    it(
+      "hints at the format of typed values",
+      () => {
+        expect(inputHint("apn")).toBe("e.g. web.gprs.mtnnigeria.net");
+        expect(inputHint("sos_number")).toBe("Phone number, e.g. 0803 123 4567");
+        expect(inputHint("led_mode")).toBe("As written in the device manual for led mode");
       },
     );
 

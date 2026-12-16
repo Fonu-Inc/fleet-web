@@ -209,6 +209,7 @@ export function toDeviceModel(m: PartnerModel): DeviceModel {
     rejectionReason: m.rejectionReason ?? undefined,
     revisionRejectionReason: m.revisionRejectionReason ?? undefined,
     missingRequiredPurposes: m.missingRequiredPurposes,
+    platformValues: m.platformValues,
     pendingRevision: m.pendingRevision
       ? {
           ...toDeviceModel({

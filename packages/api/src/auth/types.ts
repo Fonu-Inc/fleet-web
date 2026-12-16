@@ -444,6 +444,8 @@ export type InstallerSetupStep = {
   command: string
   /** Placeholders the installer types before sending. */
   inputs: string[]
+  /** Platform-filled values this step sets. */
+  values?: { key: string, label: string, unit: 'seconds' | 'minutes' | null, value: number | string }[]
 }
 
 export type InstallerDeviceCommandSend = {

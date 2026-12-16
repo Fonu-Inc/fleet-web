@@ -49,6 +49,7 @@ import {
   MODEL_FEATURES,
   MODEL_STEPS,
   parseVariable,
+  placeholderNote,
   sequenceProblems,
   stepProblems,
   withSampleValues,
@@ -670,9 +671,23 @@ export function DeviceModelDialog({
                   </AlertDescription>
                 </Alert>
               )}
-              <p className="text-xs text-muted-foreground">
-                {`The platform fills these placeholders when the command is sent: ${PLATFORM_COMMAND_PLACEHOLDERS.filter(p => p !== "{password}").join(", ")}, and {password} only if this model uses an SMS password. Installers type any other placeholder on site.`}
-              </p>
+              <div
+                className="space-y-1 text-xs text-muted-foreground"
+                data-testid="platform-placeholders"
+              >
+                <p>The platform fills these placeholders when the command is sent. Installers type any other placeholder on site.</p>
+                <ul className="space-y-0.5">
+                  {PLATFORM_COMMAND_PLACEHOLDERS.map(p => (
+                    <li key={p}>
+                      <code className="font-mono">{p}</code>
+                      {placeholderNote(
+                        p,
+                        model?.platformValues,
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
               {!draft.commands.length && (
                 <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
                   No commands yet. Add the SMS commands installers will send to this model.

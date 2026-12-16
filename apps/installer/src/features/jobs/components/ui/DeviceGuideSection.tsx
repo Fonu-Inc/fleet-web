@@ -20,10 +20,10 @@ import { Label } from "@/components/shadcn/label";
 import { DeviceCheckPanel } from "@/features/jobs/components/ui/DeviceCheckPanel";
 import { DeviceLivePanel } from "@/features/jobs/components/ui/DeviceLivePanel";
 import {
-  featureLabel, inputLabel, needsDetails, stepSent,
+  featureLabel, inputHint, inputLabel, needsDetails, stepSent, stepSetsText,
 } from "@/features/jobs/utils/deviceGuide";
 
-type SetupStep = Pick<InstallerSetupStep, "name" | "command" | "inputs"> & { purpose?: string };
+type SetupStep = Pick<InstallerSetupStep, "name" | "command" | "inputs" | "values"> & { purpose?: string };
 type SendState = { state: "sending" } | { state: "opened" } | {
   state: "failed"; error: string;
 };
@@ -151,6 +151,7 @@ export function DeviceGuideSection({
           <span className="min-w-0">
             {label}
             <code className="ml-2 break-all rounded bg-muted px-1.5 py-0.5 text-xs">{step.command}</code>
+            {!!step.values?.length && <span className="block text-xs text-muted-foreground">{stepSetsText(step.values)}</span>}
             {state?.state === "failed" && <span className="block text-xs text-destructive">{state.error}</span>}
           </span>
         </span>
@@ -406,6 +407,8 @@ export function DeviceGuideSection({
                 <Label htmlFor={`device-input-${name}`}>{inputLabel(name)}</Label>
                 <Input
                   id={`device-input-${name}`}
+                  placeholder={inputHint(name)}
+                  aria-describedby={`device-input-${name}-hint`}
                   value={values[name] ?? ""}
                   onChange={event => setValues(v => ({
                     ...v, [name]: event.target.value,
@@ -413,6 +416,12 @@ export function DeviceGuideSection({
                   maxLength={64}
                   required
                 />
+                <p
+                  id={`device-input-${name}-hint`}
+                  className="text-xs text-muted-foreground"
+                >
+                  {inputHint(name)}
+                </p>
               </div>
             ))}
             {askingFailed?.state === "failed" && <p className="text-sm text-destructive">{askingFailed.error}</p>}

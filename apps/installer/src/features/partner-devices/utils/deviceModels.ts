@@ -1,7 +1,10 @@
+import type { PlatformValue } from "@truckmoov/api/auth/device-partner";
 import type {
   DeviceModel, ModelCommand, ModelDraft, ModelSequenceStep, ModelStatus, ModelVariable,
 } from "@/shared/utils/partnerDemoSeed";
-import { PLATFORM_COMMAND_PLACEHOLDERS } from "@truckmoov/api/auth/device-partner";
+import {
+  PLATFORM_COMMAND_PLACEHOLDERS, platformValueText,
+} from "@truckmoov/api/auth/device-partner";
 
 export const DEVICE_TYPES = [
   "Vehicle Tracker",
@@ -33,6 +36,22 @@ const SAMPLE_VALUES: Record<string, string> = {
   "{heartbeat_minutes}": "3",
   "{apn}": "web.gprs.mtnnigeria.net",
 };
+
+const PLACEHOLDER_NOTES: Record<string, string> = {
+  "{server_address}": "FleetPro's server, never shown",
+  "{server_port}": "FleetPro's server port, never shown",
+  "{imei}": "the device's IMEI",
+  "{password}": "only if this model uses an SMS password",
+};
+
+/** " — 30 seconds (recommended; 10–60)" for a platform value, else what the platform puts there. */
+export function placeholderNote(placeholder: string, values: PlatformValue[] = []) {
+  const value = values.find(v => `{${v.key}}` === placeholder);
+  if (value)
+    return ` — ${platformValueText(value)}`;
+  const note = PLACEHOLDER_NOTES[placeholder];
+  return note ? ` — ${note}` : "";
+}
 
 const TYPED_IP = /\b(?:\d{1,3}\.){3}\d{1,3}\b/;
 

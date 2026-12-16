@@ -1,4 +1,6 @@
-import type { InstallerDeviceCommandSend } from "@truckmoov/api/auth";
+import type {
+  InstallerDeviceCommandSend, InstallerSetupStep,
+} from "@truckmoov/api/auth";
 
 const FEATURE_LABEL: Record<string, string> = {
   obd: "OBD",
@@ -23,6 +25,60 @@ export function stepSent(step: {
 }, sends: Pick<InstallerDeviceCommandSend, "command" | "status">[]) {
   return sends.some(s => s.status !== "failed"
     && (s.command === step.name || (step.purpose === "server_setup" && s.command === "Server settings")));
+}
+
+type StepValue = NonNullable<InstallerSetupStep["values"]>[number];
+
+const amount = (v: StepValue) => (v.unit ? `${v.value} ${v.unit}` : String(v.value));
+
+/** What a setup step sets, in plain words, from the platform values it carries. */
+export function stepSetsText(values: StepValue[] = []) {
+  const byKey = new Map(values.map(v => [
+    v.key,
+    v,
+  ]));
+  const parts: string[] = [];
+  const moving = byKey.get("interval_moving");
+  const parked = byKey.get("interval_parked");
+  if (moving && parked)
+    parts.push(`Sets reporting to every ${amount(moving)} while moving and every ${amount(parked)} while parked`);
+  else if (moving)
+    parts.push(`Sets reporting to every ${amount(moving)} while moving`);
+  else if (parked)
+    parts.push(`Sets reporting to every ${amount(parked)} while parked`);
+  const heartbeat = byKey.get("heartbeat_minutes");
+  if (heartbeat)
+    parts.push(`Heartbeat every ${amount(heartbeat)}`);
+  const apn = byKey.get("apn");
+  if (apn)
+    parts.push(`Sets the APN to ${apn.value}`);
+  values
+    .filter(v => ![
+      "interval_moving",
+      "interval_parked",
+      "heartbeat_minutes",
+      "apn",
+    ].includes(v.key))
+    .forEach(v => parts.push(`${v.label}: ${amount(v)}`));
+  return parts.join(". ");
+}
+
+/** The expected format of a value the installer types, as an example. */
+export function inputHint(name: string) {
+  const key = name.toLowerCase();
+  if (key.includes("apn"))
+    return "e.g. web.gprs.mtnnigeria.net";
+  if (key.includes("minute"))
+    return "Minutes, e.g. 3";
+  if (key.includes("interval") || key.includes("second"))
+    return "Seconds, e.g. 30";
+  if (key.includes("phone") || key.includes("number") || key.includes("sos"))
+    return "Phone number, e.g. 0803 123 4567";
+  if (key.includes("timezone"))
+    return "Hours from GMT, e.g. 1";
+  if (key.includes("speed"))
+    return "km/h, e.g. 80";
+  return `As written in the device manual for ${inputLabel(name).toLowerCase()}`;
 }
 
 /** "server_port" as a field label: "Server port". */
