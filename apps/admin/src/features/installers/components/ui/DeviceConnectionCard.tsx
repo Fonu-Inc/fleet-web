@@ -132,7 +132,19 @@ export function DeviceConnectionCard({ imei }: { imei: string }) {
               )}
             </dl>
           )
-        : <p className="text-muted-foreground">This tracker has not connected yet.</p>}
+        : (
+            <>
+              <p className="text-muted-foreground">No port report from the tracker proxy yet.</p>
+              {carrier?.carrier && (
+                <dl className="grid gap-3 sm:grid-cols-3">
+                  <Field
+                    label="SIM network"
+                    value={carrierText(carrier)}
+                  />
+                </dl>
+              )}
+            </>
+          )}
       <AskDevice
         imei={imei}
         at={at}
