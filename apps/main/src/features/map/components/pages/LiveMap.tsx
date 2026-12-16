@@ -73,6 +73,7 @@ import { VehicleHistoryPanel } from "@/features/map/components/ui/VehicleHistory
 import {
   useRealtimeEvent, useRealtimeStatus,
 } from "@/features/map/hooks/useRealtime";
+import { cn } from "@/lib/utils";
 import {
   alertFromFrame, alertHeadline, alertPosition, alertTime, ZONE_ALERT_TYPES,
 } from "../../lib/alertText";
@@ -1497,7 +1498,11 @@ export default function LiveMap() {
 
       {/* Fleet-wide counts from the server (snapshot, then tracking.counts) — never from the list or the search. */}
       {counts && (
-        <div className="absolute top-14 left-3 right-3 z-[1000] grid grid-cols-2 items-center gap-2 rounded-2xl border border-border bg-card/95 backdrop-blur-md px-3 py-2 shadow-lg sm:top-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:flex">
+        <div className={cn(
+          "absolute top-14 left-3 right-3 z-[1000] grid grid-cols-2 items-center gap-2 rounded-2xl border border-border bg-card/95 backdrop-blur-md px-3 py-2 shadow-lg sm:top-4 sm:right-auto sm:-translate-x-1/2 sm:flex",
+          panel ? "max-sm:hidden sm:left-[calc(50%+160px)]" : "sm:left-1/2",
+        )}
+        >
           {(Object.keys(STATUS_META) as TrackingStatus[]).map(key => (
             <div
               key={key}
@@ -1513,7 +1518,11 @@ export default function LiveMap() {
 
       {/* Legend — FleetMap's; zone dots use the same colours the circles are drawn with. */}
       {showLegend && (
-        <div className="absolute bottom-4 left-4 bg-card/95 backdrop-blur-sm rounded-lg border border-border p-3 shadow-lg z-[1000]">
+        <div className={cn(
+          "absolute bottom-4 bg-card/95 backdrop-blur-sm rounded-lg border border-border p-3 shadow-lg z-[1000]",
+          panel ? "max-sm:hidden left-[336px]" : "left-4",
+        )}
+        >
           <p className="text-xs font-medium mb-2">Legend</p>
           <div className="space-y-1.5">
             {(Object.keys(STATUS_META) as TrackingStatus[]).map(key => (
