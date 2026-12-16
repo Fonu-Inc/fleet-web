@@ -404,7 +404,7 @@ function FleetUtilizationReport({
         <div className={`${CARD} min-w-0 xl:col-span-2`}>
           <div className="flex flex-col space-y-1.5 p-6 pb-4">
             <h3 className={CARD_TITLE}>Fleet Utilization Trend</h3>
-            <p className="text-sm text-muted-foreground">Share of the fleet driven or on a job each day, compared with the preceding equivalent period.</p>
+            <p className="text-sm text-muted-foreground">{individual ? "Share of your vehicles driven each day, compared with the period before." : "Share of the fleet driven or on a job each day, compared with the preceding equivalent period."}</p>
           </div>
           <div className="p-6 pt-0">
             <div
@@ -485,7 +485,7 @@ function FleetUtilizationReport({
         <div className={`${CARD} min-w-0`}>
           <div className="flex flex-col space-y-1.5 p-6 pb-4">
             <h3 className={CARD_TITLE}>Vehicle Usage Distribution</h3>
-            <p className="text-sm text-muted-foreground">Share of days in the period each vehicle was driven or on a job.</p>
+            <p className="text-sm text-muted-foreground">{individual ? "Share of days in the period each vehicle was driven." : "Share of days in the period each vehicle was driven or on a job."}</p>
           </div>
           <div className="p-6 pt-0 space-y-5">
             {bandCounts.map((b) => {
@@ -804,7 +804,7 @@ function UtilizationBreakdownCard({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className={CARD_TITLE}>Vehicle Utilization Breakdown</h3>
-            <p className="text-sm text-muted-foreground">Days each vehicle was driven or on a job in the selected period.</p>
+            <p className="text-sm text-muted-foreground">{individual ? "Days each vehicle was driven in the selected period." : "Days each vehicle was driven or on a job in the selected period."}</p>
           </div>
           <ExportDataButton
             rows={filtered}

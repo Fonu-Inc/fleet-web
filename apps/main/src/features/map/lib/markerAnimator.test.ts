@@ -2,7 +2,8 @@ import {
   describe, expect, it,
 } from "vitest";
 import {
-  DEFAULT_INTERVAL_MS, fixInterval, lerp, MAX_INTERVAL_MS, MIN_INTERVAL_MS, RECKON_MAX_M, reckonDistance, shortestRotation, shouldSnap, trackPosition,
+  DEFAULT_INTERVAL_MS, fixInterval, GLIDE_MS, lerp, MAX_INTERVAL_MS, MIN_INTERVAL_MS, RECKON_MAX_M, reckonDistance, shortestRotation, shouldSnap,
+  trackPosition,
 } from "./markerAnimator";
 import { distanceM } from "./playback";
 
@@ -177,6 +178,32 @@ describe(
           720,
           90,
         )).toBe(810);
+      },
+    );
+
+    it(
+      "reaches a new fix within a second and keeps moving with the car",
+      () => {
+        const track = {
+          from: A, to: B, startMs: 0, durationMs: GLIDE_MS, intervalMs: 300_000, heading: 0, speedKph: 36,
+        };
+        expect(distanceM(
+          B,
+          trackPosition(
+            track,
+            GLIDE_MS,
+          ),
+        )).toBeCloseTo(
+          10,
+          0,
+        );
+        expect(trackPosition(
+          track,
+          5_000,
+        ).lat).toBeGreaterThan(trackPosition(
+          track,
+          GLIDE_MS,
+        ).lat);
       },
     );
   },

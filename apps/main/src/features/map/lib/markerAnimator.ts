@@ -17,6 +17,7 @@ export const DEFAULT_INTERVAL_MS = 30_000;
 export const SNAP_DISTANCE_M = 2_000;
 export const RECKON_MIN_KPH = 5;
 export const RECKON_MAX_M = 300;
+export const GLIDE_MS = 1_000;
 const FOLLOW_EVERY_MS = 1_000;
 
 export function fixInterval(prevFixedAt: string | null | undefined, fixedAt: string | null | undefined) {
@@ -86,30 +87,31 @@ export type Track = {
   to: LatLng;
   startMs: number;
   durationMs: number;
+  intervalMs?: number;
   heading: number | null;
   speedKph: number | null;
 };
 
 export function trackPosition(track: Track, nowMs: number): LatLng {
   const elapsed = nowMs - track.startMs;
-  if (elapsed < track.durationMs) {
-    return lerp(
-      track.from,
-      track.to,
-      elapsed / track.durationMs,
-    );
-  }
   const ahead = reckonDistance(
     track.speedKph,
     track.heading,
-    elapsed - track.durationMs,
-    track.durationMs,
+    elapsed,
+    track.intervalMs ?? track.durationMs,
   );
-  return ahead > 0 ? offset(
+  const projected = ahead > 0 ? offset(
     track.to,
     track.heading!,
     ahead,
   ) : track.to;
+  return elapsed < track.durationMs
+    ? lerp(
+        track.from,
+        projected,
+        elapsed / track.durationMs,
+      )
+    : projected;
 }
 
 type Entry = {
@@ -236,7 +238,8 @@ export function createMarkerAnimator() {
           from: snap ? to : from!,
           to,
           startMs: now,
-          durationMs: snap ? 0 : fixInterval(
+          durationMs: snap ? 0 : GLIDE_MS,
+          intervalMs: fixInterval(
             entry?.fixedAt,
             fix.fixedAt,
           ),
