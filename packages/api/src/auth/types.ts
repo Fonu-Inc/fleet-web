@@ -431,33 +431,38 @@ export type InstallerDeviceGuide = {
   /** inputs: placeholders the installer types before sending, because the system has no value for them. */
   commands: { name: string, command: string, description: string | null, inputs?: string[] }[]
   setupSequence: string[]
-  serverPort?: number | null
   smsPasswordSet?: boolean
 }
 
 export type InstallerDeviceCommandSend = {
   id: string
+  /** The saved command's name, "Server settings", or the text when it shows no server address or port. */
   command: string
   /** gprs: the platform sent it and waits for the reply; installer_phone: opened in the installer's Messages app. */
   via: 'gprs' | 'installer_phone' | 'sms'
   status: 'awaiting_reply' | 'replied' | 'no_reply' | 'opened_on_phone' | 'failed' | 'sent'
+  /** "Reply received" when the reply showed the server address or port (replyHidden). */
   reply: string | null
+  replyHidden?: boolean
   replyAt: string | null
   error: string | null
   sentAt: string
 }
 
+/** null on a setting means it was not judged: nothing expected, or the device did not answer. */
 export type InstallerDeviceCheck = {
   status: 'running' | 'passed' | 'failed' | 'skipped'
   reason: string | null
   online: boolean | null
   gpsFix: boolean | null
-  readBack: { gprsOn: boolean | null, apn: string | null, serverMode: number | null, host: string | null, port: number | null } | null
-  expected: { host: string | null, port: number | null, apn: string | null } | null
-  mismatches: { field: string, actual: string | null, expected: string }[]
+  answered: boolean
+  gprsOn: boolean | null
+  expectedKnown: boolean
+  serverMatches: boolean | null
+  portMatches: boolean | null
+  apnMatches: boolean | null
+  mismatches: string[]
   corrected: boolean
-  gprssetReply: string | null
-  paramReply: string | null
   startedAt: string
   finishedAt: string | null
 }
@@ -886,6 +891,49 @@ export type SystemInstallationJobDetail = {
 }
 
 export type SystemInstallationJobDetailResponse = ServerResponse<SystemInstallationJobDetail>
+
+/** GET /auth/system/installation-orders/:id/device-commands: Fonu staff only, values and raw replies included. */
+export type SystemDeviceCommandSend = {
+  id: string
+  /** As sent, with the SMS password masked. */
+  command: string
+  via: 'gprs' | 'installer_phone' | 'sms'
+  status: 'awaiting_reply' | 'replied' | 'no_reply' | 'opened_on_phone' | 'failed' | 'sent'
+  reply: string | null
+  replyAt: string | null
+  error: string | null
+  /** Null when the platform sent it during a device check. */
+  sentBy: string | null
+  sentAt: string
+}
+
+export type SystemDeviceCheck = {
+  status: 'running' | 'passed' | 'failed' | 'skipped'
+  reason: string | null
+  online: boolean | null
+  gpsFix: boolean | null
+  readBack: { gprsOn: boolean | null, apn: string | null, serverMode: number | null, host: string | null, port: number | null } | null
+  expected: { host: string | null, port: number | null, apn: string | null } | null
+  mismatches: { field: string, actual: string | null, expected: string }[]
+  corrected: boolean
+  gprssetReply: string | null
+  paramReply: string | null
+  startedAt: string
+  finishedAt: string | null
+}
+
+export type SystemInstallationDeviceCommands = {
+  units: {
+    index: number
+    manufacturer: string | null
+    model: string | null
+    imei: string | null
+    sends: SystemDeviceCommandSend[]
+    check: SystemDeviceCheck | null
+  }[]
+}
+
+export type SystemInstallationDeviceCommandsResponse = ServerResponse<SystemInstallationDeviceCommands>
 
 export type SystemInstallationJobsQuery = {
   /** One status, or several comma-separated. */

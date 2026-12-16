@@ -4,9 +4,6 @@ import {
   Check, Loader2, Minus, X,
 } from "lucide-react";
 import { Button } from "@/components/shadcn/button";
-import {
-  Collapsible, CollapsibleContent, CollapsibleTrigger,
-} from "@/components/shadcn/collapsible";
 
 function Mark({ ok }: { ok: boolean | null | undefined }) {
   if (ok === true)
@@ -35,20 +32,17 @@ function Row({
 }
 
 function settingsDetail(check: InstallerDeviceCheck) {
-  const r = check.readBack;
-  if (!r)
+  if (!check.answered)
     return check.status === "running" ? "Asking the device…" : "No answer from the device";
-  const server = r.host ? `${r.host}:${r.port ?? "?"}` : "not set";
-  return `APN ${r.apn ?? "not set"} · server ${server} · GPRS ${r.gprsOn === false ? "off" : "on"}`;
+  return `GPRS ${check.gprsOn === false ? "off" : "on"}`;
 }
 
 function settingsOk(check: InstallerDeviceCheck) {
-  if (check.status === "running" && !check.readBack)
+  if (check.status === "running" && !check.answered)
     return null;
-  const e = check.expected;
-  if (!e?.host && !e?.port && !e?.apn)
+  if (!check.expectedKnown)
     return null;
-  return !!check.readBack && check.mismatches.length === 0;
+  return check.answered && check.mismatches.length === 0;
 }
 
 const TITLES: Record<InstallerDeviceCheck["status"], string> = {
@@ -69,8 +63,7 @@ export function DeviceCheckPanel({
 }) {
   const run = useRunInstallerDeviceCheck();
   const running = check?.status === "running" || run.isPending;
-  const expected = check?.expected;
-  const noExpected = check && check.status !== "skipped" && !expected?.host && !expected?.port && !expected?.apn;
+  const noExpected = check && check.status !== "skipped" && !check.expectedKnown;
 
   return (
     <div className="space-y-3 rounded-xl border p-3">
@@ -113,30 +106,41 @@ export function DeviceCheckPanel({
                     ok={settingsOk(check)}
                     detail={settingsDetail(check)}
                   />
-                  {check.mismatches.map(m => (
-                    <Row
-                      key={m.field}
-                      label={`Wrong ${m.field}`}
-                      ok={false}
-                      detail={`Device has ${m.actual ?? "nothing"}, expected ${m.expected}`}
-                    />
-                  ))}
+                  {check.answered && (
+                    <>
+                      {check.serverMatches !== null && (
+                        <Row
+                          label={check.serverMatches ? "Server address matches" : "Server address doesn't match"}
+                          ok={check.serverMatches}
+                        />
+                      )}
+                      {check.portMatches !== null && (
+                        <Row
+                          label={check.portMatches ? "Server port matches" : "Server port doesn't match"}
+                          ok={check.portMatches}
+                        />
+                      )}
+                      {check.apnMatches !== null && (
+                        <Row
+                          label={check.apnMatches ? "APN matches" : "APN doesn't match"}
+                          ok={check.apnMatches}
+                        />
+                      )}
+                      {check.gprsOn === false && (
+                        <Row
+                          label="GPRS is off on the device"
+                          ok={false}
+                        />
+                      )}
+                    </>
+                  )}
                   <Row
                     label="GPS fix"
                     ok={check.status === "running" ? null : check.gpsFix}
                   />
                 </ul>
               )}
-              {noExpected && <p className="text-xs text-muted-foreground">No expected server or APN is set for this model, so the settings are shown but not judged.</p>}
-              {(check.gprssetReply || check.paramReply) && (
-                <Collapsible>
-                  <CollapsibleTrigger className="text-xs font-medium underline">Device replies</CollapsibleTrigger>
-                  <CollapsibleContent className="space-y-1 pt-2 text-xs">
-                    {check.gprssetReply && <code className="block break-all rounded bg-muted p-2">{check.gprssetReply}</code>}
-                    {check.paramReply && <code className="block break-all rounded bg-muted p-2">{check.paramReply}</code>}
-                  </CollapsibleContent>
-                </Collapsible>
-              )}
+              {noExpected && <p className="text-xs text-muted-foreground">No expected server or APN is set for this model, so the settings are not judged.</p>}
             </>
           )}
       {run.error && <p className="text-xs text-destructive">{run.error.message}</p>}

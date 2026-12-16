@@ -21,6 +21,7 @@ import {
 import {
   ATTENTION_REASON_LABEL, objectValue,
 } from "@/features/installers/utils/platformInstallations";
+import { InstallationDeviceCommands } from "./InstallationDeviceCommands";
 import { InstallationStatusBadge } from "./InstallationStatusBadge";
 
 /**
@@ -255,6 +256,7 @@ export function PlatformInstallationDetails({
                       </Tabs>
                     )}
             </section>
+            <InstallationDeviceCommands orderId={record.id} />
             <section className="space-y-3 border-b pb-4">
               <h3 className="text-base font-semibold">Progress & Checklist</h3>
               {checklist
