@@ -71,6 +71,10 @@ import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager"
 import { useDebouncedValue } from "@/features/fleet/utils/fleetFinancials";
 import { FLEET_PAGE_SIZE } from "@/features/fleet/utils/useClientPage";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
+import { MessageCostNote } from "@/shared/components/ui/MessageCostNote";
+import {
+  canSendAt, sendLabel, useMessageCost,
+} from "@/shared/lib/messageCost";
 
 // Classes copied from the design app's rendered DOM (shadcn Card / Badge bases
 // there differ from packages/reusables, so these are plain elements).
@@ -159,6 +163,14 @@ export default function DriversPage() {
   const [
     isMessageOpen,
     setIsMessageOpen,
+  ] = useState(false);
+  const smsCost = useMessageCost(
+    "sms",
+    isMessageOpen ? 1 : 0,
+  );
+  const [
+    confirmingSms,
+    setConfirmingSms,
   ] = useState(false);
   const [
     messageContent,
@@ -269,12 +281,17 @@ export default function DriversPage() {
   const openSms = (driver: DriverRow) => {
     setSelectedDriver(driver);
     setMessageContent("");
+    setConfirmingSms(false);
     setIsMessageOpen(true);
   };
 
   const handleSendSms = async () => {
-    if (!selectedDriver || !user?.tenantId || !messageContent.trim())
+    if (!selectedDriver || !user?.tenantId || !messageContent.trim() || !canSendAt(smsCost.data))
       return;
+    if (!confirmingSms) {
+      setConfirmingSms(true);
+      return;
+    }
     try {
       await sendMessage.mutateAsync({
         data: {
@@ -285,6 +302,8 @@ export default function DriversPage() {
         },
       });
       toast.success(`SMS sent to ${selectedDriver.name}`);
+      setConfirmingSms(false);
+      void smsCost.refetch();
       setIsMessageOpen(false);
       setMessageContent("");
     }
@@ -998,10 +1017,17 @@ export default function DriversPage() {
                 id="driver-message"
                 placeholder="Type your message here..."
                 value={messageContent}
-                onChange={event => setMessageContent(event.target.value)}
+                onChange={(event) => {
+                  setMessageContent(event.target.value);
+                  setConfirmingSms(false);
+                }}
                 rows={4}
               />
             </div>
+            <MessageCostNote
+              channel="sms"
+              query={smsCost}
+            />
           </div>
           <DialogFooter>
             <Button
@@ -1014,11 +1040,14 @@ export default function DriversPage() {
             <Button
               variant="gradient"
               loading={sendMessage.isPending}
-              disabled={!user?.tenantId || !messageContent.trim() || sendMessage.isPending}
+              disabled={!user?.tenantId || !messageContent.trim() || sendMessage.isPending || !canSendAt(smsCost.data)}
               onClick={() => void handleSendSms()}
             >
               <Send className="mr-2 h-4 w-4" />
-              Send Message
+              {confirmingSms ? `Confirm: ${sendLabel(smsCost.data).replace(
+                /^Send/,
+                "send",
+              )}` : sendLabel(smsCost.data)}
             </Button>
           </DialogFooter>
         </DialogContent>

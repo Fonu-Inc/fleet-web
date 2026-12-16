@@ -7,6 +7,7 @@ import type {
   OnboardingLivenessSession,
   OnboardingLivenessStatus,
   ActivityLogQuery,
+  MessageCostEstimate,
   ActivityLogResponse,
   ActivityLogVerifyResponse,
   AuditEventsQuery,
@@ -2987,6 +2988,14 @@ export async function updatePlatformIntegration({
 }
 
 // ─── Communications Wallet ───────────────────────────────────────────────────
+
+export async function getMessageCostEstimate({ channel, quantity }: { channel: 'sms' | 'whatsapp', quantity: number }) {
+  const { data } = await axiosInstance.get<ServerResponse<MessageCostEstimate>>(
+    '/auth/communications-wallet/estimate',
+    { params: { channel, quantity } },
+  )
+  return data.data
+}
 
 export async function getCommunicationsWalletRates() {
   const { data } = await axiosInstance.get<CommunicationsWalletRatesResponse>(

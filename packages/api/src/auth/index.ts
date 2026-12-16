@@ -391,6 +391,7 @@ import {
   getBundleSummary,
   getSystemSimImportTemplate,
   getCommunicationsWalletRates,
+  getMessageCostEstimate,
   getCommunicationsWalletSpendBreakdown,
   getCommunicationsWalletSpendTrend,
   getOnboardingApplication,
@@ -717,6 +718,7 @@ export const AUTH_QUERY_KEY = {
   platformIntegrations: ['platformIntegrations'],
 
   communicationsWalletRates: ['communicationsWalletRates'],
+  messageCostEstimate: (channel: string, quantity: number) => ['messageCostEstimate', channel, quantity],
   communicationsWalletSpendTrend: (payload?: CommunicationsWalletRangeQuery) =>
     ['communicationsWalletSpendTrend', payload],
   communicationsWalletSpendBreakdown: (payload?: CommunicationsWalletRangeQuery) =>
@@ -3744,6 +3746,15 @@ export function useUpdatePlatformIntegration() {
 }
 
 // ─── Communications Wallet ───────────────────────────────────────────────────
+
+export function getMessageCostEstimateQueryOptions(channel: 'sms' | 'whatsapp', quantity: number) {
+  return queryOptions({
+    queryKey: AUTH_QUERY_KEY.messageCostEstimate(channel, quantity),
+    queryFn: () => getMessageCostEstimate({ channel, quantity }),
+    enabled: quantity > 0,
+    staleTime: 15_000,
+  })
+}
 
 export function getCommunicationsWalletRatesQueryOptions() {
   return queryOptions({

@@ -5468,6 +5468,20 @@ export type CommunicationsWalletRangeQuery = {
 
 // ponytail: response data shapes not declared in the current spec.
 export type CommunicationsWalletRatesResponse = ServerResponse<unknown>
+
+/** GET /auth/communications-wallet/estimate: what sending would cost, from the admin-set rate and the plan's allowance left. */
+export type MessageCostEstimate = {
+  channel: 'sms' | 'whatsapp'
+  quantity: number
+  available: boolean
+  reason: string | null
+  unitRateKobo: number | null
+  coveredByAllowance: number
+  chargeableQuantity: number
+  totalKobo: number
+  balanceKobo: number
+  enoughBalance: boolean
+}
 export type CommunicationsWalletSpendTrendResponse = ServerResponse<unknown>
 /** Wallet spend per channel; data_bundle is included because bundles and comms share one wallet. */
 export type CommunicationsWalletSpendBreakdownResponse = ServerResponse<{
