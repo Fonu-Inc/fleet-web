@@ -26,9 +26,6 @@ import { DeviceCheckPanel } from "@/features/jobs/components/ui/DeviceCheckPanel
 import {
   DEFAULT_SEQUENCE, describeStep, featureLabel, inputLabel, needsDetails,
 } from "@/features/jobs/utils/deviceGuide";
-import {
-  Card, CardContent, CardDescription, CardHeader, CardTitle,
-} from "@/shared/components/ui/Card";
 
 type SavedCommand = InstallerDeviceGuide["commands"][number];
 type SendState = { state: "sending" } | {
@@ -117,8 +114,12 @@ function WaitStep({
   );
 }
 
-/** The design's "Device Installation & Setup" card, one per device model on the job. Steps and commands send by SMS when tapped. */
-export function DeviceGuideCard({
+/**
+ * The design's "Device Installation & Setup" section of a device's details (change log #28): the
+ * model's specifications, fitting/wiring guide and setup sequence. Steps and commands send by SMS
+ * when tapped.
+ */
+export function DeviceGuideSection({
   jobId, manufacturer, model, deviceType, guide, setup,
 }: {
   jobId: string;
@@ -232,16 +233,19 @@ export function DeviceGuideCard({
   const askingFailed = asking ? results[keyOf(asking)] : undefined;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Device Installation & Setup</CardTitle>
-        <CardDescription>
+    <section
+      className="space-y-3"
+      data-testid="device-installation-setup"
+    >
+      <div>
+        <p className="text-sm font-semibold">Device Installation & Setup</p>
+        <p className="text-sm text-muted-foreground">
           {guide?.source === "catalog"
             ? `${manufacturer} ${model}: the platform's record for fitting and setting up this model.`
             : `${manufacturer} ${model}: what the device partner recorded for fitting and setting up this model.`}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-5 text-sm">
+        </p>
+      </div>
+      <div className="space-y-5 text-sm">
         <div className="grid gap-3 sm:grid-cols-3">
           {[
             [
@@ -427,7 +431,7 @@ export function DeviceGuideCard({
             </ul>
           </div>
         )}
-      </CardContent>
+      </div>
       <Dialog
         open={!!asking}
         onOpenChange={open => !open && setAsking(null)}
@@ -504,6 +508,6 @@ export function DeviceGuideCard({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </Card>
+    </section>
   );
 }

@@ -51,3 +51,18 @@ export function inputLabel(name: string) {
 export function needsDetails(command: { inputs?: string[] }, simNumber: string | null) {
   return !!command.inputs?.length || !simNumber;
 }
+
+/** The saved guide for a device's model, matched on manufacturer and model, case-insensitive. */
+export function guideForDevice<G extends {
+  manufacturer: string; model: string;
+}>(
+  guides: G[] | null | undefined,
+  device: {
+    manufacturer: string; model: string;
+  } | null | undefined,
+) {
+  if (!device)
+    return undefined;
+  const key = `${device.manufacturer}|${device.model}`.toLowerCase();
+  return guides?.find(g => `${g.manufacturer}|${g.model}`.toLowerCase() === key);
+}

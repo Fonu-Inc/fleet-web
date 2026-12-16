@@ -18,22 +18,95 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/shadcn/tabs";
+import { DeviceGuideSection } from "@/features/jobs/components/ui/DeviceGuideSection";
+import {
+  DeviceSetupSummary, UnitSetupPanel,
+} from "@/features/jobs/components/ui/DeviceSetup";
 import { DetailTile } from "@/features/jobs/components/ui/InfoTile";
-import { unitDeviceLabel } from "@/features/jobs/utils/jobRows";
+import { useJobVerification } from "@/features/jobs/hooks/useJobVerification";
+import { guideForDevice } from "@/features/jobs/utils/deviceGuide";
+import { SETUP_STATE } from "@/features/jobs/utils/deviceSetup";
+import { StatusBadge } from "@/shared/components/ui/StatusBadge";
+
+type Unit = InstallerJobDetail["units"][number];
+
+/** Make and model over the registration (change log #30). */
+function VehicleCell({ unit }: { unit: Unit }) {
+  if (!unit.vehicle)
+    return <span className="text-muted-foreground">-</span>;
+  return (
+    <>
+      <p className="text-sm font-medium">{`${unit.vehicle.make} ${unit.vehicle.model}`}</p>
+      <p className="text-xs text-muted-foreground">{unit.vehicle.registrationNumber}</p>
+    </>
+  );
+}
+
+/** Manufacturer and model over the IMEI, never the device ID (change log #31). */
+function DeviceCell({ unit }: { unit: Unit }) {
+  if (!unit.device)
+    return <span className="text-muted-foreground">-</span>;
+  return (
+    <>
+      <p className="text-sm">{`${unit.device.manufacturer} ${unit.device.model}`.trim() || "-"}</p>
+      {unit.device.imei && <p className="font-mono text-[11px] text-muted-foreground">{`IMEI ${unit.device.imei}`}</p>}
+    </>
+  );
+}
 
 /**
- * The design's Vehicles / Devices / SIMs tabs for a job's units (`qme`), with the vehicle
- * detail dialog. The design has no device brand; the manufacturer stands in for it.
+ * The design's Vehicles / Devices / SIMs tabs for a job's units (`qme`), with the vehicle and
+ * device detail dialogs. The design has no device brand; the manufacturer stands in for it.
+ *
+ * `setup` adds device setup: "live" on an installation under way (progress, a Device Setup column
+ * and each device's setup in its details), "recorded" on a completed report (the column only,
+ * "—" where no setup was recorded).
+ *
+ * ponytail: the design applies this to platform-assigned jobs only, but the API can't tell them
+ * from partner-assigned ones, so every job gets it.
  */
-export function InstallationUnitsTabs({ units }: { units: InstallerJobDetail["units"] }) {
+export function InstallationUnitsTabs({
+  job, setup,
+}: {
+  job: InstallerJobDetail; setup?: "live" | "recorded";
+}) {
+  const units = job.units;
+  const verification = useJobVerification(job);
   const [
     openIndex,
     setOpenIndex,
   ] = useState<number | null>(null);
   const open = units.find(u => u.index === openIndex) ?? null;
+  const [
+    deviceIndex,
+    setDeviceIndex,
+  ] = useState<number | null>(null);
+  const device = units.find(u => u.index === deviceIndex) ?? null;
+  const deviceGuide = guideForDevice(
+    job.deviceGuides,
+    device?.device,
+  );
+
+  const setupCell = (u: Unit) => {
+    if (setup === "recorded") {
+      const recorded = u.device?.verificationStatus;
+      return recorded
+        ? <StatusBadge value={SETUP_STATE[recorded]} />
+        : <span className="text-muted-foreground">—</span>;
+    }
+    return <StatusBadge value={SETUP_STATE[verification.statusOf(u)]} />;
+  };
 
   return (
     <>
+      {setup === "live" && (
+        <div className="mb-4">
+          <DeviceSetupSummary
+            job={job}
+            verification={verification}
+          />
+        </div>
+      )}
       <Tabs defaultValue="vehicles">
         <TabsList className="grid w-full grid-cols-3 sm:inline-grid sm:w-auto">
           <TabsTrigger value="vehicles">Vehicles</TabsTrigger>
@@ -52,6 +125,7 @@ export function InstallationUnitsTabs({ units }: { units: InstallerJobDetail["un
                   <TableHead>Make / Model</TableHead>
                   <TableHead>Type</TableHead>
                   <TableHead>Device to fit</TableHead>
+                  {setup && <TableHead>Device Setup</TableHead>}
                   <TableHead className="text-right">Details</TableHead>
                 </TableRow>
               </TableHeader>
@@ -63,7 +137,10 @@ export function InstallationUnitsTabs({ units }: { units: InstallerJobDetail["un
                       {u.vehicle ? `${u.vehicle.make} ${u.vehicle.model}` : "-"}
                     </TableCell>
                     <TableCell>{u.vehicle?.vehicleType ?? "-"}</TableCell>
-                    <TableCell>{unitDeviceLabel(u)}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <DeviceCell unit={u} />
+                    </TableCell>
+                    {setup && <TableCell>{setupCell(u)}</TableCell>}
                     <TableCell className="text-right">
                       <Button
                         variant="outline"
@@ -94,6 +171,8 @@ export function InstallationUnitsTabs({ units }: { units: InstallerJobDetail["un
                   <TableHead>Manufacturer / Model</TableHead>
                   <TableHead>SIM attached</TableHead>
                   <TableHead>Vehicle</TableHead>
+                  {setup && <TableHead>Device Setup</TableHead>}
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -114,7 +193,25 @@ export function InstallationUnitsTabs({ units }: { units: InstallerJobDetail["un
                           )
                         : <span className="text-muted-foreground">Not attached</span>}
                     </TableCell>
-                    <TableCell>{u.vehicle?.registrationNumber ?? "-"}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <VehicleCell unit={u} />
+                    </TableCell>
+                    {setup && (
+                      <TableCell data-testid={`device-setup-state-${u.index}`}>{setupCell(u)}</TableCell>
+                    )}
+                    <TableCell className="text-right">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!u.device}
+                        onClick={() => setDeviceIndex(u.index)}
+                        data-testid={`device-details-${u.index}`}
+                      >
+                        <Eye className="mr-1.5 h-4 w-4" />
+                        {" "}
+                        View details
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -155,8 +252,12 @@ export function InstallationUnitsTabs({ units }: { units: InstallerJobDetail["un
                         <TableCell className="font-mono text-xs">{u.sim.imsi ?? "-"}</TableCell>
                         <TableCell className="whitespace-nowrap">{u.sim.msisdn ?? "-"}</TableCell>
                         <TableCell>{u.sim.carrier}</TableCell>
-                        <TableCell>{unitDeviceLabel(u)}</TableCell>
-                        <TableCell>{u.vehicle?.registrationNumber ?? "-"}</TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          <DeviceCell unit={u} />
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          <VehicleCell unit={u} />
+                        </TableCell>
                       </TableRow>
                     )
                   : null)}
@@ -248,6 +349,73 @@ export function InstallationUnitsTabs({ units }: { units: InstallerJobDetail["un
                     />
                   </div>
                 </section>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!device?.device}
+        onOpenChange={o => !o && setDeviceIndex(null)}
+      >
+        <DialogContent
+          className="max-h-[88vh] overflow-y-auto sm:max-w-3xl"
+          data-testid="device-details-dialog"
+        >
+          {device?.device && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{`${device.device.manufacturer} ${device.device.model}`}</DialogTitle>
+                <DialogDescription>
+                  {`This device, how to fit it and how to set it up, for vehicle ${device.vehicle?.registrationNumber ?? `Unit ${device.index + 1}`}.`}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-6">
+                <section>
+                  <p className="text-sm font-semibold">Device details</p>
+                  <div className="mt-2 grid gap-3 sm:grid-cols-3">
+                    <DetailTile
+                      label="IMEI"
+                      value={device.device.imei}
+                    />
+                    <DetailTile
+                      label="Brand"
+                      value={deviceGuide?.brand || device.device.manufacturer}
+                    />
+                    <DetailTile
+                      label="Manufacturer"
+                      value={device.device.manufacturer}
+                    />
+                    <DetailTile
+                      label="Model"
+                      value={device.device.model}
+                    />
+                    <DetailTile
+                      label="Vehicle"
+                      value={device.vehicle ? `${device.vehicle.registrationNumber} · ${device.vehicle.make} ${device.vehicle.model}` : null}
+                    />
+                    <DetailTile
+                      label="SIM attached"
+                      value={device.sim ? `${device.sim.msisdn ?? device.sim.iccid} · ${device.sim.carrier}` : "Not attached"}
+                    />
+                  </div>
+                </section>
+                {setup === "live" && (
+                  <UnitSetupPanel
+                    job={job}
+                    unit={device}
+                    verification={verification}
+                  />
+                )}
+                <DeviceGuideSection
+                  jobId={job.id}
+                  setup={job.commandSetup}
+                  manufacturer={device.device.manufacturer}
+                  model={device.device.model}
+                  deviceType={device.device.deviceType}
+                  guide={deviceGuide}
+                />
               </div>
             </>
           )}

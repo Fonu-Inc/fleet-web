@@ -450,3 +450,19 @@ From `FleetPro_Change_Log_11_Dec_2026.pdf`. Numbers are the change log's entry n
   The capabilities picker and the Working Schedule card are gone (hours stay in Profile → Work
   Preferences); the KYC body no longer sends `capabilities`, `workingDays` or `timeSlots`.
 - [~] 🔌 If the API still requires those fields to submit KYC, submitting fails: needs a backend change.
+
+### Installer app — installations
+- [x] #28 The Devices tab has an Actions column with View details, opening the device's details
+  (`data-testid="device-details-dialog"`): device details, its Device Setup (installation under way
+  only) and its model's Device Installation & Setup guide (`DeviceGuideSection`). The page-level
+  Device Setup and Device Installation & Setup cards are gone; guides for models with no unit on
+  the job no longer show.
+- [~] 🔌 The design keeps partner-assigned installations unchanged, but the API can't tell them
+  from platform-assigned ones, so every job gets this.
+- [x] #29 On an installation under way, Installation Units opens with Device Setup Progress
+  (confirmed of total, progress bar, counts; Set Up All and Retry All Failed for more than one
+  device) and the Vehicles and Devices tabs gain a Device Setup column. Completed reports show
+  the same column from the recorded result, "—" where none was recorded.
+- [x] #30 / #31 Vehicle cells show make and model over the registration; Device attached and
+  Device to fit show manufacturer and model over the IMEI, never the device ID or name.
+- [ ] Not checked in a browser: both local installer accounts are unverified, so no job opens.

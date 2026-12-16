@@ -44,8 +44,6 @@ import { Progress } from "@/components/shadcn/progress";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { RejectOfferForm } from "@/features/jobs/components/forms/RejectOfferForm";
 import { ReportIssueForm } from "@/features/jobs/components/forms/ReportIssueForm";
-import { DeviceGuideCard } from "@/features/jobs/components/ui/DeviceGuideCard";
-import { DeviceSetupCard } from "@/features/jobs/components/ui/DeviceSetupCard";
 import { EvidenceCard } from "@/features/jobs/components/ui/EvidenceCard";
 import { InfoTile } from "@/features/jobs/components/ui/InfoTile";
 import { InstallationReportCard } from "@/features/jobs/components/ui/InstallationReportCard";
@@ -188,44 +186,6 @@ export default function JobDetailPage() {
   const inProgress = job.status === "in_progress";
   const { checklist } = job;
   const allTicked = checklist.total > 0 && checklist.completed === checklist.total;
-  const models = [
-    ...new Map(job.units.flatMap(u => (u.device
-      ? [
-          [
-            `${u.device.manufacturer} ${u.device.model}`,
-            u.device,
-          ] as const,
-        ]
-      : []))).values(),
-  ];
-  const guides = job.deviceGuides ?? [];
-  const sameModel = (a: {
-    manufacturer: string; model: string;
-  }, b: {
-    manufacturer: string; model: string;
-  }) =>
-    `${a.manufacturer}|${a.model}`.toLowerCase() === `${b.manufacturer}|${b.model}`.toLowerCase();
-  const guideCards = [
-    ...models.map(d => ({
-      manufacturer: d.manufacturer,
-      model: d.model,
-      deviceType: d.deviceType,
-      guide: guides.find(g => sameModel(
-        g,
-        d,
-      )),
-    })),
-    ...guides.filter(g => !models.some(d => sameModel(
-      g,
-      d,
-    ))).map(g => ({
-      manufacturer: g.manufacturer,
-      model: g.model,
-      deviceType: g.deviceType,
-      guide: g,
-    })),
-  ];
-
   return (
     <>
       <div className="space-y-6">
@@ -362,21 +322,12 @@ export default function JobDetailPage() {
                 <CardTitle className="text-base">Installation Units</CardTitle>
               </CardHeader>
               <CardContent>
-                <InstallationUnitsTabs units={job.units} />
+                <InstallationUnitsTabs
+                  job={job}
+                  setup={inProgress || job.status === "issue_reported" ? "live" : undefined}
+                />
               </CardContent>
             </Card>
-            {(inProgress || job.status === "issue_reported") && <DeviceSetupCard job={job} />}
-            {guideCards.map(d => (
-              <DeviceGuideCard
-                key={`${d.manufacturer} ${d.model}`}
-                jobId={job.id}
-                setup={job.commandSetup}
-                manufacturer={d.manufacturer}
-                model={d.model}
-                deviceType={d.deviceType}
-                guide={d.guide}
-              />
-            ))}
           </div>
         )}
 

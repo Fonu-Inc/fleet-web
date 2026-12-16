@@ -122,7 +122,10 @@ export function InstallationReportCard({
             value={`${vehicles} vehicles · ${devices} devices`}
           />
         </div>
-        <InstallationUnitsTabs units={job.units} />
+        <InstallationUnitsTabs
+          job={job}
+          setup="recorded"
+        />
         <div className="rounded-xl border p-4">
           <p className="text-sm font-semibold">Installation checklist</p>
           <ul className="mt-3 grid gap-2 sm:grid-cols-2">
