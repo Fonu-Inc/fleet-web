@@ -25,6 +25,7 @@ import { Skeleton } from "@/components/shadcn/skeleton";
 import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { PersonalTripsTab } from "@/features/fleet/components/ui/PersonalTripsTab";
 import { TripDetailsDialog } from "@/features/fleet/components/ui/TripDetailsDialog";
+import { IN_PROGRESS_SPEED } from "@/features/fleet/utils/tripSpeed";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
 
 /** Shown when too few positions were recorded to tell. */
@@ -292,7 +293,7 @@ function JobTripsTab() {
       t.stops.length,
       t.driver || "-",
       km(statsById.get(t.id)?.distance_km),
-      kph(statsById.get(t.id)?.avg_speed_kph),
+      t.status === "active" ? IN_PROGRESS_SPEED : kph(statsById.get(t.id)?.avg_speed_kph),
       formatDuration(statsById.get(t.id)?.duration_minutes),
       t.status,
       formatTripDate(statsById.get(t.id)?.started_at ?? t.startedAt),
@@ -517,7 +518,7 @@ function JobTripsTab() {
                             </span>
                           </td>
                           <td className={TD_NUM_CLASS}>{km(statsById.get(t.id)?.distance_km)}</td>
-                          <td className={TD_NUM_CLASS}>{kph(statsById.get(t.id)?.avg_speed_kph)}</td>
+                          <td className={TD_NUM_CLASS}>{t.status === "active" ? IN_PROGRESS_SPEED : kph(statsById.get(t.id)?.avg_speed_kph)}</td>
                           <td className={TD_NUM_CLASS}>{formatDuration(statsById.get(t.id)?.duration_minutes)}</td>
                           <td className={TD_CLASS}>
                             <div className="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80 capitalize text-[11px] px-1.5">

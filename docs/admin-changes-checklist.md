@@ -434,3 +434,13 @@ From `FleetPro_Change_Log_11_Dec_2026.pdf`. Numbers are the change log's entry n
   The plan column header reads Subscription plan, as in the design.
 - [~] 🔌 The server's Pending filter means nothing paid, so an older part-paid invoice lists only
   under All statuses.
+
+### Customer app (apps/main) — trips, live map, analytics
+- [x] #9 An in-progress trip's average speed shows "—" in the trips tables and their exports
+  (`features/fleet/utils/tripSpeed.ts`).
+- [x] #13 The expanded live map shows a "Collapse map" pill above the map controls, and Escape
+  collapses it. Zoom is unchanged.
+- [x] #14 Analytics opens on Fleet Utilization (`/analytics`), then Compliance Audit, Financials
+  (`/analytics/financials`, was the index as "Profit & Loss") and Operations & Safety, as in the
+  design. `/analytics/fleet-utilization` redirects to `/analytics`; roles that can't see Fleet
+  Utilization still land on their first visible tab.

@@ -629,6 +629,10 @@ export const router = createBrowserRouter([
             children: [
               {
                 index: true,
+                lazy: async () => ({ Component: (await import("@/features/analytics/components/pages/FleetUtilizationPage")).default }),
+              },
+              {
+                path: "financials",
                 lazy: async () => ({ Component: (await import("@/features/analytics/components/pages/ProfitLossPage")).default }),
               },
               {
@@ -640,8 +644,9 @@ export const router = createBrowserRouter([
                 lazy: async () => ({ Component: (await import("@/features/analytics/components/pages/FuelConsumptionPage")).default }),
               },
               {
+                // Older links to the Fleet Utilization tab; it is the index now.
                 path: "fleet-utilization",
-                lazy: async () => ({ Component: (await import("@/features/analytics/components/pages/FleetUtilizationPage")).default }),
+                loader: () => redirect("/analytics"),
               },
               {
                 path: "operations",

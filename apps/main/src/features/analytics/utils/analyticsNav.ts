@@ -37,14 +37,15 @@ const FINANCE_READERS: UserRole[] = [
  */
 export const ANALYTICS_TABS: AnalyticsTab[] = [
   {
-    // Owner-operator accounts see only Compliance Audit and Fleet Utilization, as in the design app.
-    to: "/analytics", label: "Profit & Loss", icon: DollarSign, hasPermissions: FINANCE_READERS, hiddenInOwnerOperatorAccounts: true,
+    // Fleet Utilization is the first and default tab (change log #14).
+    to: "/analytics", label: "Fleet Utilization", icon: Truck, hasPermissions: FLEET_OPERATORS,
   },
   {
     to: "/analytics/compliance-audit", label: "Compliance Audit", icon: Shield, hasPermissions: FLEET_OPERATORS,
   },
   {
-    to: "/analytics/fleet-utilization", label: "Fleet Utilization", icon: Truck, hasPermissions: FLEET_OPERATORS,
+    // Owner-operator accounts see only Fleet Utilization and Compliance Audit, as in the design app.
+    to: "/analytics/financials", label: "Financials", icon: DollarSign, hasPermissions: FINANCE_READERS, hiddenInOwnerOperatorAccounts: true,
   },
   {
     to: "/analytics/operations", label: "Operations & Safety", icon: Activity, hasPermissions: FLEET_OPERATORS, hiddenInOwnerOperatorAccounts: true,

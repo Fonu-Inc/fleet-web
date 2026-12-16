@@ -30,7 +30,7 @@ export function AnalyticsLayout() {
   ) && tabFeatureKeys(tab.to).every(isEnabled);
   const visibleTabs = ANALYTICS_TABS.filter(canSee);
   // A direct link to a tab this account can't see (including the `/analytics`
-  // index, Profit & Loss) lands on the first one it can.
+  // index, Fleet Utilization) lands on the first one it can.
   const currentTab = ANALYTICS_TABS.find(tab => tab.to === pathname);
   if (currentTab && !canSee(currentTab) && visibleTabs.length > 0) {
     return (

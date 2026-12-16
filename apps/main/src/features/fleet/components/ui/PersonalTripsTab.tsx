@@ -15,6 +15,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
 import { Skeleton } from "@/components/shadcn/skeleton";
+import { IN_PROGRESS_SPEED } from "@/features/fleet/utils/tripSpeed";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
 
 const CARD_CLASS = "rounded-2xl surface-sleek text-card-foreground surface-sleek border-border/50";
@@ -161,7 +162,7 @@ export function PersonalTripsTab() {
         place(t.start),
         place(t.end),
         t.distance_km,
-        t.avg_speed_kph ?? "-",
+        t.status === "active" ? IN_PROGRESS_SPEED : t.avg_speed_kph ?? "-",
         t.max_speed_kph ?? "-",
         duration(t.duration_minutes),
         t.status === "active" ? "In progress" : "Completed",
@@ -326,7 +327,7 @@ export function PersonalTripsTab() {
                     </td>
                   ))}
                   <td className={TD_CLASS}>{`${t.distance_km} km`}</td>
-                  <td className={TD_CLASS}>{t.status === "active" ? "-" : t.avg_speed_kph != null ? `${t.avg_speed_kph} km/h` : "-"}</td>
+                  <td className={TD_CLASS}>{t.status === "active" ? IN_PROGRESS_SPEED : t.avg_speed_kph != null ? `${t.avg_speed_kph} km/h` : "-"}</td>
                   <td className={TD_CLASS}>{t.max_speed_kph != null ? `${t.max_speed_kph} km/h` : "-"}</td>
                   <td className={TD_CLASS}>{duration(t.duration_minutes)}</td>
                   <td className={TD_CLASS}>

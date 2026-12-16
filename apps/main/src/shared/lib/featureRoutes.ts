@@ -30,6 +30,7 @@ export const FEATURE_BY_HREF: Record<string, string> = {
   "/messages": "messaging",
   "/reports": "reports",
   "/analytics": "analytics",
+  "/analytics/financials": "financials",
   "/analytics/operations": "operations_overview",
   "/analytics/fuel-consumption": "fuel",
   "/integrations": "integrations_api",
@@ -58,7 +59,7 @@ export const FEATURE_BY_HREF: Record<string, string> = {
  * Index tabs share their section's href, so their own key lives here: the tab bar
  * hides them and the section layout sends the user to its first visible tab.
  */
-export const INDEX_TAB_FEATURE: Record<string, string> = { "/analytics": "financials" };
+export const INDEX_TAB_FEATURE: Record<string, string> = {};
 
 /** Every feature key a path needs. */
 export function featureKeysFor(pathname: string): string[] {

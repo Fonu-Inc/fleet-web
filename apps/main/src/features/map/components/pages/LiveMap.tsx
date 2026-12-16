@@ -44,7 +44,7 @@ import {
   Package, Plus, Route, Satellite, Search, Settings, Share2, Shield, Signal, Truck, Wifi, WifiOff, X, Zap,
 } from "lucide-react";
 import {
-  useEffect, useMemo, useRef, useState,
+  useCallback, useEffect, useMemo, useRef, useState,
 } from "react";
 import { toast } from "sonner";
 import { DriverCommunicationActions } from "@/components/communications/DriverCommunicationActions";
@@ -274,6 +274,39 @@ export default function LiveMap() {
       300,
     ),
     [],
+  );
+  // Full-page map: Escape collapses it, like the Collapse map button (change log #13).
+  const setFullscreen = useCallback(
+    (next: boolean) => {
+      setIsFullscreen(next);
+      setTimeout(
+        () => mapInstance.current?.invalidateSize(),
+        250,
+      );
+    },
+    [],
+  );
+  useEffect(
+    () => {
+      if (!isFullscreen)
+        return;
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key === "Escape")
+          setFullscreen(false);
+      };
+      window.addEventListener(
+        "keydown",
+        onKey,
+      );
+      return () => window.removeEventListener(
+        "keydown",
+        onKey,
+      );
+    },
+    [
+      isFullscreen,
+      setFullscreen,
+    ],
   );
   useEffect(
     () => () => debouncedSetSearch.cancel(),
@@ -1510,6 +1543,17 @@ export default function LiveMap() {
 
       <TooltipProvider delayDuration={200}>
         <div className="absolute top-36 right-4 z-[1000] flex flex-col gap-2 sm:top-4">
+          {isFullscreen && (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="self-end rounded-full shadow-lg"
+              onClick={() => setFullscreen(false)}
+            >
+              <Minimize2 className="mr-2 h-4 w-4" />
+              Collapse map
+            </Button>
+          )}
           {railItems.map(({
             key, icon: Icon, label, onClick,
           }) => (
@@ -1635,13 +1679,7 @@ export default function LiveMap() {
           variant="secondary"
           size="icon"
           className="h-10 w-10 rounded-full shadow-lg"
-          onClick={() => {
-            setIsFullscreen(f => !f);
-            setTimeout(
-              () => mapInstance.current?.invalidateSize(),
-              250,
-            );
-          }}
+          onClick={() => setFullscreen(!isFullscreen)}
           aria-label={isFullscreen ? "Minimize map" : "Maximize map"}
         >
           {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
