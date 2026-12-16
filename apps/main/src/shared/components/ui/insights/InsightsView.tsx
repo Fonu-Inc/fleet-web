@@ -5,7 +5,9 @@ import type {
 import {
   Activity, CalendarRange, Truck,
 } from "lucide-react";
-import { useMemo } from "react";
+import {
+  useEffect, useMemo, useState,
+} from "react";
 import { useSearchParams } from "react-router";
 import { EmptyState } from "@/components/dashboard/EmptyState";
 import { ExportButton } from "@/components/shadcn/export-button";
@@ -38,6 +40,36 @@ import {
   usageOf,
 } from "@/shared/utils/insights";
 
+/** Today's date, moved on when the calendar day changes. */
+function useToday() {
+  const [
+    now,
+    setNow,
+  ] = useState(() => new Date());
+  useEffect(
+    () => {
+      const refresh = () => setNow(prev => (new Date().toDateString() === prev.toDateString() ? prev : new Date()));
+      const timer = window.setInterval(
+        refresh,
+        60_000,
+      );
+      window.addEventListener(
+        "focus",
+        refresh,
+      );
+      return () => {
+        window.clearInterval(timer);
+        window.removeEventListener(
+          "focus",
+          refresh,
+        );
+      };
+    },
+    [],
+  );
+  return now;
+}
+
 export type InsightSubject = {
   id: string;
   name: string;
@@ -69,10 +101,7 @@ export function InsightsView({
     setParams,
   ] = useSearchParams();
   const period = toPeriod(params.get("insightPeriod"));
-  const now = useMemo(
-    () => new Date(),
-    [],
-  );
+  const now = useToday();
 
   const setParam = (key: string, value: string | null) => setParams(
     (prev) => {

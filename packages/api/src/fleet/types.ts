@@ -2235,6 +2235,9 @@ export type FleetUtilizationVehicle = {
   utilizationPercent: number
   /** End of the latest job on the vehicle up to the end of the window. */
   lastActiveAt: string | null
+  distanceKm?: number
+  drivingMinutes?: number
+  idleMinutes?: number
 }
 
 export type FleetUtilizationDay = {

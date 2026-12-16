@@ -28,6 +28,8 @@ export type InsightTotals = Omit<InsightDay, "date" | "activeUnits"> & {
   events: number;
   activeDays: number;
   activeUnitDays: number;
+  /** A day with driving came without behaviour event counts. */
+  behaviourMissing: boolean;
 };
 
 export type Habit = "braking" | "acceleration" | "cornering" | "speeding";
@@ -259,6 +261,7 @@ function emptyTotals(): InsightTotals {
     events: 0,
     activeDays: 0,
     activeUnitDays: 0,
+    behaviourMissing: false,
   };
 }
 
@@ -276,6 +279,11 @@ export function tally(history: InsightDay[], from: Date, to: Date) {
     t.trips += day.trips;
     t.nightTrips += day.nightTrips;
     for (const key of EVENT_KEYS) {
+      if (!Number.isFinite(day[key])) {
+        if (day.distanceKm > 0)
+          t.behaviourMissing = true;
+        continue;
+      }
       t[key] += day[key];
       t.events += day[key];
     }
@@ -287,9 +295,12 @@ export function tally(history: InsightDay[], from: Date, to: Date) {
   return t;
 }
 
-/** Habit scores out of 100: events per 100 km, weighted per habit. */
+/** How the Score Breakdown is worked out, shown under its title. */
+export const SCORE_METHOD = "Each habit starts at 100 and loses points for its events per 100 km, weighted. Overall: braking 30%, acceleration 20%, cornering 20%, speed 30%.";
+
+/** Habit scores out of 100: events per 100 km, weighted per habit. Null without distance or behaviour data. */
 export function habitScores(t: InsightTotals): HabitScores | null {
-  if (t.distanceKm <= 0)
+  if (t.distanceKm <= 0 || t.behaviourMissing)
     return null;
   const per100 = 100 / t.distanceKm;
   const score = (h: Habit) => Math.max(
@@ -493,6 +504,13 @@ export function trendSeries(history: InsightDay[], period: InsightPeriod, now = 
   return points;
 }
 
+/** A day's event count; NaN when a day with driving has none, so the merged day stays unscored. */
+function eventCount(day: InsightDay, key: typeof EVENT_KEYS[number]) {
+  if (Number.isFinite(day[key]))
+    return day[key];
+  return day.distanceKm > 0 ? Number.NaN : 0;
+}
+
 /** Sums several subjects' histories day by day, counting the subjects that drove. */
 export function mergeHistories(histories: InsightDay[][]) {
   const byDate = new Map<string, InsightDay>();
@@ -501,11 +519,18 @@ export function mergeHistories(histories: InsightDay[][]) {
       const units = day.activeUnits ?? (day.trips > 0 ? 1 : 0);
       const merged = byDate.get(day.date);
       if (!merged) {
+        const first = {
+          ...day, activeUnits: units,
+        };
+        for (const key of EVENT_KEYS) {
+          first[key] = eventCount(
+            day,
+            key,
+          );
+        }
         byDate.set(
           day.date,
-          {
-            ...day, activeUnits: units,
-          },
+          first,
         );
         continue;
       }
@@ -515,8 +540,15 @@ export function mergeHistories(histories: InsightDay[][]) {
       merged.idleMinutes += day.idleMinutes;
       merged.trips += day.trips;
       merged.nightTrips += day.nightTrips;
-      for (const key of EVENT_KEYS)
-        merged[key] += day[key];
+      for (const key of EVENT_KEYS) {
+        merged[key] = eventCount(
+          merged,
+          key,
+        ) + eventCount(
+          day,
+          key,
+        );
+      }
     }
   }
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
@@ -988,7 +1020,7 @@ export type PeriodComparison = {
   id: "distance" | "trips" | "engine" | "idle";
   label: string;
   now: string;
-  /** The previous window's figure; null when it had no trips. */
+  /** The previous window's figure; null when it had no distance and no idle time. */
   before: string | null;
   /** Signed change; null when there is nothing to compare with. */
   change: number | null;
@@ -1002,7 +1034,7 @@ export function vehicleComparisons(s: InsightSummary): PeriodComparison[] {
   const {
     current: c, previous: p,
   } = s;
-  const had = p.trips > 0;
+  const had = p.distanceKm > 0 || p.idleMinutes > 0;
   // `|| 0` turns a rounded -0 into 0 so a flat figure never reads "-0%".
   const pct = (now: number, before: number) => (had && before > 0 ? Math.round((now - before) / before * 100) || 0 : null);
   const row = (id: PeriodComparison["id"], label: string, now: string, before: string, change: number | null, unit: PeriodComparison["unit"], higherIsBetter: boolean | null): PeriodComparison => ({

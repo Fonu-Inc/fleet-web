@@ -48,6 +48,9 @@ import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager"
 import { useClientPage } from "@/features/fleet/utils/useClientPage";
 import { exportToCSV } from "@/lib/exportTable";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
+import {
+  formatKm, formatMinutes,
+} from "@/shared/utils/insights";
 
 type Band = "high" | "moderate" | "low" | "none";
 
@@ -109,13 +112,23 @@ type UtilizationRow = {
   previousUtilization: number | null;
   activeDays: number;
   lastActiveAt: string | null;
+  distanceKm: number | null;
+  drivingMinutes: number | null;
+  idleMinutes: number | null;
   band: Band;
 };
 
-type SortKey = "utilization";
+type SortKey = "utilization" | "distanceKm" | "drivingMinutes" | "idleMinutes";
 
-/** Neither distance nor engine hours are recorded on jobs yet. */
 const UNKNOWN = "-";
+
+function formatDistance(km: number | null): string {
+  return km == null ? UNKNOWN : formatKm(km);
+}
+
+function formatDuration(minutes: number | null): string {
+  return minutes == null ? UNKNOWN : formatMinutes(minutes);
+}
 
 function formatPercent(value: number): string {
   return `${Number(value.toFixed(1))}%`;
@@ -151,7 +164,7 @@ function fleetStats(report: FleetUtilization | undefined) {
 
 function formatLastActive(iso: string | null): string {
   return iso === null
-    ? "No jobs on record"
+    ? "No trips recorded"
     : new Date(iso).toLocaleDateString(
         "en-GB",
         {
@@ -304,6 +317,9 @@ function FleetUtilizationReport({
           previousUtilization: previousById.get(v.vehicleId) ?? null,
           activeDays: v.activeDays,
           lastActiveAt: v.lastActiveAt,
+          distanceKm: v.distanceKm ?? null,
+          drivingMinutes: v.drivingMinutes ?? null,
+          idleMinutes: v.idleMinutes ?? null,
           band: bandFor(v.utilizationPercent),
         };
       });
@@ -657,6 +673,15 @@ function ExportDataButton({
             header: "Assigned Driver", accessor: r => r.driver ?? "",
           },
           {
+            header: "Total Distance (km)", accessor: r => (r.distanceKm == null ? "" : Math.round(r.distanceKm)),
+          },
+          {
+            header: "Active Hours (min)", accessor: r => (r.drivingMinutes == null ? "" : Math.round(r.drivingMinutes)),
+          },
+          {
+            header: "Idle Hours (min)", accessor: r => (r.idleMinutes == null ? "" : Math.round(r.idleMinutes)),
+          },
+          {
             header: "Active Days", accessor: "activeDays",
           },
           {
@@ -708,7 +733,14 @@ function UtilizationBreakdownCard({
         search,
       ) && (bands.length === 0 || bands.includes(r.band)));
       const sign = sort.dir === "asc" ? 1 : -1;
-      list.sort((a, b) => sign * (a.utilization - b.utilization));
+      // Rows without the figure sort last either way.
+      list.sort((a, b) => {
+        const x = a[sort.key];
+        const y = b[sort.key];
+        if (x == null || y == null)
+          return (x == null ? 1 : 0) - (y == null ? 1 : 0);
+        return sign * (x - y);
+      });
       return list;
     },
     [
@@ -732,17 +764,6 @@ function UtilizationBreakdownCard({
   const last = Math.min(
     page * pageSize,
     total,
-  );
-
-  const unsortable = (label: string) => (
-    <button
-      type="button"
-      className={SORT_BUTTON}
-      disabled
-      title={`${label} is not recorded yet`}
-    >
-      {label}
-    </button>
   );
 
   const sortHeader = (key: SortKey, label: string) => {
@@ -773,7 +794,7 @@ function UtilizationBreakdownCard({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className={CARD_TITLE}>Vehicle Utilization Breakdown</h3>
-            <p className="text-sm text-muted-foreground">Days with a job on each vehicle in the selected period. Distance and engine hours are not recorded yet.</p>
+            <p className="text-sm text-muted-foreground">Days each vehicle was driven or on a job in the selected period.</p>
           </div>
           <ExportDataButton
             rows={filtered}
@@ -807,13 +828,22 @@ function UtilizationBreakdownCard({
                   <th className={`${TH} w-[145px]`}>Registration Number</th>
                   <th className={`${TH} w-[170px]`}>Assigned Driver</th>
                   <th className={`${TH} w-[130px]`}>
-                    {unsortable("Total Distance")}
+                    {sortHeader(
+                      "distanceKm",
+                      "Total Distance",
+                    )}
                   </th>
                   <th className={`${TH} w-[120px]`}>
-                    {unsortable("Active Hours")}
+                    {sortHeader(
+                      "drivingMinutes",
+                      "Active Hours",
+                    )}
                   </th>
                   <th className={`${TH} w-[110px]`}>
-                    {unsortable("Idle Hours")}
+                    {sortHeader(
+                      "idleMinutes",
+                      "Idle Hours",
+                    )}
                   </th>
                   <th className={`${TH} w-[140px]`}>
                     {sortHeader(
@@ -850,9 +880,9 @@ function UtilizationBreakdownCard({
                       </td>
                       <td className={`${TD} break-words`}>{row.registration}</td>
                       <td className={`${TD} break-words`}>{row.driver ?? "-"}</td>
-                      <td className={`${TD} tabular-nums`}>{UNKNOWN}</td>
-                      <td className={`${TD} tabular-nums`}>{UNKNOWN}</td>
-                      <td className={`${TD} tabular-nums`}>{UNKNOWN}</td>
+                      <td className={`${TD} tabular-nums`}>{formatDistance(row.distanceKm)}</td>
+                      <td className={`${TD} tabular-nums`}>{formatDuration(row.drivingMinutes)}</td>
+                      <td className={`${TD} tabular-nums`}>{formatDuration(row.idleMinutes)}</td>
                       <td className={TD}>
                         <span className="font-medium tabular-nums">{formatPercent(row.utilization)}</span>
                         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
@@ -1045,7 +1075,7 @@ function UnderutilizedCard({
                     <td className={`${TD} py-4 font-medium`}>{row.registration}</td>
                     <td className={TD}>{row.driver ?? "-"}</td>
                     <td className={TD}>{formatPercent(row.utilization)}</td>
-                    <td className={TD}>{UNKNOWN}</td>
+                    <td className={TD}>{formatDuration(row.drivingMinutes)}</td>
                     <td className={TD}>{formatLastActive(row.lastActiveAt)}</td>
                     <td className={`${TD} text-right`}>
                       <Button
@@ -1091,15 +1121,15 @@ function UtilizationDetailDialog({
         ],
         [
           "Total Distance",
-          UNKNOWN,
+          formatDistance(row.distanceKm),
         ],
         [
           "Active Hours",
-          UNKNOWN,
+          formatDuration(row.drivingMinutes),
         ],
         [
           "Idle Hours",
-          UNKNOWN,
+          formatDuration(row.idleMinutes),
         ],
         [
           "Active Days",
