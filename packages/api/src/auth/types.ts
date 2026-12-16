@@ -413,6 +413,8 @@ export type InstallerChecklistItem = {
   checkedAt: string | null
   /** Can only be ticked once devices communicate / evidence exists — the server enforces it. */
   gated?: 'device_communicating' | 'evidence'
+  /** Ticked by the platform from the device's data; the installer cannot change it. */
+  auto?: boolean
 }
 
 /** null = verification never started. */
@@ -432,39 +434,54 @@ export type InstallerDeviceGuide = {
   commands: { name: string, command: string, description: string | null, inputs?: string[] }[]
   setupSequence: string[]
   smsPasswordSet?: boolean
+  steps?: InstallerSetupStep[]
+}
+
+/** One required setup command, in the order the installer sends them. `command` is masked: the server shows as "Server settings". */
+export type InstallerSetupStep = {
+  purpose: string
+  name: string
+  command: string
+  /** Placeholders the installer types before sending. */
+  inputs: string[]
 }
 
 export type InstallerDeviceCommandSend = {
   id: string
   /** The saved command's name, "Server settings", or the text when it shows no server address or port. */
   command: string
-  /** gprs: the platform sent it and waits for the reply; installer_phone: opened in the installer's Messages app. */
+  /** installer_phone: opened in the installer's Messages app; gprs and sms only on older rows. */
   via: 'gprs' | 'installer_phone' | 'sms'
   status: 'awaiting_reply' | 'replied' | 'no_reply' | 'opened_on_phone' | 'failed' | 'sent'
-  /** "Reply received" when the reply showed the server address or port (replyHidden). */
-  reply: string | null
-  replyHidden?: boolean
-  replyAt: string | null
   error: string | null
   sentAt: string
 }
 
-/** null on a setting means it was not judged: nothing expected, or the device did not answer. */
+/** Judged from the device's data only. */
 export type InstallerDeviceCheck = {
   status: 'running' | 'passed' | 'failed' | 'skipped'
   reason: string | null
   online: boolean | null
   gpsFix: boolean | null
-  answered: boolean
-  gprsOn: boolean | null
-  expectedKnown: boolean
-  serverMatches: boolean | null
-  portMatches: boolean | null
-  apnMatches: boolean | null
-  mismatches: string[]
-  corrected: boolean
   startedAt: string
   finishedAt: string | null
+}
+
+/** GET /auth/installer/jobs/:jobId/units/:unitIndex/live: what the platform sees from the unit's tracker. */
+export type InstallerUnitLive = {
+  connected: boolean
+  /** false: still on the enrolment connection; null: not connected yet. */
+  onPermanentPort: boolean | null
+  carrier: 'mtn' | 'other' | 'unknown' | null
+  carrierBlocked: boolean
+  lastReportAt: string | null
+  gpsFix: boolean | null
+  externalPower: boolean | null
+  ignition: boolean | null
+  signal: number | null
+  satellites: number | null
+  observedIntervalSeconds: number | null
+  expectedIntervalSeconds: { moving: number, parked: number }
 }
 
 export type InstallerCommandSetup = {
@@ -479,6 +496,7 @@ export type InstallerCommandSetup = {
     simNumber: string | null
     sends: InstallerDeviceCommandSend[]
     check?: InstallerDeviceCheck | null
+    steps?: InstallerSetupStep[]
   }[]
 }
 
@@ -3563,7 +3581,23 @@ export type SystemLoginTwoFactorResponse = ServerResponse<AuthSession & { recove
 export type InstallerDashboardResponse = ServerResponse<InstallerDashboard>
 /** Accept, start, checklist, notes, issue and complete all answer with the whole job. */
 export type InstallerJobResponse = ServerResponse<InstallerJobDetail>
-export type InstallerDeviceCommandResponse = ServerResponse<InstallerJobDetail & { sentVia: 'gprs' | 'installer_phone', smsLink: string | null }>
+export type InstallerDeviceCommandResponse = ServerResponse<{ via: 'installer_phone', smsLink: string }>
+export type InstallerUnitLiveResponse = ServerResponse<InstallerUnitLive>
+
+/** GET /auth/system/devices/:imei/connection: the tracker's latest connection to the gateway. */
+export type SystemDeviceConnection = {
+  port: number | null
+  remoteIp: string | null
+  carrier: 'mtn' | 'other' | 'unknown' | null
+  allowed: boolean | null
+  at: string | null
+  onPermanentPort: boolean | null
+  movedAt: string | null
+  moveAttempts: number
+  carrierBlockedAt: string | null
+  carrierBlockReason: string | null
+}
+export type SystemDeviceConnectionResponse = ServerResponse<SystemDeviceConnection>
 export type InstallerJobsResponse = ServerResponse<InstallerJobsPage>
 // ponytail: Swagger documents no body for the evidence upload (201) or link (200); the upload is
 // read back through the job refetch, and the link is read from `url` — confirm once dev has a job.

@@ -227,7 +227,33 @@ export type PartnerGetStarted = {
   ready: boolean;
 };
 
-export type PartnerModelCommand = { name: string; command: string; description?: string };
+export const PARTNER_COMMAND_PURPOSES = [
+  "server_setup", "reporting_interval", "heartbeat", "apn", "settings_read", "location", "restart", "engine_cut", "engine_restore", "other",
+] as const;
+export type PartnerCommandPurpose = (typeof PARTNER_COMMAND_PURPOSES)[number];
+export const REQUIRED_COMMAND_PURPOSES: PartnerCommandPurpose[] = ["server_setup", "reporting_interval", "heartbeat"];
+export const COMMAND_PURPOSE_LABELS: Record<PartnerCommandPurpose, string> = {
+  server_setup: "Server setup",
+  reporting_interval: "Reporting interval",
+  heartbeat: "Heartbeat",
+  apn: "APN",
+  settings_read: "Settings read",
+  location: "Location",
+  restart: "Restart",
+  engine_cut: "Cut engine",
+  engine_restore: "Restore engine",
+  other: "Other",
+};
+/** Filled by the platform when the command is sent; any other placeholder is typed by the installer. */
+export const PLATFORM_COMMAND_PLACEHOLDERS = [
+  "{server_address}", "{server_port}", "{imei}", "{password}", "{interval_moving}", "{interval_parked}", "{heartbeat_minutes}", "{apn}",
+] as const;
+
+export type PartnerModelCommand = { name: string; command: string; purpose: PartnerCommandPurpose; description?: string };
+
+/** Required purposes no saved command covers, in the order they are required. */
+export const missingCommandPurposes = (commands: Pick<PartnerModelCommand, "purpose">[]) =>
+  REQUIRED_COMMAND_PURPOSES.filter(p => !commands.some(c => c.purpose === p));
 
 export type PartnerModel = {
   id: string;
@@ -252,6 +278,7 @@ export type PartnerModel = {
     smsPasswordSet: boolean; submittedAt: string;
   } | null;
   revisionRejectionReason: string | null;
+  missingRequiredPurposes: PartnerCommandPurpose[];
   /** Units available now; null on create/update answers. */
   available: number | null;
   sampleImei: string | null;

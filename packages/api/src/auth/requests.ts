@@ -142,6 +142,8 @@ import type {
   DeleteInstallerEvidencePayload,
   InstallerEvidenceLinkResponse,
   InstallerDeviceCommandResponse,
+  InstallerUnitLiveResponse,
+  SystemDeviceConnectionResponse,
   InstallerJobResponse,
   InstallerJobsExportQuery,
   InstallerJobsQuery,
@@ -933,7 +935,7 @@ export async function deleteInstallerEvidence({ jobId, evidenceId }: DeleteInsta
   return data
 }
 
-/** Sends one of the model's saved setup commands: over GPRS when the device is online, else back comes an sms: link for the installer's phone. */
+/** Logs one of the model's saved setup commands and answers with the sms: link the installer sends it from. */
 export async function sendInstallerDeviceCommand({ jobId, ...body }: {
   jobId: string
   unit: number
@@ -945,9 +947,14 @@ export async function sendInstallerDeviceCommand({ jobId, ...body }: {
   return data
 }
 
-/** Runs a unit's device check again; it reads the settings back over GPRS in the background. */
+/** Runs a unit's device check again, judged from the device's data. */
 export async function runInstallerDeviceCheck({ jobId, unit }: { jobId: string, unit: number }) {
   const { data } = await axiosInstance.post<InstallerJobResponse>(`/auth/installer/jobs/${jobId}/units/${unit}/device-check`)
+  return data
+}
+
+export async function getInstallerUnitLive({ jobId, unit }: { jobId: string, unit: number }) {
+  const { data } = await axiosInstance.get<InstallerUnitLiveResponse>(`/auth/installer/jobs/${jobId}/units/${unit}/live`)
   return data
 }
 
@@ -1305,6 +1312,16 @@ export async function actOnUnrecognisedDevice({ imei, action, data: body }: Unre
     `/auth/system/devices/unrecognised/${encodeURIComponent(imei)}/${action}`,
     body,
   )
+  return data
+}
+
+export async function getSystemDeviceConnection({ imei }: { imei: string }) {
+  const { data } = await axiosInstance.get<SystemDeviceConnectionResponse>(`/auth/system/devices/${encodeURIComponent(imei)}/connection`)
+  return data
+}
+
+export async function clearSystemDeviceCarrierBlock({ imei }: { imei: string }) {
+  const { data } = await axiosInstance.post<ServerResponse<unknown>>(`/auth/system/devices/${encodeURIComponent(imei)}/carrier-block/clear`)
   return data
 }
 
