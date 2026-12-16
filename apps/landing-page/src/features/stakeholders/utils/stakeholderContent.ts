@@ -201,7 +201,8 @@ const aggregator: StakeholderPageData = {
   ],
 };
 
-const STAKEHOLDERS: Record<StakeholderSlug, StakeholderPageData> = {
+// Fleet provider and aggregator copy stays, but STAKEHOLDER_SLUGS no longer serves them.
+const STAKEHOLDERS: Record<string, StakeholderPageData> = {
   "enterprise-admin": enterprise,
   "owner-operator": ownerOperator,
   "fleet-provider": fleetProvider,

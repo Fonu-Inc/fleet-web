@@ -29,11 +29,11 @@ import {
   GET_STARTED_PATH, GET_STARTED_ROLES,
 } from "@/features/get-started/utils/installationProgress";
 import { IntegrationsLayout } from "@/features/integration/components/layout/IntegrationsLayout";
-import { PayoutsInvoicingLayout } from "@/features/payouts-invoicing/components/layout/PayoutsInvoicingLayout";
+// import { PayoutsInvoicingLayout } from "@/features/payouts-invoicing/components/layout/PayoutsInvoicingLayout";
 import { ReportsLayout } from "@/features/reports/components/layout/ReportsLayout";
 import { SettingsLayout } from "@/features/settings/components/layout/SettingsLayout";
 import { SETTINGS_TABS } from "@/features/settings/utils/settingsNav";
-import { SustainabilityLayout } from "@/features/sustainability/components/layout/SustainabilityLayout";
+// import { SustainabilityLayout } from "@/features/sustainability/components/layout/SustainabilityLayout";
 
 const useRole = () => useAuthStore(s => s.user?.role);
 
@@ -147,20 +147,20 @@ const GuardedSettingsLayout = withGuard(
  * bar, child routes render the Waybills / Invoices / Pricing / Settings panels
  * into its Outlet.
  */
-const GuardedPayoutsInvoicingLayout = withGuard(
-  getRolesForHref("/waybill-invoices") ?? [],
-  PayoutsInvoicingLayout,
-);
+// const GuardedPayoutsInvoicingLayout = withGuard(
+//   getRolesForHref("/waybill-invoices") ?? [],
+//   PayoutsInvoicingLayout,
+// );
 
 /**
  * SustainabilityLayout wrapped in the sidebar's `/sustainability` role list.
  * Same pattern as GuardedPayoutsInvoicingLayout — the pathful layout owns the
  * page header, KPI strip and tab bar; children render into its Outlet.
  */
-const GuardedSustainabilityLayout = withGuard(
-  getRolesForHref("/sustainability") ?? [],
-  SustainabilityLayout,
-);
+// const GuardedSustainabilityLayout = withGuard(
+//   getRolesForHref("/sustainability") ?? [],
+//   SustainabilityLayout,
+// );
 
 /**
  * FleetLayout wrapped in the sidebar's `/fleet` role list. Same reason as
@@ -326,35 +326,37 @@ export const router = createBrowserRouter([
         Component: NotAuthorized,
       },
 
-      {
-        path: "/onboarding",
-        lazy: async () => ({ Component: (await import("@/pages/onboarding/SubscriptionOnboarding")).default }),
-      },
-      {
-        path: "/onboarding/kyc",
-        lazy: async () => ({ Component: (await import("@/pages/onboarding/KycOnboarding")).default }),
-      },
-      {
-        path: "/onboarding/activate",
-        lazy: async () => ({ Component: (await import("@/pages/onboarding/ActivationOnboarding")).default }),
-      },
-      {
-        path: "/onboarding/quick-access",
-        lazy: async () => ({ Component: (await import("@/pages/onboarding/WelcomeDashboard")).default }),
-      },
+      // Hidden until the feature is enabled.
+      // {
+      //   path: "/onboarding",
+      //   lazy: async () => ({ Component: (await import("@/pages/onboarding/SubscriptionOnboarding")).default }),
+      // },
+      // {
+      //   path: "/onboarding/kyc",
+      //   lazy: async () => ({ Component: (await import("@/pages/onboarding/KycOnboarding")).default }),
+      // },
+      // {
+      //   path: "/onboarding/activate",
+      //   lazy: async () => ({ Component: (await import("@/pages/onboarding/ActivationOnboarding")).default }),
+      // },
+      // {
+      //   path: "/onboarding/quick-access",
+      //   lazy: async () => ({ Component: (await import("@/pages/onboarding/WelcomeDashboard")).default }),
+      // },
 
-      // No dashboard shell of their own: a bare redirect and a scratch page.
-      {
-        path: "/debug/map",
-        lazy: async () => ({ Component: (await import("@/pages/debug/DebugMap")).default }),
-      },
+      // Hidden until the feature is enabled.
+      // {
+      //   path: "/debug/map",
+      //   lazy: async () => ({ Component: (await import("@/pages/debug/DebugMap")).default }),
+      // },
 
       // Aliases for pages that are now a tab on another page. A loader
       // redirect resolves before render, unlike the <Navigate> these replaced.
-      {
-        path: "/ivr-dashboard",
-        loader: () => redirect("/messages/ivr-dashboard"),
-      },
+      // Hidden until the feature is enabled.
+      // {
+      //   path: "/ivr-dashboard",
+      //   loader: () => redirect("/messages/ivr-dashboard"),
+      // },
       {
         path: "/fuel",
         loader: () => redirect("/fleet/fuel"),
@@ -501,7 +503,11 @@ export const router = createBrowserRouter([
               },
               {
                 path: "analytics",
-                lazy: async () => ({ Component: (await import("@/features/fleet/components/ui/FleetAnalyticsTab")).FleetAnalyticsTab }),
+                lazy: guardedByNamed(
+                  fleetTabRoles("/fleet/analytics"),
+                  () => import("@/features/fleet/components/ui/FleetAnalyticsTab"),
+                  "FleetAnalyticsTab",
+                ),
               },
               {
                 path: "financials",
@@ -703,55 +709,54 @@ export const router = createBrowserRouter([
           // outer tab bar, each tab is a child route (see design.md "Tabs are
           // routes, not query params"). Email nests one more layout for its
           // Inbox / Provider Settings sub-tabs. Outer guard covers the subtree.
-          // Off the nav now, so its roles come from the WhatsApp entry that
-          // replaced it; the tab subtree stays reachable by URL.
-          {
-            path: "/messages",
-            lazy: guardedBy(
-              getRolesForHref("/whatsapp") ?? [],
-              () => import("@/features/communications/components/layout/CommunicationsLayout"),
-            ),
-            children: [
-              {
-                index: true,
-                lazy: async () => ({ Component: (await import("@/features/communications/components/pages/CampaignsPage")).CampaignsPage }),
-              },
-              {
-                path: "whatsapp",
-                lazy: async () => ({ Component: (await import("@/features/communications/components/ui/WhatsAppBusinessSetup")).WhatsAppBusinessSetup }),
-              },
-              {
-                path: "email",
-                lazy: async () => ({ Component: (await import("@/features/communications/components/layout/EmailLayout")).EmailLayout }),
-                children: [
-                  {
-                    index: true,
-                    lazy: async () => ({ Component: (await import("@/features/communications/components/ui/EmailInbox")).EmailInbox }),
-                  },
-                  {
-                    path: "settings",
-                    lazy: async () => ({ Component: (await import("@/features/communications/components/ui/EmailProviderSettings")).EmailProviderSettings }),
-                  },
-                ],
-              },
-              {
-                path: "templates",
-                lazy: async () => ({ Component: (await import("@/features/communications/components/ui/SMSTemplatesManager")).SMSTemplatesManager }),
-              },
-              {
-                path: "voice",
-                lazy: async () => ({ Component: (await import("@/features/communications/components/ui/VoiceIVRManager")).VoiceIVRManager }),
-              },
-              {
-                path: "recordings",
-                lazy: async () => ({ Component: (await import("@/features/communications/components/ui/CallRecordingsManager")).CallRecordingsManager }),
-              },
-              {
-                path: "ivr-dashboard",
-                lazy: async () => ({ Component: (await import("@/features/communications/components/ui/IVRDashboardTab")).IVRDashboardTab }),
-              },
-            ],
-          },
+          // Hidden until the feature is enabled.
+          // {
+          //   path: "/messages",
+          //   lazy: guardedBy(
+          //     getRolesForHref("/whatsapp") ?? [],
+          //     () => import("@/features/communications/components/layout/CommunicationsLayout"),
+          //   ),
+          //   children: [
+          //     {
+          //       index: true,
+          //       lazy: async () => ({ Component: (await import("@/features/communications/components/pages/CampaignsPage")).CampaignsPage }),
+          //     },
+          //     {
+          //       path: "whatsapp",
+          //       lazy: async () => ({ Component: (await import("@/features/communications/components/ui/WhatsAppBusinessSetup")).WhatsAppBusinessSetup }),
+          //     },
+          //     {
+          //       path: "email",
+          //       lazy: async () => ({ Component: (await import("@/features/communications/components/layout/EmailLayout")).EmailLayout }),
+          //       children: [
+          //         {
+          //           index: true,
+          //           lazy: async () => ({ Component: (await import("@/features/communications/components/ui/EmailInbox")).EmailInbox }),
+          //         },
+          //         {
+          //           path: "settings",
+          //           lazy: async () => ({ Component: (await import("@/features/communications/components/ui/EmailProviderSettings")).EmailProviderSettings }),
+          //         },
+          //       ],
+          //     },
+          //     {
+          //       path: "templates",
+          //       lazy: async () => ({ Component: (await import("@/features/communications/components/ui/SMSTemplatesManager")).SMSTemplatesManager }),
+          //     },
+          //     {
+          //       path: "voice",
+          //       lazy: async () => ({ Component: (await import("@/features/communications/components/ui/VoiceIVRManager")).VoiceIVRManager }),
+          //     },
+          //     {
+          //       path: "recordings",
+          //       lazy: async () => ({ Component: (await import("@/features/communications/components/ui/CallRecordingsManager")).CallRecordingsManager }),
+          //     },
+          //     {
+          //       path: "ivr-dashboard",
+          //       lazy: async () => ({ Component: (await import("@/features/communications/components/ui/IVRDashboardTab")).IVRDashboardTab }),
+          //     },
+          //   ],
+          // },
           {
             path: "/inbox",
             lazy: guarded(
@@ -838,10 +843,11 @@ export const router = createBrowserRouter([
                   },
                 ],
               },
-              {
-                path: "erp-wms",
-                lazy: async () => ({ Component: (await import("@/features/integration/components/pages/ErpWmsPage")).default }),
-              },
+              // Hidden until the feature is enabled.
+              // {
+              //   path: "erp-wms",
+              //   lazy: async () => ({ Component: (await import("@/features/integration/components/pages/ErpWmsPage")).default }),
+              // },
             ],
           },
           {
@@ -854,9 +860,10 @@ export const router = createBrowserRouter([
               {
                 path: "weekly", lazy: async () => ({ Component: (await import("@/features/reports/components/pages/WeeklySummaryPage")).default }),
               },
-              {
-                path: "vehicle-activity", lazy: async () => ({ Component: (await import("@/features/reports/components/pages/VehicleActivityPage")).default }),
-              },
+              // Hidden until the feature is enabled.
+              // {
+              //   path: "vehicle-activity", lazy: async () => ({ Component: (await import("@/features/reports/components/pages/VehicleActivityPage")).default }),
+              // },
             ],
           },
           // Payouts & Invoicing is a pathful layout route, mirroring /settings:
@@ -866,54 +873,56 @@ export const router = createBrowserRouter([
           // All four tabs inherit the section-level guard (empty `hasPermissions`),
           // so the child routes have no extra wrapper — GuardedPayoutsInvoicingLayout
           // already keeps non-sidebar roles out.
-          {
-            path: "/waybill-invoices",
-            Component: GuardedPayoutsInvoicingLayout,
-            children: [
-              {
-                index: true,
-                lazy: async () => ({ Component: (await import("@/features/payouts-invoicing/components/pages/WaybillsPage")).default }),
-              },
-              {
-                path: "invoices",
-                lazy: async () => ({ Component: (await import("@/features/payouts-invoicing/components/pages/InvoicesPage")).default }),
-              },
-              {
-                path: "pricing",
-                lazy: async () => ({ Component: (await import("@/features/payouts-invoicing/components/pages/PricingRulesPage")).default }),
-              },
-              {
-                path: "settings",
-                lazy: async () => ({ Component: (await import("@/features/payouts-invoicing/components/pages/InvoiceSettingsPage")).default }),
-              },
-            ],
-          },
+          // Hidden until the feature is enabled.
+          // {
+          //   path: "/waybill-invoices",
+          //   Component: GuardedPayoutsInvoicingLayout,
+          //   children: [
+          //     {
+          //       index: true,
+          //       lazy: async () => ({ Component: (await import("@/features/payouts-invoicing/components/pages/WaybillsPage")).default }),
+          //     },
+          //     {
+          //       path: "invoices",
+          //       lazy: async () => ({ Component: (await import("@/features/payouts-invoicing/components/pages/InvoicesPage")).default }),
+          //     },
+          //     {
+          //       path: "pricing",
+          //       lazy: async () => ({ Component: (await import("@/features/payouts-invoicing/components/pages/PricingRulesPage")).default }),
+          //     },
+          //     {
+          //       path: "settings",
+          //       lazy: async () => ({ Component: (await import("@/features/payouts-invoicing/components/pages/InvoiceSettingsPage")).default }),
+          //     },
+          //   ],
+          // },
           // Sustainability is a pathful layout route, mirroring /waybill-invoices:
           // SustainabilityLayout owns the header, KPI strip and tab bar; each tab
           // is a child route. Tab list lives in
           // features/sustainability/utils/sustainabilityNav.ts.
-          {
-            path: "/sustainability",
-            Component: GuardedSustainabilityLayout,
-            children: [
-              {
-                index: true,
-                lazy: async () => ({ Component: (await import("@/features/sustainability/components/pages/Co2OverviewPage")).default }),
-              },
-              {
-                path: "eco-scores",
-                lazy: async () => ({ Component: (await import("@/features/sustainability/components/pages/EcoDrivingPage")).default }),
-              },
-              {
-                path: "ev-fleet",
-                lazy: async () => ({ Component: (await import("@/features/sustainability/components/pages/EvFleetPage")).default }),
-              },
-              {
-                path: "targets",
-                lazy: async () => ({ Component: (await import("@/features/sustainability/components/pages/TargetsPage")).default }),
-              },
-            ],
-          },
+          // Hidden until the feature is enabled.
+          // {
+          //   path: "/sustainability",
+          //   Component: GuardedSustainabilityLayout,
+          //   children: [
+          //     {
+          //       index: true,
+          //       lazy: async () => ({ Component: (await import("@/features/sustainability/components/pages/Co2OverviewPage")).default }),
+          //     },
+          //     {
+          //       path: "eco-scores",
+          //       lazy: async () => ({ Component: (await import("@/features/sustainability/components/pages/EcoDrivingPage")).default }),
+          //     },
+          //     {
+          //       path: "ev-fleet",
+          //       lazy: async () => ({ Component: (await import("@/features/sustainability/components/pages/EvFleetPage")).default }),
+          //     },
+          //     {
+          //       path: "targets",
+          //       lazy: async () => ({ Component: (await import("@/features/sustainability/components/pages/TargetsPage")).default }),
+          //     },
+          //   ],
+          // },
           // Settings is a pathful layout route: SettingsLayout owns the tab bar
           // and the Outlet, one child route per tab. The tab list it renders is
           // features/settings/utils/settingsNav.ts — keep the two in step.
@@ -950,21 +959,22 @@ export const router = createBrowserRouter([
                   "StoragePanel",
                 ),
               },
-              {
-                path: "invoicing",
-                lazy: guardedByNamed(
-                  settingsTabRoles("/settings/invoicing") ?? [],
-                  () => import("@/features/settings/components/ui/TenantInvoiceConfigPanel"),
-                  "TenantInvoiceConfigPanel",
-                ),
-              },
-              {
-                path: "kyc",
-                lazy: guardedBy(
-                  settingsTabRoles("/settings/kyc") ?? [],
-                  () => import("@/features/settings/components/pages/KycSettingsPage"),
-                ),
-              },
+              // Hidden until the feature is enabled.
+              // {
+              //   path: "invoicing",
+              //   lazy: guardedByNamed(
+              //     settingsTabRoles("/settings/invoicing") ?? [],
+              //     () => import("@/features/settings/components/ui/TenantInvoiceConfigPanel"),
+              //     "TenantInvoiceConfigPanel",
+              //   ),
+              // },
+              // {
+              //   path: "kyc",
+              //   lazy: guardedBy(
+              //     settingsTabRoles("/settings/kyc") ?? [],
+              //     () => import("@/features/settings/components/pages/KycSettingsPage"),
+              //   ),
+              // },
               {
                 path: "fleet",
                 lazy: guardedByNamed(
@@ -989,14 +999,15 @@ export const router = createBrowserRouter([
                   "DispatchPreferencesPanel",
                 ),
               },
-              {
-                path: "communication",
-                lazy: guardedByNamed(
-                  settingsTabRoles("/settings/communication") ?? [],
-                  () => import("@/features/settings/components/ui/TenantCommunicationSettings"),
-                  "TenantCommunicationSettings",
-                ),
-              },
+              // Hidden until the feature is enabled.
+              // {
+              //   path: "communication",
+              //   lazy: guardedByNamed(
+              //     settingsTabRoles("/settings/communication") ?? [],
+              //     () => import("@/features/settings/components/ui/TenantCommunicationSettings"),
+              //     "TenantCommunicationSettings",
+              //   ),
+              // },
               {
                 path: "users",
                 lazy: guardedBy(
@@ -1012,13 +1023,14 @@ export const router = createBrowserRouter([
                   "TenantBrandingPanel",
                 ),
               },
-              {
-                path: "integrations",
-                lazy: guardedBy(
-                  settingsTabRoles("/settings/integrations") ?? [],
-                  () => import("@/features/settings/components/pages/IntegrationsSettingsPage"),
-                ),
-              },
+              // Hidden until the feature is enabled.
+              // {
+              //   path: "integrations",
+              //   lazy: guardedBy(
+              //     settingsTabRoles("/settings/integrations") ?? [],
+              //     () => import("@/features/settings/components/pages/IntegrationsSettingsPage"),
+              //   ),
+              // },
               {
                 path: "audit-log",
                 lazy: guardedByNamed(
@@ -1045,10 +1057,11 @@ export const router = createBrowserRouter([
           },
 
           // Dispatcher Portal
-          {
-            path: "/dispatcher",
-            lazy: async () => ({ Component: (await import("@/features/dashboard/components/pages/DispatcherDashboard")).default }),
-          },
+          // Hidden until the feature is enabled.
+          // {
+          //   path: "/dispatcher",
+          //   lazy: async () => ({ Component: (await import("@/features/dashboard/components/pages/DispatcherDashboard")).default }),
+          // },
           {
             path: "/dispatcher/dispatch",
             lazy: async () => ({ Component: (await import("@/pages/dispatcher/DispatcherDispatch")).default }),
@@ -1064,34 +1077,35 @@ export const router = createBrowserRouter([
             path: "/dispatcher/drivers",
             lazy: async () => ({ Component: (await import("@/pages/dispatcher/DispatcherDrivers")).default }),
           },
-          {
-            path: "/dispatcher/devices",
-            lazy: async () => ({ Component: (await import("@/pages/dispatcher/DispatcherDevices")).default }),
-          },
-          {
-            path: "/dispatcher/sims",
-            lazy: async () => ({ Component: (await import("@/pages/dispatcher/DispatcherSIMs")).default }),
-          },
-          {
-            path: "/dispatcher/alerts",
-            lazy: async () => ({ Component: (await import("@/pages/dispatcher/DispatcherAlerts")).default }),
-          },
-          {
-            path: "/dispatcher/messages",
-            lazy: async () => ({ Component: (await import("@/pages/dispatcher/DispatcherMessages")).default }),
-          },
-          {
-            path: "/dispatcher/inbox",
-            lazy: async () => ({ Component: (await import("@/pages/dispatcher/DispatcherInbox")).default }),
-          },
-          {
-            path: "/dispatcher/reports",
-            lazy: async () => ({ Component: (await import("@/pages/dispatcher/DispatcherReports")).default }),
-          },
-          {
-            path: "/dispatcher/*",
-            lazy: async () => ({ Component: (await import("@/features/dashboard/components/pages/DispatcherDashboard")).default }),
-          },
+          // Hidden until the feature is enabled.
+          // {
+          //   path: "/dispatcher/devices",
+          //   lazy: async () => ({ Component: (await import("@/pages/dispatcher/DispatcherDevices")).default }),
+          // },
+          // {
+          //   path: "/dispatcher/sims",
+          //   lazy: async () => ({ Component: (await import("@/pages/dispatcher/DispatcherSIMs")).default }),
+          // },
+          // {
+          //   path: "/dispatcher/alerts",
+          //   lazy: async () => ({ Component: (await import("@/pages/dispatcher/DispatcherAlerts")).default }),
+          // },
+          // {
+          //   path: "/dispatcher/messages",
+          //   lazy: async () => ({ Component: (await import("@/pages/dispatcher/DispatcherMessages")).default }),
+          // },
+          // {
+          //   path: "/dispatcher/inbox",
+          //   lazy: async () => ({ Component: (await import("@/pages/dispatcher/DispatcherInbox")).default }),
+          // },
+          // {
+          //   path: "/dispatcher/reports",
+          //   lazy: async () => ({ Component: (await import("@/pages/dispatcher/DispatcherReports")).default }),
+          // },
+          // {
+          //   path: "/dispatcher/*",
+          //   lazy: async () => ({ Component: (await import("@/features/dashboard/components/pages/DispatcherDashboard")).default }),
+          // },
 
           // Help & Support — pathful layout route: HelpLayout owns the tab
           // bar, each tab is a child route ("tabs are routes, not query

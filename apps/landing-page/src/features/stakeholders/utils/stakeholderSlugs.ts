@@ -5,8 +5,9 @@
 export const STAKEHOLDER_SLUGS = [
   "enterprise-admin",
   "owner-operator",
-  "fleet-provider",
-  "aggregator-admin",
+  // Hidden until the feature is enabled.
+  // "fleet-provider",
+  // "aggregator-admin",
 ] as const;
 
 export type StakeholderSlug = (typeof STAKEHOLDER_SLUGS)[number];

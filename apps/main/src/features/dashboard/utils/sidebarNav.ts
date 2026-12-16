@@ -9,12 +9,10 @@ import {
   Database,
   Inbox,
   LayoutDashboard,
-  Leaf,
   Lightbulb,
   LineChart,
   MapPin,
   Package,
-  Receipt,
   Send,
   Settings,
   Truck,
@@ -225,25 +223,27 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
       "OPERATIONS_MANAGER",
     ],
   },
-  {
-    label: "Communications",
-    icon: Bell,
-    items: [
-      {
-        label: "Messaging Center", href: "/dispatcher/messages", icon: Send,
-      },
-      {
-        label: "Omnichannel Inbox", href: "/dispatcher/inbox", icon: Inbox,
-      },
-    ],
-    hasPermission: ["DISPATCHER"],
-  },
+  // Hidden until the feature is enabled.
+  // {
+  //   label: "Communications",
+  //   icon: Bell,
+  //   items: [
+  //     {
+  //       label: "Messaging Center", href: "/dispatcher/messages", icon: Send,
+  //     },
+  //     {
+  //       label: "Omnichannel Inbox", href: "/dispatcher/inbox", icon: Inbox,
+  //     },
+  //   ],
+  //   hasPermission: ["DISPATCHER"],
+  // },
 
   // ─── Money ─────────────────────────────────────────────────────
-  {
-    label: "Payouts & Invoicing", href: "/waybill-invoices", icon: Receipt,
-    hasPermission: ["AGGREGATOR_ADMIN"],
-  },
+  // Hidden until the feature is enabled.
+  // {
+  //   label: "Payouts & Invoicing", href: "/waybill-invoices", icon: Receipt,
+  //   hasPermission: ["AGGREGATOR_ADMIN"],
+  // },
 
   // ─── Reports & analytics ───────────────────────────────────────
   {
@@ -271,9 +271,10 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
       "OWNER_OPERATOR",
     ],
   },
-  {
-    label: "Sustainability", href: "/sustainability", icon: Leaf, hasPermission: ["AGGREGATOR_ADMIN"],
-  },
+  // Hidden until the feature is enabled.
+  // {
+  //   label: "Sustainability", href: "/sustainability", icon: Leaf, hasPermission: ["AGGREGATOR_ADMIN"],
+  // },
   {
     label: "Integrations", href: "/integrations", icon: Code2, hasPermission: ["AGGREGATOR_ADMIN"],
   },

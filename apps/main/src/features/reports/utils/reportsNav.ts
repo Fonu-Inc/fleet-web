@@ -28,8 +28,7 @@ export const REPORTS_TABS: ReportsTab[] = [
   {
     to: "/reports/weekly", label: "Weekly Summary", icon: CalendarRange, hasPermissions: [],
   },
-  // Vehicle Activity (`/reports/vehicle-activity`) is still routed but off the
-  // tab bar: the design app's Reports page has only the two summaries.
+  // Vehicle Activity (`/reports/vehicle-activity`) is not routed until the feature is enabled.
 ];
 
 export function canSeeTab(tab: ReportsTab, role?: UserRole): boolean {

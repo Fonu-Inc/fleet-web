@@ -226,12 +226,12 @@ export default function StockOfferPage() {
           ))}
           {!data.offers.length && !data.optedOut && <p className="text-sm text-muted-foreground">We’ll email you when your selected devices are available.</p>}
           <div className="flex flex-wrap gap-3">
-            {setupRequest && (
+            {setupRequest && !dispatcher && (
               <Button
                 asChild
                 variant="outline"
               >
-                <Link to={`${dispatcher ? "/dispatcher/devices" : "/devices/requests"}?request=${encodeURIComponent(setupRequest)}`}>
+                <Link to={`/devices/requests?request=${encodeURIComponent(setupRequest)}`}>
                   My Device Request
                 </Link>
               </Button>

@@ -23,8 +23,8 @@ import {
 
 /**
  * The nav is flat today. Fleetflow's fork dropped the platform "Communications"
- * group, so the messaging pages (/inbox, /messaging, /campaigns, /voice,
- * /sms-templates) are reachable by URL only. The
+ * group, and the messaging pages (/inbox, /messaging, /campaigns, /voice,
+ * /sms-templates) are not routed until the feature is enabled. The
  * group machinery — `SidebarNavGroup` / `isNavGroup` here, `NavGroup` in
  * `DashboardSidebar` — was copied from `apps/main` when that group landed.
  *

@@ -4,13 +4,10 @@ import {
   ArrowUpCircle,
   Bell,
   Building2,
-  FileCheck,
   FileText,
   HardDrive,
   Palette,
-  Plug,
   Radio,
-  Receipt,
   ScrollText,
   ShieldCheck,
   Users,
@@ -69,9 +66,10 @@ export const SETTINGS_TABS: SettingsTab[] = [
   {
     to: "/settings/storage", label: "Storage", icon: HardDrive, hasPermissions: ORG_SETTINGS_ROLES, description: "Review storage usage and manage your stored files.",
   },
-  {
-    to: "/settings/invoicing", label: "Invoicing", icon: Receipt, hasPermissions: ORG_SETTINGS_ROLES, description: "Configure invoice details, payment terms and billing preferences.", hidden: true,
-  },
+  // Hidden until the feature is enabled.
+  // {
+  //   to: "/settings/invoicing", label: "Invoicing", icon: Receipt, hasPermissions: ORG_SETTINGS_ROLES, description: "Configure invoice details, payment terms and billing preferences.", hidden: true,
+  // },
   {
     to: "/settings/fleet", label: "Fleet", icon: Wrench, hasPermissions: ORG_SETTINGS_ROLES, description: "Configure vehicle maintenance, fuel alerts and fleet monitoring preferences.",
   },
@@ -93,18 +91,20 @@ export const SETTINGS_TABS: SettingsTab[] = [
   {
     to: "/settings/branding", label: "Branding", icon: Palette, hasPermissions: ORG_SETTINGS_ROLES, hidden: true,
   },
-  {
-    to: "/settings/integrations", label: "Connections", icon: Plug, hasPermissions: ORG_SETTINGS_ROLES, hidden: true,
-  },
-  {
-    to: "/settings/kyc", label: "KYC", icon: FileCheck, hasPermissions: ORG_SETTINGS_ROLES, hidden: true,
-  },
+  // Hidden until the feature is enabled.
+  // {
+  //   to: "/settings/integrations", label: "Connections", icon: Plug, hasPermissions: ORG_SETTINGS_ROLES, hidden: true,
+  // },
+  // {
+  //   to: "/settings/kyc", label: "KYC", icon: FileCheck, hasPermissions: ORG_SETTINGS_ROLES, hidden: true,
+  // },
   {
     to: "/settings/dispatch", label: "Dispatch", icon: Radio, hasPermissions: ["DISPATCHER"], hidden: true,
   },
-  {
-    to: "/settings/communication", label: "Communication", icon: Bell, hasPermissions: ORG_SETTINGS_ROLES, hidden: true,
-  },
+  // Hidden until the feature is enabled.
+  // {
+  //   to: "/settings/communication", label: "Communication", icon: Bell, hasPermissions: ORG_SETTINGS_ROLES, hidden: true,
+  // },
   {
     to: "/settings/upgrade", label: "Upgrade", icon: ArrowUpCircle, hasPermissions: ["OWNER_OPERATOR"], hidden: true,
   },
