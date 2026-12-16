@@ -72,10 +72,10 @@ const escalationOptions: {
     value: "fleetpro_internal", label: "FleetPro Internal",
   },
   {
-    value: "fonu_connectivity", label: "Fonu Connectivity",
+    value: "fonu_connectivity", label: "Device / SIM Connectivity",
   },
   {
-    value: "vendor_installer", label: "Vendor / Installer",
+    value: "vendor_installer", label: "Device Partner / Installer",
   },
 ];
 

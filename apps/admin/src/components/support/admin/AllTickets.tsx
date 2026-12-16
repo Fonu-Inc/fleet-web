@@ -76,19 +76,7 @@ import { useSupportTenantDirectory } from "./useSupportTenantDirectory";
 /** The design renders `new Date(createdAt).toLocaleString()`; this is its en-US shape, pinned. */
 const DATE_RAISED_PATTERN = "M/d/yyyy, h:mm:ss a";
 
-/** Who the ticket is with (the design's "With" column): the general queue until staff pick it up. */
-function withLabel(ticket: SupportTicket) {
-  if (!ticket.assignedTo)
-    return "General queue";
-  return ticket.assigneeName || "Support staff";
-}
-
 const customerOf = customerTenantId;
-
-const REPORTER_MARKER: Record<string, string> = {
-  installer: "Installer",
-  staff: "Staff",
-};
 
 // Not in fleetflow (its Filter button opens nothing) — the popover's category
 // field drives the live `category` query param.
@@ -150,8 +138,6 @@ function shortId(id?: string) {
       )
     : "-";
 }
-
-const reporterName = (ticket: SupportTicket) => ticket.reporterName?.trim() || "Unknown reporter";
 
 function useDebouncedValue<T>(value: T, delayMs: number) {
   const [
@@ -230,6 +216,7 @@ export function AllTickets() {
   const queryPayload = useMemo<SystemSupportTicketsQuery>(
     () => {
       const params: NonNullable<SystemSupportTicketsQuery["params"]> = {};
+      // ponytail: the server search still matches the reporter; the design's search covers ID, title and tenant only.
       if (debouncedSearch)
         params.search = debouncedSearch;
       if (statusFilter !== "all")
@@ -347,7 +334,8 @@ export function AllTickets() {
                   Tickets logged by tenants and installers, and raised by staff about a customer.
                 </CardDescription>
               </div>
-              {/* Fleetflow's ExportButton, wired to the server CSV export so it covers every matching row. */}
+              {/* Fleetflow's ExportButton, wired to the server CSV export so it covers every matching row.
+                  ponytail: the design dropped Reporter and With from the export; the server CSV still includes them. */}
               <Button
                 variant="outline"
                 size="sm"
@@ -364,7 +352,7 @@ export function AllTickets() {
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  placeholder="Search by ID, title, tenant, or reporter..."
+                  placeholder="Search by ID, title, or tenant..."
                   value={search}
                   onChange={e => setSearch(e.target.value)}
                   className="pl-9 h-9 border-border bg-transparent font-semibold placeholder:font-normal hover:bg-secondary"
@@ -527,8 +515,6 @@ export function AllTickets() {
                             <TableHead>Title</TableHead>
                             <TableHead>Tenant</TableHead>
                             <TableHead>Tenant Type</TableHead>
-                            <TableHead>Reporter</TableHead>
-                            <TableHead>With</TableHead>
                             <TableHead>Channel</TableHead>
                             <TableHead>Category</TableHead>
                             <TableHead>Status</TableHead>
@@ -541,17 +527,6 @@ export function AllTickets() {
                           {filteredTickets.map((ticket) => {
                             const status = statusConfig[ticket.status] ?? statusConfig.open;
                             const priority = priorityConfig[ticket.priority as TicketPriority] ?? priorityConfig.medium;
-                            const reporter = reporterName(ticket);
-                            const initials = reporter
-                              .split(" ")
-                              .map(p => p[0])
-                              .filter(Boolean)
-                              .slice(
-                                0,
-                                2,
-                              )
-                              .join("")
-                              .toUpperCase();
                             return (
                               <TableRow
                                 key={ticket.id}
@@ -561,28 +536,6 @@ export function AllTickets() {
                                 <TableCell className="font-medium max-w-[220px] truncate">{ticket.subject}</TableCell>
                                 <TableCell className="text-sm max-w-[180px] truncate">{tenantLabel(ticket)}</TableCell>
                                 <TableCell className="text-sm whitespace-nowrap">{tenantType(customerOf(ticket))}</TableCell>
-                                <TableCell>
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
-                                      {initials || "?"}
-                                    </div>
-                                    <span className="text-sm truncate">{reporter}</span>
-                                    {ticket.reporterType && REPORTER_MARKER[ticket.reporterType] && (
-                                      <Badge
-                                        variant="outline"
-                                        className="shrink-0 text-[10px] font-normal"
-                                      >
-                                        {REPORTER_MARKER[ticket.reporterType]}
-                                      </Badge>
-                                    )}
-                                  </div>
-                                </TableCell>
-                                <TableCell
-                                  className="text-sm max-w-[180px] truncate"
-                                  title={withLabel(ticket)}
-                                >
-                                  {withLabel(ticket)}
-                                </TableCell>
                                 <TableCell className="text-sm">{ticketChannel(ticket)}</TableCell>
                                 <TableCell className="text-sm">{formatCategory(ticket.category)}</TableCell>
                                 <TableCell>

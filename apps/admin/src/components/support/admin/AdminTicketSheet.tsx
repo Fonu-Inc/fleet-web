@@ -99,11 +99,11 @@ const escalationOptions: {
   },
   {
     value: "fonu_connectivity",
-    label: "Fonu Connectivity",
+    label: "Device / SIM Connectivity",
   },
   {
     value: "vendor_installer",
-    label: "Vendor / Installer",
+    label: "Device Partner / Installer",
   },
 ];
 

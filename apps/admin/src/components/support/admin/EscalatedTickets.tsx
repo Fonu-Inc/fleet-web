@@ -44,16 +44,16 @@ const escalationConfig: Record<EscalationType, {
     description: "Vehicle records, fleet membership, and operational details.",
   },
   fonu_connectivity: {
-    label: "Fonu Connectivity",
+    label: "Device / SIM Connectivity",
     icon: Wifi,
     color: "text-chart-3",
     description: "Tracking equipment, connectivity details, and current status.",
   },
   vendor_installer: {
-    label: "Vendor / Installer",
+    label: "Device Partner / Installer",
     icon: Wrench,
     color: "text-chart-5",
-    description: "Details and current information for vendor / installer.",
+    description: "Tracking equipment, connectivity details, and current status.",
   },
 };
 

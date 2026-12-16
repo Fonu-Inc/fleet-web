@@ -356,3 +356,18 @@ Supersedes section 14 where they differ.
 - [x] Record dialogs: the summary box is Subscription plan `(Annual|Monthly) · price`, Devices
   requested, Installation (from the record's lines), and Total amount. Renewal invoices use the
   design's renewal wording. Invoice dialogs no longer show totals / paid / outstanding.
+
+## 17. Change log 11 Dec 2026 — design app (16 Dec 2026)
+
+From `FleetPro_Change_Log_11_Dec_2026.pdf`. Numbers are the change log's entry numbers.
+
+### Support & Incident
+- [x] #25 Tickets by Tenant is a table (`TicketsByTenantCard.tsx`): Tenant Name, Tenant Type,
+  Tickets Lodged, Resolved, Unresolved, with search and a client CSV Export Data.
+- [~] 🔌 Tickets Lodged and Resolved show `-`, and rows sort by unresolved: the dashboard's
+  `topTenants` carries only the unresolved count per tenant.
+- [x] #26 / #32 All Tickets drops the Reporter and With columns; search copy is "ID, title, or
+  tenant". Manage still shows the reporter.
+- [~] 🔌 The server CSV export and server search still include the reporter (and With).
+- [x] #27 Escalation parties read "Device / SIM Connectivity" and "Device Partner / Installer"
+  (cards and the escalation dropdown, admin and main). API values are unchanged.

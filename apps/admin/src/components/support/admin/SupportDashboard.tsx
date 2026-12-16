@@ -13,7 +13,6 @@ import {
   Timer,
   TrendingUp,
   UserCheck,
-  Users,
 } from "lucide-react";
 import { useMemo } from "react";
 import { Badge } from "@/components/shadcn/badge";
@@ -26,6 +25,7 @@ import {
 } from "@/components/shadcn/card";
 import { Progress } from "@/components/shadcn/progress";
 import { customerTenantId } from "@/shared/hooks/useBackOfficeScope";
+import { TicketsByTenantCard } from "./TicketsByTenantCard";
 import { useSupportTenantDirectory } from "./useSupportTenantDirectory";
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -338,44 +338,7 @@ export function SupportDashboard() {
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Users className="h-5 w-5" />
-              Tickets by Tenant
-            </CardTitle>
-            <CardDescription>Unresolved tickets per customer</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-4">
-              {topTenants.slice(
-                0,
-                8,
-              ).map(({
-                tenantId,
-                count,
-              }) => (
-                <div
-                  key={tenantId}
-                  className="flex items-center justify-between p-3 rounded-lg border bg-card"
-                >
-                  <span className="text-sm truncate pr-2">{tenantName(tenantId)}</span>
-                  <Badge
-                    variant="outline"
-                    className="shrink-0"
-                  >
-                    {count}
-                  </Badge>
-                </div>
-              ))}
-              {topTenants.length === 0 && (
-                <p className="text-sm text-muted-foreground text-center py-4 col-span-full">
-                  No tickets yet
-                </p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+        <TicketsByTenantCard topTenants={topTenants} />
 
         <Card className="lg:col-span-2">
           <CardHeader>
