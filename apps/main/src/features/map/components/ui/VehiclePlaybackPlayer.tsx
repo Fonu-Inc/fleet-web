@@ -9,13 +9,13 @@ import {
   AlertTriangle, Gauge, Key, MapPin, Pause, Play, PlugZap, RotateCcw, Wifi, WifiOff, Zap,
 } from "lucide-react";
 import {
-  useEffect, useRef, useState,
+  useEffect, useMemo, useRef, useState,
 } from "react";
 import { Slider } from "@/components/shadcn/slider";
 import { Switch } from "@/components/shadcn/switch";
 import { cn } from "@/lib/utils";
 import {
-  frameAt, indexAt, publishFrame, stopAt,
+  frameAt, indexAt, publishFrame, stopAt, stoppedMs,
 } from "../../lib/playback";
 import {
   compass, formatMinutes,
@@ -62,8 +62,10 @@ const SPEEDS = [
   60,
 ];
 
-/** Real milliseconds a skipped stop takes to cross. */
+/** Real milliseconds a skipped stop takes to cross at 1×. */
 const SKIP_MS = 1000;
+/** Real milliseconds the moving part of the range takes at 1×. */
+const PLAY_MS = 120_000;
 
 type Props = {
   samples: PlaybackSample[];
@@ -95,7 +97,7 @@ export function VehiclePlaybackPlayer({
   const [
     speed,
     setSpeed,
-  ] = useState(16);
+  ] = useState(1);
   const [
     skipStops,
     setSkipStops,
@@ -106,6 +108,23 @@ export function VehiclePlaybackPlayer({
   ] = useState<TimelineEvent | null>(null);
   const tRef = useRef(t);
   tRef.current = t;
+  const base = useMemo(
+    () => Math.max(
+      1,
+      span - (skipStops ? stoppedMs(
+        stops,
+        start,
+        end,
+      ) : 0),
+    ) / PLAY_MS,
+    [
+      span,
+      skipStops,
+      stops,
+      start,
+      end,
+    ],
+  );
 
   const seek = (ms: number) => {
     setHaltedOn(null);
@@ -171,12 +190,9 @@ export function VehiclePlaybackPlayer({
         let next = stop
           ? Math.min(
               stop.toMs,
-              prev + dt * Math.max(
-                speed,
-                (stop.toMs - stop.fromMs) / SKIP_MS,
-              ),
+              prev + dt * (stop.toMs - stop.fromMs) * speed / SKIP_MS,
             )
-          : prev + dt * speed;
+          : prev + dt * base * speed;
         if (stop && individual) {
           const hit = events.find(e => e.ms > prev && e.ms <= next && e.ms < stop.toMs);
           if (hit) {
@@ -206,6 +222,7 @@ export function VehiclePlaybackPlayer({
       events,
       individual,
       end,
+      base,
     ],
   );
 
@@ -216,8 +233,15 @@ export function VehiclePlaybackPlayer({
     }
     setHaltedOn(null);
     channel.autoPan = true;
-    if (t >= end)
-      setT(start);
+    const from = t >= end ? start : t;
+    if (from !== t)
+      setT(from);
+    const at = frameAt(
+      samples,
+      from,
+    );
+    if (at)
+      channel.focus?.(at);
     setPlaying(true);
   };
 

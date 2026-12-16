@@ -39,8 +39,8 @@ import {
   formatRelative,
 } from "@truckmoov/app-core/utils/time-utils";
 import {
-  AlertTriangle, BatteryMedium, Clock, Copy, Cpu, Crosshair, Eye, Fuel, Gauge, History, Key, LayoutGrid,
-  Loader2, Map as MapIcon, MapPin, Maximize2, Minimize2, Minus, Navigation, Navigation2,
+  AlertTriangle, BatteryMedium, Clock, Copy, Cpu, Crosshair, Fuel, Gauge, History, Key, LayoutGrid,
+  Loader2, Map as MapIcon, MapPin, Maximize2, Minimize2, Minus, Navigation,
   Package, Plus, Route, Satellite, Search, Settings, Share2, Shield, Signal, Truck, Wifi, WifiOff, X, Zap,
 } from "lucide-react";
 import {
@@ -50,9 +50,6 @@ import { toast } from "sonner";
 import { DriverCommunicationActions } from "@/components/communications/DriverCommunicationActions";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
-import {
-  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
-} from "@/components/shadcn/dialog";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
 import {
@@ -239,12 +236,6 @@ export default function LiveMap() {
     geofenceDialogOpen,
     setGeofenceDialogOpen,
   ] = useState(false);
-  const [
-    streetView,
-    setStreetView,
-  ] = useState<{
-    lat: number; lng: number; heading: number;
-  } | null>(null);
   const [
     panel,
     setPanel,
@@ -707,8 +698,6 @@ export default function LiveMap() {
     },
   );
 
-  const selected = vehicles.find(v => v.vehicleId === selectedVehicle) ?? null;
-
   const togglePanel = (key: Exclude<PanelKey, null>) => setPanel(p => (p === key ? null : key));
   const openVehicle = (vehicleId: string) => {
     setSelectedVehicle(vehicleId);
@@ -829,24 +818,6 @@ export default function LiveMap() {
     },
     {
       key: "alerts", icon: AlertTriangle, label: "Alerts", onClick: () => togglePanel("alerts"),
-    },
-    {
-      key: "streetview",
-      icon: Eye,
-      label: selected?.position ? "Street view" : "Street view (select a vehicle with a position)",
-      onClick: () => {
-        if (!selected) {
-          toast.info("Select a vehicle to open Street View");
-          return;
-        }
-        if (!selected.position) {
-          toast.info(`${vehicleLabel(selected)} hasn't reported a position yet`);
-          return;
-        }
-        setStreetView({
-          lat: selected.position.lat, lng: selected.position.lng, heading: selected.position.heading ?? 0,
-        });
-      },
     },
     {
       key: "satellite",
@@ -1243,25 +1214,13 @@ export default function LiveMap() {
                       key: string; icon: typeof Gauge; label: string; onClick: () => void; disabled?: boolean; className?: string; spin?: boolean;
                     }[] = [
                       {
-                        key: "history", icon: History, label: "History", className: "text-primary", onClick: () => setHistoryFor(vehicle.vehicleId),
+                        key: "history", icon: History, label: "History", className: "text-primary", onClick: () => {
+                          setTrackedVehicle(null);
+                          setHistoryFor(vehicle.vehicleId);
+                        },
                       },
                       {
                         key: "follow", icon: Crosshair, label: following ? "Following" : "Follow", className: following ? "text-primary" : undefined, disabled: !position, onClick: () => toggleFollow(vehicle),
-                      },
-                      {
-                        key: "directions",
-                        icon: Navigation2,
-                        label: "Directions",
-                        disabled: !position,
-                        onClick: () => {
-                          if (position) {
-                            window.open(
-                              `https://www.google.com/maps/dir/?api=1&destination=${position.lat},${position.lng}`,
-                              "_blank",
-                              "noopener",
-                            );
-                          }
-                        },
                       },
                       {
                         key: "share", icon: sharing ? Loader2 : Share2, label: "Share", spin: sharing, disabled: sharing, onClick: () => handleShare(vehicle),
@@ -1700,30 +1659,6 @@ export default function LiveMap() {
         open={geofenceDialogOpen}
         onOpenChange={setGeofenceDialogOpen}
       />
-
-      {/* ponytail: street view is client-side per spec §8 — Google's keyless embed, pointed with the fix's heading. */}
-      <Dialog
-        open={!!streetView}
-        onOpenChange={o => !o && setStreetView(null)}
-      >
-        <DialogContent className="max-w-4xl p-0 overflow-hidden">
-          <DialogHeader className="p-4 pb-2">
-            <DialogTitle>Street View</DialogTitle>
-            <DialogDescription>
-              {streetView ? `${streetView.lat.toFixed(5)}, ${streetView.lng.toFixed(5)}` : ""}
-            </DialogDescription>
-          </DialogHeader>
-          {streetView && (
-            <iframe
-              title="Street view"
-              className="h-[60vh] w-full border-0"
-              loading="lazy"
-              allowFullScreen
-              src={`https://maps.google.com/maps?q=&layer=c&cbll=${streetView.lat},${streetView.lng}&cbp=11,${Math.round(streetView.heading)},0,0,0&output=svembed`}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
     </>
   );
 }

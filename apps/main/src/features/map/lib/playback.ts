@@ -14,11 +14,14 @@ export type PlaybackChannel = {
   autoPan: boolean;
   listeners: Set<(frame: PlaybackFrame | null) => void>;
   seek: ((atMs: number) => void) | null;
+  focus: ((at: {
+    lat: number; lng: number;
+  }) => void) | null;
 };
 
 export function createPlaybackChannel(): PlaybackChannel {
   return {
-    frame: null, autoPan: true, listeners: new Set(), seek: null,
+    frame: null, autoPan: true, listeners: new Set(), seek: null, focus: null,
   };
 }
 
@@ -185,6 +188,24 @@ export function findStops(samples: PlaybackSample[]): PlaybackStop[] {
     start = i;
   }
   return stops;
+}
+
+/** Stop time inside [fromMs, toMs]. */
+export function stoppedMs(stops: PlaybackStop[], fromMs: number, toMs: number) {
+  let total = 0;
+  for (const s of stops) {
+    total += Math.max(
+      0,
+      Math.min(
+        s.toMs,
+        toMs,
+      ) - Math.max(
+        s.fromMs,
+        fromMs,
+      ),
+    );
+  }
+  return total;
 }
 
 export function stopAt(stops: PlaybackStop[], ms: number) {

@@ -1,6 +1,7 @@
 import type {
   Geofence, TrackingStatus, TrackingVehicle,
 } from "@truckmoov/api/fleet";
+import type { MarkerAnimator } from "../../lib/markerAnimator";
 import type { PlaybackChannel } from "../../lib/playback";
 import type { VehicleDetail } from "../../lib/vehicleDetails";
 import type { TraceOverlay } from "./VehicleHistoryPanel";
@@ -16,6 +17,7 @@ import {
 import {
   zoneCategoryKey, zoneTypeColors, zoneTypeLabels,
 } from "@/features/fleet/utils/geofenceZones";
+import { createMarkerAnimator } from "../../lib/markerAnimator";
 import { nearestSample } from "../../lib/playback";
 import {
   liveEta, networkOf, trackerBatteryOf, vehiclePowerOf,
@@ -45,7 +47,7 @@ const LAGOS: L.LatLngExpression = [
 ];
 
 // Sizes, borders and the selected pulse ring match fleetflow's FleetMap marker.
-function vehicleIcon(status: TrackingStatus, heading: number | null, selected: boolean) {
+function vehicleIcon(status: TrackingStatus, rotation: number, selected: boolean) {
   const size = selected ? 48 : 36;
   const iconSize = selected ? 24 : 18;
   const color = STATUS_COLOR[status];
@@ -56,7 +58,7 @@ function vehicleIcon(status: TrackingStatus, heading: number | null, selected: b
     : "";
   return L.divIcon({
     className: "live-vehicle-marker",
-    html: `<div style="position:relative;width:${size}px;height:${size}px">${pulse}<div style="position:relative;z-index:10;width:${size}px;height:${size}px;border-radius:50%;background:${color};border:${border};box-shadow:${shadow};display:flex;align-items:center;justify-content:center;transform:rotate(${heading ?? 0}deg)"><svg width="${iconSize}" height="${iconSize}" viewBox="0 0 24 24" fill="white"><path d="M12 2L4 14h16L12 2z"/></svg></div></div>`,
+    html: `<div style="position:relative;width:${size}px;height:${size}px">${pulse}<div style="position:relative;z-index:10;width:${size}px;height:${size}px;border-radius:50%;background:${color};border:${border};box-shadow:${shadow};display:flex;align-items:center;justify-content:center;transition:transform .8s ease-out;transform:rotate(${rotation}deg)" data-heading><svg width="${iconSize}" height="${iconSize}" viewBox="0 0 24 24" fill="white"><path d="M12 2L4 14h16L12 2z"/></svg></div></div>`,
     iconSize: [
       size,
       size,
@@ -292,6 +294,8 @@ export function LiveTrackingMap({
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersRef = useRef(new Map<string, L.Marker>());
+  const iconKeysRef = useRef(new Map<string, string>());
+  const animatorRef = useRef<MarkerAnimator | null>(null);
   const geofenceLayerRef = useRef<L.LayerGroup | null>(null);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const alertLayerRef = useRef<L.LayerGroup | null>(null);
@@ -323,10 +327,17 @@ export function LiveTrackingMap({
       traceLayerRef.current = L.layerGroup().addTo(map);
       playbackLayerRef.current = L.layerGroup().addTo(map);
       mapRef.current = map;
+      const animator = createMarkerAnimator();
+      animator.start();
+      animatorRef.current = animator;
       onMapReady?.(map);
       const markers = markersRef.current;
+      const iconKeys = iconKeysRef.current;
       return () => {
+        animator.stop();
+        animatorRef.current = null;
         markers.clear();
+        iconKeys.clear();
         geofenceLayerRef.current = null;
         routeLayerRef.current = null;
         alertLayerRef.current = null;
@@ -356,16 +367,20 @@ export function LiveTrackingMap({
     [tileStyle],
   );
 
-  // Sync markers: add new, move/restyle existing, drop vehicles that left the list.
+  // Sync markers: add new, glide existing to their new fix, drop vehicles that left the list.
   useEffect(
     () => {
       const map = mapRef.current;
-      if (!map)
+      const animator = animatorRef.current;
+      if (!map || !animator)
         return;
       const markers = markersRef.current;
+      const iconKeys = iconKeysRef.current;
       if (hideLive) {
         markers.forEach(marker => marker.remove());
         markers.clear();
+        iconKeys.clear();
+        animator.clear();
         return;
       }
       const seen = new Set<string>();
@@ -373,35 +388,34 @@ export function LiveTrackingMap({
         if (!v.position)
           continue; // never reported — nothing to place
         seen.add(v.vehicleId);
-        const latLng: L.LatLngExpression = [
-          v.position.lat,
-          v.position.lng,
-        ];
-        const icon = vehicleIcon(
-          v.status,
-          v.position.heading,
-          v.vehicleId === selectedVehicleId,
-        );
+        const selected = v.vehicleId === selectedVehicleId;
+        const iconKey = `${v.status}|${selected}`;
         const label = esc(vehicleLabel(v));
         const popup = vehiclePopup(
           v,
           individual,
           details?.get(v.vehicleId),
         );
-        const zIndexOffset = v.vehicleId === selectedVehicleId ? 1000 : 0;
-        const existing = markers.get(v.vehicleId);
-        if (existing) {
-          existing.setLatLng(latLng);
-          existing.setIcon(icon);
-          existing.setTooltipContent(label);
-          existing.setPopupContent(popup);
-          existing.setZIndexOffset(zIndexOffset);
+        const zIndexOffset = selected ? 1000 : 0;
+        let marker = markers.get(v.vehicleId);
+        if (marker) {
+          marker.setTooltipContent(label);
+          marker.setPopupContent(popup);
+          marker.setZIndexOffset(zIndexOffset);
         }
         else {
-          const marker = L.marker(
-            latLng,
+          marker = L.marker(
+            [
+              v.position.lat,
+              v.position.lng,
+            ],
             {
-              icon, zIndexOffset,
+              icon: vehicleIcon(
+                v.status,
+                v.position.heading ?? 0,
+                selected,
+              ),
+              zIndexOffset,
             },
           )
             .bindPopup(popup)
@@ -423,6 +437,31 @@ export function LiveTrackingMap({
             v.vehicleId,
             marker,
           );
+          iconKeys.set(
+            v.vehicleId,
+            iconKey,
+          );
+        }
+        animator.update(
+          v.vehicleId,
+          marker,
+          v.position,
+          v.status === "offline" || v.status === "idle",
+        );
+        if (iconKeys.get(v.vehicleId) !== iconKey) {
+          iconKeys.set(
+            v.vehicleId,
+            iconKey,
+          );
+          marker.setIcon(vehicleIcon(
+            v.status,
+            animator.rotationOf(
+              v.vehicleId,
+              v.position.heading,
+            ),
+            selected,
+          ));
+          animator.refresh(v.vehicleId);
         }
       }
       for (const [
@@ -432,6 +471,8 @@ export function LiveTrackingMap({
         if (!seen.has(id)) {
           marker.remove();
           markers.delete(id);
+          iconKeys.delete(id);
+          animator.remove(id);
         }
       }
       if (!fittedRef.current && seen.size > 0) {
@@ -540,29 +581,59 @@ export function LiveTrackingMap({
     ],
   );
 
-  // Follow a vehicle: re-centre whenever its position changes (i.e. per socket frame).
-  const followed = followVehicleId ? vehicles.find(v => v.vehicleId === followVehicleId)?.position : null;
+  // Follow a vehicle: centre on it once, then the animator pans along with the drawn marker.
+  const followHasPosition = Boolean(followVehicleId && vehicles.some(v => v.vehicleId === followVehicleId && v.position));
   useEffect(
     () => {
       const map = mapRef.current;
-      if (!map || !followed)
+      const animator = animatorRef.current;
+      if (!map || !animator)
         return;
-      map.setView(
-        [
-          followed.lat,
-          followed.lng,
-        ],
-        Math.max(
-          map.getZoom(),
-          15,
+      if (hideLive || !followVehicleId || !followHasPosition) {
+        animator.follow(
+          null,
+          null,
+        );
+        return;
+      }
+      const position = animator.position(followVehicleId) ?? vehiclesRef.current.find(v => v.vehicleId === followVehicleId)?.position;
+      if (position) {
+        map.setView(
+          [
+            position.lat,
+            position.lng,
+          ],
+          Math.max(
+            map.getZoom(),
+            15,
+          ),
+          { animate: true },
+        );
+      }
+      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+      animator.follow(
+        followVehicleId,
+        at => map.panTo(
+          [
+            at.lat,
+            at.lng,
+          ],
+          reduceMotion
+            ? { animate: false }
+            : {
+                animate: true, duration: 1, easeLinearity: 1,
+              },
         ),
-        { animate: true },
+      );
+      return () => animator.follow(
+        null,
+        null,
       );
     },
     [
-      followed?.lat,
-      followed?.lng,
-      followed,
+      followVehicleId,
+      followHasPosition,
+      hideLive,
     ],
   );
 
@@ -779,7 +850,7 @@ export function LiveTrackingMap({
         else {
           const points = travelled.getLatLngs() as L.LatLng[];
           points[points.length - 1] = here;
-          travelled.redraw();
+          travelled.setLatLngs(points);
         }
         marker.setLatLng(here);
         const arrow = marker.getElement()?.querySelector<HTMLElement>("[data-heading]");
@@ -799,10 +870,22 @@ export function LiveTrackingMap({
         "dragstart",
         stopAutoPan,
       );
+      playbackChannel.focus = (at) => {
+        playbackChannel.autoPan = true;
+        map.setView(
+          [
+            at.lat,
+            at.lng,
+          ],
+          15,
+          { animate: !reduceMotion },
+        );
+      };
       playbackChannel.listeners.add(onFrame);
       onFrame(playbackChannel.frame);
       return () => {
         playbackChannel.listeners.delete(onFrame);
+        playbackChannel.focus = null;
         map.off(
           "dragstart",
           stopAutoPan,

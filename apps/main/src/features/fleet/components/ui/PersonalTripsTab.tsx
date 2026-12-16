@@ -35,10 +35,6 @@ function place(p: VehicleTrip["start"]) {
   return `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;
 }
 
-function mapsLink(p: VehicleTrip["start"]) {
-  return `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
-}
-
 function duration(minutes: number) {
   const h = Math.floor(minutes / 60);
   const m = Math.round(minutes % 60);
@@ -315,15 +311,10 @@ export function PersonalTripsTab() {
                       key={i === 0 ? "start" : "end"}
                       className={TD_CLASS}
                     >
-                      <a
-                        href={mapsLink(p)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 hover:text-primary"
-                      >
+                      <span className="inline-flex items-center gap-1">
                         <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
                         {place(p)}
-                      </a>
+                      </span>
                     </td>
                   ))}
                   <td className={TD_CLASS}>{`${t.distance_km} km`}</td>
