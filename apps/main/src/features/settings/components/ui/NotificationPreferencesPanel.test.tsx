@@ -57,6 +57,7 @@ const notificationPreferences = {
   fuelAlerts: false,
   geofenceAlerts: false,
   emailDigest: false,
+  deviceInsights: true,
 };
 
 function successfulQuery() {

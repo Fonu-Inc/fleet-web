@@ -234,6 +234,7 @@ import type {
   ShareVehicleLocationPayload,
   TrackingAlertsQuery,
   TrackingAlertsResponse,
+  DeviceInsightsDigestsResponse,
   TrackingSnapshotResponse,
   TrackingVehiclesQuery,
   VehicleLocationShareResponse,
@@ -1466,6 +1467,11 @@ export async function getTrackingVehicles(payload?: TrackingVehiclesQuery) {
 
 export async function getTrackingAlerts(payload?: TrackingAlertsQuery) {
   const { data } = await axiosInstance.get<TrackingAlertsResponse>('/fleet/tracking/alerts', { params: payload?.params })
+  return data
+}
+
+export async function getDeviceInsightDigests(days = 7) {
+  const { data } = await axiosInstance.get<DeviceInsightsDigestsResponse>('/fleet/device-insights/digests', { params: { days } })
   return data
 }
 

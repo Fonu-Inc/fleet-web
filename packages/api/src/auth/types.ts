@@ -1061,6 +1061,7 @@ export type NotificationPreferences = {
   fuelAlerts: boolean
   geofenceAlerts: boolean
   emailDigest: boolean
+  deviceInsights: boolean
 }
 
 export type NotificationPreferencesData = {

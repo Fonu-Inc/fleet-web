@@ -45,6 +45,9 @@ const ALERT_PREFERENCES: PreferenceRow[] = [
   {
     key: "geofenceAlerts", label: "Geofence Alerts", description: "When vehicles enter or exit zones",
   },
+  {
+    key: "deviceInsights", label: "Device Insights", description: "A summary of your trackers and vehicles at 20:00 each day, emailed only when a tracker needs attention",
+  },
 ];
 
 const DELIVERY_CHANNELS: PreferenceRow[] = [
