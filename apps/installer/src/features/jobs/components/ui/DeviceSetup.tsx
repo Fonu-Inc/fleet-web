@@ -155,7 +155,7 @@ export function UnitSetupPanel({
         <p className="text-sm font-semibold">Device Setup</p>
         <p className="text-sm text-muted-foreground">
           {started
-            ? "Fit this device, link it to its vehicle, then set it up. The system sends every command for you."
+            ? "Fit this device, link it to its vehicle, then send each setup step from your own phone. We confirm it from the device's data."
             : "Setup opens once you start the installation on arrival."}
         </p>
       </div>
@@ -204,7 +204,7 @@ export function UnitSetupPanel({
             <p>{confirmed ? "The device reported in with a GPS position." : verification.reasonOf(unit)}</p>
             <p>
               <span className="text-muted-foreground">Next: </span>
-              {confirmed ? "Hand over the vehicle." : "Check ignition is on and the SIM has data, then retry."}
+              {confirmed ? "Hand over the vehicle." : "Check ignition is on and the TruckMoov MTN SIM has data, send the setup steps again from your phone, then retry."}
             </p>
             {!confirmed && commands.length > 0 && (
               <div className="space-y-1">

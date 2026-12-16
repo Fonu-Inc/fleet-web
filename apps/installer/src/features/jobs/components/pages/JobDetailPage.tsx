@@ -535,16 +535,19 @@ function ChecklistCard({ job }: { job: InstallerJobDetail }) {
           >
             <p className="text-sm font-semibold">{group.label}</p>
             {group.items.map((item) => {
-              const reason = item.checked ? null : gateReason(
-                job,
-                item,
-              );
+              const reason = item.auto
+                ? item.checked ? "Checked from the device's data" : "Ticks itself once the device's data shows it"
+                : item.checked ? null : gateReason(
+                  job,
+                  item,
+                );
               const inFlight = tick.isPending && tick.variables?.itemKey === item.key;
-              const blocked = !job.actions.canTick || !!reason;
+              const blocked = !!item.auto || !job.actions.canTick || !!reason;
               return (
                 <label
                   key={item.key}
-                  className={`flex items-center gap-3 rounded-xl border p-3 text-sm ${blocked ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
+                  className={`flex items-center gap-3 rounded-xl border p-3 text-sm ${item.auto ? "cursor-default" : blocked ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
+                  data-auto={item.auto || undefined}
                 >
                   <Checkbox
                     checked={item.checked}

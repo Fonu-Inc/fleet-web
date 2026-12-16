@@ -1,4 +1,4 @@
-import type { InstallerDeviceGuide } from "@truckmoov/api/auth";
+import type { InstallerDeviceCommandSend } from "@truckmoov/api/auth";
 
 const FEATURE_LABEL: Record<string, string> = {
   obd: "OBD",
@@ -10,11 +10,6 @@ const FEATURE_LABEL: Record<string, string> = {
   bluetooth: "Bluetooth",
 };
 
-export const DEFAULT_SEQUENCE = [
-  "Start: device linked to vehicle",
-  "End: wait for device report, then confirmed",
-];
-
 export function featureLabel(feature: string) {
   return FEATURE_LABEL[feature] ?? feature.replace(
     /_/g,
@@ -22,20 +17,12 @@ export function featureLabel(feature: string) {
   );
 }
 
-/** A saved step as the installer reads it, with the saved command a "Send command" step sends and a wait's length. */
-export function describeStep(step: string, commands: InstallerDeviceGuide["commands"]) {
-  const name = /^Send command: (.+)$/.exec(step)?.[1];
-  const saved = name ? commands.find(c => c.name === name) : undefined;
-  const wait = /^Wait (\d+) seconds?$/i.exec(step.trim())?.[1];
-  return {
-    text: step.replace(
-      /^Installer action: /,
-      "",
-    ),
-    command: saved?.command ?? null,
-    saved: saved ?? null,
-    waitSeconds: wait ? Number(wait) : null,
-  };
+/** Whether a setup step was already opened on the installer's phone; the server-setup send is logged as "Server settings". */
+export function stepSent(step: {
+  name: string; purpose?: string;
+}, sends: Pick<InstallerDeviceCommandSend, "command" | "status">[]) {
+  return sends.some(s => s.status !== "failed"
+    && (s.command === step.name || (step.purpose === "server_setup" && s.command === "Server settings")));
 }
 
 /** "server_port" as a field label: "Server port". */

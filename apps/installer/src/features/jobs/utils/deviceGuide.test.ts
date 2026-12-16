@@ -2,39 +2,40 @@ import {
   describe, expect, it,
 } from "vitest";
 import {
-  describeStep, featureLabel, inputLabel, needsDetails,
+  featureLabel, inputLabel, needsDetails, stepSent,
 } from "@/features/jobs/utils/deviceGuide";
 
 describe(
   "device guide",
   () => {
-    const commands = [
-      {
-        name: "Check heartbeat", command: "HBT#", description: null,
-      },
-    ];
-
     it(
-      "shows the command a saved step sends",
+      "counts a step as sent once it was opened on the phone",
       () => {
-        expect(describeStep(
-          "Send command: Check heartbeat",
-          commands,
-        )).toEqual({
-          text: "Send command: Check heartbeat", command: "HBT#", saved: commands[0], waitSeconds: null,
-        });
-        expect(describeStep(
-          "Installer action: Turn the ignition on",
-          commands,
-        )).toEqual({
-          text: "Turn the ignition on", command: null, saved: null, waitSeconds: null,
-        });
-        expect(describeStep(
-          "Wait 20 seconds",
-          commands,
-        )).toEqual({
-          text: "Wait 20 seconds", command: null, saved: null, waitSeconds: 20,
-        });
+        const sends = [
+          {
+            command: "Heartbeat", status: "opened_on_phone" as const,
+          },
+          {
+            command: "Server settings", status: "opened_on_phone" as const,
+          },
+          {
+            command: "Interval", status: "failed" as const,
+          },
+        ];
+        expect(stepSent(
+          { name: "Heartbeat" },
+          sends,
+        )).toBe(true);
+        expect(stepSent(
+          {
+            name: "Set server", purpose: "server_setup",
+          },
+          sends,
+        )).toBe(true);
+        expect(stepSent(
+          { name: "Interval" },
+          sends,
+        )).toBe(false);
       },
     );
 
