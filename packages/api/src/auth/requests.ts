@@ -168,6 +168,7 @@ import type {
   SystemInstallationJobsQuery,
   SystemInstallationJobsResponse,
   SystemInstallationJobDetailResponse,
+  SystemInstallationDeviceCommandsResponse,
   SystemInstallerActionPayload,
   ReportSystemInstallerPayload,
   SystemInstallerReportResponse,
@@ -1008,6 +1009,13 @@ export async function getSystemInstallationJobs(params?: SystemInstallationJobsQ
 export async function getSystemInstallationJob({ id }: { id: string }) {
   const { data } = await axiosInstance.get<SystemInstallationJobDetailResponse>(
     `/auth/system/installation-orders/${id}`,
+  )
+  return data
+}
+
+export async function getSystemInstallationDeviceCommands({ id }: { id: string }) {
+  const { data } = await axiosInstance.get<SystemInstallationDeviceCommandsResponse>(
+    `/auth/system/installation-orders/${id}/device-commands`,
   )
   return data
 }

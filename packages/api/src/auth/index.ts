@@ -46,6 +46,7 @@ import {
   createSystemInstaller,
   getSystemInstallationJobs,
   getSystemInstallationJob,
+  getSystemInstallationDeviceCommands,
   getSystemInstallers,
   getSystemInstallerReports,
   reportSystemInstaller,
@@ -550,6 +551,7 @@ export const AUTH_QUERY_KEY = {
   systemInstallers: ['systemInstallers'],
   systemInstallationJobs: (payload?: SystemInstallationJobsQuery) => ['systemInstallationJobs', payload],
   systemInstallationJob: (id: string) => ['systemInstallationJob', id],
+  systemInstallationDeviceCommands: (id: string) => ['systemInstallationDeviceCommands', id],
   systemInstallersList: (payload?: SystemInstallersQuery) => ['systemInstallers', 'list', payload],
   systemInstallerReports: (payload?: SystemInstallerReportsQuery) => ['systemInstallers', 'reports', payload],
   systemAdminInvites: ['systemAdminInvites'],
@@ -853,6 +855,14 @@ export function getSystemInstallationJobQueryOptions(id: string) {
   return queryOptions({
     queryKey: AUTH_QUERY_KEY.systemInstallationJob(id),
     queryFn: () => getSystemInstallationJob({ id }),
+    enabled: Boolean(id),
+  })
+}
+
+export function getSystemInstallationDeviceCommandsQueryOptions(id: string) {
+  return queryOptions({
+    queryKey: AUTH_QUERY_KEY.systemInstallationDeviceCommands(id),
+    queryFn: () => getSystemInstallationDeviceCommands({ id }),
     enabled: Boolean(id),
   })
 }

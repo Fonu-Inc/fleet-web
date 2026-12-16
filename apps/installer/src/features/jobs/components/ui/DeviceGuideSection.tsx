@@ -420,12 +420,14 @@ export function DeviceGuideSection({
                   className="flex flex-wrap items-center gap-2"
                 >
                   <span className="text-muted-foreground">{lagosTime(s.sentAt)}</span>
-                  <code className="break-all rounded bg-muted px-1.5 py-0.5">{s.command}</code>
+                  <span className="break-all font-medium">{s.command}</span>
                   <span className={s.status === "failed" || s.status === "no_reply" ? "text-destructive" : "text-emerald-600"}>
                     {SEND_LABELS[s.status] ?? s.status}
                     {s.status === "failed" && s.error ? `: ${s.error}` : ""}
                   </span>
-                  {s.reply && <code className="block w-full break-all rounded bg-muted px-1.5 py-1">{s.reply}</code>}
+                  {s.reply && (s.replyHidden
+                    ? <span className="text-muted-foreground">{s.reply}</span>
+                    : <code className="block w-full break-all rounded bg-muted px-1.5 py-1">{s.reply}</code>)}
                 </li>
               ))}
             </ul>
