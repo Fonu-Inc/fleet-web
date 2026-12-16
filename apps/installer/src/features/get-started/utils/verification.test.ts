@@ -17,15 +17,6 @@ const draft: VerificationDraft = {
   city: "Ikeja",
   lga: "Ikeja",
   serviceAreas: ["Ikeja"],
-  capabilities: [
-    "Tracker installation & wiring",
-    "On-site customer training & handover",
-  ],
-  workingDays: [
-    "Mon",
-    "Sat",
-  ],
-  timeSlots: ["08:00 - 10:00"],
   idType: "Driver's Licence",
   idNumber: " ABC123456 ",
   idDocument: {
@@ -37,23 +28,15 @@ describe(
   "installer KYC mapping",
   () => {
     it(
-      "sends the API's keys for labels, days and slots",
+      "sends the API's keys, without capabilities or a working schedule",
       () => {
         expect(toKycInput(draft)).toEqual({
           state: "Lagos",
           city: "Ikeja",
           lga: "Ikeja",
           serviceAreas: ["Ikeja"],
-          capabilities: [
-            "tracker_installation_wiring",
-            "onsite_customer_training_handover",
-          ],
-          workingDays: [
-            "mon",
-            "sat",
-          ],
-          timeSlots: ["08:00-10:00"],
           idType: "drivers_licence",
+          middleName: "Ngozi",
           idNumber: "ABC123456",
         });
       },
@@ -70,10 +53,9 @@ describe(
           missing: [],
           fields: {
             ...input,
-            capabilities: [
-              ...input.capabilities!,
-              "device_installation",
-            ],
+            // Older KYC still carries these; the form ignores them.
+            capabilities: ["device_installation"],
+            workingDays: ["mon"],
             firstName: "Ada",
             lastName: "Obi",
             email: "ada@example.com",

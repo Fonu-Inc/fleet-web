@@ -444,3 +444,9 @@ From `FleetPro_Change_Log_11_Dec_2026.pdf`. Numbers are the change log's entry n
   (`/analytics/financials`, was the index as "Profit & Loss") and Operations & Safety, as in the
   design. `/analytics/fleet-utilization` redirects to `/analytics`; roles that can't see Fleet
   Utilization still land on their first visible tab.
+
+### Installer app — KYC
+- [x] #23 Installer KYC covers Your Profile, Location and Service Areas, and Identification only.
+  The capabilities picker and the Working Schedule card are gone (hours stay in Profile → Work
+  Preferences); the KYC body no longer sends `capabilities`, `workingDays` or `timeSlots`.
+- [~] 🔌 If the API still requires those fields to submit KYC, submitting fails: needs a backend change.

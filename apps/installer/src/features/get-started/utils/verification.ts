@@ -1,43 +1,9 @@
-import type { InstallerCapability } from "@truckmoov/api/auth";
 import type { KycView } from "@truckmoov/api/auth/device-partner";
 import type {
   InstallerKycIdType, InstallerKycInput,
 } from "@truckmoov/api/auth/installer-kyc";
 import type { VerificationDraft } from "@/shared/stores/onboardingStore";
 import { ID_TYPE_LABELS } from "@/shared/utils/kyc";
-
-/** The design app's working days, in week order. */
-export const WORKING_DAYS = [
-  "Mon",
-  "Tue",
-  "Wed",
-  "Thu",
-  "Fri",
-  "Sat",
-  "Sun",
-];
-
-/** The design app's bookable time slots. */
-export const TIME_SLOTS = [
-  "08:00 - 10:00",
-  "10:00 - 12:00",
-  "12:00 - 14:00",
-  "14:00 - 16:00",
-  "16:00 - 18:00",
-];
-
-/** The design's capability labels and the API's capability keys. */
-const CAPABILITY_KEYS: Record<string, InstallerCapability> = {
-  "Tracker installation & wiring": "tracker_installation_wiring",
-  "SIM installation & activation": "sim_installation_activation",
-  "Device configuration & provisioning": "device_configuration_provisioning",
-  "Fuel sensor installation & calibration": "fuel_sensor_installation_calibration",
-  "Camera & accessory installation": "camera_accessory_installation",
-  "Diagnostics, repairs & troubleshooting": "diagnostics_repairs_troubleshooting",
-  "Device replacement & de-installation": "device_replacement_deinstallation",
-  "On-site customer training & handover": "onsite_customer_training_handover",
-};
-export const INSTALLER_CAPABILITIES = Object.keys(CAPABILITY_KEYS);
 
 /** The design's identification labels and the API's `idType` values. */
 const ID_TYPE_KEYS = Object.fromEntries(Object.entries(ID_TYPE_LABELS).map(([
@@ -50,12 +16,6 @@ const ID_TYPE_KEYS = Object.fromEntries(Object.entries(ID_TYPE_LABELS).map(([
 export const ID_TYPES = Object.keys(ID_TYPE_KEYS);
 
 const labelOf = (keys: Record<string, string>, value: unknown) => Object.keys(keys).find(label => keys[label] === value);
-function slotKey(label: string) {
-  return label.replace(
-    /\s/g,
-    "",
-  );
-}
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
 
@@ -66,16 +26,16 @@ export function toKycInput(d: VerificationDraft): InstallerKycInput {
     city: d.city,
     lga: d.lga,
     serviceAreas: d.serviceAreas,
-    capabilities: d.capabilities.map(c => CAPABILITY_KEYS[c]).filter(Boolean),
-    workingDays: d.workingDays.map(day => day.toLowerCase()) as InstallerKycInput["workingDays"],
-    timeSlots: d.timeSlots.map(slotKey) as InstallerKycInput["timeSlots"],
     idType: ID_TYPE_KEYS[d.idType],
     middleName: d.middleName.trim(),
     idNumber: d.idNumber.trim(),
   };
 }
 
-/** The saved KYC as the form's draft. Values the form does not offer (legacy capabilities) are dropped. */
+/**
+ * The saved KYC as the form's draft. Installer KYC no longer collects capabilities or a working
+ * schedule (change log #23): capabilities come from the Device Partner, hours from Work Preferences.
+ */
 export function draftFromKyc(kyc: KycView): VerificationDraft {
   const f = kyc.fields;
   const doc = kyc.documents.id_copy;
@@ -89,12 +49,6 @@ export function draftFromKyc(kyc: KycView): VerificationDraft {
     city: str(f.city),
     lga: str(f.lga),
     serviceAreas: list(f.serviceAreas),
-    capabilities: list(f.capabilities).flatMap(c => labelOf(
-      CAPABILITY_KEYS,
-      c,
-    ) ?? []),
-    workingDays: WORKING_DAYS.filter(day => list(f.workingDays).includes(day.toLowerCase())),
-    timeSlots: TIME_SLOTS.filter(slot => list(f.timeSlots).includes(slotKey(slot))),
     idType: labelOf(
       ID_TYPE_KEYS,
       f.idType,
@@ -138,12 +92,6 @@ export function validateVerification(d: VerificationDraft): Record<string, strin
     errors.lga = "Select a local government area.";
   if (!d.serviceAreas.length)
     errors.serviceAreas = "Select at least one service area.";
-  if (!d.capabilities.length)
-    errors.capabilities = "Select at least one capability.";
-  if (!d.workingDays.length)
-    errors.workingDays = "Select at least one working day.";
-  if (!d.timeSlots.length)
-    errors.timeSlots = "Select at least one time slot.";
   if (!d.idType)
     errors.idType = "Select a form of identification.";
   if (!d.idNumber.trim()) {

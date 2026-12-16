@@ -34,12 +34,9 @@ import {
   DOCUMENT_TYPES,
   draftFromKyc,
   ID_TYPES,
-  INSTALLER_CAPABILITIES,
   MAX_DOCUMENT_BYTES,
-  TIME_SLOTS,
   toKycInput,
   validateVerification,
-  WORKING_DAYS,
 } from "@/features/get-started/utils/verification";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
@@ -437,47 +434,6 @@ function VerificationFormBody({
               />
               {!errors.serviceAreas && <p className="text-xs text-muted-foreground">Local government areas within your state and city where you are also available to work.</p>}
               {fieldError("serviceAreas")}
-            </div>
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label>Installer Capabilities (Required)</Label>
-              <MultiSelect
-                options={INSTALLER_CAPABILITIES}
-                value={form.capabilities}
-                onChange={capabilities => update({ capabilities })}
-                placeholder="Select capabilities"
-              />
-              {fieldError("capabilities")}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="rounded-2xl">
-        <CardHeader>
-          <CardTitle className="text-base">Working Schedule</CardTitle>
-          <CardDescription>The days and times you can be booked for installations.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label>Working Days (Required)</Label>
-              <MultiSelect
-                options={WORKING_DAYS}
-                value={form.workingDays}
-                onChange={days => update({ workingDays: WORKING_DAYS.filter(d => days.includes(d)) })}
-                placeholder="Select working days"
-              />
-              {fieldError("workingDays")}
-            </div>
-            <div className="space-y-1.5">
-              <Label>Available Time Slots (Required)</Label>
-              <MultiSelect
-                options={TIME_SLOTS}
-                value={form.timeSlots}
-                onChange={slots => update({ timeSlots: TIME_SLOTS.filter(t => slots.includes(t)) })}
-                placeholder="Select time slots"
-              />
-              {fieldError("timeSlots")}
             </div>
           </div>
         </CardContent>

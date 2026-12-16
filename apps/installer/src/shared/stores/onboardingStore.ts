@@ -18,9 +18,6 @@ export type VerificationDraft = {
   city: string;
   lga: string;
   serviceAreas: string[];
-  capabilities: string[];
-  workingDays: string[];
-  timeSlots: string[];
   idType: string;
   idNumber: string;
   idDocument: VerificationDocument | null;
