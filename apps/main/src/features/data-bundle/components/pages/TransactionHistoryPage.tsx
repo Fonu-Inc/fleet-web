@@ -31,6 +31,7 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
+import { WalletActivityCard } from "@/features/data-bundle/components/ui/WalletActivityCard";
 import {
   bundleReceiptFilename, canDownloadReceipt, generateBundleTransactionReceipt,
 } from "@/features/data-bundle/utils/bundleReceipt";
@@ -348,6 +349,7 @@ export function TransactionHistoryPage() {
           />
         </CardContent>
       </Card>
+      <WalletActivityCard />
     </div>
   );
 }

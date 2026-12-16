@@ -1,4 +1,5 @@
 import { useTenantStorageUsage } from "@truckmoov/api/auth";
+import { subscriptionPlanName } from "@truckmoov/app-core/apply/subscriptionPlan";
 import { formatBytes } from "@truckmoov/app-core/utils/general-utils";
 import {
   AlertTriangle, Archive, Database, FileText, Folder, HardDrive, ImageIcon, Info, Receipt, ShieldCheck, TrendingUp,
@@ -39,7 +40,7 @@ const STORAGE_TIPS = [
     title: "Remove expired compliance docs", body: "Outdated insurance, FRSC and roadworthiness scans can be safely deleted after renewal.",
   },
   {
-    title: "Upgrade your plan", body: "Higher tiers include significantly more storage and longer retention windows.",
+    title: "Ask for more storage", body: "Your subscription has one storage allowance. If you need more, raise a support ticket and Fonu will review it.",
   },
 ];
 
@@ -50,6 +51,7 @@ type CategoryUsage = {
 export function StoragePanel() {
   const navigate = useNavigate();
   const usage = useTenantStorageUsage().data?.data;
+  const planLabel = usage?.planName ? subscriptionPlanName(usage.planName) : null;
 
   // Every category comes from the server with the total, so they always agree.
   // A category the server could not count (null bytes) shows "-".
@@ -90,7 +92,7 @@ export function StoragePanel() {
 
   const kpiTiles = [
     {
-      label: "Storage used", value: formatBytes(usedBytes), icon: HardDrive, chip: "bg-primary/10", iconClass: "text-primary", footer: `of ${limitLabel} on ${usage?.planName ?? "current plan"}`, footerClass: "",
+      label: "Storage used", value: formatBytes(usedBytes), icon: HardDrive, chip: "bg-primary/10", iconClass: "text-primary", footer: `of ${limitLabel} on ${planLabel ?? "your subscription"}`, footerClass: "",
     },
     {
       label: "Remaining",
@@ -140,15 +142,7 @@ export function StoragePanel() {
             <div>
               <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display">Plan storage</h3>
               <p className="text-sm text-muted-foreground">
-                Your
-                {" "}
-                {usage?.planName ?? "current"}
-                {" "}
-                plan includes
-                {" "}
-                {limitLabel}
-                {" "}
-                of storage.
+                {`Your ${planLabel ?? "subscription"} includes ${limitLabel} of storage.`}
               </p>
             </div>
           </div>
@@ -181,15 +175,15 @@ export function StoragePanel() {
               <AlertTriangle className="h-4 w-4 mt-0.5 text-warning shrink-0" />
               <div className="flex-1">
                 {over
-                  ? `You're over the ${formatBytes(limitBytes)} storage limit on your plan. New uploads may be blocked. Upgrade to add capacity.`
-                  : `You've used ${enforcedPercentage?.toFixed(0)}% of your ${formatBytes(limitBytes)} storage. Consider upgrading soon to avoid disruption.`}
+                  ? `You're over the ${formatBytes(limitBytes)} storage limit on your subscription. New uploads may be blocked. Free up space or ask support for more.`
+                  : `You've used ${enforcedPercentage?.toFixed(0)}% of your ${formatBytes(limitBytes)} storage. Free up space or ask support for more to avoid disruption.`}
               </div>
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => navigate("/subscription")}
+                onClick={() => navigate("/help")}
               >
-                Upgrade plan
+                Contact support
               </Button>
             </div>
           )}
@@ -253,7 +247,7 @@ export function StoragePanel() {
       <div className="rounded-2xl surface-sleek text-card-foreground">
         <div className="flex flex-col space-y-1.5 p-6 pb-4">
           <h3 className="font-semibold tracking-tight text-foreground font-display text-base">Ways to free up space</h3>
-          <p className="text-sm text-muted-foreground">Reduce storage before upgrading your plan</p>
+          <p className="text-sm text-muted-foreground">Keep within your subscription's storage allowance</p>
         </div>
         <div className="p-6 pt-0 grid gap-3 sm:grid-cols-2">
           {STORAGE_TIPS.map(tip => (

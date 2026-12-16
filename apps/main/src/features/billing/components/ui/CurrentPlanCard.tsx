@@ -18,9 +18,9 @@ const STATUS_LABEL = {
 } as const;
 
 function Fact({
-  icon: Icon, label, value, hint,
+  icon: Icon, label, value, hint, warn,
 }: {
-  icon: typeof Cpu; label: string; value: React.ReactNode; hint?: string;
+  icon: typeof Cpu; label: string; value: React.ReactNode; hint?: string; warn?: boolean;
 }) {
   return (
     <div className="rounded-xl border border-border bg-background/60 p-3">
@@ -30,7 +30,7 @@ function Fact({
         {label}
       </p>
       <p className="mt-1 text-sm font-medium tabular-nums truncate">{value}</p>
-      {hint && <p className="text-xs text-muted-foreground mt-0.5">{hint}</p>}
+      {hint && <p className={`text-xs mt-0.5 ${warn ? "text-warning" : "text-muted-foreground"}`}>{hint}</p>}
     </div>
   );
 }
@@ -53,7 +53,10 @@ function PlanBody({ plan }: { plan: TenantLicence }) {
     annual ? 30 : 7,
   );
   const daysLeft = period?.daysRemaining ?? plan.daysLeft;
-  const price = plan.renewalPricePerDeviceNgn ?? plan.pricePerDeviceNgn;
+  // Both prices come from the server: what was invoiced, and the admin-set price the next period renews at.
+  const renewal = plan.renewalPricePerDeviceNgn;
+  const paid = plan.pricePerDeviceNgn;
+  const uncovered = plan.devicesInUse != null && plan.devicesInUse > plan.deviceCount ? plan.devicesInUse - plan.deviceCount : 0;
   return (
     <div
       className="surface-sleek text-card-foreground rounded-2xl border-primary/40 bg-primary/5 overflow-hidden"
@@ -77,14 +80,28 @@ function PlanBody({ plan }: { plan: TenantLicence }) {
               )}
             </div>
           </div>
-          {price != null && (
-            <div className="text-right shrink-0">
+          {(renewal ?? paid) != null && (
+            <div className="text-right shrink-0 space-y-0.5">
               <p className="text-lg font-semibold tabular-nums tracking-tight text-primary truncate">
-                {subscriptionAmountLabel(
-                  price,
+                {`${renewal != null ? "Renews at " : ""}${subscriptionAmountLabel(
+                  (renewal ?? paid)!,
                   cycle,
-                )}
+                )}`}
               </p>
+              <p className="text-xs text-muted-foreground">
+                {renewal != null && plan.deviceCount > 1 ? `per device · ${subscriptionAmountLabel(
+                  renewal * plan.deviceCount,
+                  cycle,
+                )} for ${plural(
+                  plan.deviceCount,
+                  "device",
+                )}` : "per device"}
+              </p>
+              {paid != null && renewal != null && paid !== renewal && (
+                <p className="text-xs text-muted-foreground">
+                  {`First period paid at ₦${paid.toLocaleString("en-NG")} per device${plan.invoiceNumber ? ` (${plan.invoiceNumber})` : ""}`}
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -103,6 +120,10 @@ function PlanBody({ plan }: { plan: TenantLicence }) {
               plan.deviceCount,
               "device",
             )}
+            hint={uncovered > 0
+              ? `${plan.devicesInUse!.toLocaleString()} on your account · ${uncovered.toLocaleString()} not covered`
+              : plan.devicesInUse != null ? `${plan.devicesInUse.toLocaleString()} on your account` : undefined}
+            warn={uncovered > 0}
           />
           <Fact
             icon={CalendarCheck}

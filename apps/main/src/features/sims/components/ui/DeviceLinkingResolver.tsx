@@ -151,7 +151,7 @@ export function DeviceLinkingResolver({
       id: "iccid",
       header: "SIM (ICCID)",
       meta: { className: "font-mono text-xs" },
-      cell: ({ row }) => `...${row.original.iccid.slice(-10)}`,
+      cell: ({ row }) => row.original.iccid ? `...${row.original.iccid.slice(-10)}` : "Not read yet",
     },
     {
       accessorKey: "msisdn",

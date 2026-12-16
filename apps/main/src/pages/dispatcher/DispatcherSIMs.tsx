@@ -78,7 +78,7 @@ export default function DispatcherSIMs() {
 
   const filteredSIMs = sims.filter((sim) => {
     const matchesSearch
-      = sim.iccid.toLowerCase().includes(searchQuery.toLowerCase())
+      = (sim.iccid ?? "").toLowerCase().includes(searchQuery.toLowerCase())
         || sim.mobileNumber.toLowerCase().includes(searchQuery.toLowerCase())
         || sim.networkOperator.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesStatus = statusFilter === "all" || sim.status === statusFilter;

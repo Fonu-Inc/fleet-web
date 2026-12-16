@@ -21,36 +21,46 @@ import {
 import { Input } from "@/components/shadcn/input";
 import { Skeleton } from "@/components/shadcn/skeleton";
 
-const price = z.coerce.number({ invalid_type_error: "Enter a price." }).int("Enter a whole number of naira.").min(
-  0,
-  "The price cannot be negative.",
+const price = z.preprocess(
+  v => (v === "" || v == null ? undefined : v),
+  z.coerce.number({ invalid_type_error: "Enter a price." }).int("Enter a whole number of naira.").min(
+    1,
+    "Enter a price above zero.",
+  ),
 );
 const schema = z.object({
   enterpriseNgn: price,
   ownerOperatorNgn: price,
+  telecomMasterSimNgn: price,
 });
 type Values = z.infer<typeof schema>;
 
+const shown = (ngn: number | null) => (ngn == null ? "not set" : formatNgn(ngn));
+
 function priceSentence(p: InstallationPrice) {
+  const sim = ` A new Telecom Master SIM is ${shown(p.telecomMasterSimNgn)}.`;
   return p.enterpriseNgn === p.ownerOperatorNgn
-    ? `Current price: ${formatNgn(p.enterpriseNgn)} per installation.`
-    : `Current price: ${formatNgn(p.enterpriseNgn)} per installation for enterprise customers and ${formatNgn(p.ownerOperatorNgn)} for owner-operators.`;
+    ? `Current price: ${shown(p.enterpriseNgn)} per installation.${sim}`
+    : `Current price: ${shown(p.enterpriseNgn)} per installation for enterprise customers and ${shown(p.ownerOperatorNgn)} for owner-operators.${sim}`;
 }
 
 function PriceForm({ current }: { current: InstallationPrice }) {
   const update = useUpdateInstallationPrice();
   const form = useForm<Values>({
     resolver: zodResolver(schema),
+    // Unset prices start empty, so saving makes the admin enter each one.
     values: {
-      enterpriseNgn: current.enterpriseNgn,
-      ownerOperatorNgn: current.ownerOperatorNgn,
+      enterpriseNgn: current.enterpriseNgn ?? ("" as unknown as number),
+      ownerOperatorNgn: current.ownerOperatorNgn ?? ("" as unknown as number),
+      telecomMasterSimNgn: current.telecomMasterSimNgn ?? ("" as unknown as number),
     },
   });
   const save = (v: Values) => update.mutate(
-    // The SIM price is left out, so the server keeps it.
     {
       data: {
-        enterpriseNgn: Number(v.enterpriseNgn), ownerOperatorNgn: Number(v.ownerOperatorNgn),
+        enterpriseNgn: Number(v.enterpriseNgn),
+        ownerOperatorNgn: Number(v.ownerOperatorNgn),
+        telecomMasterSimNgn: Number(v.telecomMasterSimNgn),
       },
     },
     {
@@ -64,7 +74,7 @@ function PriceForm({ current }: { current: InstallationPrice }) {
         className="space-y-4"
         onSubmit={form.handleSubmit(save)}
       >
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-3">
           {([
             [
               "enterpriseNgn",
@@ -73,6 +83,10 @@ function PriceForm({ current }: { current: InstallationPrice }) {
             [
               "ownerOperatorNgn",
               "Owner-Operator Price (NGN)",
+            ],
+            [
+              "telecomMasterSimNgn",
+              "New Telecom Master SIM (NGN)",
             ],
           ] as const).map(([
             name,

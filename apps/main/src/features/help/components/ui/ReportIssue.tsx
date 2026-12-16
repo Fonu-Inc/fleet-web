@@ -290,7 +290,7 @@ function useContextItems(context: RecordContext | null, simSearch: string) {
       refetch: sims.refetch,
       items: (sims.data?.data.items ?? []).map((s): ContextItem => ({
         id: s.id,
-        label: `${s.mobileNumber} (${s.iccid.slice(-6)})`,
+        label: s.iccid ? `${s.mobileNumber} (${s.iccid.slice(-6)})` : s.mobileNumber,
         status: s.status,
         extra: [
           s.operator,

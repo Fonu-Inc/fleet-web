@@ -217,7 +217,7 @@ export function DeviceLinkingResolver({
         cell: ({ row }) => (
           <span className="font-mono text-xs">
             ...
-            {row.original.iccid.slice(-10)}
+            {row.original.iccid ? row.original.iccid.slice(-10) : "Not read yet"}
           </span>
         ),
       },

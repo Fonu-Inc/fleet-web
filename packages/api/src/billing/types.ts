@@ -103,12 +103,13 @@ export type PriceHistoryQuery = {
 }
 export type PriceHistoryResponse = BillingPagedResponse<PriceChangeView>
 
+/** Prices are null until the platform admin sets them; nothing is charged on an unset price. */
 export type InstallationPrice = {
-  enterpriseNgn: number
-  ownerOperatorNgn: number
+  enterpriseNgn: number | null
+  ownerOperatorNgn: number | null
   lastChangedAt: string | null
   priceHistory: PriceChangeView[]
-  telecomMasterSimNgn: number
+  telecomMasterSimNgn: number | null
   telecomMasterSimLastChangedAt: string | null
   telecomMasterSimPriceHistory: PriceChangeView[]
 }
