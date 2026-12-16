@@ -20,6 +20,7 @@ import {
   PlanStatusBadge,
 } from "@/components/platform/billing/billingUi";
 import { InstallationPriceCard } from "@/components/platform/billing/InstallationPriceCard";
+import { MessageRatesCard } from "@/components/platform/billing/MessageRatesCard";
 import {
   SubscriptionPlanDetailsDialog, SubscriptionPlanFormDialog,
 } from "@/components/platform/billing/SubscriptionPlanDialogs";
@@ -285,6 +286,8 @@ export function SubscriptionPlansTab() {
       </BillingCard>
 
       <InstallationPriceCard />
+
+      <MessageRatesCard />
 
       <AlertDialog
         open={!!toggling}
