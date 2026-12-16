@@ -88,7 +88,11 @@ export function VehiclesInOperationCard({
             key={vehicle.vehicleId}
             visual={<RowIcon icon={Truck} />}
             title={label.plate === "-" ? vehicle.plateNumber : label.name}
-            subtitle={`${vehicle.plateNumber} · ${vehicle.driverName ?? "Unassigned"} · ${vehicle.source === "tracking" ? "Driving, no job" : routeLabel(vehicle)}`}
+            subtitle={[
+              vehicle.plateNumber,
+              ...(individual ? [] : [vehicle.driverName ?? "Unassigned"]),
+              vehicle.source === "tracking" ? "Driving, no job" : routeLabel(vehicle),
+            ].join(" · ")}
             right={<RowPill className="border-success/30 text-success">{operationPill(vehicle)}</RowPill>}
           />
         );

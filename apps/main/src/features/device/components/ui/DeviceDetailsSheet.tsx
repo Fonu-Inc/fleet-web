@@ -52,6 +52,7 @@ import { Progress } from "@/components/shadcn/progress";
 import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/shadcn/tabs";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { cn } from "@/lib/utils";
 import { DeviceProvisionBadge } from "./DeviceProvisionBadge";
 
@@ -116,6 +117,7 @@ export function DeviceDetailsSheet({
   provisioning,
   onUpdateFirmware,
 }: DeviceDetailsSheetProps) {
+  const individual = useIsOwnerOperatorAccount();
   const deviceId = device?.id ?? "";
   const overviewQuery = useDeviceOverview(deviceId);
   const connectivityQuery = useDeviceConnectivity(deviceId);
@@ -329,7 +331,7 @@ export function DeviceDetailsSheet({
                                 vehicle.type ? `· ${vehicle.type}` : null,
                               ].filter(Boolean).join(" ")}
                             </p>
-                            {vehicle.currentDriver && (
+                            {!individual && vehicle.currentDriver && (
                               <p className="mt-2 flex items-center justify-between gap-3 text-xs">
                                 <span className="text-muted-foreground">Assigned Driver</span>
                                 <span className="font-medium text-foreground">{vehicle.currentDriver}</span>
