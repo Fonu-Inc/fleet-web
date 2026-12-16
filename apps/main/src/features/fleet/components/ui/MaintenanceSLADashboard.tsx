@@ -78,7 +78,7 @@ export function MaintenanceSLADashboard() {
       </CardHeader>
       <CardContent className="space-y-6">
         {/* Fleet Status Overview */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <div className="p-4 rounded-lg bg-muted/50">
             <div className="text-sm text-muted-foreground">Total Vehicles</div>
             <div className="text-2xl font-bold">{slaMetrics?.total_vehicles || 0}</div>
@@ -183,7 +183,7 @@ export function MaintenanceSLADashboard() {
             )}
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
               <div className="text-sm text-muted-foreground">Total Cost</div>
               <div className="text-xl font-bold">

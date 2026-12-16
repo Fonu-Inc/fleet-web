@@ -450,7 +450,7 @@ export default function AggregatorDashboard() {
     <>
       <div className="space-y-6">
         {/* Stats */}
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             title="Linked Operators"
             value={isLoading ? "..." : ownerOperatorCount}
@@ -476,7 +476,7 @@ export default function AggregatorDashboard() {
 
         {/* Network rollup KPIs */}
         {useDemo && (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
               title="Network Vehicles"
               value={DEMO_LINKED_ORGS.reduce(
@@ -1577,7 +1577,7 @@ export default function AggregatorDashboard() {
                       />
                     </CardHeader>
                     <CardContent className="space-y-3">
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
                         <div className="rounded-lg border border-border p-3">
                           <p className="text-[10px] uppercase text-muted-foreground tracking-wide">Released</p>
                           <p className="text-lg font-semibold text-success flex items-center gap-1">
@@ -1931,7 +1931,7 @@ export default function AggregatorDashboard() {
                 <CardDescription>Active warnings across fuel, geofencing, ETAs, and vehicle health in the network.</CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   {[
                     {
                       icon: Fuel, tone: "warning", title: "Low fuel", text: "3 vehicles below 15%", badge: "Warning",

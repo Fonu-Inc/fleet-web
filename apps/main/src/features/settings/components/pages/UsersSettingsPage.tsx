@@ -1045,7 +1045,7 @@ export default function UsersSettingsPage() {
                 </h3>
                 <p className="text-sm text-muted-foreground">Your organisation&apos;s roles, what they do, and the permissions assigned to each.</p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="outline"
                   disabled={matrixRoles.length === 0}

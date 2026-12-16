@@ -350,7 +350,7 @@ export default function EnterpriseLogisticsDashboard() {
         <ReadyToBookBanner />
         <QuickActionsCard ownerOperator={isOwnerOperator} />
 
-        <div className={isOwnerOperator ? "grid gap-4 md:grid-cols-3" : "grid gap-4 md:grid-cols-2 lg:grid-cols-4"}>
+        <div className={isOwnerOperator ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-3" : "grid gap-4 sm:grid-cols-2 xl:grid-cols-4"}>
           {on.vehicles && (
             <StatCard
               title="Total Vehicles"

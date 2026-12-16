@@ -112,7 +112,7 @@ export function DataBundlesLayout() {
           <Skeleton className="h-8 w-48" />
           <Skeleton className="h-4 w-96 max-w-full" />
         </div>
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
           {Array.from(
             { length: 5 },
             (_, index) => (
@@ -187,7 +187,7 @@ export function DataBundlesLayout() {
         )}
       />
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         <StatCard
           title="Total Bundles"
           value={stats.total}

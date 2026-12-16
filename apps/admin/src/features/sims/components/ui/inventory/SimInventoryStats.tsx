@@ -21,7 +21,7 @@ export function SimInventoryStats({
   const value = (count: number | undefined) => count ?? EMPTY_VALUE;
 
   return (
-    <div className="grid gap-4 md:grid-cols-5">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
       <KpiTile
         label="Total SIMs"
         value={value(summary?.total)}

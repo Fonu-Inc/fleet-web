@@ -119,7 +119,7 @@ export function SupportDashboard() {
   return (
     <div className="space-y-6">
       {/* KPI cards — operational triage view */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card>
           <CardContent className="p-4">
             <div className="flex items-start gap-4">

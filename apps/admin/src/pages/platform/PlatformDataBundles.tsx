@@ -444,7 +444,7 @@ export default function PlatformDataBundles() {
         <PageTitle {...heading} />
 
         {/* KPI strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <KpiTile
             label={activeTab === "adoption" ? "Live Bundles on SIMs" : "Active Bundle Offerings"}
             value={figure(activeTab === "adoption" ? summary?.liveAllocations : summary?.totalActiveBundles)}
@@ -732,7 +732,7 @@ export default function PlatformDataBundles() {
               <p className="text-xs text-muted-foreground">Unique identifier sent to the carrier PCRF. Cannot be changed after creation.</p>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="space-y-2">
                 <Label required>Data (MB)</Label>
                 <Input

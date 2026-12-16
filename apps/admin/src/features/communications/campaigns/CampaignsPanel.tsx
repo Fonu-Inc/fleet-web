@@ -127,7 +127,7 @@ export function CampaignsPanel({ canManage }: { canManage: boolean }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Kpi
           label="Campaigns"
           value={String(list.data?.total ?? 0)}

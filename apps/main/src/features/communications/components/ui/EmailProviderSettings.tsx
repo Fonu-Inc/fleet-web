@@ -210,7 +210,7 @@ export function EmailProviderSettings() {
           <RadioGroup
             value={activeProvider}
             onValueChange={value => setActiveProvider(value as EmailProvider)}
-            className="grid gap-4 md:grid-cols-3"
+            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
           >
             {providers.map(provider => (
               <div

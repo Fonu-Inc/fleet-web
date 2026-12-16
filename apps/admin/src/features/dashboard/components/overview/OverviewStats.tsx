@@ -20,7 +20,7 @@ export function OverviewStats({ period }: { period: DashboardPeriod }) {
   } = useDashboardTotals(period);
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
       <KpiTile
         label={dated ? "Tenants Onboarded" : "Total Tenants"}
         value={formatCount(totals.tenants)}

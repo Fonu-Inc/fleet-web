@@ -20,11 +20,11 @@ export function KpiTile({
 }) {
   return (
     <div className={cn(
-      "kpi-modern relative overflow-hidden rounded-2xl p-5",
+      "kpi-modern relative overflow-hidden rounded-2xl p-4 sm:p-5",
       className,
     )}
     >
-      <div className="flex items-start gap-4">
+      <div className="flex items-start gap-3 sm:gap-4">
         <div className={cn(
           "kpi-icon flex h-10 w-10 items-center justify-center rounded-xl shrink-0",
           ICON_TONE[variant],
@@ -37,7 +37,7 @@ export function KpiTile({
         </div>
         <div className="space-y-1.5 min-w-0 flex-1">
           <p className="text-xs font-medium text-muted-foreground">{title}</p>
-          <p className="truncate font-display text-xl font-semibold tabular-nums text-foreground">{value}</p>
+          <p className="break-words font-display text-xl font-semibold tabular-nums text-foreground">{value}</p>
         </div>
       </div>
     </div>

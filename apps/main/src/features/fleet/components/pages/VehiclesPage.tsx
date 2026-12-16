@@ -372,7 +372,7 @@ export default function VehiclesPage() {
       />
 
       <div className="mt-3 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 space-y-6">
-        <div className="grid gap-4 grid-cols-2 md:grid-cols-4">
+        <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
           <div className={tileClass}>
             <div className="p-4">
               <div className="flex items-center gap-3">

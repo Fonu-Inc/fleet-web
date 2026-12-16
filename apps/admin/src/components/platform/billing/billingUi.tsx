@@ -37,7 +37,7 @@ export function BillingCardHeader({
   action?: ReactNode;
 }) {
   return (
-    <div className="p-6 pb-4 flex flex-row items-start justify-between gap-3 space-y-0">
+    <div className="p-6 pb-4 flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
       <div>
         <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
           <Icon className="h-4 w-4 text-primary" />

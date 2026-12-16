@@ -326,7 +326,7 @@ export function BulkUploadDialog({
 
           {outcome && (
             <>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-success/10 p-3">
                   <CheckCircle className="h-5 w-5 text-success" />
                   <div>

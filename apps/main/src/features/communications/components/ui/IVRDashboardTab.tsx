@@ -473,7 +473,7 @@ export function IVRDashboardTab() {
   return (
     <div className="space-y-6">
       {/* Stats Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
           {
             label: "Total Calls", value: stats.total, hint: "IVR notifications sent", Icon: Phone,
@@ -506,7 +506,7 @@ export function IVRDashboardTab() {
       </div>
 
       {/* Charts */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Card>
           <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0">
             <div className="space-y-1">

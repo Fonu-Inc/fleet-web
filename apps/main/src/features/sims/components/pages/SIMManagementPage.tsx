@@ -410,7 +410,7 @@ export default function SIMManagement() {
     <>
       <div className="space-y-6">
         {/* KPI stats */}
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center gap-3">

@@ -398,7 +398,7 @@ export default function InstallersPage() {
             value="installers"
             className="space-y-6"
           >
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <KpiTile
                 label="Total Installers"
                 value={summary?.total ?? 0}

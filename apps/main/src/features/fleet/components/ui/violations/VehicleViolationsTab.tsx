@@ -222,7 +222,7 @@ export function VehicleViolationsTab({
                 <DialogDescription>{`${selected.plate} · All violations recorded for this vehicle · ${periodLabel}`}</DialogDescription>
               </DialogHeader>
               <div className="space-y-5 text-sm min-w-0">
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
                   {[
                     {
                       label: "Total Violations", value: selected.total, Icon: TriangleAlert, tone: "primary",

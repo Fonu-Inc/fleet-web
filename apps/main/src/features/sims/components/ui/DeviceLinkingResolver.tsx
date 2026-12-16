@@ -306,7 +306,7 @@ export function DeviceLinkingResolver({
 
         <div className="flex-1 overflow-hidden space-y-4">
           {/* Summary */}
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Card>
               <CardHeader className="py-3">
                 <CardTitle className="text-sm flex items-center gap-2">

@@ -47,7 +47,7 @@ function InsightCard({
         <h3 className={BILLING_CARD_TITLE}>{title}</h3>
         <p className="text-sm text-muted-foreground mt-1">{description}</p>
       </div>
-      <div className="p-6 pt-0 h-[280px]">{children}</div>
+      <div className="p-6 pt-0 h-[280px] overflow-hidden">{children}</div>
     </div>
   );
 }

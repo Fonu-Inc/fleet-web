@@ -541,7 +541,7 @@ function UsageStatsCard({ tenantId: _tenantId }: { tenantId: string }) {
         <CardDescription>WhatsApp messaging volume and delivery health for this tenant. Track sends, receives, and reply rates.</CardDescription>
       </CardHeader>
       <CardContent>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <div className="text-center p-4 rounded-lg bg-muted/30">
             <p className="text-2xl font-bold text-success">0</p>
             <p className="text-xs text-muted-foreground">Messages Sent</p>

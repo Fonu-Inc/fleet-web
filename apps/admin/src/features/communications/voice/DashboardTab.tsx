@@ -51,7 +51,7 @@ export function DashboardTab() {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Kpi
           label={`Calls, last ${DAYS} days`}
           value={String(data.total)}

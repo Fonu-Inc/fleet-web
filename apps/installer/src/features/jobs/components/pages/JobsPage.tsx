@@ -158,7 +158,7 @@ export default function JobsPage() {
         value="installations"
         className="space-y-6"
       >
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 2xl:grid-cols-7">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7">
           <StatCard
             title="Total Installations"
             value={counters?.total ?? 0}
@@ -233,7 +233,7 @@ export default function JobsPage() {
         value="offers"
         className="space-y-6"
       >
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <StatCard
             title="Total Installation Offers"
             value={offerCount}

@@ -403,7 +403,7 @@ export function AvailableStock({ onEditModel }: { onEditModel: (model: DeviceMod
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 xl:grid-cols-4">
         {kpis.map(k => (
           <KpiTile
             key={k.title}

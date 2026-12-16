@@ -138,7 +138,7 @@ function DriverScoreCard({
           </div>
         </div>
 
-        <div className="grid grid-cols-4 gap-2 mb-4">
+        <div className="grid grid-cols-2 gap-2 mb-4 sm:grid-cols-4">
           <ScoreGauge
             score={score.brakingScore}
             label="Braking"
@@ -329,7 +329,7 @@ export function DriverBehaviorTab() {
   return (
     <div className="space-y-6">
       {/* Connection Status & Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
         <Card className="col-span-2 md:col-span-1">
           <CardContent className="p-4">
             <div className="flex items-center gap-2 mb-2">

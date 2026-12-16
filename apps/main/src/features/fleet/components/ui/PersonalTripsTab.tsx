@@ -196,7 +196,7 @@ export function PersonalTripsTab() {
         description="Every journey your vehicles have made from a start point to a destination, worked out from the tracker's positions."
       />
       <div className="mt-3 space-y-6">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Stat
             icon={Route}
             label="Trips"

@@ -105,7 +105,7 @@ export function ViolationsCard({
         onRetry,
       }}
     >
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-2">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-2">
         {tiles.map(t => (
           <div
             key={t.label}

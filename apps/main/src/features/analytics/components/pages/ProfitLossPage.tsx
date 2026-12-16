@@ -203,7 +203,7 @@ function ProfitLossReport({ report }: { report: FleetProfitLoss }) {
 
   return (
     <>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="rounded-2xl surface-sleek text-card-foreground border-border/50 bg-success/5">
           <div className="p-4">
             <div className="flex items-center gap-3">

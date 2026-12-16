@@ -52,7 +52,7 @@ export function StatCard({
           <p className="text-xs font-medium leading-tight text-muted-foreground">{title}</p>
           {loading
             ? <Skeleton className="h-7 w-20" />
-            : <p className="truncate font-display text-xl font-semibold tabular-nums text-foreground">{value}</p>}
+            : <p className="break-words font-display text-xl font-semibold tabular-nums text-foreground">{value}</p>}
           {change !== undefined && !loading && (
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
               <span

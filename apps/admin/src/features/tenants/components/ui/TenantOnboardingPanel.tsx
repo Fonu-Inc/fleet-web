@@ -341,7 +341,7 @@ export function TenantOnboardingPanel() {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
         <StatCard
           title="Total Applications"
           value={summary?.total ?? "-"}

@@ -679,7 +679,7 @@ export default function DeviceManagement() {
           description="Monitor the trackers in your fleet, their status, signal health and last-seen times."
           align="start"
         />
-        <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
           {kpis.map(k => (
             <div
               key={k.label}

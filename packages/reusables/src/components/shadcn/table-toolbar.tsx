@@ -147,7 +147,7 @@ export function TableToolbar({
 
       {statusOptions && onStatusChange && (
         <Select value={status ?? "all"} onValueChange={onStatusChange}>
-          <SelectTrigger className="h-9 w-[150px] shrink-0 border-border bg-transparent font-semibold hover:bg-secondary">
+          <SelectTrigger className="h-9 min-w-[150px] flex-1 sm:w-[150px] sm:flex-none border-border bg-transparent font-semibold hover:bg-secondary">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>

@@ -177,7 +177,7 @@ export function DriverMessagesInbox() {
       </CardHeader>
       <CardContent className="space-y-4">
         {/* Stats */}
-        <div className="grid grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <div className="text-center p-3 bg-muted/50 rounded-lg">
             <p className="text-2xl font-bold">{stats.todayMessages}</p>
             <p className="text-xs text-muted-foreground">Today's Messages</p>

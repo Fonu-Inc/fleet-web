@@ -660,7 +660,7 @@ export default function DriversPage() {
       />
 
       <div className="ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 mt-0 space-y-6">
-        <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
           {kpiTiles.map(tile => (
             <div
               key={tile.label}

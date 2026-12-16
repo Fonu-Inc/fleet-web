@@ -641,6 +641,27 @@ like "Total Maintenance Records".
 Loading-skeleton grids must repeat the same column classes as the real grid, or
 the layout jumps when data lands.
 
+The same applies to 4-6 card rows that step at `lg:` (1024px viewport, ~720px of
+content): 4 cards step at `xl:`, 5 or 6 at `2xl:`. Compact `KpiTile` rows may keep
+`grid-cols-2` on phones; `StatCard` rows start at `grid-cols-1`.
+
+### Dialogs and sheets on small screens
+
+- `DialogContent` and `AlertDialogContent` are viewport-safe by default:
+  `w-[calc(100%-2rem)]`, `max-h-[calc(100dvh-2rem)]` and `overflow-y-auto`. A call
+  site sets only `max-w-*` (bare or `sm:`, both are fine since the width already
+  caps it on phones). Don't set `w-full` on one, it removes the phone gutter. A
+  dialog with its own inner scroller keeps `overflow-hidden flex flex-col`.
+- Dialog and sheet footers stack full-width on phones and use `gap-2`, not
+  `space-x-2`.
+- A right `SheetContent` is full width on phones (`w-full sm:w-3/4`) and scrolls
+  by itself.
+- Form grids inside a dialog: `grid-cols-1 sm:grid-cols-2` (or `sm:grid-cols-3`).
+  Dialogs are not inset by the sidebar, so `md:` is fine inside one.
+- A `TabsList` with more tabs than fit on a phone is `flex w-full justify-start
+  overflow-x-auto`, not `grid grid-cols-N`.
+- `apps/landing-page` has its own dialog copy with the same height cap.
+
 ## Status screens
 
 404, 403 and crash all render the same full-bleed diagnostic panel, shared by

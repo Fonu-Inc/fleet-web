@@ -527,7 +527,7 @@ export function ERPWMSIntegrationPanel({ tenantId: _tenantId }: Props) {
                 value="sync"
                 className="space-y-4"
               >
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
                   {(Object.keys(SCOPE_LABELS) as ERPSyncScope[]).map(scope => (
                     <Button
                       key={scope}

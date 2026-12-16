@@ -241,7 +241,7 @@ function DeviceDetailsDialog({
       open={!!device}
       onOpenChange={o => !o && onClose()}
     >
-      <DialogContent className="w-full max-w-2xl max-h-[85vh] overflow-y-auto">
+      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-3">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
@@ -505,7 +505,7 @@ export function AssignedDevices() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         {kpis.map(k => (
           <KpiTile
             key={k.title}

@@ -286,7 +286,7 @@ export default function DispatcherDashboard() {
         </Card>
 
         {/* ── KPI Row ────────────────────────────────────── */}
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             title="Pending Dispatch"
             value={pendingJobs.length}
@@ -313,7 +313,7 @@ export default function DispatcherDashboard() {
         </div>
 
         {/* ── Secondary metrics strip ─────────────────────── */}
-        <div className="grid gap-4 md:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Card>
             <CardContent className="p-4 flex items-center gap-3">
               <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
@@ -794,7 +794,7 @@ export default function DispatcherDashboard() {
                   </div>
                 )
               : (
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     {drivers.slice(
                       0,
                       8,

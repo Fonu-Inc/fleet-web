@@ -435,7 +435,7 @@ export function TenantDetailsSheet({
           defaultValue="overview"
           className="mt-6"
         >
-          <TabsList className="grid grid-cols-8 w-full">
+          <TabsList className="flex w-full justify-start overflow-x-auto">
             <TabsTrigger
               value="overview"
               className="flex items-center gap-2"

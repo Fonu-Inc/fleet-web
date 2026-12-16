@@ -137,7 +137,7 @@ export function CommunicationPricing() {
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
-        <div className="grid gap-6 md:grid-cols-3">
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {rates.map(rate => (
             <Card
               key={rate.id}
@@ -212,7 +212,7 @@ export function CommunicationPricing() {
 
         <div className="bg-muted/50 rounded-lg p-4">
           <h4 className="font-medium mb-2">Billing Summary</h4>
-          <div className="grid gap-4 md:grid-cols-3 text-sm">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 text-sm">
             {rates.filter(r => r.is_active).map(rate => (
               <div
                 key={rate.id}

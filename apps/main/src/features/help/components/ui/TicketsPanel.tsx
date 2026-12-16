@@ -344,7 +344,7 @@ export function TicketsPanel({ showReporter }: {
   return (
     <>
       <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-6">
           {kpis.map((kpi) => {
             const Icon = kpi.icon;
             return (

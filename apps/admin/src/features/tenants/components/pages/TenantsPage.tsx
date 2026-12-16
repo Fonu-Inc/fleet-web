@@ -546,7 +546,7 @@ export default function TenantsPage() {
           className="space-y-4"
         >
           {/* Stats */}
-          <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
             <KpiTile
               label="Total Tenants"
               value={totalTenants}

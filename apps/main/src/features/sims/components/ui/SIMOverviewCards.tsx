@@ -18,7 +18,7 @@ export function SIMOverviewCards({
   totalSIMs, activeSIMs, suspendedSIMs, totalDataUsage, totalDataLimit,
 }: Props) {
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Card>
         <CardContent className="p-4">
           <div className="flex items-center justify-between">

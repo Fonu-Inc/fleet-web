@@ -79,7 +79,7 @@ export function StakeholderOverviewTab() {
   return (
     <div className="space-y-6">
       {/* Stat cards per org type */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {typeSummaries.map((summary) => {
           const Icon = ORG_TYPE_ICONS[summary.type] || Building2;
           return (

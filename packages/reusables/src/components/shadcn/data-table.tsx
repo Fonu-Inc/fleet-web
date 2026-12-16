@@ -270,7 +270,7 @@ export function PaginationBar({ pagination }: { pagination: DataTablePagination 
   const isLast = safePage >= totalPages;
 
   return (
-    <div className="flex items-center justify-between gap-4 px-4 py-3 font-normal">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 font-normal">
       <p className="hidden text-sm text-muted-foreground md:block">
         {total === 0
           ? "No results"

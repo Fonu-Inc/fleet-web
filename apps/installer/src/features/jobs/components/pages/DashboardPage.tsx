@@ -478,7 +478,7 @@ function JobsCard({
                         </div>
                         <InstallerJobStatusBadge status={job.status} />
                       </div>
-                      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                         <Field
                           label="Site Contact"
                           value={job.siteContactName}

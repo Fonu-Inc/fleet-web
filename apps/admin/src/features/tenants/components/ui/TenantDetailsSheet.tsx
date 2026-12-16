@@ -323,15 +323,15 @@ export function TenantDetailsSheet({
     >
       <ShellContent className={asPage ? undefined : "max-w-2xl max-h-[85vh] overflow-y-auto"}>
         <ShellHeader>
-          <ShellTitle className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10 text-primary font-bold text-lg">
+          <ShellTitle className="flex flex-wrap items-center gap-3 pr-8">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary font-bold text-lg">
               {tenant.name.charAt(0)}
             </div>
-            <div className="flex-1">
-              <span>{tenant.name}</span>
+            <div className="min-w-0 flex-1">
+              <span className="break-words">{tenant.name}</span>
             </div>
             {access.canManageAccounts && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {tenant.status === "suspended" || tenant.status === "inactive"
                   ? (
                       <Button

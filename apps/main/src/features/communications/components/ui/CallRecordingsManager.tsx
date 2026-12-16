@@ -327,7 +327,7 @@ export function CallRecordingsManager() {
   return (
     <div className="space-y-6">
       {/* Stats Cards */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
@@ -448,7 +448,7 @@ export function CallRecordingsManager() {
           {selectedRecording?.transcription && (
             <div className="space-y-6">
               {/* Quality Overview */}
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <Card>
                   <CardContent className="p-4 text-center">
                     <div className="flex items-center justify-center gap-1 mb-1">

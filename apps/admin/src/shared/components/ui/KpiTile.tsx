@@ -33,8 +33,8 @@ export function KpiTile({
   loading?: boolean;
 }) {
   return (
-    <div className="kpi-modern relative overflow-hidden rounded-2xl p-5">
-      <div className="flex items-start gap-4">
+    <div className="kpi-modern relative overflow-hidden rounded-2xl p-4 sm:p-5">
+      <div className="flex items-start gap-3 sm:gap-4">
         <div className={cn(
           "kpi-icon flex h-10 w-10 items-center justify-center rounded-xl shrink-0",
           TONE_ICON[tone],
@@ -49,7 +49,7 @@ export function KpiTile({
           <p className="text-xs font-medium text-muted-foreground">{label}</p>
           {loading
             ? <Skeleton className="h-7 w-16" />
-            : <p className="truncate font-display text-xl font-semibold tabular-nums text-foreground">{value}</p>}
+            : <p className="break-words font-display text-xl font-semibold tabular-nums text-foreground">{value}</p>}
           {change != null && !loading && (
             <div className="flex items-center gap-1.5 pt-1">
               <span className={cn(

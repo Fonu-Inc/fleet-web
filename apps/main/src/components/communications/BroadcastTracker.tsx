@@ -218,7 +218,7 @@ export function BroadcastTracker() {
           </div>
 
           {/* Stats */}
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <div className="text-center">
               <p className="text-2xl font-bold">{selectedBroadcast.total_recipients}</p>
               <p className="text-xs text-muted-foreground">Total</p>

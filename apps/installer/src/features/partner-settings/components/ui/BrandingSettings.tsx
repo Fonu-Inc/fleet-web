@@ -262,7 +262,7 @@ export function BrandingSettings() {
               <Fragment key={group.title}>
                 <div>
                   <h4 className="text-sm font-medium mb-3">{group.title}</h4>
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {group.fields.map(f => (
                       <ColorField
                         key={f.key}

@@ -175,7 +175,7 @@ export function SubscriptionPlansTab() {
           subtitle="Details and current information for subscription plans."
           description="Each card is one plan. Switch between Monthly and Annual to see its price for each billing cycle."
           action={(
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <ExportButton
                 rows={plans}
                 filename="subscription-plans"

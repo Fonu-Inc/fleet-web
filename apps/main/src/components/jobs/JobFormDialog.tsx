@@ -1570,7 +1570,7 @@ export function JobFormDialog({
                     <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-2">
                       Cargo Measurements
                     </p>
-                    <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
                       {!isPackageUnit(values.cargoUnit) && (
                         <FormField
                           control={form.control}

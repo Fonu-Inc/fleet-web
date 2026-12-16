@@ -270,7 +270,7 @@ export default function DriverGroupsPage() {
 
       <div className="ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 mt-0">
         <div className="space-y-6">
-          <div className="grid gap-4 grid-cols-2 md:grid-cols-3">
+          <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
             {kpis.map(tile => (
               <div
                 key={tile.label}

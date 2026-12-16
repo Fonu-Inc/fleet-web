@@ -498,7 +498,7 @@ function UsageRatesStrip() {
         <p className="text-sm font-medium text-foreground">Connectivity & usage (pay as you grow)</p>
         <p className="text-xs text-muted-foreground">FleetPro is powered by Fonu. Only pay for what you use.</p>
       </div>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2">
         {loadingSummary
           ? (
               <div className="col-span-4 flex items-center gap-2 text-xs text-muted-foreground">
