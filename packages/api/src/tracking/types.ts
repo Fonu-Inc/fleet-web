@@ -288,3 +288,31 @@ export type VehicleTrace = {
   /** The range held more fixes than are read at once; the trace covers the earliest ones. */
   truncated: boolean
 }
+
+export type PlaybackPoint = {
+  at: string
+  lat: number
+  lng: number
+  speed_kph?: number
+  heading?: number
+  engine_on?: boolean
+  ext_power_v?: number
+  battery_pct?: number
+  gps_valid?: boolean
+}
+
+export type PlaybackEventType = 'ignition_on' | 'ignition_off' | 'power_cut' | 'power_restored' | 'alarm' | 'signal_lost' | 'signal_restored'
+
+export type PlaybackEvent = { at: string, type: PlaybackEventType, lat?: number, lng?: number, detail?: string }
+
+/** GET /tracking/vehicles/:id/playback: every stored fix in the range, paged by cursor; events come on the first page. */
+export type VehiclePlaybackPage = {
+  vehicle_id: string
+  from: string
+  to: string
+  points: PlaybackPoint[]
+  events?: PlaybackEvent[]
+  next_cursor?: string
+}
+
+export type VehiclePlayback = { vehicle_id: string, from: string, to: string, points: PlaybackPoint[], events: PlaybackEvent[] }

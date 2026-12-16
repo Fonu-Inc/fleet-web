@@ -1,6 +1,7 @@
 import type {
   Geofence, TrackingStatus, TrackingVehicle,
 } from "@truckmoov/api/fleet";
+import type { PlaybackChannel } from "../../lib/playback";
 import type { VehicleDetail } from "../../lib/vehicleDetails";
 import type { TraceOverlay } from "./VehicleHistoryPanel";
 import { escapeHtml as esc } from "@truckmoov/app-core/utils/general-utils";
@@ -15,6 +16,7 @@ import {
 import {
   zoneCategoryKey, zoneTypeColors, zoneTypeLabels,
 } from "@/features/fleet/utils/geofenceZones";
+import { nearestSample } from "../../lib/playback";
 import {
   liveEta, networkOf, trackerBatteryOf, vehiclePowerOf,
 } from "../../lib/vehicleDetails";
@@ -187,6 +189,21 @@ export type MapRoute = {
 
 const TRACE_COLOR = "#2563eb";
 
+function playbackIcon() {
+  return L.divIcon({
+    className: "playback-marker",
+    html: `<div data-heading style="width:30px;height:30px;border-radius:50%;background:${TRACE_COLOR};border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="white"><path d="M12 2L4 14h16L12 2z"/></svg></div>`,
+    iconSize: [
+      30,
+      30,
+    ],
+    iconAnchor: [
+      15,
+      15,
+    ],
+  });
+}
+
 function pinIcon(color: string, label: string, size = 22) {
   return L.divIcon({
     className: "trace-pin",
@@ -259,6 +276,7 @@ type Props = {
   onMapReady?: (map: L.Map) => void;
   details?: Map<string, VehicleDetail>;
   trace?: TraceOverlay | null;
+  playbackChannel?: PlaybackChannel;
 };
 
 /**
@@ -267,8 +285,10 @@ type Props = {
  * first paint that has positions — never per frame, so it doesn't fight the user.
  */
 export function LiveTrackingMap({
-  vehicles, individual = false, geofences, showGeofences, tileStyle, routes, alertPins, selectedVehicleId, followVehicleId, onVehicleSelect, onMapReady, details, trace,
+  vehicles, individual = false, geofences, showGeofences, tileStyle, routes, alertPins, selectedVehicleId, followVehicleId, onVehicleSelect, onMapReady, details, trace, playbackChannel,
 }: Props) {
+  // While a recorded route is loaded for replay, live positions would mix past and present.
+  const hideLive = Boolean(trace?.playback);
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersRef = useRef(new Map<string, L.Marker>());
@@ -277,6 +297,7 @@ export function LiveTrackingMap({
   const alertLayerRef = useRef<L.LayerGroup | null>(null);
   const traceLayerRef = useRef<L.LayerGroup | null>(null);
   const fittedTraceRef = useRef<string | null>(null);
+  const playbackLayerRef = useRef<L.LayerGroup | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const fittedRef = useRef(false);
   const selectRef = useRef(onVehicleSelect);
@@ -300,6 +321,7 @@ export function LiveTrackingMap({
       routeLayerRef.current = L.layerGroup().addTo(map);
       alertLayerRef.current = L.layerGroup().addTo(map);
       traceLayerRef.current = L.layerGroup().addTo(map);
+      playbackLayerRef.current = L.layerGroup().addTo(map);
       mapRef.current = map;
       onMapReady?.(map);
       const markers = markersRef.current;
@@ -309,6 +331,7 @@ export function LiveTrackingMap({
         routeLayerRef.current = null;
         alertLayerRef.current = null;
         traceLayerRef.current = null;
+        playbackLayerRef.current = null;
         tileLayerRef.current = null;
         mapRef.current = null;
         map.remove();
@@ -340,6 +363,11 @@ export function LiveTrackingMap({
       if (!map)
         return;
       const markers = markersRef.current;
+      if (hideLive) {
+        markers.forEach(marker => marker.remove());
+        markers.clear();
+        return;
+      }
       const seen = new Set<string>();
       for (const v of vehicles) {
         if (!v.position)
@@ -425,6 +453,7 @@ export function LiveTrackingMap({
       selectedVehicleId,
       individual,
       details,
+      hideLive,
     ],
   );
 
@@ -463,6 +492,8 @@ export function LiveTrackingMap({
       if (!layer)
         return;
       layer.clearLayers();
+      if (hideLive)
+        return;
       for (const r of routes) {
         if (r.points.length < 2)
           continue;
@@ -474,7 +505,10 @@ export function LiveTrackingMap({
         ).addTo(layer);
       }
     },
-    [routes],
+    [
+      routes,
+      hideLive,
+    ],
   );
 
   useEffect(
@@ -483,6 +517,8 @@ export function LiveTrackingMap({
       if (!layer)
         return;
       layer.clearLayers();
+      if (hideLive)
+        return;
       for (const a of alertPins) {
         L.marker(
           a.position,
@@ -498,7 +534,10 @@ export function LiveTrackingMap({
           </div>`).addTo(layer);
       }
     },
-    [alertPins],
+    [
+      alertPins,
+      hideLive,
+    ],
   );
 
   // Follow a vehicle: re-centre whenever its position changes (i.e. per socket frame).
@@ -586,22 +625,37 @@ export function LiveTrackingMap({
           fittedTraceRef.current = null;
         return;
       }
-      const line = trace.trace.path.map(p => [
+      const replay = trace.playback;
+      const line = (replay ?? trace.trace.path).map(p => [
         p.lat,
         p.lng,
       ] as L.LatLngTuple);
       L.polyline(
         line,
         {
-          color: "#ffffff", weight: 7, opacity: 0.9,
+          color: "#ffffff", weight: 7, opacity: replay ? 0.5 : 0.9,
         },
       ).addTo(layer);
-      L.polyline(
+      const path = L.polyline(
         line,
         {
-          color: TRACE_COLOR, weight: 4, opacity: 0.95,
+          color: TRACE_COLOR, weight: 4, opacity: replay ? 0.3 : 0.95,
         },
       ).addTo(layer);
+      if (replay && playbackChannel) {
+        path.on(
+          "click",
+          (e: L.LeafletMouseEvent) => {
+            const i = nearestSample(
+              replay,
+              e.latlng.lat,
+              e.latlng.lng,
+            );
+            if (i >= 0)
+              playbackChannel.seek?.(replay[i].ms);
+          },
+        );
+      }
       const first = trace.trace.path[0];
       const last = trace.trace.path[trace.trace.path.length - 1];
       L.marker(
@@ -671,7 +725,95 @@ export function LiveTrackingMap({
         },
       );
     },
-    [trace],
+    [
+      trace,
+      playbackChannel,
+    ],
+  );
+
+  // Replay: the part already driven turns solid and a marker moves along it, driven frame by frame through the channel.
+  const replaySamples = trace?.playback;
+  useEffect(
+    () => {
+      const map = mapRef.current;
+      const layer = playbackLayerRef.current;
+      if (!map || !layer || !replaySamples || !playbackChannel)
+        return;
+      const travelled = L.polyline(
+        [],
+        {
+          color: TRACE_COLOR, weight: 5, opacity: 0.95, interactive: false,
+        },
+      ).addTo(layer);
+      const marker = L.marker(
+        [
+          replaySamples[0].lat,
+          replaySamples[0].lng,
+        ],
+        {
+          icon: playbackIcon(), interactive: false, zIndexOffset: 1000,
+        },
+      ).addTo(layer);
+      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+      let drawnIndex = -1;
+      const onFrame = (frame: PlaybackChannel["frame"]) => {
+        if (!frame)
+          return;
+        const here = L.latLng(
+          frame.lat,
+          frame.lng,
+        );
+        if (frame.index !== drawnIndex) {
+          drawnIndex = frame.index;
+          travelled.setLatLngs([
+            ...replaySamples.slice(
+              0,
+              frame.index + 1,
+            ).map(s => L.latLng(
+              s.lat,
+              s.lng,
+            )),
+            here,
+          ]);
+        }
+        else {
+          const points = travelled.getLatLngs() as L.LatLng[];
+          points[points.length - 1] = here;
+          travelled.redraw();
+        }
+        marker.setLatLng(here);
+        const arrow = marker.getElement()?.querySelector<HTMLElement>("[data-heading]");
+        if (arrow)
+          arrow.style.transform = `rotate(${frame.heading ?? 0}deg)`;
+        if (playbackChannel.autoPan && !map.getBounds().pad(-0.2).contains(here)) {
+          map.panTo(
+            here,
+            { animate: !reduceMotion },
+          );
+        }
+      };
+      const stopAutoPan = () => {
+        playbackChannel.autoPan = false;
+      };
+      map.on(
+        "dragstart",
+        stopAutoPan,
+      );
+      playbackChannel.listeners.add(onFrame);
+      onFrame(playbackChannel.frame);
+      return () => {
+        playbackChannel.listeners.delete(onFrame);
+        map.off(
+          "dragstart",
+          stopAutoPan,
+        );
+        layer.clearLayers();
+      };
+    },
+    [
+      replaySamples,
+      playbackChannel,
+    ],
   );
 
   return (

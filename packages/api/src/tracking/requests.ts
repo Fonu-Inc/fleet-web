@@ -16,6 +16,8 @@ import type {
   VehicleLocationHistoryResponse,
   VehicleLocationsResponse,
   VehicleStateResponse,
+  VehiclePlayback,
+  VehiclePlaybackPage,
   VehicleTrace,
   VehicleTraceQuery,
   VehicleTrailsQuery,
@@ -105,6 +107,26 @@ export async function getVehicleTrace({ vehicleId, from, to }: VehicleTraceQuery
     params: { from, to },
   })
   return data.data
+}
+
+const PLAYBACK_MAX_PAGES = 50
+
+export async function getVehiclePlayback({ vehicleId, from, to }: VehicleTraceQuery): Promise<VehiclePlayback> {
+  const points: VehiclePlayback['points'] = []
+  const events: VehiclePlayback['events'] = []
+  let cursor: string | undefined
+  for (let page = 0; page < PLAYBACK_MAX_PAGES; page++) {
+    const { data } = await axiosInstance.get<ServerResponse<VehiclePlaybackPage>>(`/tracking/vehicles/${vehicleId}/playback`, {
+      params: { from, to, cursor },
+    })
+    points.push(...data.data.points)
+    if (data.data.events)
+      events.push(...data.data.events)
+    cursor = data.data.next_cursor
+    if (!cursor)
+      break
+  }
+  return { vehicle_id: vehicleId, from, to, points, events }
 }
 
 export async function getTripStats({ trips }: { trips: TripWindow[] }) {

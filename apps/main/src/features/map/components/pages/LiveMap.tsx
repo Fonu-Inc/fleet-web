@@ -73,6 +73,7 @@ import { VehicleHistoryPanel } from "@/features/map/components/ui/VehicleHistory
 import {
   useRealtimeEvent, useRealtimeStatus,
 } from "@/features/map/hooks/useRealtime";
+import { createPlaybackChannel } from "@/features/map/lib/playback";
 import { cn } from "@/lib/utils";
 import {
   alertFromFrame, alertHeadline, alertPosition, alertTime, ZONE_ALERT_TYPES,
@@ -265,6 +266,7 @@ export default function LiveMap() {
     setTraceOverlay,
   ] = useState<TraceOverlay | null>(null);
   const mapInstance = useRef<L.Map | null>(null);
+  const [playbackChannel] = useState(createPlaybackChannel);
 
   const debouncedSetSearch = useMemo(
     () => debounce(
@@ -873,6 +875,7 @@ export default function LiveMap() {
               }}
               details={details}
               trace={traceOverlay}
+              playbackChannel={playbackChannel}
             />
           )}
 
@@ -1038,6 +1041,8 @@ export default function LiveMap() {
                 key={historyVehicle.vehicleId}
                 vehicleId={historyVehicle.vehicleId}
                 vehicleName={vehicleName(historyVehicle)}
+                individual={individual}
+                channel={playbackChannel}
                 onTrace={setTraceOverlay}
                 onFocus={position => mapInstance.current?.flyTo(
                   position,

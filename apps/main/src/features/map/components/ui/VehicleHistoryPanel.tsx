@@ -2,11 +2,17 @@ import type {
   FleetAlert, TrackingAlert,
 } from "@truckmoov/api/fleet";
 import type { VehicleTrace } from "@truckmoov/api/tracking";
+import type {
+  PlaybackChannel, PlaybackSample,
+} from "../../lib/playback";
+import type { TimelineEvent } from "./VehiclePlaybackPlayer";
 import {
   keepPreviousData, useQuery,
 } from "@tanstack/react-query";
 import { getAlertsQueryOptions } from "@truckmoov/api/fleet";
-import { getVehicleTraceQueryOptions } from "@truckmoov/api/tracking";
+import {
+  getVehiclePlaybackQueryOptions, getVehicleTraceQueryOptions,
+} from "@truckmoov/api/tracking";
 import {
   formatDateTime, formatDayMonthTime, formatTime,
 } from "@truckmoov/app-core/utils/time-utils";
@@ -22,10 +28,14 @@ import { Label } from "@/components/shadcn/label";
 import {
   alertHeadline, alertPosition, alertTime,
 } from "../../lib/alertText";
+import {
+  findStops, toSamples,
+} from "../../lib/playback";
 import { formatMinutes } from "../../lib/vehicleDetails";
+import { VehiclePlaybackPlayer } from "./VehiclePlaybackPlayer";
 
 export type TraceEvent = {
-  id: string; position: [number, number]; title: string; at: string; severity: string;
+  id: string; type: string; position: [number, number]; title: string; at: string; severity: string;
 };
 
 export type TraceOverlay = {
@@ -33,13 +43,18 @@ export type TraceOverlay = {
   key: string;
   trace: VehicleTrace;
   events: TraceEvent[];
+  /** Every recorded fix, once playback has loaded; the map draws the marker from the channel. */
+  playback?: PlaybackSample[];
 };
 
-type RangeKey = "today" | "yesterday" | "week" | "custom";
+type RangeKey = "night" | "today" | "yesterday" | "week" | "custom";
 
 const RANGES: {
-  key: RangeKey; label: string;
+  key: RangeKey; label: string; individualOnly?: boolean;
 }[] = [
+  {
+    key: "night", label: "Last night", individualOnly: true,
+  },
   {
     key: "today", label: "Today",
   },
@@ -47,7 +62,7 @@ const RANGES: {
     key: "yesterday", label: "Yesterday",
   },
   {
-    key: "week", label: "Last 7 days",
+    key: "week", label: "7 days",
   },
   {
     key: "custom", label: "Custom",
@@ -55,6 +70,25 @@ const RANGES: {
 ];
 
 const MAX_RANGE_DAYS = 31;
+const PLAYBACK_MAX_DAYS = 7;
+
+const PLAYBACK_EVENT_LABEL: Record<string, string> = {
+  ignition_on: "Ignition on",
+  ignition_off: "Ignition off",
+  power_cut: "Tracker power cut",
+  power_restored: "Tracker power restored",
+  alarm: "Alarm",
+  signal_lost: "Signal lost",
+  signal_restored: "Signal back",
+};
+
+function alertKind(type: string): TimelineEvent["kind"] {
+  if (type.startsWith("geofence"))
+    return "geofence";
+  if (type.includes("speed"))
+    return "overspeed";
+  return "alert";
+}
 
 function startOfDay(offsetDays = 0, from = new Date()) {
   const d = new Date(from);
@@ -80,6 +114,21 @@ function toLocalInput(d: Date) {
 function rangeFor(key: RangeKey, custom: {
   from: string; to: string;
 }, now: Date) {
+  if (key === "night") {
+    const from = startOfDay(
+      -1,
+      now,
+    );
+    from.setHours(18);
+    const morning = startOfDay(
+      0,
+      now,
+    );
+    morning.setHours(8);
+    return {
+      from, to: morning < now ? morning : now,
+    };
+  }
   if (key === "today") {
     return {
       from: startOfDay(
@@ -119,6 +168,9 @@ function stopTime(iso: string, sameDay: boolean) {
 type Props = {
   vehicleId: string;
   vehicleName: string;
+  /** Owner operator: adds "Last night" and halts playback on events while parked. */
+  individual: boolean;
+  channel: PlaybackChannel;
   onTrace: (overlay: TraceOverlay | null) => void;
   onFocus: (position: [number, number]) => void;
   onClose: () => void;
@@ -126,7 +178,7 @@ type Props = {
 
 /** Where a vehicle has been over a period, drawn from its stored fixes: path, stops and the alerts it raised. */
 export function VehicleHistoryPanel({
-  vehicleId, vehicleName, onTrace, onFocus, onClose,
+  vehicleId, vehicleName, individual, channel, onTrace, onFocus, onClose,
 }: Props) {
   const [
     rangeKey,
@@ -180,6 +232,17 @@ export function VehicleHistoryPanel({
     placeholderData: keepPreviousData,
   });
 
+  const playbackTooLong = !rangeError && range.to.getTime() - range.from.getTime() > PLAYBACK_MAX_DAYS * 86_400_000;
+  const playbackQuery = useQuery({
+    ...getVehiclePlaybackQueryOptions({
+      vehicleId, from: fromIso, to: toIso,
+    }),
+    enabled: !rangeError && !playbackTooLong,
+    staleTime: Infinity,
+    retry: (count, error) => (error as { response?: { status?: number } }).response?.status !== 404 && count < 2,
+  });
+  const playbackMissing = (playbackQuery.error as { response?: { status?: number } } | null)?.response?.status === 404;
+
   const trace = traceQuery.data;
   const events = useMemo<TraceEvent[]>(
     () => {
@@ -193,6 +256,7 @@ export function VehicleHistoryPanel({
         return [
           {
             id: alert.id,
+            type: alert.type,
             position,
             title: alertHeadline(
               asTracking,
@@ -212,10 +276,38 @@ export function VehicleHistoryPanel({
     ],
   );
 
+  const samples = useMemo(
+    () => toSamples(playbackQuery.data?.points ?? []),
+    [playbackQuery.data],
+  );
+  const playbackStops = useMemo(
+    () => findStops(samples),
+    [samples],
+  );
+  const timeline = useMemo<TimelineEvent[]>(
+    () => [
+      ...(playbackQuery.data?.events ?? []).map((e, i) => ({
+        id: `${e.type}-${e.at}-${i}`,
+        ms: Date.parse(e.at),
+        kind: e.type,
+        label: PLAYBACK_EVENT_LABEL[e.type] ?? e.type,
+        detail: e.detail,
+      })),
+      ...events.map(e => ({
+        id: e.id, ms: Date.parse(e.at), kind: alertKind(e.type), label: e.title,
+      })),
+    ].filter(e => Number.isFinite(e.ms)).sort((a, b) => a.ms - b.ms),
+    [
+      playbackQuery.data,
+      events,
+    ],
+  );
+  const canPlay = !rangeError && !playbackTooLong && samples.length > 1 && playbackQuery.data?.from === fromIso;
+
   useEffect(
     () => {
       onTrace(trace && !rangeError ? {
-        key: `${trace.vehicle_id}|${trace.from}|${trace.to}`, trace, events,
+        key: `${trace.vehicle_id}|${trace.from}|${trace.to}`, trace, events, playback: canPlay ? samples : undefined,
       } : null);
     },
     [
@@ -223,6 +315,8 @@ export function VehicleHistoryPanel({
       events,
       rangeError,
       onTrace,
+      canPlay,
+      samples,
     ],
   );
   useEffect(
@@ -258,6 +352,16 @@ export function VehicleHistoryPanel({
       ]
     : [];
 
+  const playbackNote = playbackTooLong
+    ? `Playback covers up to ${PLAYBACK_MAX_DAYS} days. Pick a shorter period to replay it.`
+    : playbackQuery.isLoading
+      ? "Loading playback..."
+      : playbackMissing
+        ? "Playback isn't available yet."
+        : playbackQuery.isError
+          ? "Couldn't load playback."
+          : null;
+
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
@@ -276,14 +380,14 @@ export function VehicleHistoryPanel({
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-1">
-        {RANGES.map(r => (
+      <div className={`grid gap-1 ${individual ? "grid-cols-5" : "grid-cols-4"}`}>
+        {RANGES.filter(r => individual || !r.individualOnly).map(r => (
           <Button
             key={r.key}
             type="button"
             size="sm"
             variant={rangeKey === r.key ? "default" : "outline"}
-            className="h-7 px-1 text-[11px]"
+            className="h-7 px-1 text-[10px]"
             onClick={() => pickRange(r.key)}
           >
             {r.label}
@@ -356,6 +460,32 @@ export function VehicleHistoryPanel({
               ? <p className="py-6 text-center text-xs text-muted-foreground">No positions recorded in this period.</p>
               : trace && summary && (
                 <>
+                  {canPlay
+                    ? (
+                        <VehiclePlaybackPlayer
+                          key={`${fromIso}|${toIso}`}
+                          samples={samples}
+                          stops={playbackStops}
+                          events={timeline}
+                          channel={channel}
+                          individual={individual}
+                          multiDay={!sameDay}
+                        />
+                      )
+                    : playbackNote && (
+                      <p className="rounded-lg bg-muted/30 px-2.5 py-2 text-[11px] text-muted-foreground">
+                        {playbackNote}
+                        {playbackQuery.isError && !playbackMissing && (
+                          <button
+                            type="button"
+                            className="ml-1 text-primary underline-offset-2 hover:underline"
+                            onClick={() => playbackQuery.refetch()}
+                          >
+                            Try again
+                          </button>
+                        )}
+                      </p>
+                    )}
                   <div className="grid grid-cols-2 gap-1.5">
                     {stats.map(({
                       icon: Icon, label, value,

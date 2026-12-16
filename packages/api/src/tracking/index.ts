@@ -9,6 +9,7 @@ import {
   getTripStats,
   getVehicleLocationHistory,
   getVehicleLocations,
+  getVehiclePlayback,
   getVehicleState,
   getVehicleTrace,
   getVehicleTrails,
@@ -32,6 +33,7 @@ export const TRACKING_QUERY_KEY = {
   vehicleState: (vehicleIds: string[]) => ['tracking', 'vehicles', 'state', vehicleIds],
   dailyDriving: (vehicleIds: string[], days: number, timeZone: string) => ['tracking', 'insights', 'daily', vehicleIds, days, timeZone],
   vehicleTrace: (query: VehicleTraceQuery) => ['tracking', 'vehicle', query.vehicleId, 'trace', query.from, query.to],
+  vehiclePlayback: (query: VehicleTraceQuery) => ['tracking', 'vehicle', query.vehicleId, 'playback', query.from, query.to],
 } as const
 
 // ─── queryOptions factories ───────────────────────────────────────────────────
@@ -156,5 +158,12 @@ export function getVehicleTraceQueryOptions(query: VehicleTraceQuery) {
   return queryOptions({
     queryKey: TRACKING_QUERY_KEY.vehicleTrace(query),
     queryFn: () => getVehicleTrace(query),
+  })
+}
+
+export function getVehiclePlaybackQueryOptions(query: VehicleTraceQuery) {
+  return queryOptions({
+    queryKey: TRACKING_QUERY_KEY.vehiclePlayback(query),
+    queryFn: () => getVehiclePlayback(query),
   })
 }
