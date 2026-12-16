@@ -213,22 +213,35 @@ export type VehicleState = {
   observed_at: string
   fix_time?: string
   gps_valid: boolean
+  /** Readings only some packet types carry come back as the last known value in the past 24 hours, with its time. */
   satellites?: number
+  satellites_at?: string
   engine_on?: boolean
-  /** 0–100, normalised from the device's own scale. */
+  engine_on_at?: string
+  /** GSM signal, 0–100, normalised from the device's own scale (GT06: 0–4 bars). */
   signal_strength?: number
+  signal_at?: string
+  /** The tracker's own backup battery, 0–100 (GT06 reports a 0–6 level). */
   battery_level?: number
+  battery_at?: string
+  /** The tracker's backup battery in volts. */
   battery_voltage?: number
+  battery_voltage_at?: string
+  /** The vehicle's supply voltage. */
   power_voltage?: number
+  power_voltage_at?: string
   fuel_level?: number
+  /** A vehicle odometer the device itself reports; most trackers send none. */
   odometer_km?: number
+  /** Distance the tracker has measured since it was installed. */
+  distance_tracked_km?: number
   alarm?: string
   protocol?: string
 }
 
 export type VehicleStateResponse = { items: VehicleState[] }
 
-/** GET /tracking/insights/daily: one row per vehicle per Lagos day. */
+/** GET /tracking/insights/daily: one row per vehicle per calendar day in the requested time zone (default UTC). */
 export type DailyDriving = {
   vehicle_id: string
   date: string

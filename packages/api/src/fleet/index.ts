@@ -478,6 +478,22 @@ export function getDevicesQueryOptions(payload?: DevicesQuery) {
   })
 }
 
+/** Every device matching the filters, read a page (the 100 maximum) at a time. */
+export function getAllDevicesQueryOptions(params?: Omit<NonNullable<DevicesQuery['params']>, 'page' | 'limit'>) {
+  return queryOptions({
+    queryKey: [...FLEET_QUERY_KEY.devices({ params }), 'all'],
+    queryFn: async () => {
+      const limit = 100
+      const first = await getDevices({ params: { ...params, page: 1, limit } })
+      const pages = first.meta?.totalPages ?? 1
+      const rest = await Promise.all(
+        Array.from({ length: Math.max(0, pages - 1) }, (_, i) => getDevices({ params: { ...params, page: i + 2, limit } })),
+      )
+      return [first, ...rest].flatMap(page => page.data ?? [])
+    },
+  })
+}
+
 export function getDeviceQueryOptions(id: string) {
   return queryOptions({
     queryKey: FLEET_QUERY_KEY.device(id),

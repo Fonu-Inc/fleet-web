@@ -53,12 +53,18 @@ export function networkOf(status: TrackingStatus, detail?: VehicleDetail) {
       };
 }
 
-export function batteryOf(detail?: VehicleDetail) {
+/** The tracker's own backup battery: a level (GT06 reports 0–6, scaled to %) and, when sent, its voltage. */
+export function trackerBatteryOf(detail?: VehicleDetail) {
   const percent = detail?.state?.battery_level ?? detail?.device?.batteryLevel ?? null;
-  const volts = detail?.state?.power_voltage ?? detail?.state?.battery_voltage ?? null;
+  const volts = detail?.state?.battery_voltage ?? null;
   return percent == null && volts == null ? null : {
     percent, volts,
   };
+}
+
+/** The vehicle's supply voltage, which the tracker runs from. */
+export function vehiclePowerOf(detail?: VehicleDetail) {
+  return detail?.state?.power_voltage ?? null;
 }
 
 export function formatMinutes(minutes: number) {
@@ -71,11 +77,16 @@ export function formatMinutes(minutes: number) {
   )}m`;
 }
 
-/** Today's date in Lagos, the day the daily driving figures are cut on. */
-export function lagosToday() {
+/** The viewer's IANA time zone; the daily driving figures are cut on its calendar days. */
+export function viewerTimeZone() {
+  return new Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}
+
+/** Today's date (YYYY-MM-DD) in the viewer's time zone. */
+export function viewerToday() {
   return new Intl.DateTimeFormat(
     "en-CA",
-    { timeZone: "Africa/Lagos" },
+    { timeZone: viewerTimeZone() },
   ).format(new Date());
 }
 

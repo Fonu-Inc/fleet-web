@@ -30,7 +30,7 @@ export const TRACKING_QUERY_KEY = {
   tripStats: (trips: TripWindow[]) => ['tracking', 'trips', 'stats', trips],
   vehicleTrails: (query: VehicleTrailsQuery) => ['tracking', 'vehicles', 'trails', query],
   vehicleState: (vehicleIds: string[]) => ['tracking', 'vehicles', 'state', vehicleIds],
-  dailyDriving: (vehicleIds: string[], days: number) => ['tracking', 'insights', 'daily', vehicleIds, days],
+  dailyDriving: (vehicleIds: string[], days: number, timeZone: string) => ['tracking', 'insights', 'daily', vehicleIds, days, timeZone],
   vehicleTrace: (query: VehicleTraceQuery) => ['tracking', 'vehicle', query.vehicleId, 'trace', query.from, query.to],
 } as const
 
@@ -144,10 +144,10 @@ export function getVehicleStateQueryOptions(vehicleIds: string[]) {
   })
 }
 
-export function getDailyDrivingQueryOptions(vehicleIds: string[], days: number) {
+export function getDailyDrivingQueryOptions(vehicleIds: string[], days: number, timeZone: string) {
   return queryOptions({
-    queryKey: TRACKING_QUERY_KEY.dailyDriving(vehicleIds, days),
-    queryFn: () => getDailyDriving({ vehicleIds, days }),
+    queryKey: TRACKING_QUERY_KEY.dailyDriving(vehicleIds, days, timeZone),
+    queryFn: () => getDailyDriving({ vehicleIds, days, timeZone }),
     enabled: vehicleIds.length > 0,
   })
 }

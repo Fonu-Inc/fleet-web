@@ -892,6 +892,10 @@ export type AlertsQuery = {
     vehicleId?: string
     /** Newest first; default and maximum 200. */
     limit?: number
+    /** Triggered at or after this ISO time. */
+    from?: string
+    /** Triggered before this ISO time. */
+    to?: string
   }
 }
 
@@ -2628,8 +2632,6 @@ export type TrackingVehicle = {
     deadline?: string | null
     /** Where the vehicle is heading: the pickup before loading, the dropoff after. Null without coordinates. */
     destination?: { kind: 'pickup' | 'dropoff', latitude: number, longitude: number, address: string } | null
-    /** Straight-line road estimate from the vehicle's last fix; null when offline or without a destination. */
-    eta?: { at: string, minutes: number, distanceKm: number } | null
   } | null
 }
 

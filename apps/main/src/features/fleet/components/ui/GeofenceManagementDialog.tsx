@@ -337,6 +337,9 @@ export function GeofenceManagementDialog({
     ));
   };
 
+  // Settings and alerts follow the type: a restricted area is about preventing entry, not speed or stay time.
+  const restricted = zoneCategoryKey(editForm.category) === "restricted";
+
   const handleSaveZone = async () => {
     if (!canManageGeofences)
       return;
@@ -394,13 +397,14 @@ export function GeofenceManagementDialog({
             ],
           ],
       radiusMeters: editForm.geofence_type === "CIRCLE" ? editForm.radius_meters : 0,
-      entryAlertsEnabled: editForm.alert_on_entry,
-      exitAlertsEnabled: editForm.alert_on_exit,
-      dwellAlertsEnabled: editForm.alert_on_dwell,
-      dwellMinutes: editForm.alert_on_dwell ? editForm.dwell_threshold_minutes : 0,
+      // A restricted area is about entry only, as in the reference.
+      entryAlertsEnabled: restricted || editForm.alert_on_entry,
+      exitAlertsEnabled: !restricted && editForm.alert_on_exit,
+      dwellAlertsEnabled: !restricted && editForm.alert_on_dwell,
+      dwellMinutes: !restricted && editForm.alert_on_dwell ? editForm.dwell_threshold_minutes : 0,
       speedLimit: {
-        enabled: editForm.speed_limit_kmh !== null,
-        limitKph: editForm.speed_limit_kmh ?? 0,
+        enabled: !restricted && editForm.speed_limit_kmh !== null,
+        limitKph: restricted ? 0 : editForm.speed_limit_kmh ?? 0,
       },
       schedule: {
         enabled: editForm.schedule_enabled,
@@ -717,6 +721,11 @@ export function GeofenceManagementDialog({
                                 updateEditForm({
                                   category: value,
                                   color: zoneTypeColors[zoneCategoryKey(value)],
+                                  ...(value === "restricted"
+                                    ? {
+                                        alert_on_entry: true, alert_on_exit: false, alert_on_dwell: false, speed_limit_kmh: null,
+                                      }
+                                    : {}),
                                 });
                               }}
                             >
@@ -735,6 +744,11 @@ export function GeofenceManagementDialog({
                                     {label}
                                   </SelectItem>
                                 ))}
+                                {!(editForm.category in zoneTypeLabels) && (
+                                  <SelectItem value={editForm.category}>
+                                    {`${zoneTypeLabels[zoneCategoryKey(editForm.category)]} (saved as ${editForm.category})`}
+                                  </SelectItem>
+                                )}
                               </SelectContent>
                             </Select>
                           </div>
@@ -918,111 +932,118 @@ export function GeofenceManagementDialog({
                               <div className="flex items-center gap-2">
                                 <LogIn className="h-4 w-4 text-success" />
                                 <div>
-                                  <Label className="text-sm">Entry Alert</Label>
+                                  <Label className="text-sm">{restricted ? "Restricted Area Entry Alert" : "Entry Alert"}</Label>
                                   <p className="text-xs text-muted-foreground">
-                                    Trigger when vehicle enters zone
+                                    {restricted ? "An assigned vehicle entering this area is recorded as a violation and you are alerted. Always on for restricted areas." : "Trigger when vehicle enters zone"}
                                   </p>
                                 </div>
                               </div>
                               <Switch
-                                checked={editForm.alert_on_entry}
+                                checked={restricted || editForm.alert_on_entry}
+                                disabled={restricted}
                                 onCheckedChange={checked => updateEditForm({ alert_on_entry: checked })}
                               />
                             </div>
 
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-2">
-                                <LogOut className="h-4 w-4 text-destructive" />
-                                <div>
-                                  <Label className="text-sm">Exit Alert</Label>
-                                  <p className="text-xs text-muted-foreground">
-                                    Trigger when vehicle exits zone
-                                  </p>
+                            {!restricted && (
+                              <>
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center gap-2">
+                                    <LogOut className="h-4 w-4 text-destructive" />
+                                    <div>
+                                      <Label className="text-sm">Exit Alert</Label>
+                                      <p className="text-xs text-muted-foreground">
+                                        Trigger when vehicle exits zone
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <Switch
+                                    checked={editForm.alert_on_exit}
+                                    onCheckedChange={checked => updateEditForm({ alert_on_exit: checked })}
+                                  />
                                 </div>
-                              </div>
-                              <Switch
-                                checked={editForm.alert_on_exit}
-                                onCheckedChange={checked => updateEditForm({ alert_on_exit: checked })}
-                              />
-                            </div>
 
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-2">
-                                <Clock className="h-4 w-4 text-warning" />
-                                <div>
-                                  <Label className="text-sm">Dwell Time Alert</Label>
-                                  <p className="text-xs text-muted-foreground">
-                                    Trigger after vehicle stays too long
-                                  </p>
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center gap-2">
+                                    <Clock className="h-4 w-4 text-warning" />
+                                    <div>
+                                      <Label className="text-sm">Dwell Time Alert</Label>
+                                      <p className="text-xs text-muted-foreground">
+                                        Trigger after vehicle stays too long
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <Switch
+                                    checked={editForm.alert_on_dwell}
+                                    onCheckedChange={checked => updateEditForm({ alert_on_dwell: checked })}
+                                  />
                                 </div>
-                              </div>
-                              <Switch
-                                checked={editForm.alert_on_dwell}
-                                onCheckedChange={checked => updateEditForm({ alert_on_dwell: checked })}
-                              />
-                            </div>
 
-                            {editForm.alert_on_dwell && (
-                              <div className="pl-6 space-y-2">
-                                <Label>
-                                  Dwell Time Threshold:
-                                  {editForm.dwell_threshold_minutes}
-                                  {" "}
-                                  minutes
-                                </Label>
-                                <Slider
-                                  value={[editForm.dwell_threshold_minutes]}
-                                  onValueChange={([value]) => updateEditForm({ dwell_threshold_minutes: value })}
-                                  min={5}
-                                  max={120}
-                                  step={5}
-                                />
-                              </div>
+                                {editForm.alert_on_dwell && (
+                                  <div className="pl-6 space-y-2">
+                                    <Label>
+                                      Dwell Time Threshold:
+                                      {editForm.dwell_threshold_minutes}
+                                      {" "}
+                                      minutes
+                                    </Label>
+                                    <Slider
+                                      value={[editForm.dwell_threshold_minutes]}
+                                      onValueChange={([value]) => updateEditForm({ dwell_threshold_minutes: value })}
+                                      min={5}
+                                      max={120}
+                                      step={5}
+                                    />
+                                  </div>
+                                )}
+                              </>
                             )}
                           </CardContent>
                         </Card>
 
-                        <Card>
-                          <CardHeader className="p-4 pb-2">
-                            <CardTitle className="text-sm flex items-center gap-2">
-                              <Zap className="h-4 w-4" />
-                              Speed Limit
-                            </CardTitle>
-                          </CardHeader>
-                          <CardContent className="p-4 pt-2 space-y-4">
-                            <div className="flex items-center justify-between">
-                              <div>
-                                <Label className="text-sm">Enable Speed Limit</Label>
-                                <p className="text-xs text-muted-foreground">
-                                  Alert when vehicle exceeds speed
-                                </p>
-                              </div>
-                              <Switch
-                                checked={editForm.speed_limit_kmh !== null}
-                                onCheckedChange={checked =>
-                                  updateEditForm({ speed_limit_kmh: checked ? 60 : null })}
-                              />
-                            </div>
-
-                            {editForm.speed_limit_kmh !== null && (
-                              <div className="space-y-2">
-                                <Label>
-                                  Speed Limit:
-                                  {editForm.speed_limit_kmh}
-                                  {" "}
-                                  km/h
-                                </Label>
-                                <Slider
-                                  value={[editForm.speed_limit_kmh]}
-                                  onValueChange={([value]) => updateEditForm({ speed_limit_kmh: value })}
-                                  min={10}
-                                  max={120}
-                                  step={5}
+                        {!restricted && (
+                          <Card>
+                            <CardHeader className="p-4 pb-2">
+                              <CardTitle className="text-sm flex items-center gap-2">
+                                <Zap className="h-4 w-4" />
+                                Speed Limit
+                              </CardTitle>
+                            </CardHeader>
+                            <CardContent className="p-4 pt-2 space-y-4">
+                              <div className="flex items-center justify-between">
+                                <div>
+                                  <Label className="text-sm">Enable Speed Limit</Label>
+                                  <p className="text-xs text-muted-foreground">
+                                    Alert when vehicle exceeds speed
+                                  </p>
+                                </div>
+                                <Switch
+                                  checked={editForm.speed_limit_kmh !== null}
+                                  onCheckedChange={checked =>
+                                    updateEditForm({ speed_limit_kmh: checked ? 60 : null })}
                                 />
                               </div>
-                            )}
-                          </CardContent>
-                        </Card>
+
+                              {editForm.speed_limit_kmh !== null && (
+                                <div className="space-y-2">
+                                  <Label>
+                                    Speed Limit:
+                                    {editForm.speed_limit_kmh}
+                                    {" "}
+                                    km/h
+                                  </Label>
+                                  <Slider
+                                    value={[editForm.speed_limit_kmh]}
+                                    onValueChange={([value]) => updateEditForm({ speed_limit_kmh: value })}
+                                    min={10}
+                                    max={120}
+                                    step={5}
+                                  />
+                                </div>
+                              )}
+                            </CardContent>
+                          </Card>
+                        )}
                       </TabsContent>
 
                       <TabsContent
@@ -1246,10 +1267,10 @@ export function GeofenceManagementDialog({
                             <span className="text-muted-foreground">Alerts</span>
                             <span>
                               {[
-                                editForm.alert_on_entry && "Entry",
-                                editForm.alert_on_exit && "Exit",
-                                editForm.alert_on_dwell && `Dwell over ${editForm.dwell_threshold_minutes} min`,
-                                editForm.speed_limit_kmh != null && `Speed over ${editForm.speed_limit_kmh} km/h`,
+                                (restricted || editForm.alert_on_entry) && (restricted ? "Entry (violation)" : "Entry"),
+                                !restricted && editForm.alert_on_exit && "Exit",
+                                !restricted && editForm.alert_on_dwell && `Dwell over ${editForm.dwell_threshold_minutes} min`,
+                                !restricted && editForm.speed_limit_kmh != null && `Speed over ${editForm.speed_limit_kmh} km/h`,
                               ].filter(Boolean).join(", ") || "None"}
                             </span>
                             <span className="text-muted-foreground">Schedule</span>

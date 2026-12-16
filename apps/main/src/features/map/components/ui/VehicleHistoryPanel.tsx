@@ -2,11 +2,13 @@ import type {
   FleetAlert, TrackingAlert,
 } from "@truckmoov/api/fleet";
 import type { VehicleTrace } from "@truckmoov/api/tracking";
-import { useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData, useQuery,
+} from "@tanstack/react-query";
 import { getAlertsQueryOptions } from "@truckmoov/api/fleet";
 import { getVehicleTraceQueryOptions } from "@truckmoov/api/tracking";
 import {
-  formatDateTime, formatTime,
+  formatDateTime, formatDayMonthTime, formatTime,
 } from "@truckmoov/app-core/utils/time-utils";
 import {
   AlertTriangle, ArrowLeft, Clock, Flag, Gauge, Loader2, MapPin, ParkingCircle, Route, Timer,
@@ -27,7 +29,10 @@ export type TraceEvent = {
 };
 
 export type TraceOverlay = {
-  trace: VehicleTrace; events: TraceEvent[];
+  /** Vehicle and range; the map frames the path again only when it changes. */
+  key: string;
+  trace: VehicleTrace;
+  events: TraceEvent[];
 };
 
 type RangeKey = "today" | "yesterday" | "week" | "custom";
@@ -51,8 +56,8 @@ const RANGES: {
 
 const MAX_RANGE_DAYS = 31;
 
-function startOfDay(offsetDays = 0) {
-  const d = new Date();
+function startOfDay(offsetDays = 0, from = new Date()) {
+  const d = new Date(from);
   d.setHours(
     0,
     0,
@@ -71,33 +76,44 @@ function toLocalInput(d: Date) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** Minute-rounded so the query key doesn't change on every render. */
+/** `now` is when the range was picked, so the query key holds still until the user picks again. */
 function rangeFor(key: RangeKey, custom: {
   from: string; to: string;
-}) {
-  const now = new Date();
-  now.setSeconds(
-    0,
-    0,
-  );
+}, now: Date) {
   if (key === "today") {
     return {
-      from: startOfDay(), to: now,
+      from: startOfDay(
+        0,
+        now,
+      ), to: now,
     };
   }
   if (key === "yesterday") {
     return {
-      from: startOfDay(-1), to: startOfDay(),
+      from: startOfDay(
+        -1,
+        now,
+      ), to: startOfDay(
+        0,
+        now,
+      ),
     };
   }
   if (key === "week") {
     return {
-      from: startOfDay(-6), to: now,
+      from: startOfDay(
+        -6,
+        now,
+      ), to: now,
     };
   }
   return {
     from: new Date(custom.from), to: new Date(custom.to),
   };
+}
+
+function stopTime(iso: string, sameDay: boolean) {
+  return sameDay ? formatTime(iso) : formatDayMonthTime(iso);
 }
 
 type Props = {
@@ -122,9 +138,18 @@ export function VehicleHistoryPanel({
   ] = useState(() => ({
     from: toLocalInput(startOfDay(-1)), to: toLocalInput(new Date()),
   }));
+  const [
+    pickedAt,
+    setPickedAt,
+  ] = useState(() => new Date());
+  const pickRange = (key: RangeKey) => {
+    setRangeKey(key);
+    setPickedAt(new Date());
+  };
   const range = rangeFor(
     rangeKey,
     custom,
+    pickedAt,
   );
   const fromIso = Number.isNaN(range.from.getTime()) ? "" : range.from.toISOString();
   const toIso = Number.isNaN(range.to.getTime()) ? "" : range.to.toISOString();
@@ -141,16 +166,18 @@ export function VehicleHistoryPanel({
       vehicleId, from: fromIso, to: toIso,
     }),
     enabled: !rangeError,
-    staleTime: rangeKey === "today" || rangeKey === "week" ? 60_000 : Infinity,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
   });
   const alertsQuery = useQuery({
     ...getAlertsQueryOptions({
       params: {
-        vehicleId, limit: 200,
+        vehicleId, from: fromIso, to: toIso, limit: 200,
       },
     }),
     enabled: !rangeError,
-    staleTime: 60_000,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
   });
 
   const trace = traceQuery.data;
@@ -188,7 +215,7 @@ export function VehicleHistoryPanel({
   useEffect(
     () => {
       onTrace(trace && !rangeError ? {
-        trace, events,
+        key: `${trace.vehicle_id}|${trace.from}|${trace.to}`, trace, events,
       } : null);
     },
     [
@@ -204,6 +231,8 @@ export function VehicleHistoryPanel({
   );
 
   const summary = trace?.summary;
+  // A range inside one calendar day lists stop times alone; a longer one dates them.
+  const sameDay = !rangeError && range.from.toDateString() === new Date(range.to.getTime() - 1).toDateString();
   const stats: {
     icon: typeof Route; label: string; value: string;
   }[] = summary
@@ -255,7 +284,7 @@ export function VehicleHistoryPanel({
             size="sm"
             variant={rangeKey === r.key ? "default" : "outline"}
             className="h-7 px-1 text-[11px]"
-            onClick={() => setRangeKey(r.key)}
+            onClick={() => pickRange(r.key)}
           >
             {r.label}
           </Button>
@@ -347,11 +376,11 @@ export function VehicleHistoryPanel({
                   <div className="space-y-1 text-[11px] text-muted-foreground">
                     <p className="flex items-center gap-1.5">
                       <Flag className="h-3 w-3 text-success" />
-                      {`First fix ${formatDateTime(summary.first_fix_at)}`}
+                      {`First GPS position ${formatDateTime(summary.first_fix_at)}`}
                     </p>
                     <p className="flex items-center gap-1.5">
                       <MapPin className="h-3 w-3 text-destructive" />
-                      {`Last fix ${formatDateTime(summary.last_fix_at)}`}
+                      {`Last GPS position ${formatDateTime(summary.last_fix_at)}`}
                     </p>
                     {trace.truncated && <p className="text-warning">This period has too many positions to draw at once; the trace stops early. Pick a shorter period.</p>}
                   </div>
@@ -372,7 +401,13 @@ export function VehicleHistoryPanel({
                           <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-warning text-[10px] font-semibold text-warning-foreground">{i + 1}</span>
                           <span className="min-w-0">
                             <span className="block text-xs font-medium">
-                              {`${formatTime(stop.from)} – ${formatTime(stop.to)} · ${formatMinutes(stop.minutes)}`}
+                              {`${stopTime(
+                                stop.from,
+                                sameDay,
+                              )} – ${stopTime(
+                                stop.to,
+                                sameDay,
+                              )} · ${formatMinutes(stop.minutes)}`}
                             </span>
                             <span className="block text-[10px] text-muted-foreground">
                               {stop.engine_on === true ? "Engine running (idling)" : stop.engine_on === false ? "Engine off" : "Engine state not reported"}

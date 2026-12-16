@@ -16,7 +16,7 @@ import {
   zoneCategoryKey, zoneTypeColors, zoneTypeLabels,
 } from "@/features/fleet/utils/geofenceZones";
 import {
-  batteryOf, liveEta, networkOf,
+  liveEta, networkOf, trackerBatteryOf, vehiclePowerOf,
 } from "../../lib/vehicleDetails";
 import "leaflet/dist/leaflet.css";
 
@@ -82,7 +82,8 @@ function healthRows(v: TrackingVehicle, detail?: VehicleDetail) {
     v.status,
     detail,
   );
-  const battery = batteryOf(detail);
+  const battery = trackerBatteryOf(detail);
+  const power = vehiclePowerOf(detail);
   const rows: string[] = [];
   if (network) {
     rows.push(`<div style="color:#94a3b8;">Network</div><div style="font-weight:500;color:${NETWORK_COLOR[network.tone]};">${network.label}${network.percent != null ? ` · ${Math.round(network.percent)}%` : ""}</div>`);
@@ -92,7 +93,10 @@ function healthRows(v: TrackingVehicle, detail?: VehicleDetail) {
       battery.volts != null ? `${battery.volts.toFixed(1)} V` : null,
       battery.percent != null ? `${Math.round(battery.percent)}%` : null,
     ].filter(Boolean).join(" · ");
-    rows.push(`<div style="color:#94a3b8;">Battery</div><div style="font-weight:500;">${esc(parts)}</div>`);
+    rows.push(`<div style="color:#94a3b8;">Tracker battery</div><div style="font-weight:500;">${esc(parts)}</div>`);
+  }
+  if (power != null) {
+    rows.push(`<div style="color:#94a3b8;">Vehicle power</div><div style="font-weight:500;">${power.toFixed(1)} V</div>`);
   }
   return rows.length
     ? `<div style="display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:12px;color:#475569;margin-top:10px;">${rows.join("")}</div>`
@@ -272,6 +276,7 @@ export function LiveTrackingMap({
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const alertLayerRef = useRef<L.LayerGroup | null>(null);
   const traceLayerRef = useRef<L.LayerGroup | null>(null);
+  const fittedTraceRef = useRef<string | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const fittedRef = useRef(false);
   const selectRef = useRef(onVehicleSelect);
@@ -576,8 +581,11 @@ export function LiveTrackingMap({
       if (!map || !layer)
         return;
       layer.clearLayers();
-      if (!trace || trace.trace.path.length === 0)
+      if (!trace || trace.trace.path.length === 0) {
+        if (!trace)
+          fittedTraceRef.current = null;
         return;
+      }
       const line = trace.trace.path.map(p => [
         p.lat,
         p.lng,
@@ -635,7 +643,7 @@ export function LiveTrackingMap({
               String(i + 1),
             ),
           },
-        ).bindPopup(`<div style="padding:4px;font-size:12px;"><strong>Stop ${i + 1}</strong> · ${stop.minutes} min<br/>${esc(new Date(stop.from).toLocaleTimeString())} – ${esc(new Date(stop.to).toLocaleTimeString())}${engine ? `<br/><span style="color:#64748b;">${engine}</span>` : ""}</div>`).addTo(layer);
+        ).bindPopup(`<div style="padding:4px;font-size:12px;"><strong>Stop ${i + 1}</strong> · ${stop.minutes} min<br/>${esc(new Date(stop.from).toLocaleString())} – ${esc(new Date(stop.to).toLocaleString())}${engine ? `<br/><span style="color:#64748b;">${engine}</span>` : ""}</div>`).addTo(layer);
       });
       for (const event of trace.events) {
         L.marker(
@@ -649,6 +657,10 @@ export function LiveTrackingMap({
           },
         ).bindPopup(`<div style="padding:4px;font-size:12px;"><strong>${esc(event.title)}</strong><br/><span style="color:#64748b;">${esc(new Date(event.at).toLocaleString())}</span></div>`).addTo(layer);
       }
+      // Frame the path once per vehicle and range; a refetch or new alert keeps the user's view.
+      if (fittedTraceRef.current === trace.key)
+        return;
+      fittedTraceRef.current = trace.key;
       map.fitBounds(
         L.latLngBounds(line),
         {

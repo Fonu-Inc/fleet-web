@@ -83,7 +83,7 @@ export function DashboardLayout() {
       >
         <div className="contents print:hidden">
           <ErrorBoundary>
-            <DashboardHeader title={entry && !entry.manualTitle ? resolveLabel(
+            <DashboardHeader title={entry && (!entry.manualTitle || (role != null && entry.titleForRoles?.includes(role))) ? resolveLabel(
               entry,
               role,
             ) : ""}

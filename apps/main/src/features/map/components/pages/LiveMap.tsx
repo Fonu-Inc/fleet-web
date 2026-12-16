@@ -19,7 +19,7 @@ import {
 } from "@tanstack/react-query";
 import {
   FLEET_QUERY_KEY,
-  getDevicesQueryOptions,
+  getAllDevicesQueryOptions,
   useFleetGroups,
   useGeofences,
   useShareVehicleLocation,
@@ -41,7 +41,7 @@ import {
 import {
   AlertTriangle, BatteryMedium, ChevronDown, Clock, Cpu, Crosshair, Eye, Fuel, Gauge, History, Key, LayoutGrid,
   Loader2, Map as MapIcon, MapPin, Maximize2, Minimize2, Minus, Navigation,
-  Package, Plus, Route, Satellite, Search, Settings, Shield, Signal, Truck, Wifi, WifiOff, X,
+  Package, Plus, Route, Satellite, Search, Settings, Shield, Signal, Truck, Wifi, WifiOff, X, Zap,
 } from "lucide-react";
 import {
   useEffect, useMemo, useRef, useState,
@@ -78,7 +78,7 @@ import {
   alertFromFrame, alertHeadline, alertPosition, alertTime, ZONE_ALERT_TYPES,
 } from "../../lib/alertText";
 import {
-  batteryOf, compass, formatMinutes, lagosToday, liveEta, networkOf, zonesAt,
+  compass, formatMinutes, liveEta, networkOf, trackerBatteryOf, vehiclePowerOf, viewerTimeZone, viewerToday, zonesAt,
 } from "../../lib/vehicleDetails";
 
 type PanelKey = "settings" | "vehicles" | "alerts" | null;
@@ -453,29 +453,32 @@ export default function LiveMap() {
     () => (vehicleIdKey ? vehicleIdKey.split(",") : []),
     [vehicleIdKey],
   );
+  const realtime = useRealtimeStatus();
+  // Position frames refresh tracker state while the socket is up; without it, poll.
+  const statePoll = realtime.state === "connected" ? false : STATE_REFRESH_MS;
+  const timeZone = viewerTimeZone();
   const stateQuery = useQuery({
     ...getVehicleStateQueryOptions(vehicleIds),
     staleTime: STATE_REFRESH_MS,
+    refetchInterval: statePoll,
   });
   const dailyQuery = useQuery({
     ...getDailyDrivingQueryOptions(
       vehicleIds,
       1,
+      timeZone,
     ),
     staleTime: STATE_REFRESH_MS,
+    refetchInterval: statePoll,
   });
   const devicesQuery = useQuery({
-    ...getDevicesQueryOptions({
-      params: {
-        assigned: true, limit: 100,
-      },
-    }),
+    ...getAllDevicesQueryOptions({ assigned: true }),
     enabled: vehicleIds.length > 0,
     staleTime: 5 * 60_000,
   });
   const details = useMemo(
     () => {
-      const today = lagosToday();
+      const today = viewerToday();
       const states = new Map((stateQuery.data?.items ?? []).map(s => [
         s.vehicle_id,
         s,
@@ -484,7 +487,7 @@ export default function LiveMap() {
         d.vehicle_id,
         d,
       ]));
-      const devices = new Map((devicesQuery.data?.data ?? []).filter(d => d.vehicleId).map(d => [
+      const devices = new Map((devicesQuery.data ?? []).filter(d => d.vehicleId).map(d => [
         d.vehicleId!,
         d,
       ]));
@@ -528,7 +531,6 @@ export default function LiveMap() {
     sharingId,
     setSharingId,
   ] = useState<string | null>(null);
-  const realtime = useRealtimeStatus();
 
   // After a dropped connection, frames missed in the gap are gone — repaint from REST once.
   const wasDisconnectedRef = useRef(false);
@@ -549,7 +551,7 @@ export default function LiveMap() {
     ],
   );
 
-  // ─── Socket → cache. REST painted once; these move it. Nothing polls. ─────────
+  // ─── Socket → cache. REST painted once; these move it. Only tracker state polls, and only while the socket is down. ─────────
   const patchSnapshot = (fn: (s: NonNullable<typeof snapshot>) => NonNullable<typeof snapshot>) =>
     queryClient.setQueryData<TrackingSnapshotResponse>(
       FLEET_QUERY_KEY.trackingLive,
@@ -612,6 +614,7 @@ export default function LiveMap() {
           queryKey: TRACKING_QUERY_KEY.dailyDriving(
             vehicleIds,
             1,
+            timeZone,
           ),
         });
       }
@@ -893,7 +896,7 @@ export default function LiveMap() {
   const LiveIcon = liveBadge.icon;
 
   const mapSurface = (
-    <div className={isFullscreen ? "absolute inset-0 isolate z-40 bg-background" : "absolute inset-0 isolate"}>
+    <div className={isFullscreen ? "fixed inset-0 isolate z-40 bg-background" : "absolute inset-0 isolate"}>
       {liveQuery.isError
         ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
@@ -1146,7 +1149,8 @@ export default function LiveMap() {
                       vehicle.status,
                       detail,
                     );
-                    const battery = batteryOf(detail);
+                    const battery = trackerBatteryOf(detail);
+                    const power = vehiclePowerOf(detail);
                     const eta = liveEta(vehicle);
                     const heading = compass(vehicle.position?.heading);
                     const fuel = vehicle.fuelLevelPercent ?? vehicle.fuelLevel ?? state?.fuel_level;
@@ -1161,7 +1165,7 @@ export default function LiveMap() {
                       });
                       facts.push({
                         icon: Clock,
-                        label: "Last fix",
+                        label: "Last GPS position",
                         value: formatDateTime(vehicle.position.fixedAt),
                       });
                     }
@@ -1174,12 +1178,37 @@ export default function LiveMap() {
                       });
                       if (state.engine_on != null) {
                         facts.push({
-                          icon: Key, label: "Ignition", value: state.engine_on ? "On" : "Off",
+                          icon: Key,
+                          label: "Ignition",
+                          value: `${state.engine_on ? "On" : "Off"}${state.engine_on_at ? ` · as of ${formatRelative(state.engine_on_at)}` : ""}`,
+                        });
+                      }
+                      if (battery) {
+                        facts.push({
+                          icon: BatteryMedium,
+                          label: "Tracker battery",
+                          value: [
+                            battery.percent != null ? `${Math.round(battery.percent)}%` : null,
+                            battery.volts != null ? `${battery.volts.toFixed(2)} V` : null,
+                          ].filter(Boolean).join(" · "),
+                        });
+                      }
+                      if (power != null) {
+                        facts.push({
+                          icon: Zap, label: "Vehicle power", value: `${power.toFixed(1)} V`,
                         });
                       }
                       if (state.odometer_km != null) {
                         facts.push({
                           icon: Gauge, label: "Odometer", value: `${Math.round(state.odometer_km).toLocaleString()} km`,
+                        });
+                      }
+                      if (state.distance_tracked_km != null) {
+                        facts.push({
+                          icon: Gauge, label: "Distance tracked", value: `${state.distance_tracked_km.toLocaleString(
+                            undefined,
+                            { maximumFractionDigits: 1 },
+                          )} km since install`,
                         });
                       }
                       if (state.alarm) {
@@ -1250,7 +1279,7 @@ export default function LiveMap() {
                           <span className="flex items-center gap-1">
                             <Navigation
                               className="h-3 w-3"
-                              style={vehicle.position?.heading != null ? { transform: `rotate(${vehicle.position.heading}deg)` } : undefined}
+                              style={vehicle.position?.heading != null ? { transform: `rotate(${vehicle.position.heading - 45}deg)` } : undefined}
                             />
                             {vehicle.position?.speedKph != null ? `${Math.round(vehicle.position.speedKph)} km/h${heading ? ` ${heading}` : ""}` : "-"}
                           </span>
@@ -1261,13 +1290,19 @@ export default function LiveMap() {
                             </span>
                           )}
                           {network && (
-                            <span className={`flex items-center gap-1 ${network.tone === "degraded" ? "text-warning" : ""}`}>
+                            <span
+                              title="GSM signal"
+                              className={`flex items-center gap-1 ${network.tone === "degraded" ? "text-warning" : ""}`}
+                            >
                               <Signal className="h-3 w-3" />
                               {network.percent != null ? `${Math.round(network.percent)}%` : network.label}
                             </span>
                           )}
                           {battery?.percent != null && (
-                            <span className="flex items-center gap-1">
+                            <span
+                              title="Tracker battery"
+                              className="flex items-center gap-1"
+                            >
                               <BatteryMedium className="h-3 w-3" />
                               {`${Math.round(battery.percent)}%`}
                             </span>

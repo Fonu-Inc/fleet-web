@@ -69,18 +69,35 @@ export async function getVehicleTrails({ vehicleIds, since }: VehicleTrailsQuery
   return data.data
 }
 
-export async function getVehicleState({ vehicleIds }: { vehicleIds: string[] }) {
-  const { data } = await axiosInstance.get<ServerResponse<VehicleStateResponse>>('/tracking/vehicles/state', {
-    params: { vehicle_ids: vehicleIds.join(',') },
-  })
-  return data.data
+/** Ids travel in the query string; 100 UUIDs keep it well under proxy URL limits. */
+const IDS_PER_REQUEST = 100
+
+function chunks<T>(items: T[], size: number): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < items.length; i += size)
+    out.push(items.slice(i, i + size))
+  return out
 }
 
-export async function getDailyDriving({ vehicleIds, days }: { vehicleIds: string[], days: number }) {
-  const { data } = await axiosInstance.get<ServerResponse<DailyDriving[]>>('/tracking/insights/daily', {
-    params: { vehicle_ids: vehicleIds.join(','), days },
-  })
-  return data.data
+export async function getVehicleState({ vehicleIds }: { vehicleIds: string[] }): Promise<VehicleStateResponse> {
+  const parts = await Promise.all(chunks(vehicleIds, IDS_PER_REQUEST).map(async (ids) => {
+    const { data } = await axiosInstance.get<ServerResponse<VehicleStateResponse>>('/tracking/vehicles/state', {
+      params: { vehicle_ids: ids.join(',') },
+    })
+    return data.data.items
+  }))
+  return { items: parts.flat() }
+}
+
+/** `timeZone` is the IANA name the days are cut in. */
+export async function getDailyDriving({ vehicleIds, days, timeZone }: { vehicleIds: string[], days: number, timeZone: string }) {
+  const parts = await Promise.all(chunks(vehicleIds, IDS_PER_REQUEST).map(async (ids) => {
+    const { data } = await axiosInstance.get<ServerResponse<DailyDriving[]>>('/tracking/insights/daily', {
+      params: { vehicle_ids: ids.join(','), days, tz: timeZone },
+    })
+    return data.data
+  }))
+  return parts.flat()
 }
 
 export async function getVehicleTrace({ vehicleId, from, to }: VehicleTraceQuery) {

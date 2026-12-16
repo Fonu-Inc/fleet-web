@@ -37,6 +37,8 @@ export type SidebarNavItem = {
    * description), so the top bar shows no title. `label` stays the nav text.
    */
   manualTitle?: boolean;
+  /** Roles whose top bar still shows the title on a `manualTitle` page, as the reference's does for them. */
+  titleForRoles?: UserRole[];
   /** Roles allowed to see this entry. On a group child, omit to inherit the group's roles. */
   hasPermission?: UserRole[];
 };
@@ -161,7 +163,8 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
 
   // ─── Map ───────────────────────────────────────────────────────
   {
-    label: "Live Tracking", href: "/map", icon: MapPin, fullWidth: true, manualTitle: true,
+    // The reference's dispatcher map sits outside its shared-header portals, so its top bar keeps the title.
+    label: "Live Tracking", href: "/map", icon: MapPin, fullWidth: true, manualTitle: true, titleForRoles: ["DISPATCHER"],
     labelByRole: {
       DISPATCHER: "Live Map & Zones",
       OPERATIONS_MANAGER: "Live Map & Zones",
