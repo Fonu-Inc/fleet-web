@@ -4284,8 +4284,15 @@ export type SystemAdminInviteCancelResponse = ServerResponse<Record<string, unkn
 
 export type ResendVerificationPayload = { data: { email: string, portal: AccountPortal } }
 // ponytail: spec ships no response schema, tighten when @ApiResponse lands
-export type TenantStatusResponse = ServerResponse<unknown>
-// ponytail: spec ships no response schema
+export type TenantStatus = {
+  tenantId: string
+  active: boolean
+  /** Suspended for non-payment: users still sign in, but only to pay. */
+  paused: boolean
+  pausedSince: string | null
+  unpaidSince: string | null
+}
+export type TenantStatusResponse = ServerResponse<TenantStatus>
 export type ActivityLogVerifyResponse = ServerResponse<unknown>
 
 // ─── Mailbox ──────────────────────────────────────────────────────────────────

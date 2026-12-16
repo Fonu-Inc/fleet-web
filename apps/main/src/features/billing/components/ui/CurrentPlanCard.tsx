@@ -133,6 +133,7 @@ function PlanBody({ plan }: { plan: TenantLicence }) {
             icon={CalendarCheck}
             label="Started on"
             value={formatLongDate(plan.periodStart)}
+            hint={plan.paidAt ? `Paid on ${formatLongDate(plan.paidAt)}` : undefined}
           />
           <Fact
             icon={CalendarClock}

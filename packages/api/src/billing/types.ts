@@ -489,6 +489,8 @@ export type TenantLicence = {
   deviceCount: number
   periodStart: string
   periodEnd: string
+  /** When the payment behind this period was received; null when unknown. */
+  paidAt: string | null
   daysLeft: number
   status: 'active' | 'renewed' | 'ended'
   renewalInvoiceId: string | null
