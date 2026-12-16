@@ -76,10 +76,15 @@ function PlanBody({ plan }: { plan: TenantLicence }) {
                 <Package className="h-5 w-5" />
               </span>
               <h3 className="text-2xl font-semibold leading-tight">{FLEET_SUBSCRIPTION.name}</h3>
-              {period && (
+              {period && plan.paidAt && (
                 <div className="inline-flex items-center rounded-full border border-transparent bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground shadow-sm transition-colors">
                   <BadgeCheck className="mr-1 h-3.5 w-3.5" />
                   {STATUS_LABEL[period.status]}
+                </div>
+              )}
+              {!plan.paidAt && (
+                <div className="inline-flex items-center rounded-full border border-warning/40 bg-warning/10 px-2.5 py-0.5 text-xs font-semibold text-warning">
+                  No payment recorded
                 </div>
               )}
             </div>
