@@ -4,6 +4,7 @@ import {
   useLocation, useNavigate,
 } from "react-router";
 import { Button } from "@/components/shadcn/button";
+import { PayLicenceButton } from "@/features/billing/components/ui/PayLicenceDialog";
 import { usePausedAccount } from "@/features/billing/hooks/usePausedAccount";
 import { formatLongDate } from "@/features/billing/utils/billingHelpers";
 
@@ -14,7 +15,7 @@ const OPEN_WHILE_PAUSED = [
   "/auth",
 ];
 
-// A never-paid account buys its licence with its first device request.
+// A never-paid account pays its licence on its own, or with its first device request.
 const OPEN_BEFORE_FIRST_PAYMENT = [
   ...OPEN_WHILE_PAUSED,
   "/devices/requests",
@@ -35,11 +36,17 @@ export function PausedGate({ children }: { children: ReactNode }) {
         code="402"
         eyebrow="Subscription · Payment due"
         title="Activate your account with your first payment"
-        description="Your account has no paid subscription yet. Request your devices, and once the offer is ready, pay it: the payment covers your subscription and installation and switches everything on."
+        description="Your account has no paid subscription yet. Pay your licence to switch everything on, or request your devices and pay the offer, which covers your licence and installation."
         tone="primary"
       >
         <div className="flex flex-wrap gap-3">
-          <Button onClick={() => navigate("/devices/requests")}>Request devices</Button>
+          <PayLicenceButton />
+          <Button
+            variant="outline"
+            onClick={() => navigate("/devices/requests")}
+          >
+            Request devices
+          </Button>
         </div>
       </StatusScreen>
     );

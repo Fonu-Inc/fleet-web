@@ -3308,6 +3308,16 @@ export async function setTenantAutoRenew(body: import('./types').TenantAutoRenew
   return data
 }
 
+export async function getLicencePurchase() {
+  const { data } = await axiosInstance.get<import('./types').LicencePurchaseQuoteResponse>('/auth/billing/licence-purchase')
+  return data
+}
+
+export async function payLicencePurchase(body: { amountKobo: number }) {
+  const { data } = await axiosInstance.post<import('./types').LicencePurchaseResultResponse>('/auth/billing/licence-purchase', body)
+  return data
+}
+
 export async function getTenantPriceChanges() {
   const { data } = await axiosInstance.get<import('./types').TenantPriceChangesResponse>('/auth/billing/price-changes')
   return data

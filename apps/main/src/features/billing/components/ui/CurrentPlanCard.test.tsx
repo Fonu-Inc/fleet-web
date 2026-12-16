@@ -7,13 +7,27 @@ import {
 } from "vitest";
 import { CurrentPlanCard } from "./CurrentPlanCard";
 
-const { licence } = vi.hoisted(() => ({ licence: { current: null as TenantLicence | null } }));
+const {
+  licence, quote,
+} = vi.hoisted(() => ({
+  licence: { current: null as TenantLicence | null },
+  quote: { current: null as Record<string, unknown> | null },
+}));
 
 vi.mock(
   "@truckmoov/api/billing",
   () => ({
     useTenantLicence: () => ({
       isLoading: false, isError: false, data: { data: licence.current },
+    }),
+  }),
+);
+vi.mock(
+  "@/features/billing/hooks/useLicencePurchase",
+  () => ({
+    useLicencePurchase: () => ({ data: { data: quote.current } }),
+    usePayLicence: () => ({
+      mutate: vi.fn(), isPending: false,
     }),
   }),
 );
@@ -52,10 +66,15 @@ it(
   "shows Active for a paid period",
   () => {
     licence.current = plan("2026-12-15T10:00:00.000Z");
+    quote.current = null;
     render(<CurrentPlanCard />);
 
     expect(screen.getByText("Active")).toBeTruthy();
     expect(screen.queryByText("No payment recorded")).toBeNull();
+    expect(screen.queryByRole(
+      "button",
+      { name: "Pay licence" },
+    )).toBeNull();
   },
 );
 
@@ -63,9 +82,16 @@ it(
   "never shows Active without a paid date",
   () => {
     licence.current = plan(null);
+    quote.current = {
+      planCode: "m2m_standard", planName: "M2M Standard", amountKobo: 14000000, amountNgn: 140000, deviceCount: 1, validityDays: 365, payable: true,
+    };
     render(<CurrentPlanCard />);
 
     expect(screen.queryByText("Active")).toBeNull();
     expect(screen.getByText("No payment recorded")).toBeTruthy();
+    expect(screen.getByRole(
+      "button",
+      { name: "Pay licence" },
+    )).toBeTruthy();
   },
 );

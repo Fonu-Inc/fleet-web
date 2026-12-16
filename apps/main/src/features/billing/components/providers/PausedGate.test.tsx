@@ -2,7 +2,7 @@ import {
   QueryClient, QueryClientProvider,
 } from "@tanstack/react-query";
 import {
-  render, screen,
+  fireEvent, render, screen, waitFor,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import {
@@ -11,7 +11,13 @@ import {
 import { useAuthStore } from "@/features/auth/stores/authStore";
 import { PausedGate } from "./PausedGate";
 
-const { getStatus } = vi.hoisted(() => ({ getStatus: vi.fn() }));
+const {
+  getStatus, getLicence, payLicence,
+} = vi.hoisted(() => ({
+  getStatus: vi.fn(),
+  getLicence: vi.fn(),
+  payLicence: vi.fn(),
+}));
 
 vi.mock(
   "@truckmoov/api/auth",
@@ -20,6 +26,8 @@ vi.mock(
       queryKey: ["tenantStatus"],
       queryFn: getStatus,
     }),
+    getLicencePurchase: getLicence,
+    payLicencePurchase: payLicence,
   }),
 );
 
@@ -38,6 +46,8 @@ function renderAt(path: string) {
 
 beforeEach(() => {
   getStatus.mockReset();
+  getLicence.mockReset();
+  getLicence.mockResolvedValue({ data: null });
   useAuthStore.setState({
     user: {
       id: "u1", email: "ada@x.test", role: "OWNER_OPERATOR" as never, tenantId: "t1",
@@ -122,5 +132,36 @@ it(
     renderAt("/devices/requests");
 
     expect(await screen.findByText("page content")).toBeTruthy();
+  },
+);
+
+it(
+  "lets a never-paid account pay its licence on its own",
+  async () => {
+    getStatus.mockResolvedValue({
+      data: {
+        tenantId: "t1", active: true, paused: false, pausedSince: null, unpaidSince: null, awaitingFirstPayment: true,
+      },
+    });
+    getLicence.mockResolvedValue({
+      data: {
+        planCode: "m2m_standard", planName: "M2M Standard", amountKobo: 14000000, amountNgn: 140000, deviceCount: 1, validityDays: 365, payable: true,
+      },
+    });
+    payLicence.mockResolvedValue({ data: { paid: true } });
+    renderAt("/fleet");
+
+    fireEvent.click(await screen.findByRole(
+      "button",
+      { name: "Pay licence" },
+    ));
+    fireEvent.click(await screen.findByRole(
+      "button",
+      { name: /^Pay ₦140,000/ },
+    ));
+    await waitFor(() => expect(payLicence).toHaveBeenCalledWith(
+      { amountKobo: 14000000 },
+      expect.anything(),
+    ));
   },
 );

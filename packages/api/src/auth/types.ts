@@ -6092,6 +6092,18 @@ export type SubmitInstallationFeedbackPayload = { rating: number; comment?: stri
 
 export type TenantAutoRenew = { autoRenew: boolean }
 export type TenantAutoRenewResponse = ServerResponse<TenantAutoRenew>
+export type LicencePurchaseQuote = {
+  planCode: string
+  planName: string
+  amountKobo: number
+  amountNgn: number
+  deviceCount: number
+  validityDays: number
+  payable: boolean
+}
+export type LicencePurchaseQuoteResponse = ServerResponse<LicencePurchaseQuote | null>
+export type LicencePurchaseResult = { paid: true; invoiceId: string; periodStart: string; periodEnd: string }
+export type LicencePurchaseResultResponse = ServerResponse<LicencePurchaseResult>
 export type TenantPriceChange = {
   id: string
   planCode: string

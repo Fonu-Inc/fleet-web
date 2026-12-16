@@ -4174,4 +4174,6 @@ export function useSubmitInstallationFeedback() {
 
 export { acceptTenantPriceChange, getTenantAutoRenew, getTenantPriceChanges, setTenantAutoRenew } from './requests'
 export type { TenantAutoRenew, TenantPriceChange } from './types'
+export { getLicencePurchase, payLicencePurchase } from './requests'
+export type { LicencePurchaseQuote, LicencePurchaseResult } from './types'
 export type { OnboardingLivenessLaunch, OnboardingLivenessProvider, OnboardingLivenessSession, OnboardingLivenessStatus } from './types'

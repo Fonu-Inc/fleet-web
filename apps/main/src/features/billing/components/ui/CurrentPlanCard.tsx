@@ -8,6 +8,8 @@ import {
   BadgeCheck, CalendarCheck, CalendarClock, Cpu, Package, RefreshCw, Repeat,
 } from "lucide-react";
 import { Skeleton } from "@/components/shadcn/skeleton";
+import { PayLicenceButton } from "@/features/billing/components/ui/PayLicenceDialog";
+import { useLicencePurchase } from "@/features/billing/hooks/useLicencePurchase";
 import { useAutoRenew } from "@/features/billing/hooks/useSubscriptionLifecycle";
 import { formatLongDate } from "@/features/billing/utils/billingHelpers";
 import { SectionError } from "@/features/billing/utils/billingShared";
@@ -88,6 +90,7 @@ function PlanBody({ plan }: { plan: TenantLicence }) {
                 </div>
               )}
             </div>
+            {!plan.paidAt && <PayLicenceButton />}
           </div>
           {(renewal ?? paid) != null && (
             <div className="text-right shrink-0 space-y-0.5">
@@ -185,6 +188,27 @@ export function CurrentPlanCard() {
     );
   }
   const plan = licence.data?.data;
-  // The design hides the card until there is a subscription.
-  return plan ? <PlanBody plan={plan} /> : null;
+  if (plan)
+    return <PlanBody plan={plan} />;
+  return <NoLicence />;
+}
+
+// The design hides the card until there is a subscription; an account that can buy its first licence still gets the way to pay it.
+function NoLicence() {
+  const quote = useLicencePurchase();
+  if (!quote.data?.data)
+    return null;
+  return (
+    <div
+      className="surface-sleek rounded-2xl border border-warning/40 bg-warning/5 p-6 flex flex-wrap items-center justify-between gap-4"
+      data-testid="no-licence"
+    >
+      <div className="space-y-1">
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">SUBSCRIPTION PLAN</p>
+        <p className="font-medium">No payment recorded</p>
+        <p className="text-sm text-muted-foreground">Pay your licence to activate the account.</p>
+      </div>
+      <PayLicenceButton />
+    </div>
+  );
 }
