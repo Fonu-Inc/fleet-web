@@ -33,6 +33,7 @@ import {
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
 import { Textarea } from "@/components/shadcn/textarea";
 import { usePreferences } from "@/contexts/PreferencesContext";
+import { PlatformValuesSection } from "@/features/devices/components/ui/PlatformValuesSection";
 import { cn } from "@/lib/utils";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
 
@@ -541,6 +542,7 @@ export function DeviceModelApprovalTab() {
             } = splitGuide(model.wiringNotes);
             const others = otherCommands(model);
             const photos = detail.data?.photoUrls ?? [];
+            const platformValues = detail.data?.platformValues ?? open.platformValues ?? [];
             return (
               <>
                 <DialogHeader>
@@ -683,6 +685,17 @@ export function DeviceModelApprovalTab() {
                           </div>
                         )
                       : <p className="text-sm text-muted-foreground">No commands were added.</p>}
+                  </Section>
+                  <Section title="Platform Values">
+                    {platformValues.length
+                      ? (
+                          <PlatformValuesSection
+                            key={JSON.stringify(platformValues)}
+                            modelId={open.id}
+                            values={platformValues}
+                          />
+                        )
+                      : <p className="text-sm text-muted-foreground">{detail.isLoading ? "Loading platform values…" : "No platform values are available for this model yet."}</p>}
                   </Section>
                   <Section title="Setup Sequence">
                     {model.setupSequence.length
