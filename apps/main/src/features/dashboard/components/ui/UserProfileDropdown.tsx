@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { getOrganizationSettingsQueryOptions } from "@truckmoov/api/auth";
+import {
+  getOrganizationSettingsQueryOptions, getProfileQueryOptions,
+} from "@truckmoov/api/auth";
 import { getInitials } from "@truckmoov/app-core/utils/general-utils";
 import {
   Avatar, AvatarFallback, AvatarImage,
@@ -31,8 +33,10 @@ export function UserProfileDropdown() {
     theme, setTheme,
   } = useTheme();
   const { data: orgSettings } = useQuery(getOrganizationSettingsQueryOptions());
+  const { data: profileData } = useQuery(getProfileQueryOptions());
+  const fullName = (profileData?.data?.profile as { fullName?: string } | undefined)?.fullName?.trim();
+  const displayName = fullName || user?.email || "Signed in";
   const branding = orgSettings?.data?.branding;
-  const orgName = branding?.organizationName;
   const logoUrl = branding?.profilePictureUrl;
   const isDark = theme === "dark";
   const toggleTheme = () => setTheme(isDark ? "light" : "dark");
@@ -59,15 +63,18 @@ export function UserProfileDropdown() {
           <Avatar className="h-7 w-7">
             <AvatarImage
               src={logoUrl}
-              alt={orgName}
+              alt={displayName}
             />
             <AvatarFallback className="bg-primary text-primary-foreground font-bold text-xs">
-              {getInitials(orgName)}
+              {getInitials(fullName || user?.email)}
             </AvatarFallback>
           </Avatar>
           <span className="hidden sm:flex flex-col items-start leading-tight">
             <span className="text-xs font-semibold text-foreground truncate max-w-[140px]">
-              {user?.email || "Signed in"}
+              {displayName}
+            </span>
+            <span className="text-[10px] text-muted-foreground">
+              {getRoleLabel(user?.role)}
             </span>
           </span>
         </Button>
@@ -80,8 +87,13 @@ export function UserProfileDropdown() {
         <DropdownMenuLabel className="font-normal">
           <div className="flex flex-col space-y-1">
             <p className="text-sm font-medium leading-none truncate">
-              {user?.email || "Signed in"}
+              {displayName}
             </p>
+            {fullName && user?.email && (
+              <p className="text-xs leading-none text-muted-foreground truncate">
+                {user.email}
+              </p>
+            )}
             <p className="text-xs leading-none text-muted-foreground">
               {getRoleLabel(user?.role)}
             </p>
