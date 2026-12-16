@@ -371,3 +371,22 @@ From `FleetPro_Change_Log_11_Dec_2026.pdf`. Numbers are the change log's entry n
 - [~] 🔌 The server CSV export and server search still include the reporter (and With).
 - [x] #27 Escalation parties read "Device / SIM Connectivity" and "Device Partner / Installer"
   (cards and the escalation dropdown, admin and main). API values are unchanged.
+
+### Installers & KYC
+- [x] #21 View Installer Details (admin `InstallerProfileSheet.tsx` and the Device Partner
+  `InstallerDetailsDialog.tsx`): Personal Information is Device Partner, First / Middle / Last
+  Name, Email Address, Phone Number; Location and Service Areas adds Residential Address;
+  Installer Capabilities is its own section; Working Schedule is gone; "Current Jobs". The admin
+  Reports section only shows when the installer has reports.
+- [x] The Device Partner edit form adds Middle Name (Optional) and drops the working schedule
+  (the stored schedule is sent back unchanged).
+- [~] 🔌 Residential Address shows `-` (no field); admin Middle Name shows `-` (`SystemInstaller`
+  has no middle name).
+- [x] #22 / #23 Installer KYC review: "Your Profile" with Profile Picture, Middle Name and Device
+  Partner; "Service Area"; Installer Capabilities section; no Working Schedule; "Form of
+  Identification".
+- [~] 🔌 Profile Picture reads "Not provided" and Residential Address `-`: installer KYC has
+  neither field.
+- [ ] 🔌 #20 Approve / Reject blocked until every requested model is in stock: not built. The
+  application detail has no per-model stock (`deviceRequests` carries no device model), so the
+  gate would block every approval. Needs per-model requested vs available counts.

@@ -15,12 +15,10 @@ import { Skeleton } from "@/components/shadcn/skeleton";
 import { usePreferences } from "@/contexts/PreferencesContext";
 import {
   capabilityLabel,
-  dayLabel,
   fromApiState,
   installerName,
   ratingLabel,
   REPORT_REASON_LABEL,
-  slotLabel,
 } from "@/features/installers/installerOptions";
 import { InstallerAvatar } from "./InstallerAvatar";
 import {
@@ -70,11 +68,12 @@ function InstallerReports({ installer }: { installer: SystemInstaller }) {
   const items = query.data?.data.items ?? [];
   const total = query.data?.data.total ?? installer.reportCount;
 
+  // The design shows no Reports section for an installer nobody has reported.
+  if (installer.reportCount === 0)
+    return null;
+
   let body: ReactNode;
-  if (installer.reportCount === 0) {
-    body = <p className="text-muted-foreground">No reports.</p>;
-  }
-  else if (query.isLoading) {
+  if (query.isLoading) {
     body = <Skeleton className="h-16 w-full" />;
   }
   else if (query.isError) {
@@ -161,34 +160,35 @@ export function InstallerProfileSheet({
         </DialogHeader>
 
         <Section title="Personal Information">
-          <Field label="Company Name">{installer.partner?.companyName ?? NOT_SENT}</Field>
+          <Field label="Device Partner">{installer.partner?.companyName ?? NOT_SENT}</Field>
           <Field label="First Name">{installer.firstName}</Field>
+          {/* ponytail: SystemInstaller has no middle name. */}
+          <Field label="Middle Name">-</Field>
           <Field label="Last Name">{installer.lastName}</Field>
-          <Field label="Email">{installer.email}</Field>
+          <Field label="Email Address">{installer.email}</Field>
           <Field label="Phone Number">{installer.phoneNumber}</Field>
         </Section>
 
         <Section title="Location and Service Areas">
+          {/* ponytail: SystemInstaller has no residential address. */}
+          <Field label="Residential Address">-</Field>
           <Field label="State">{fromApiState(installer.state)}</Field>
           <Field label="City">{installer.city || NOT_SENT}</Field>
           <Field label="Local Government Area">{installer.lga || NOT_SENT}</Field>
           <Field label="Service Areas">{installer.serviceAreas.map(fromApiState).join(", ") || NOT_SENT}</Field>
+        </Section>
+
+        <Section title="Installer Capabilities">
           <Field
-            label="Capabilities"
+            label="Installer Capabilities"
             wide
           >
             {installer.capabilities.map(capabilityLabel).join(", ") || NOT_SENT}
           </Field>
         </Section>
 
-        <Section title="Working Schedule">
-          <Field label="Working Days">{installer.workingDays.map(dayLabel).join(", ") || NOT_SENT}</Field>
-          <Field label="Available Time Slots">{installer.timeSlots.map(slotLabel).join(", ") || NOT_SENT}</Field>
-          <Field label="Maximum Simultaneous Jobs">{installer.maxActiveJobs}</Field>
-        </Section>
-
         <Section title="Jobs and Account">
-          <Field label="Active Jobs">
+          <Field label="Current Jobs">
             {installer.pendingOffers > 0
               ? `${installer.activeJobs} (${installer.pendingOffers} awaiting acceptance)`
               : installer.activeJobs}

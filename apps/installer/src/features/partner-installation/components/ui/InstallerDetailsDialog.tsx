@@ -10,7 +10,6 @@ import {
   Alert, AlertDescription,
 } from "@/components/shadcn/alert";
 import { Button } from "@/components/shadcn/button";
-import { Checkbox } from "@/components/shadcn/checkbox";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/shadcn/dialog";
@@ -18,17 +17,19 @@ import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
 import { InstallerAvatar } from "@/features/partner-installation/components/ui/InstallerAvatar";
 import {
-  INSTALLER_CAPABILITIES, kycDone, kycStatus, TIME_SLOTS, WORKING_DAYS,
+  INSTALLER_CAPABILITIES, kycDone, kycStatus,
 } from "@/features/partner-installation/utils/installers";
 import {
   CitySelect, StateSelect,
 } from "@/shared/components/ui/LocationSelects";
 import { MultiSelect } from "@/shared/components/ui/MultiSelect";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
+import { usePartnerProfileStore } from "@/shared/stores/partnerProfileStore";
 import { usePartnerStore } from "@/shared/stores/partnerStore";
 
 type EditForm = {
   firstName: string;
+  middleName: string;
   lastName: string;
   email: string;
   phone: string;
@@ -37,9 +38,6 @@ type EditForm = {
   lga: string;
   serviceAreas: string[];
   capabilities: string[];
-  workingDays: string[];
-  timeSlots: string[];
-  maxJobs: number;
 };
 
 function validate(f: EditForm) {
@@ -62,12 +60,6 @@ function validate(f: EditForm) {
     e.serviceAreas = "Select at least one service area.";
   if (!f.capabilities.length)
     e.capabilities = "Select at least one capability.";
-  if (!f.workingDays.length)
-    e.workingDays = "Select at least one working day.";
-  if (!f.timeSlots.length)
-    e.timeSlots = "Select at least one time slot.";
-  if (!Number.isInteger(f.maxJobs) || f.maxJobs < 1 || f.maxJobs > 20)
-    e.maxJobs = "Enter a whole number from 1 to 20.";
   return e;
 }
 
@@ -102,11 +94,17 @@ function Field({
   );
 }
 
-function toggle(list: string[], item: string, on: boolean) {
-  return on ? [
-    ...list,
-    item,
-  ] : list.filter(x => x !== item);
+/** The store keeps one full name: first word, last word, and anything between as the middle name. */
+function splitName(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return {
+    first: parts[0] ?? "",
+    middle: parts.length > 2 ? parts.slice(
+      1,
+      -1,
+    ).join(" ") : "",
+    last: parts.length > 1 ? parts[parts.length - 1] : "",
+  };
 }
 
 /** View Installer Details: profile, with Edit, Suspend / Reinstate and Remove for the partner. */
@@ -119,6 +117,7 @@ export function InstallerDetailsDialog({
   const installers = usePartnerStore(s => s.installers);
   const installations = usePartnerStore(s => s.installations);
   const updateInstaller = usePartnerStore(s => s.updateInstaller);
+  const partnerName = usePartnerProfileStore(s => s.profile.organizationName);
   const setInstallerStatus = usePartnerStore(s => s.setInstallerStatus);
   const [
     form,
@@ -140,10 +139,7 @@ export function InstallerDetailsDialog({
   const done = kycDone(p);
   const currentJobs = done ? installations.filter(j => j.installerId === p.id && j.status !== "Completed" && j.status !== "Cancelled").length : 0;
   const canEdit = p.status !== "Removed" && done;
-  const [
-    first,
-    ...rest
-  ] = p.name.trim().split(/\s+/);
+  const name = splitName(p.name);
 
   const patch = (next: Partial<EditForm>) => setForm(f => f && {
     ...f,
@@ -155,8 +151,9 @@ export function InstallerDetailsDialog({
     setErrors({});
     setConfirmRemove(false);
     setForm({
-      firstName: first ?? "",
-      lastName: rest.join(" "),
+      firstName: name.first,
+      middleName: name.middle,
+      lastName: name.last,
       email: p.email,
       phone: p.phone,
       state: p.states[0] ?? "",
@@ -164,9 +161,6 @@ export function InstallerDetailsDialog({
       lga: p.lga ?? "",
       serviceAreas: [...p.serviceAreas],
       capabilities: [...p.capabilities],
-      workingDays: [...p.workingDays],
-      timeSlots: [...p.timeSlots],
-      maxJobs: p.maxJobs,
     });
   };
 
@@ -181,7 +175,11 @@ export function InstallerDetailsDialog({
     const result = await updateInstaller(
       p.id,
       {
-        name: `${form.firstName.trim()} ${form.lastName.trim()}`,
+        name: [
+          form.firstName,
+          form.middleName,
+          form.lastName,
+        ].map(part => part.trim()).filter(Boolean).join(" "),
         email: form.email.trim(),
         phone: form.phone.trim(),
         states: sameState ? p.states : [form.state],
@@ -189,9 +187,10 @@ export function InstallerDetailsDialog({
         lga: form.lga,
         serviceAreas: form.serviceAreas,
         capabilities: form.capabilities,
-        workingDays: WORKING_DAYS.filter(d => form.workingDays.includes(d)),
-        timeSlots: TIME_SLOTS.filter(t => form.timeSlots.includes(t)),
-        maxJobs: form.maxJobs,
+        // The design no longer edits the working schedule; the stored one is kept.
+        workingDays: p.workingDays,
+        timeSlots: p.timeSlots,
+        maxJobs: p.maxJobs,
       },
     );
     if (!result.ok) {
@@ -235,7 +234,7 @@ export function InstallerDetailsDialog({
             />
             <div className="min-w-0 flex-1">
               <DialogTitle>{form ? "Edit Installer Details" : p.name}</DialogTitle>
-              <DialogDescription>{form ? `Update ${p.name}'s details, service areas and working schedule.` : "Installer profile"}</DialogDescription>
+              <DialogDescription>{form ? `Update ${p.name}'s details, service areas and capabilities.` : "Installer profile"}</DialogDescription>
             </div>
             {canEdit && !form && (
               <Button
@@ -260,6 +259,10 @@ export function InstallerDetailsDialog({
                     [
                       "firstName",
                       "First Name",
+                    ],
+                    [
+                      "middleName",
+                      "Middle Name (Optional)",
                     ],
                     [
                       "lastName",
@@ -342,8 +345,10 @@ export function InstallerDetailsDialog({
                     />
                     {err("serviceAreas")}
                   </div>
+                </Section>
+                <Section title="Installer Capabilities">
                   <div className="space-y-1.5 sm:col-span-2">
-                    <Label>Capabilities</Label>
+                    <Label>Installer Capabilities</Label>
                     <MultiSelect
                       className="h-auto min-h-10 py-1.5"
                       options={INSTALLER_CAPABILITIES}
@@ -354,83 +359,29 @@ export function InstallerDetailsDialog({
                     {err("capabilities")}
                   </div>
                 </Section>
-                <Section title="Working Schedule">
-                  <div className="space-y-1.5 sm:col-span-2">
-                    <Label>Working Days</Label>
-                    <div className="flex flex-wrap gap-3">
-                      {WORKING_DAYS.map(d => (
-                        <label
-                          key={d}
-                          className="flex items-center gap-1.5"
-                        >
-                          <Checkbox
-                            checked={form.workingDays.includes(d)}
-                            onCheckedChange={on => patch({
-                              workingDays: toggle(
-                                form.workingDays,
-                                d,
-                                !!on,
-                              ),
-                            })}
-                          />
-                          {d}
-                        </label>
-                      ))}
-                    </div>
-                    {err("workingDays")}
-                  </div>
-                  <div className="space-y-1.5 sm:col-span-2">
-                    <Label>Available Time Slots</Label>
-                    <div className="flex flex-wrap gap-3">
-                      {TIME_SLOTS.map(t => (
-                        <label
-                          key={t}
-                          className="flex items-center gap-1.5"
-                        >
-                          <Checkbox
-                            checked={form.timeSlots.includes(t)}
-                            onCheckedChange={on => patch({
-                              timeSlots: toggle(
-                                form.timeSlots,
-                                t,
-                                !!on,
-                              ),
-                            })}
-                          />
-                          {t}
-                        </label>
-                      ))}
-                    </div>
-                    {err("timeSlots")}
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="ie-max">Maximum Simultaneous Jobs</Label>
-                    <Input
-                      id="ie-max"
-                      type="number"
-                      min={1}
-                      max={20}
-                      value={form.maxJobs}
-                      onChange={e => patch({ maxJobs: Number(e.target.value) })}
-                    />
-                    {err("maxJobs")}
-                  </div>
-                </Section>
               </>
             )
           : (
               <>
                 <Section title="Personal Information">
                   <Field
+                    k="Device Partner"
+                    v={partnerName}
+                  />
+                  <Field
                     k="First Name"
-                    v={first}
+                    v={name.first}
+                  />
+                  <Field
+                    k="Middle Name"
+                    v={name.middle}
                   />
                   <Field
                     k="Last Name"
-                    v={rest.join(" ")}
+                    v={name.last}
                   />
                   <Field
-                    k="Email"
+                    k="Email Address"
                     v={p.email}
                   />
                   <Field
@@ -439,6 +390,11 @@ export function InstallerDetailsDialog({
                   />
                 </Section>
                 <Section title="Location and Service Areas">
+                  {/* ponytail: installers carry no residential address yet. */}
+                  <Field
+                    k="Residential Address"
+                    v={null}
+                  />
                   <Field
                     k="State"
                     v={done && p.states.join(", ")}
@@ -455,26 +411,14 @@ export function InstallerDetailsDialog({
                     k="Service Areas"
                     v={done && p.serviceAreas.join(", ")}
                   />
+                </Section>
+                <Section title="Installer Capabilities">
                   <div className="sm:col-span-2">
                     <Field
-                      k="Capabilities"
+                      k="Installer Capabilities"
                       v={done && p.capabilities.join(", ")}
                     />
                   </div>
-                </Section>
-                <Section title="Working Schedule">
-                  <Field
-                    k="Working Days"
-                    v={done && p.workingDays.join(", ")}
-                  />
-                  <Field
-                    k="Available Time Slots"
-                    v={done && p.timeSlots.join(", ")}
-                  />
-                  <Field
-                    k="Maximum Simultaneous Jobs"
-                    v={done && p.maxJobs}
-                  />
                 </Section>
               </>
             )}

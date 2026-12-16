@@ -32,13 +32,11 @@ import { usePreferences } from "@/contexts/PreferencesContext";
 import { capabilityLabel } from "@/features/installers/installerOptions";
 import { KycStatusBadge } from "@/features/kyc/components/ui/KycStatusBadge";
 import {
-  dayLabel,
   DOCUMENT_LABEL,
   ID_TYPE_LABEL,
   INSTALLER_DOCUMENTS,
   list,
   PARTNER_DOCUMENTS,
-  slotLabel,
   text,
 } from "@/features/kyc/utils/kycSubmissions";
 
@@ -430,25 +428,29 @@ export function KycReviewDialog({
                 )
               : (
                   <>
-                    <Section title="Profile">
+                    <Section title="Your Profile">
+                      {/* ponytail: the installer KYC has no profile picture field yet. */}
+                      <Field label="Profile Picture">Not provided</Field>
                       <Field label="First Name">{text(f.firstName ?? submission.name.split(" ")[0])}</Field>
+                      <Field label="Middle Name">{text(f.middleName)}</Field>
                       <Field label="Last Name">{text(f.lastName)}</Field>
                       <Field label="Email Address">{text(f.email ?? submission.email)}</Field>
                       <Field label="Phone Number">{text(f.phoneNumber)}</Field>
+                      <Field label="Device Partner">{text(submission.company)}</Field>
                     </Section>
                     <Section title="Location and Service Areas">
+                      {/* ponytail: the installer KYC has no residential address field. */}
+                      <Field label="Residential Address">-</Field>
                       <Field label="State">{text(f.state)}</Field>
                       <Field label="City">{text(f.city)}</Field>
                       <Field label="Local Government Area">{text(f.lga)}</Field>
-                      <Field label="Service Areas">{joined(list(f.serviceAreas))}</Field>
+                      <Field label="Service Area">{joined(list(f.serviceAreas))}</Field>
+                    </Section>
+                    <Section title="Installer Capabilities">
                       <Field label="Installer Capabilities">{joined(list(f.capabilities).map(capabilityLabel))}</Field>
                     </Section>
-                    <Section title="Working Schedule">
-                      <Field label="Working Days">{joined(list(f.workingDays).map(dayLabel))}</Field>
-                      <Field label="Available Time Slots">{joined(list(f.timeSlots).map(slotLabel))}</Field>
-                    </Section>
                     <Section title="Identification">
-                      <Field label="Identification Type">{ID_TYPE_LABEL[String(f.idType)] ?? "-"}</Field>
+                      <Field label="Form of Identification">{ID_TYPE_LABEL[String(f.idType)] ?? "-"}</Field>
                       <Field label="Identification Number">{text(f.idNumber)}</Field>
                     </Section>
                   </>
