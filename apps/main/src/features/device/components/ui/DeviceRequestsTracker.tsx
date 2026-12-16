@@ -189,9 +189,9 @@ function RejectedNote({ reason }: { reason: string }) {
 const DIALOG_CLASS = "max-h-[85vh] overflow-y-auto sm:max-w-3xl";
 
 function RequestDetailsDialog({
-  requestId, onOpenChange,
+  requestId, onOpenChange, focusBooking,
 }: {
-  requestId: string | null; onOpenChange: (open: boolean) => void;
+  requestId: string | null; onOpenChange: (open: boolean) => void; focusBooking?: boolean;
 }) {
   const detailQuery = useQuery({
     ...getDeviceSetupRequestQueryOptions(requestId ?? ""),
@@ -312,7 +312,11 @@ function RequestDetailsDialog({
                       backend drops payment, an approved or awaiting_payment request has no bookable batch, so
                       the dialog shows only its details, as the design does for those statuses. */}
                   {STOCK_INSTALLATION_STATUSES.includes(request.status) && (
-                    <StockInstallationBooking requestId={request.id} />
+                    <StockInstallationBooking
+                      requestId={request.id}
+                      focus={focusBooking}
+                      ready={request.status === "ready_for_installation"}
+                    />
                   )}
                   {rejectionReason && <RejectedNote reason={rejectionReason} />}
                 </div>
@@ -968,6 +972,7 @@ export function DeviceRequestsTracker({ withKpis = false }: { withKpis?: boolean
         </div>
         <RequestDetailsDialog
           requestId={selectedRequest}
+          focusBooking={!openRequest && Boolean(linkedRequest)}
           onOpenChange={open => !open && closeRequest()}
         />
         <OnboardingRequestDetailsDialog

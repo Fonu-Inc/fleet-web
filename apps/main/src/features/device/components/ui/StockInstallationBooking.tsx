@@ -26,6 +26,15 @@ const slotLabels: Record<StockInstallationSlot, string> = {
   afternoon: "Afternoon (noon to 5 pm)",
 };
 
+function scrollIntoViewOnce(node: HTMLElement | null) {
+  if (node && !node.dataset.scrolled) {
+    node.dataset.scrolled = "1";
+    requestAnimationFrame(() => node.scrollIntoView({
+      block: "start", behavior: "smooth",
+    }));
+  }
+}
+
 type InstallationVehicles = Awaited<ReturnType<typeof getStockInstallations>>["vehicles"];
 
 /** The design app's "Schedule Your Installation" form for one batch of devices. */
@@ -328,7 +337,11 @@ function BookBatch({
  * (design app, 10 Dec 2026), so there is no payment step here: the tenant books each
  * ready batch, then follows the booking.
  */
-export function StockInstallationBooking({ requestId }: { requestId: string }) {
+export function StockInstallationBooking({
+  requestId, focus, ready,
+}: {
+  requestId: string; focus?: boolean; ready?: boolean;
+}) {
   const installations = useQuery({
     queryKey: [
       "stock-installation",
@@ -349,10 +362,16 @@ export function StockInstallationBooking({ requestId }: { requestId: string }) {
           Could not load the installation details. Reopen the request to try again.
         </p>
       )}
+      {ready && data && !data.batches.length && (
+        <p className="rounded-xl border border-border/60 p-4 text-sm text-muted-foreground">
+          No devices have been set aside for this request yet, so there is no installation to book. Contact support if this request should be ready.
+        </p>
+      )}
       {data?.batches.map(batch => !batch.booking && batch.canBook
         ? (
             <section
               key={batch.offerId}
+              ref={focus ? scrollIntoViewOnce : undefined}
               className="space-y-5 rounded-xl border border-border/60 p-4"
             >
               <div>

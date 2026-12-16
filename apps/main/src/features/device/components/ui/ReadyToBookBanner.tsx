@@ -1,21 +1,34 @@
-import { useQuery } from "@tanstack/react-query";
+import {
+  useQueries, useQuery,
+} from "@tanstack/react-query";
+import { getStockInstallations } from "@truckmoov/api/auth/device-stock";
 import { getDeviceSetupRequestsQueryOptions } from "@truckmoov/api/fleet";
 import { CalendarClock } from "lucide-react";
 import { useNavigate } from "react-router";
 import { Button } from "@/components/shadcn/button";
 
-/** Approved device requests waiting for the customer to choose an installation date. */
+/** Device requests with devices ready to fit and no installation booked yet. */
 export function ReadyToBookBanner() {
   const navigate = useNavigate();
   const ready = (useQuery(getDeviceSetupRequestsQueryOptions()).data?.data ?? [])
     .filter(request => request.status === "ready_for_installation");
-  if (!ready.length)
+  const options = useQueries({
+    queries: ready.map(request => ({
+      queryKey: [
+        "stock-installation",
+        request.id,
+      ],
+      queryFn: () => getStockInstallations(request.id),
+    })),
+  });
+  const bookable = ready.filter((_, i) => options[i]?.data?.batches.some(batch => !batch.booking && batch.canBook));
+  if (!bookable.length)
     return null;
 
-  const [first] = ready;
-  const title = ready.length === 1
+  const [first] = bookable;
+  const title = bookable.length === 1
     ? `${first.referenceNumber} is approved. Choose your installation date.`
-    : `${ready.length} device requests are approved. Choose installation dates.`;
+    : `${bookable.length} device requests are approved. Choose installation dates.`;
 
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-primary/30 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
