@@ -2,7 +2,9 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { DeviceModel } from "@/shared/utils/partnerDemoSeed";
 import { useQuery } from "@tanstack/react-query";
-import { partnerModelQueryOptions } from "@truckmoov/api/auth/device-partner";
+import {
+  COMMAND_PURPOSE_LABELS, missingCommandPurposes, partnerModelQueryOptions,
+} from "@truckmoov/api/auth/device-partner";
 import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
 import {
   Bluetooth,
@@ -101,6 +103,7 @@ export function ModelDetailsDialog({
   const variables = model?.variables ?? [];
   const detail = useQuery(partnerModelQueryOptions(model?.id ?? ""));
   const photos = detail.data?.photoUrls ?? [];
+  const missing = model ? model.missingRequiredPurposes ?? missingCommandPurposes(model.commands) : [];
 
   return (
     <Dialog
@@ -167,6 +170,14 @@ export function ModelDetailsDialog({
                     <Detail
                       k="Rejection Reason"
                       v={model.rejectionReason}
+                    />
+                  </div>
+                )}
+                {!!missing.length && (
+                  <div className="sm:col-span-2">
+                    <Detail
+                      k="Missing Required Commands"
+                      v={`Add commands for: ${missing.map(p => COMMAND_PURPOSE_LABELS[p]).join(", ")}`}
                     />
                   </div>
                 )}
@@ -238,8 +249,11 @@ export function ModelDetailsDialog({
                           key={c.id}
                           className="space-y-1 rounded-lg bg-muted/50 p-3"
                         >
-                          <p className="font-medium">{c.label || "Untitled command"}</p>
-                          {c.purpose && <p className="text-xs text-muted-foreground">{c.purpose}</p>}
+                          <p className="font-medium">
+                            {c.label || "Untitled command"}
+                            <span className="ml-2 text-xs font-normal text-muted-foreground">{COMMAND_PURPOSE_LABELS[c.purpose] ?? c.purpose}</span>
+                          </p>
+                          {c.description && <p className="text-xs text-muted-foreground">{c.description}</p>}
                           <p className="break-all font-mono text-xs">{c.text}</p>
                           <p className="break-all text-xs text-muted-foreground">
                             Example:

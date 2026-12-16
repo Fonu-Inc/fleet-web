@@ -23,7 +23,7 @@ const draft: ModelDraft = {
   smsPassword: "",
   commands: [
     {
-      id: "c0", label: "Set APN", text: "setparam 2001:{apn}", purpose: "Network",
+      id: "c0", label: "Set APN", text: "setparam 2001:{apn}", purpose: "apn", description: "Network",
     },
   ],
   sequence: [
@@ -79,6 +79,9 @@ describe(
         ]);
         expect(back.sequence[0]).toMatchObject({
           kind: "command", commandId: back.commands[0].id,
+        });
+        expect(back.commands[0]).toMatchObject({
+          purpose: "apn", description: "Network",
         });
       },
     );

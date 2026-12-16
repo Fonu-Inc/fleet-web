@@ -1,6 +1,10 @@
+import type { PartnerCommandPurpose } from "@truckmoov/api/auth/device-partner";
 import type {
   DeviceModel, ModelCommand, ModelDraft, ModelSequenceStep,
 } from "@/shared/utils/partnerDemoSeed";
+import {
+  COMMAND_PURPOSE_LABELS, missingCommandPurposes, PARTNER_COMMAND_PURPOSES, PLATFORM_COMMAND_PLACEHOLDERS,
+} from "@truckmoov/api/auth/device-partner";
 import {
   ArrowDown,
   ArrowUp,
@@ -129,6 +133,7 @@ export function DeviceModelDialog({
     draft.commands,
     draft.sequence,
   );
+  const missingPurposes = missingCommandPurposes(draft.commands);
   const hasBasics = draft.brand.trim() && draft.manufacturer.trim() && draft.model.trim();
   const approved = model?.status === "Approved";
   const variables = draft.variables;
@@ -657,6 +662,17 @@ export function DeviceModelDialog({
 
           {step === 1 && (
             <div className="space-y-3 pt-2">
+              {!!missingPurposes.length && (
+                <Alert data-testid="missing-required-purposes">
+                  <CircleAlert className="h-4 w-4 text-warning" />
+                  <AlertDescription>
+                    {`Add commands for: ${missingPurposes.map(p => COMMAND_PURPOSE_LABELS[p]).join(", ")}. The platform cannot approve this model until every required command is saved.`}
+                  </AlertDescription>
+                </Alert>
+              )}
+              <p className="text-xs text-muted-foreground">
+                {`The platform fills these placeholders when the command is sent: ${PLATFORM_COMMAND_PLACEHOLDERS.join(", ")}. Installers type any other placeholder on site.`}
+              </p>
               {!draft.commands.length && (
                 <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
                   No commands yet. Add the SMS commands installers will send to this model.
@@ -667,7 +683,7 @@ export function DeviceModelDialog({
                   key={c.id}
                   className="space-y-2 rounded-xl border p-3"
                 >
-                  <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="grid gap-2 sm:grid-cols-3">
                     <Input
                       aria-label="Command label"
                       placeholder="Command Label"
@@ -677,13 +693,32 @@ export function DeviceModelDialog({
                         { label: e.target.value },
                       )}
                     />
-                    <Input
-                      aria-label="Purpose"
-                      placeholder="Purpose / Description"
+                    <Select
                       value={c.purpose}
+                      onValueChange={purpose => updateCommand(
+                        c.id,
+                        { purpose: purpose as PartnerCommandPurpose },
+                      )}
+                    >
+                      <SelectTrigger aria-label="Purpose"><SelectValue placeholder="Purpose" /></SelectTrigger>
+                      <SelectContent>
+                        {PARTNER_COMMAND_PURPOSES.map(p => (
+                          <SelectItem
+                            key={p}
+                            value={p}
+                          >
+                            {COMMAND_PURPOSE_LABELS[p]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Input
+                      aria-label="Description"
+                      placeholder="Description (optional)"
+                      value={c.description}
                       onChange={e => updateCommand(
                         c.id,
-                        { purpose: e.target.value },
+                        { description: e.target.value },
                       )}
                     />
                   </div>
@@ -812,7 +847,8 @@ export function DeviceModelDialog({
                       id: newId("c"),
                       label: "",
                       text: "",
-                      purpose: "",
+                      purpose: missingPurposes[0] ?? "other",
+                      description: "",
                     },
                   ],
                 )}

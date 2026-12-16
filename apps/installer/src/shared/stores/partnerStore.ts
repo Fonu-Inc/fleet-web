@@ -182,7 +182,8 @@ export function toDeviceModel(m: PartnerModel): DeviceModel {
     id: `c${i}`,
     label: c.name,
     text: c.command,
-    purpose: c.description ?? "",
+    purpose: c.purpose ?? "other",
+    description: c.description ?? "",
   }));
   return {
     id: m.id,
@@ -207,6 +208,7 @@ export function toDeviceModel(m: PartnerModel): DeviceModel {
     addedAt: m.createdAt,
     rejectionReason: m.rejectionReason ?? undefined,
     revisionRejectionReason: m.revisionRejectionReason ?? undefined,
+    missingRequiredPurposes: m.missingRequiredPurposes,
     pendingRevision: m.pendingRevision
       ? {
           ...toDeviceModel({
@@ -232,7 +234,7 @@ export function toModelInput(d: ModelDraft): PartnerModelInput {
     features: d.features.map(featureToApi).filter((f): f is PartnerModelFeature => !!f),
     wiringNotes: notes[1] ? `${notes[0]}${GUIDE_MARK}${notes[1]}` : notes[0] || null,
     commands: d.commands.map(c => ({
-      name: c.label, command: c.text, ...(c.purpose.trim() ? { description: c.purpose } : {}),
+      name: c.label, command: c.text, purpose: c.purpose, ...(c.description.trim() ? { description: c.description } : {}),
     })),
     setupSequence: d.sequence.map(s => stepToText(
       s,

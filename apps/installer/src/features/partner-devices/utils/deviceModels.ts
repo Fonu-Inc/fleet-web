@@ -1,6 +1,7 @@
 import type {
   DeviceModel, ModelCommand, ModelDraft, ModelSequenceStep, ModelStatus, ModelVariable,
 } from "@/shared/utils/partnerDemoSeed";
+import { PLATFORM_COMMAND_PLACEHOLDERS } from "@truckmoov/api/auth/device-partner";
 
 export const DEVICE_TYPES = [
   "Vehicle Tracker",
@@ -19,18 +20,17 @@ export const MODEL_FEATURES = [
   "Bluetooth",
 ];
 
-/** Variables every command can use; the platform fills them in on site. */
-export const BUILT_IN_VARIABLES = [
-  "{server_address}",
-  "{server_port}",
-  "{password}",
-  "{apn}",
-];
+/** Variables every command can use; the platform fills them in when the command is sent. */
+export const BUILT_IN_VARIABLES: string[] = [...PLATFORM_COMMAND_PLACEHOLDERS];
 
 const SAMPLE_VALUES: Record<string, string> = {
   "{server_address}": "gw.fleetpro.ng",
   "{server_port}": "5027",
+  "{imei}": "359339075123456",
   "{password}": "••••",
+  "{interval_moving}": "30",
+  "{interval_parked}": "300",
+  "{heartbeat_minutes}": "3",
   "{apn}": "web.gprs.mtnnigeria.net",
 };
 
