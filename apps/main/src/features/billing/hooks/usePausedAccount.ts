@@ -18,5 +18,6 @@ export function usePausedAccount() {
   return {
     paused: customer && data?.paused === true,
     unpaidSince: data?.unpaidSince ?? null,
+    awaitingFirstPayment: customer && data?.awaitingFirstPayment === true,
   };
 }

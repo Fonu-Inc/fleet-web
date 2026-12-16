@@ -14,14 +14,37 @@ const OPEN_WHILE_PAUSED = [
   "/auth",
 ];
 
+// A never-paid account buys its licence with its first device request.
+const OPEN_BEFORE_FIRST_PAYMENT = [
+  ...OPEN_WHILE_PAUSED,
+  "/devices/requests",
+  "/stock-offer",
+];
+
 export function PausedGate({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const {
-    paused, unpaidSince,
+    paused, unpaidSince, awaitingFirstPayment,
   } = usePausedAccount();
+  const open = (prefixes: string[]) => prefixes.some(prefix => pathname.startsWith(prefix));
 
-  if (!paused || OPEN_WHILE_PAUSED.some(prefix => pathname.startsWith(prefix)))
+  if (awaitingFirstPayment && !open(OPEN_BEFORE_FIRST_PAYMENT)) {
+    return (
+      <StatusScreen
+        code="402"
+        eyebrow="Subscription · Payment due"
+        title="Activate your account with your first payment"
+        description="Your account has no paid subscription yet. Request your devices, and once the offer is ready, pay it: the payment covers your subscription and installation and switches everything on."
+        tone="primary"
+      >
+        <div className="flex flex-wrap gap-3">
+          <Button onClick={() => navigate("/devices/requests")}>Request devices</Button>
+        </div>
+      </StatusScreen>
+    );
+  }
+  if (!paused || open(OPEN_WHILE_PAUSED))
     return <>{children}</>;
 
   return (

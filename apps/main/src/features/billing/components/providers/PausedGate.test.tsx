@@ -92,3 +92,35 @@ it(
     expect(screen.queryByText("Your account is paused until you pay")).toBeNull();
   },
 );
+
+it(
+  "sends a never-paid account to request and pay for its devices",
+  async () => {
+    getStatus.mockResolvedValue({
+      data: {
+        tenantId: "t1", active: true, paused: false, pausedSince: null, unpaidSince: null, awaitingFirstPayment: true,
+      },
+    });
+    renderAt("/fleet");
+
+    expect(await screen.findByText("Activate your account with your first payment")).toBeTruthy();
+    expect(screen.getByRole(
+      "button",
+      { name: "Request devices" },
+    )).toBeTruthy();
+  },
+);
+
+it(
+  "keeps device requests open before the first payment",
+  async () => {
+    getStatus.mockResolvedValue({
+      data: {
+        tenantId: "t1", active: true, paused: false, pausedSince: null, unpaidSince: null, awaitingFirstPayment: true,
+      },
+    });
+    renderAt("/devices/requests");
+
+    expect(await screen.findByText("page content")).toBeTruthy();
+  },
+);

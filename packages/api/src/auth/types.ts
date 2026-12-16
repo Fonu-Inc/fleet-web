@@ -4291,6 +4291,8 @@ export type TenantStatus = {
   paused: boolean
   pausedSince: string | null
   unpaidSince: string | null
+  /** Admin-onboarded and never paid; older servers leave it out. */
+  awaitingFirstPayment?: boolean
 }
 export type TenantStatusResponse = ServerResponse<TenantStatus>
 export type ActivityLogVerifyResponse = ServerResponse<unknown>
