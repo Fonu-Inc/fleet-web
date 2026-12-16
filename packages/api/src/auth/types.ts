@@ -3609,6 +3609,22 @@ export type SystemDeviceConnection = {
   } | null
 }
 export type SystemDeviceConnectionResponse = ServerResponse<SystemDeviceConnection>
+
+export type SystemDeviceQueryPurpose = 'settings_read' | 'location'
+/** POST /auth/system/devices/:imei/query: sent over data now, or queued until the tracker is online. */
+export type SystemDeviceQueryResult = {
+  sent: boolean
+  queued: boolean
+  /** Why it was neither sent nor queued. */
+  reason: string | null
+  command: string | null
+  sentAt: string | null
+}
+export type SystemDeviceReplies = {
+  replies: { text: string, at: string }[]
+  online: boolean
+  gpsFix: boolean | null
+}
 export type InstallerJobsResponse = ServerResponse<InstallerJobsPage>
 // ponytail: Swagger documents no body for the evidence upload (201) or link (200); the upload is
 // read back through the job refetch, and the link is read from `url` — confirm once dev has a job.

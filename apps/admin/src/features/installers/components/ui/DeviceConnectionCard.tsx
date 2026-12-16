@@ -1,10 +1,14 @@
-import type { SystemDeviceConnection } from "@truckmoov/api/auth";
+import type {
+  SystemDeviceConnection, SystemDeviceQueryPurpose, SystemDeviceQueryResult,
+} from "@truckmoov/api/auth";
 import { useQuery } from "@tanstack/react-query";
 import {
-  getSystemDeviceConnectionQueryOptions, useClearSystemDeviceCarrierBlock,
+  getSystemDeviceConnectionQueryOptions, useClearSystemDeviceCarrierBlock, useQuerySystemDevice, useSystemDeviceReplies,
 } from "@truckmoov/api/auth";
 import { formatDayMonthYearTimeInTimezone } from "@truckmoov/app-core/utils/time-utils";
-import { useState } from "react";
+import {
+  useEffect, useState,
+} from "react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -20,6 +24,9 @@ import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { usePreferences } from "@/contexts/PreferencesContext";
+import {
+  noReplyText, queryOutcome, replyWindowOpen,
+} from "@/features/installers/utils/deviceQuery";
 
 const CARRIER_LABEL: Record<NonNullable<NonNullable<SystemDeviceConnection["carrier"]>["carrier"]>, string> = {
   mtn: "MTN",
@@ -126,6 +133,10 @@ export function DeviceConnectionCard({ imei }: { imei: string }) {
             </dl>
           )
         : <p className="text-muted-foreground">This tracker has not connected yet.</p>}
+      <AskDevice
+        imei={imei}
+        at={at}
+      />
       <AlertDialog
         open={confirming}
         onOpenChange={setConfirming}
@@ -154,6 +165,134 @@ export function DeviceConnectionCard({ imei }: { imei: string }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </div>
+  );
+}
+
+const QUERIES: [SystemDeviceQueryPurpose, string][] = [
+  [
+    "settings_read",
+    "Read settings",
+  ],
+  [
+    "location",
+    "Get location",
+  ],
+];
+
+/** Sends a settings or location query over data, then watches for the tracker's reply for 3 minutes. */
+function AskDevice({
+  imei, at,
+}: {
+  imei: string; at: (value: string | null) => string;
+}) {
+  const ask = useQuerySystemDevice();
+  const [
+    result,
+    setResult,
+  ] = useState<SystemDeviceQueryResult | null>(null);
+  const [
+    error,
+    setError,
+  ] = useState<string | null>(null);
+  const [
+    now,
+    setNow,
+  ] = useState(() => Date.now());
+  const sentAt = result?.sentAt ?? null;
+  const waiting = replyWindowOpen(
+    sentAt,
+    now,
+  );
+  const replies = useSystemDeviceReplies(
+    imei,
+    sentAt,
+    waiting,
+  );
+  const list = replies.data?.data.replies ?? [];
+
+  useEffect(
+    () => {
+      if (!sentAt)
+        return;
+      const timer = setInterval(
+        () => setNow(Date.now()),
+        5000,
+      );
+      return () => clearInterval(timer);
+    },
+    [sentAt],
+  );
+
+  const running = ask.isPending || (waiting && !list.length);
+  const send = (purpose: SystemDeviceQueryPurpose) => {
+    setError(null);
+    setResult(null);
+    ask.mutate(
+      {
+        imei, purpose,
+      },
+      {
+        onSuccess: (res) => {
+          setNow(Date.now());
+          setResult(res.data);
+        },
+        onError: e => setError(e.message),
+      },
+    );
+  };
+
+  return (
+    <div
+      className="space-y-2 border-t pt-2"
+      data-testid={`ask-device-${imei}`}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-muted-foreground">Ask the device</span>
+        {QUERIES.map(([
+          purpose,
+          label,
+        ]) => (
+          <Button
+            key={purpose}
+            size="sm"
+            variant="outline"
+            disabled={running}
+            loading={ask.isPending && ask.variables?.purpose === purpose}
+            onClick={() => send(purpose)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      {error && <p className="text-destructive">{error}</p>}
+      {result && (
+        <div className="space-y-1">
+          <p className={result.sent || result.queued ? "" : "text-destructive"}>
+            {queryOutcome(result)}
+            {result.command && <code className="ml-2 break-all rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{result.command}</code>}
+          </p>
+          {sentAt && (list.length
+            ? (
+                <ul className="space-y-1">
+                  {list.map(r => (
+                    <li key={`${r.at}|${r.text}`}>
+                      <span className="text-xs text-muted-foreground">{at(r.at)}</span>
+                      <code className="block break-all rounded bg-muted p-2 font-mono text-xs">{r.text}</code>
+                    </li>
+                  ))}
+                </ul>
+              )
+            : (
+                <p className="text-muted-foreground">
+                  {noReplyText(
+                    sentAt,
+                    now,
+                  )}
+                </p>
+              ))}
+        </div>
+      )}
     </div>
   );
 }

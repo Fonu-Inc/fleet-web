@@ -144,6 +144,9 @@ import type {
   InstallerDeviceCommandResponse,
   InstallerUnitLiveResponse,
   SystemDeviceConnectionResponse,
+  SystemDeviceQueryPurpose,
+  SystemDeviceQueryResult,
+  SystemDeviceReplies,
   InstallerJobResponse,
   InstallerJobsExportQuery,
   InstallerJobsQuery,
@@ -1317,6 +1320,16 @@ export async function actOnUnrecognisedDevice({ imei, action, data: body }: Unre
 
 export async function getSystemDeviceConnection({ imei }: { imei: string }) {
   const { data } = await axiosInstance.get<SystemDeviceConnectionResponse>(`/auth/system/devices/${encodeURIComponent(imei)}/connection`)
+  return data
+}
+
+export async function querySystemDevice({ imei, purpose }: { imei: string, purpose: SystemDeviceQueryPurpose }) {
+  const { data } = await axiosInstance.post<ServerResponse<SystemDeviceQueryResult>>(`/auth/system/devices/${encodeURIComponent(imei)}/query`, { purpose })
+  return data
+}
+
+export async function getSystemDeviceReplies({ imei, since }: { imei: string, since: string }) {
+  const { data } = await axiosInstance.get<ServerResponse<SystemDeviceReplies>>(`/auth/system/devices/${encodeURIComponent(imei)}/replies`, { params: { since } })
   return data
 }
 

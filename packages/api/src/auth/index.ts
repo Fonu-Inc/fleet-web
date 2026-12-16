@@ -145,6 +145,8 @@ import {
   getSystemDeviceSetupRequests,
   getSystemDevice,
   getSystemDeviceConnection,
+  getSystemDeviceReplies,
+  querySystemDevice,
   clearSystemDeviceCarrierBlock,
   getSystemDevices,
   getSystemDevicesCatalog,
@@ -1796,6 +1798,22 @@ export function getSystemDeviceConnectionQueryOptions(imei: string) {
     enabled: Boolean(imei),
   })
 }
+
+export function useQuerySystemDevice() {
+  return useMutation({ mutationFn: querySystemDevice })
+}
+
+/** A tracker's replies since `since`, every 5 seconds while `poll`. */
+export function useSystemDeviceReplies(imei: string, since: string | null, poll: boolean) {
+  return useQuery({
+    queryKey: ['systemDeviceReplies', imei, since],
+    queryFn: () => getSystemDeviceReplies({ imei, since: since! }),
+    enabled: !!since,
+    refetchInterval: poll ? 5000 : false,
+  })
+}
+
+export { getSystemDeviceReplies, querySystemDevice }
 
 export function useClearSystemDeviceCarrierBlock() {
   return useMutation({
