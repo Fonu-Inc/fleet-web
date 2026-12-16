@@ -195,12 +195,8 @@ export function VehiclePlaybackPlayer({
           : prev + dt * base * speed;
         if (stop && individual) {
           const hit = events.find(e => e.ms > prev && e.ms <= next && e.ms < stop.toMs);
-          if (hit) {
-            setT(hit.ms);
+          if (hit)
             setHaltedOn(hit);
-            setPlaying(false);
-            return;
-          }
         }
         if (next >= end) {
           next = end;
