@@ -3,7 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import {
   getOrganizationSettingsQueryOptions, useTwoFactor, useUpdateOrganizationSettings,
 } from "@truckmoov/api/auth";
-import { Shield } from "lucide-react";
+import {
+  Save, Shield,
+} from "lucide-react";
 import {
   useCallback, useState,
 } from "react";
@@ -35,10 +37,12 @@ function minutesLabel(minutes: number): string {
 }
 
 /**
- * The Organization tab's "Account & Security" card. Two-factor reads the real
- * enrolment state. Flipping the switch opens `TwoFactorDialog` in place: while
- * the enable dialog is open the switch reads on; if setup isn't confirmed it
- * falls back to off (and cancelling a disable leaves it on).
+ * The Organization tab's "Account & Security" card. Changes are staged until Save
+ * Changes, which stays disabled until something changed (the design's rule).
+ * Saving a session timeout writes it; saving a two-factor change opens
+ * `TwoFactorDialog`, since enrolling or turning it off needs a code. While the
+ * enable dialog is open the switch reads on; if setup isn't confirmed it falls
+ * back to off (and cancelling a disable leaves it on).
  */
 export function OrganizationAccountSecurityCard() {
   const twoFactorQuery = useTwoFactor();
@@ -61,13 +65,33 @@ export function OrganizationAccountSecurityCard() {
   const security = settingsQuery.data?.data.security;
   const platformMinutes = security?.platformSessionTimeoutMinutes ?? null;
   const timeoutOptions = SESSION_TIMEOUT_OPTIONS.filter(m => platformMinutes === null || m <= platformMinutes);
-  const timeoutValue = security?.sessionTimeoutMinutes ? String(security.sessionTimeoutMinutes) : FOLLOW_PLATFORM;
+  const savedTimeout = security?.sessionTimeoutMinutes ? String(security.sessionTimeoutMinutes) : FOLLOW_PLATFORM;
+  const [
+    draftTimeout,
+    setDraftTimeout,
+  ] = useState<string | null>(null);
+  const [
+    draftTwoFactor,
+    setDraftTwoFactor,
+  ] = useState<boolean | null>(null);
+  const timeoutValue = draftTimeout ?? savedTimeout;
+  const timeoutChanged = draftTimeout !== null && draftTimeout !== savedTimeout;
+  const twoFactorChanged = draftTwoFactor !== null && draftTwoFactor !== enrolled;
+  const twoFactorOn = dialogMode ? dialogMode === "enable" : (draftTwoFactor ?? enrolled);
 
-  const handleTimeoutChange = (value: string) => {
+  const handleSave = () => {
+    if (twoFactorChanged)
+      setDialogMode(draftTwoFactor ? "enable" : "disable");
+    setDraftTwoFactor(null);
+    if (!timeoutChanged)
+      return;
     updateSettings.mutate(
-      { data: { security: { sessionTimeoutMinutes: value === FOLLOW_PLATFORM ? null : Number(value) } } },
+      { data: { security: { sessionTimeoutMinutes: draftTimeout === FOLLOW_PLATFORM ? null : Number(draftTimeout) } } },
       {
-        onSuccess: () => toast.success("Session timeout saved."),
+        onSuccess: () => {
+          setDraftTimeout(null);
+          toast.success("Session timeout saved.");
+        },
         onError: error => toast.error(error.message),
       },
     );
@@ -91,10 +115,10 @@ export function OrganizationAccountSecurityCard() {
           <div className="shrink-0">
             <Switch
               aria-label="Two-Factor Authentication"
-              checked={dialogMode === "enable" || (enrolled && dialogMode !== "disable")}
-              disabled={twoFactorQuery.isPending || lockedOn}
+              checked={twoFactorOn}
+              disabled={twoFactorQuery.isPending || lockedOn || !!dialogMode}
               title={lockedOn ? "The platform requires two-factor, so it can't be turned off." : undefined}
-              onCheckedChange={on => setDialogMode(on ? "enable" : "disable")}
+              onCheckedChange={setDraftTwoFactor}
             />
           </div>
         </div>
@@ -107,7 +131,7 @@ export function OrganizationAccountSecurityCard() {
             <Select
               value={settingsQuery.data ? timeoutValue : undefined}
               disabled={!settingsQuery.data || updateSettings.isPending}
-              onValueChange={handleTimeoutChange}
+              onValueChange={setDraftTimeout}
             >
               <SelectTrigger
                 aria-label="Portal Session Timeout"
@@ -146,6 +170,14 @@ export function OrganizationAccountSecurityCard() {
             </Button>
           </div>
         </div>
+        <Button
+          data-testid="account-security-save"
+          disabled={!(timeoutChanged || twoFactorChanged) || updateSettings.isPending}
+          onClick={handleSave}
+        >
+          <Save className="mr-2 h-4 w-4" />
+          Save Changes
+        </Button>
       </div>
       <TwoFactorDialog
         mode={dialogMode}

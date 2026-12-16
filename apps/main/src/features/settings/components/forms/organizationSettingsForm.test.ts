@@ -5,10 +5,12 @@ import {
 import {
   isValidOrganizationImage,
   isValidProfileImage,
+  joinPersonName,
   MAX_ORGANIZATION_IMAGE_SIZE,
   organizationSettingsSchema,
   organizationSettingsToFormValues,
   organizationSettingsToPayload,
+  splitPersonName,
 } from "./organizationSettingsFormConfig";
 
 describe(
@@ -37,6 +39,9 @@ describe(
           billingEmail: "billing@truckmoov.test",
           phoneNumber: "+2348000000000",
           address: "Lagos",
+          firstName: "Truckmoov",
+          middleName: "",
+          lastName: "Logistics",
           logoUrl: "https://cdn.test/logo.png",
           profilePictureUrl: "https://cdn.test/profile.png",
           timezone: "Africa/Nairobi",
@@ -151,6 +156,26 @@ describe(
             },
           },
         });
+      },
+    );
+  },
+);
+
+describe(
+  "person name parts",
+  () => {
+    it(
+      "splits a full name and joins it back without blank parts",
+      () => {
+        expect(splitPersonName("Ada Ngozi Okafor")).toEqual({
+          firstName: "Ada", middleName: "Ngozi", lastName: "Okafor",
+        });
+        expect(splitPersonName("Ada")).toEqual({
+          firstName: "Ada", middleName: "", lastName: "",
+        });
+        expect(joinPersonName({
+          firstName: " Ada ", middleName: "", lastName: "Okafor",
+        })).toBe("Ada Okafor");
       },
     );
   },

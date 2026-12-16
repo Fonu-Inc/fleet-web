@@ -46,6 +46,7 @@ import {
   EMPTY_ORGANIZATION_SETTINGS,
   isValidOrganizationImage,
   isValidProfileImage,
+  joinPersonName,
   ORGANIZATION_IMAGE_TYPES,
   ORGANIZATION_SETTINGS_FORM_ID,
   organizationSettingsSchema,
@@ -238,7 +239,27 @@ export function OrganizationSettingsForm({
     );
   }
 
-  async function onSubmit(values: OrganizationSettingsFormValues) {
+  async function onSubmit(submitted: OrganizationSettingsFormValues) {
+    let values = submitted;
+    if (individual) {
+      if (!submitted.firstName) {
+        form.setError(
+          "firstName",
+          { message: "First name is required." },
+        );
+      }
+      if (!submitted.lastName) {
+        form.setError(
+          "lastName",
+          { message: "Last name is required." },
+        );
+      }
+      if (!submitted.firstName || !submitted.lastName)
+        return;
+      values = {
+        ...submitted, organizationName: joinPersonName(submitted),
+      };
+    }
     try {
       const [response] = await Promise.all([
         updateMutation.mutateAsync(organizationSettingsToPayload(values)),
@@ -379,80 +400,201 @@ export function OrganizationSettingsForm({
               </>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <FormField
-                control={form.control}
-                name="organizationName"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel required>{individual ? "Full Name" : "Organization Name"}</FormLabel>
-                    <FormControl><Input {...field} /></FormControl>
-                    <FormMessage />
-                  </FormItem>
+            {individual
+              ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div
+                      className="sm:col-span-2 md:col-span-2"
+                      data-testid="person-name-fields"
+                    >
+                      <div className="grid gap-4 sm:grid-cols-3">
+                        {([
+                          [
+                            "firstName",
+                            "First Name",
+                          ],
+                          [
+                            "middleName",
+                            "Middle Name (Optional)",
+                          ],
+                          [
+                            "lastName",
+                            "Last Name",
+                          ],
+                        ] as const).map(([
+                          name,
+                          label,
+                        ]) => (
+                          <FormField
+                            key={name}
+                            control={form.control}
+                            name={name}
+                            render={({ field }) => (
+                              <FormItem className="space-y-1.5">
+                                <FormLabel>{label}</FormLabel>
+                                <FormControl>
+                                  <Input
+                                    maxLength={60}
+                                    {...field}
+                                  />
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <FormField
+                      control={form.control}
+                      name="contactEmail"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Email Address</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="email"
+                              {...field}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="phoneNumber"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Phone Number</FormLabel>
+                          <FormControl><Input {...field} /></FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="address"
+                      render={({ field }) => (
+                        <FormItem className="md:col-span-2">
+                          <FormLabel>Address</FormLabel>
+                          <FormControl>
+                            <Textarea
+                              rows={1}
+                              className="rounded-xl min-h-10 h-10"
+                              {...field}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    {/* ponytail: organization settings have no state or city yet, so both stay disabled. */}
+                    <FormItem>
+                      <FormLabel htmlFor="owner-profile-state">State</FormLabel>
+                      <Select disabled>
+                        <SelectTrigger
+                          id="owner-profile-state"
+                          className="h-10"
+                          aria-label="State"
+                        >
+                          <SelectValue placeholder="Select state" />
+                        </SelectTrigger>
+                        <SelectContent />
+                      </Select>
+                    </FormItem>
+                    <FormItem>
+                      <FormLabel htmlFor="owner-profile-city">City</FormLabel>
+                      <Select disabled>
+                        <SelectTrigger
+                          id="owner-profile-city"
+                          className="h-10"
+                          aria-label="City"
+                        >
+                          <SelectValue placeholder="Select state first" />
+                        </SelectTrigger>
+                        <SelectContent />
+                      </Select>
+                    </FormItem>
+                  </div>
+                )
+              : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <FormField
+                      control={form.control}
+                      name="organizationName"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel required>Organization Name</FormLabel>
+                          <FormControl><Input {...field} /></FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="contactEmail"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel required>Contact Email</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="email"
+                              {...field}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="billingEmail"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Billing Email</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="email"
+                              placeholder="billing@company.com"
+                              {...field}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="phoneNumber"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Phone Number</FormLabel>
+                          <FormControl><Input {...field} /></FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="address"
+                      render={({ field }) => (
+                        <FormItem className="md:col-span-2">
+                          <FormLabel>Address</FormLabel>
+                          <FormControl>
+                            <Textarea
+                              rows={2}
+                              className="rounded-xl"
+                              {...field}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+
                 )}
-              />
-              <FormField
-                control={form.control}
-                name="contactEmail"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel required>Contact Email</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="email"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="billingEmail"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Billing Email</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="email"
-                        placeholder={individual ? "you@example.com" : "billing@company.com"}
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="phoneNumber"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Phone Number</FormLabel>
-                    <FormControl><Input {...field} /></FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="address"
-                render={({ field }) => (
-                  <FormItem className="md:col-span-2">
-                    <FormLabel>Address</FormLabel>
-                    <FormControl>
-                      <Textarea
-                        rows={2}
-                        className="rounded-xl"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
 
             <div className="flex justify-end">
               <Button

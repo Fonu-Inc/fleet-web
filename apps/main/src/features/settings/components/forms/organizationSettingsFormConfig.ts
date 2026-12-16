@@ -31,6 +31,10 @@ export const organizationSettingsSchema = z.object({
   billingEmail: z.string().trim().email("Enter a valid email address.").or(z.literal("")),
   phoneNumber: z.string().trim(),
   address: z.string().trim(),
+  /** An owner-operator's name, edited in parts and saved joined as `organizationName`. */
+  firstName: z.string().trim().max(60),
+  middleName: z.string().trim().max(60),
+  lastName: z.string().trim().max(60),
   logoUrl: z.string().url().or(z.literal("")),
   profilePictureUrl: z.string().url().or(z.literal("")),
   timezone: z.string().min(
@@ -51,15 +55,41 @@ export const EMPTY_ORGANIZATION_SETTINGS: OrganizationSettingsFormValues = {
   billingEmail: "",
   phoneNumber: "",
   address: "",
+  firstName: "",
+  middleName: "",
+  lastName: "",
   logoUrl: "",
   profilePictureUrl: "",
   timezone: "Africa/Lagos",
   language: "en",
 };
 
-export function organizationSettingsToFormValues(settings?: OrgSettingsData): OrganizationSettingsFormValues {
+/** First word, last word, and anything between as the middle name. */
+export function splitPersonName(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
   return {
-    organizationName: settings?.branding?.organizationName ?? "",
+    firstName: parts[0] ?? "",
+    middleName: parts.length > 2 ? parts.slice(
+      1,
+      -1,
+    ).join(" ") : "",
+    lastName: parts.length > 1 ? parts[parts.length - 1] : "",
+  };
+}
+
+export function joinPersonName(values: Pick<OrganizationSettingsFormValues, "firstName" | "middleName" | "lastName">) {
+  return [
+    values.firstName,
+    values.middleName,
+    values.lastName,
+  ].map(part => part.trim()).filter(Boolean).join(" ");
+}
+
+export function organizationSettingsToFormValues(settings?: OrgSettingsData): OrganizationSettingsFormValues {
+  const organizationName = settings?.branding?.organizationName ?? "";
+  return {
+    organizationName,
+    ...splitPersonName(organizationName),
     contactEmail: settings?.branding?.contactEmail ?? "",
     billingEmail: settings?.branding?.billingEmail ?? "",
     phoneNumber: settings?.branding?.phoneNumber ?? "",

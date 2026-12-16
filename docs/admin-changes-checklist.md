@@ -409,3 +409,13 @@ From `FleetPro_Change_Log_11_Dec_2026.pdf`. Numbers are the change log's entry n
   Driving Time, Trips Completed and Idle Time ranges. The trend select is gone.
 - [ ] The rest of the design's insights page (Performance Overview, Top Performers, Road Habits…)
   differs from ours and is outside the change log.
+
+### Customer app (apps/main) — settings
+- [x] #10 / #12 Owner-Operator Profile Details: First Name, Middle Name (Optional), Last Name,
+  Email Address, Phone Number, Address (one-row field), State, City. The name is still stored
+  as one full name: the form splits it and joins it back on save. Billing Email is hidden for
+  Owner-Operators, as in the design.
+- [~] 🔌 State and City are disabled: organization settings have no state or city.
+- [x] #11 Account & Security has a Save Changes button, disabled until the two-factor switch or
+  the session timeout changes. Saving writes the timeout; a two-factor change opens the existing
+  enable / disable dialog (it needs a code). The design shows no audit-logging option.
