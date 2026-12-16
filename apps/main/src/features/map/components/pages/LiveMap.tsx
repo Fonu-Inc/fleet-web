@@ -167,18 +167,12 @@ function GoogleMapsIcon() {
   );
 }
 
-const PAGE_TITLE = "Live Fleet Map";
-const PAGE_SUBTITLE = "Real-time vehicle tracking and monitoring";
 /** Signal, battery and ignition come from the trackers' newest reports; refreshed off socket frames, at most this often. */
 const STATE_REFRESH_MS = 60_000;
 
 function PageFrame({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-[calc(100dvh-4rem)] w-full flex-col overflow-hidden">
-      <div className="shrink-0 border-b border-border px-4 py-3 md:px-6">
-        <h1 className="font-display text-xl font-bold text-foreground sm:text-2xl">{PAGE_TITLE}</h1>
-        <p className="text-sm text-muted-foreground">{PAGE_SUBTITLE}</p>
-      </div>
       {children}
     </div>
   );
