@@ -228,7 +228,7 @@ export type PartnerGetStarted = {
 };
 
 export const PARTNER_COMMAND_PURPOSES = [
-  "server_setup", "reporting_interval", "heartbeat", "apn", "settings_read", "location", "restart", "engine_cut", "engine_restore", "other",
+  "server_setup", "reporting_interval", "heartbeat", "apn", "settings_read", "restart", "engine_cut", "engine_restore", "other",
 ] as const;
 export type PartnerCommandPurpose = (typeof PARTNER_COMMAND_PURPOSES)[number];
 export const REQUIRED_COMMAND_PURPOSES: PartnerCommandPurpose[] = ["server_setup", "reporting_interval", "heartbeat"];
@@ -238,12 +238,18 @@ export const COMMAND_PURPOSE_LABELS: Record<PartnerCommandPurpose, string> = {
   heartbeat: "Heartbeat",
   apn: "APN",
   settings_read: "Settings read",
-  location: "Location",
   restart: "Restart",
   engine_cut: "Cut engine",
   engine_restore: "Restore engine",
   other: "Other",
 };
+export const LOCATION_COMMAND_ERROR = "Commands that report the tracker's location are not allowed";
+
+/** WHERE, URL and POSITION make a tracker report where it is; the platform refuses them. */
+export function isLocationCommand(text: string) {
+  return /^(?:WHERE|URL|POSITION)/.test(text.replace(/\s+/g, "").toUpperCase());
+}
+
 /** Filled by the platform when the command is sent; any other placeholder is typed by the installer. */
 export const PLATFORM_COMMAND_PLACEHOLDERS = [
   "{server_address}", "{server_port}", "{imei}", "{password}", "{interval_moving}", "{interval_parked}", "{heartbeat_minutes}", "{apn}",

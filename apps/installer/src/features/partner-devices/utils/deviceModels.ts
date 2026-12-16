@@ -3,7 +3,7 @@ import type {
   DeviceModel, ModelCommand, ModelDraft, ModelSequenceStep, ModelStatus, ModelVariable,
 } from "@/shared/utils/partnerDemoSeed";
 import {
-  PLATFORM_COMMAND_PLACEHOLDERS, platformValueText,
+  isLocationCommand, LOCATION_COMMAND_ERROR, PLATFORM_COMMAND_PLACEHOLDERS, platformValueText,
 } from "@truckmoov/api/auth/device-partner";
 
 export const DEVICE_TYPES = [
@@ -106,6 +106,8 @@ export function sequenceProblems(commands: ModelCommand[], sequence: ModelSequen
       problems.push(`Command "${c.label || "Untitled"}" needs a label and command text.`);
     if (TYPED_IP.test(c.text))
       problems.push(`Command "${c.label || "Untitled"}" contains a typed IP address. Use {server_address} instead.`);
+    if (isLocationCommand(c.text))
+      problems.push(`Command "${c.label || "Untitled"}": ${LOCATION_COMMAND_ERROR}.`);
   });
   const sent = sequence.flatMap(step => (step.kind === "command" ? commands.filter(c => c.id === step.commandId) : []));
   if (!sent.some(c => c.text.includes("{server_address}") && c.text.includes("{server_port}")))

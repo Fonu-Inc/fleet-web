@@ -4,7 +4,7 @@ import type {
 } from "@/shared/utils/partnerDemoSeed";
 import { useQuery } from "@tanstack/react-query";
 import {
-  COMMAND_PURPOSE_LABELS, missingCommandPurposes, PARTNER_COMMAND_PURPOSES, partnerModelsQueryOptions, PLATFORM_COMMAND_PLACEHOLDERS,
+  COMMAND_PURPOSE_LABELS, isLocationCommand, LOCATION_COMMAND_ERROR, missingCommandPurposes, PARTNER_COMMAND_PURPOSES, partnerModelsQueryOptions, PLATFORM_COMMAND_PLACEHOLDERS,
 } from "@truckmoov/api/auth/device-partner";
 import {
   ArrowDown,
@@ -266,6 +266,11 @@ export function DeviceModelDialog({
       setStep(0);
       setShowProblems(true);
       toast.error("Brand, manufacturer and model name are required.");
+      return;
+    }
+    if (draft.commands.some(c => isLocationCommand(c.text))) {
+      setStep(1);
+      toast.error(`${LOCATION_COMMAND_ERROR}.`);
       return;
     }
     if (submit && problems.length) {
@@ -751,11 +756,13 @@ export function DeviceModelDialog({
                     placeholder="Command Text"
                     className="font-mono text-xs"
                     value={c.text}
+                    aria-invalid={isLocationCommand(c.text) || undefined}
                     onChange={e => updateCommand(
                       c.id,
                       { text: e.target.value },
                     )}
                   />
+                  {isLocationCommand(c.text) && <p className="text-xs text-destructive">{LOCATION_COMMAND_ERROR}</p>}
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-xs text-muted-foreground">Insert variable:</span>
                     {[

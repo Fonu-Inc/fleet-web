@@ -1,4 +1,5 @@
 import type { PlatformValue } from "@truckmoov/api/auth/device-partner";
+import { isLocationCommand } from "@truckmoov/api/auth/device-partner";
 import {
   describe, expect, it,
 } from "vitest";
@@ -34,6 +35,32 @@ describe(
       () => {
         expect(placeholderNote("{password}")).toBe(" — only if this model uses an SMS password");
         expect(placeholderNote("{custom}")).toBe("");
+      },
+    );
+  },
+);
+
+describe(
+  "location commands",
+  () => {
+    it(
+      "flags WHERE, URL and POSITION whatever the case or spacing",
+      () => {
+        expect([
+          "WHERE#",
+          " where,123456#",
+          "u r l#",
+          "Position#",
+          "SERVER,1,{server_address},{server_port},0#",
+          "STATUS#",
+        ].map(isLocationCommand)).toEqual([
+          true,
+          true,
+          true,
+          true,
+          false,
+          false,
+        ]);
       },
     );
   },

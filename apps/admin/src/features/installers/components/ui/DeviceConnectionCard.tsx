@@ -186,13 +186,9 @@ const QUERIES: [SystemDeviceQueryPurpose, string][] = [
     "settings_read",
     "Read settings",
   ],
-  [
-    "location",
-    "Get location",
-  ],
 ];
 
-/** Sends a settings or location query over data, then watches for the tracker's reply for 3 minutes. */
+/** Sends a settings query over data, then watches for the tracker's reply for 3 minutes. */
 function AskDevice({
   imei, at,
 }: {

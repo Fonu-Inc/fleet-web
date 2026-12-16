@@ -3610,7 +3610,7 @@ export type SystemDeviceConnection = {
 }
 export type SystemDeviceConnectionResponse = ServerResponse<SystemDeviceConnection>
 
-export type SystemDeviceQueryPurpose = 'settings_read' | 'location'
+export type SystemDeviceQueryPurpose = 'settings_read'
 /** POST /auth/system/devices/:imei/query: sent over data now, or queued until the tracker is online. */
 export type SystemDeviceQueryResult = {
   sent: boolean
