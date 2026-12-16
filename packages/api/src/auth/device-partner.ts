@@ -569,7 +569,8 @@ export const partnerRequests = {
   suspendInstaller: (installerId: string) => post<SystemInstaller>(`${P}/installers/${id(installerId)}/suspend`),
   reactivateInstaller: (installerId: string) => post<SystemInstaller>(`${P}/installers/${id(installerId)}/reactivate`),
   resendInstallerInvite: (installerId: string) => post<SystemInstaller>(`${P}/installers/${id(installerId)}/resend-invite`),
-  models: (status?: PartnerModelStatus) => get<{ items: PartnerModel[] }>(`${P}/models`, { status }),
+  /** platformDefaults: the recommended platform values, for a model not saved yet. */
+  models: (status?: PartnerModelStatus) => get<{ items: PartnerModel[]; platformDefaults?: PlatformValue[] }>(`${P}/models`, { status }),
   model: (modelId: string) => get<PartnerModelDetail>(`${P}/models/${id(modelId)}`),
   createModel: (body: PartnerModelInput) => post<PartnerModel>(`${P}/models`, body),
   updateModel: ({ id: modelId, data }: { id: string; data: PartnerModelInput }) => patch<PartnerModel>(`${P}/models/${id(modelId)}`, data),

@@ -68,7 +68,7 @@ export function DeviceGuideSection({
   const found = setup?.units.find(u => u.index === unitIndex);
   const unit = found?.imei ? found : null;
   const sendable = !!setup?.canSend && !!unit;
-  const steps: SetupStep[] = unit?.steps ?? guide?.steps ?? [];
+  const steps: SetupStep[] = found?.steps ?? guide?.steps ?? [];
   const stepNames = new Set(steps.map(s => s.name));
   const others: SetupStep[] = (guide?.commands ?? [])
     .filter(c => !stepNames.has(c.name))

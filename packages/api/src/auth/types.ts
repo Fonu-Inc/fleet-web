@@ -3587,21 +3587,24 @@ export type InstallerDeviceCommandResponse = ServerResponse<{ via: 'installer_ph
 export type InstallerUnitLiveResponse = ServerResponse<InstallerUnitLive>
 
 /** GET /auth/system/devices/:imei/connection: the tracker's latest connection to the gateway. */
+/** connection is null for a tracker never seen. */
 export type SystemDeviceConnection = {
-  port: number | null
-  /** Always null for now. */
-  remoteIp: string | null
-  carrier: 'mtn' | 'other' | 'unknown' | null
-  /** Serving cell network code, when the tracker reports it. */
-  mcc: number | string | null
-  mnc: number | string | null
-  allowed: boolean | null
-  at: string | null
-  onPermanentPort: boolean | null
-  movedAt: string | null
-  moveAttempts: number
-  carrierBlockedAt: string | null
-  carrierBlockReason: string | null
+  imei: string
+  connection: { port: number | null, at: string | null, onPermanentPort: boolean | null } | null
+  move: { movedAt: string | null, attempts: number, lastAttemptAt: string | null, error: string | null, alertedAt: string | null } | null
+  carrier: {
+    carrier: 'mtn' | 'other' | 'unknown' | null
+    /** e.g. "MCC 621 MNC 30". */
+    detail: string | null
+    checkedAt: string | null
+    blocked: boolean
+    blockedAt: string | null
+    reason: string | null
+    clearedBy: string | null
+    clearedAt: string | null
+    apnProbeSentAt: string | null
+    apnReported: string | null
+  } | null
 }
 export type SystemDeviceConnectionResponse = ServerResponse<SystemDeviceConnection>
 export type InstallerJobsResponse = ServerResponse<InstallerJobsPage>

@@ -2,8 +2,9 @@ import type { PartnerCommandPurpose } from "@truckmoov/api/auth/device-partner";
 import type {
   DeviceModel, ModelCommand, ModelDraft, ModelSequenceStep,
 } from "@/shared/utils/partnerDemoSeed";
+import { useQuery } from "@tanstack/react-query";
 import {
-  COMMAND_PURPOSE_LABELS, missingCommandPurposes, PARTNER_COMMAND_PURPOSES, PLATFORM_COMMAND_PLACEHOLDERS,
+  COMMAND_PURPOSE_LABELS, missingCommandPurposes, PARTNER_COMMAND_PURPOSES, partnerModelsQueryOptions, PLATFORM_COMMAND_PLACEHOLDERS,
 } from "@truckmoov/api/auth/device-partner";
 import {
   ArrowDown,
@@ -84,8 +85,14 @@ export function DeviceModelDialog({
   /** The model to edit, or null to add one. */
   model: DeviceModel | null;
   onOpenChange: (open: boolean) => void;
-  onSave: (draft: ModelDraft, submit: boolean) => void;
+  /** Resolves to the server's refusal, or null once saved. */
+  onSave: (draft: ModelDraft, submit: boolean) => Promise<string | null>;
 }) {
+  const platformDefaults = useQuery(partnerModelsQueryOptions()).data?.platformDefaults;
+  const [
+    saveError,
+    setSaveError,
+  ] = useState<string | null>(null);
   const [
     draft,
     setDraft,
@@ -119,6 +126,7 @@ export function DeviceModelDialog({
       setStep(0);
       setShowProblems(false);
       setVariableDraft(null);
+      setSaveError(null);
     },
     [
       open,
@@ -265,10 +273,11 @@ export function DeviceModelDialog({
       toast.error("Fix the setup sequence before submitting.");
       return;
     }
-    onSave(
+    setSaveError(null);
+    void onSave(
       draft,
       submit,
-    );
+    ).then(setSaveError);
   };
 
   const fixedStep = (n: number, label: string) => (
@@ -682,7 +691,7 @@ export function DeviceModelDialog({
                       <code className="font-mono">{p}</code>
                       {placeholderNote(
                         p,
-                        model?.platformValues,
+                        model?.platformValues ?? platformDefaults,
                       )}
                     </li>
                   ))}
@@ -995,6 +1004,16 @@ export function DeviceModelDialog({
             </div>
           )}
 
+          {saveError && (
+            <Alert
+              variant="destructive"
+              className="mt-4"
+              data-testid="model-save-error"
+            >
+              <CircleAlert className="h-4 w-4" />
+              <AlertDescription>{saveError}</AlertDescription>
+            </Alert>
+          )}
           {showProblems && step < 2 && !!currentStepProblems.length && (
             <Alert
               variant="destructive"

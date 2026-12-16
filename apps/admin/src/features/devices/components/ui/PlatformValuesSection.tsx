@@ -2,7 +2,7 @@ import type {
   PlatformValue, PlatformValuesInput,
 } from "@truckmoov/api/auth/device-partner";
 import {
-  platformValueAdvice, platformValueError, useSetModelPlatformValues,
+  platformValueAdvice, platformValueError, platformValueText, useSetModelPlatformValues,
 } from "@truckmoov/api/auth/device-partner";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -23,8 +23,40 @@ function draftOf(values: PlatformValue[]): Draft {
   ]));
 }
 
-/** The values the platform fills into this model's placeholders, editable per model. Out-of-range numbers are refused before saving. */
+/** The values the platform fills into this model's placeholders, read-only until approved. */
 export function PlatformValuesSection({
+  modelId, values, editable,
+}: {
+  modelId: string; values: PlatformValue[]; editable: boolean;
+}) {
+  if (!editable) {
+    return (
+      <div
+        className="space-y-2"
+        data-testid="platform-values"
+      >
+        <dl className="grid gap-3 sm:grid-cols-2">
+          {values.map(v => (
+            <div key={v.key}>
+              <dt className="text-xs text-muted-foreground">{v.label}</dt>
+              <dd className="mt-1 text-sm font-medium">{platformValueText(v)}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-xs text-muted-foreground">These can be changed for this model once it is approved.</p>
+      </div>
+    );
+  }
+  return (
+    <EditablePlatformValues
+      modelId={modelId}
+      values={values}
+    />
+  );
+}
+
+/** Out-of-range numbers are refused before saving. */
+function EditablePlatformValues({
   modelId, values,
 }: {
   modelId: string; values: PlatformValue[];

@@ -21,18 +21,22 @@ import { Button } from "@/components/shadcn/button";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { usePreferences } from "@/contexts/PreferencesContext";
 
-const CARRIER_LABEL: Record<NonNullable<SystemDeviceConnection["carrier"]>, string> = {
+const CARRIER_LABEL: Record<NonNullable<NonNullable<SystemDeviceConnection["carrier"]>["carrier"]>, string> = {
   mtn: "MTN",
   other: "Other network",
   unknown: "Unknown",
 };
 
-function carrierText(c: SystemDeviceConnection) {
-  const label = c.carrier ? CARRIER_LABEL[c.carrier] : "-";
-  return c.mcc != null && c.mnc != null ? `${label} (${c.mcc}-${c.mnc})` : label;
+type Data = SystemDeviceConnection;
+
+function carrierText(c: Data["carrier"]) {
+  if (!c?.carrier)
+    return "-";
+  const label = CARRIER_LABEL[c.carrier];
+  return c.detail ? `${label} (${c.detail})` : label;
 }
 
-function portText(c: SystemDeviceConnection) {
+function portText(c: NonNullable<Data["connection"]>) {
   if (c.port == null)
     return "-";
   if (c.onPermanentPort == null)
@@ -49,7 +53,7 @@ export function DeviceConnectionCard({ imei }: { imei: string }) {
     confirming,
     setConfirming,
   ] = useState(false);
-  const c = query.data?.data;
+  const data = query.data?.data;
   const at = (value: string | null) => (value ? formatDayMonthYearTimeInTimezone(
     value,
     timezone,
@@ -57,15 +61,13 @@ export function DeviceConnectionCard({ imei }: { imei: string }) {
 
   if (query.isLoading)
     return <Skeleton className="h-16 w-full" />;
-  if (query.isError || !c) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        {query.error?.statusCode === 404 ? "This tracker has not connected yet." : "The connection could not be loaded."}
-      </p>
-    );
-  }
+  if (query.isError || !data)
+    return <p className="text-sm text-muted-foreground">The connection could not be loaded.</p>;
 
-  const blocked = !!c.carrierBlockedAt;
+  const {
+    connection, move, carrier,
+  } = data;
+  const blocked = !!carrier?.blocked;
   return (
     <div
       className="space-y-2 rounded-md bg-muted/40 p-3 text-sm"
@@ -87,32 +89,43 @@ export function DeviceConnectionCard({ imei }: { imei: string }) {
       </div>
       {blocked && (
         <p className="text-destructive">
-          {`Blocked ${at(c.carrierBlockedAt)}`}
-          {c.carrierBlockReason ? `: ${c.carrierBlockReason}` : ""}
+          {`Blocked ${at(carrier?.blockedAt ?? null)}`}
+          {carrier?.reason ? `: ${carrier.reason}` : ""}
         </p>
       )}
-      <dl className="grid gap-3 sm:grid-cols-3">
-        <Field
-          label="SIM network"
-          value={carrierText(c)}
-        />
-        <Field
-          label="Port"
-          value={portText(c)}
-        />
-        <Field
-          label="Last connected"
-          value={at(c.at)}
-        />
-        <Field
-          label="Moved to permanent port"
-          value={c.movedAt ? at(c.movedAt) : "Not yet"}
-        />
-        <Field
-          label="Move attempts"
-          value={String(c.moveAttempts)}
-        />
-      </dl>
+      {!blocked && carrier?.clearedAt && <p className="text-xs text-muted-foreground">{`Block cleared ${at(carrier.clearedAt)}`}</p>}
+      {connection
+        ? (
+            <dl className="grid gap-3 sm:grid-cols-3">
+              <Field
+                label="SIM network"
+                value={carrierText(carrier)}
+              />
+              <Field
+                label="Port"
+                value={portText(connection)}
+              />
+              <Field
+                label="Last connected"
+                value={at(connection.at)}
+              />
+              <Field
+                label="Moved to permanent port"
+                value={move?.movedAt ? at(move.movedAt) : "Not yet"}
+              />
+              <Field
+                label="Move attempts"
+                value={String(move?.attempts ?? 0)}
+              />
+              {move?.error && (
+                <Field
+                  label="Last move error"
+                  value={move.error}
+                />
+              )}
+            </dl>
+          )
+        : <p className="text-muted-foreground">This tracker has not connected yet.</p>}
       <AlertDialog
         open={confirming}
         onOpenChange={setConfirming}
@@ -121,7 +134,7 @@ export function DeviceConnectionCard({ imei }: { imei: string }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Clear the carrier block?</AlertDialogTitle>
             <AlertDialogDescription>
-              {`Tracker ${imei} will be allowed to connect again. If it still uses a SIM that is not a FleetPro MTN SIM, it is blocked again on its next connection.`}
+              The tracker is marked as allowed. It is blocked again only if a different network or SIM is seen.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

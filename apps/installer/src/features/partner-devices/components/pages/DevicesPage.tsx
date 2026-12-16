@@ -174,12 +174,13 @@ export default function DevicesPage() {
           );
           if (!result.ok) {
             toast.error(result.error);
-            return;
+            return result.error;
           }
           // An approved model's edits go to approval as its next version. The API has no drafts, so
           // "Save as Draft" submits too and says so, where the design says "Draft saved.".
           toast.success(current?.status === "Approved" ? "New version submitted for approval. Installers keep using the current version." : "Model submitted for approval.");
           setEditing(null);
+          return null;
         }}
       />
       <AddStockDialog

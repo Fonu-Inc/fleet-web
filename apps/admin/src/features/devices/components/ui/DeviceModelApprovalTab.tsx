@@ -693,6 +693,7 @@ export function DeviceModelApprovalTab() {
                             key={JSON.stringify(platformValues)}
                             modelId={open.id}
                             values={platformValues}
+                            editable={open.status === "approved"}
                           />
                         )
                       : <p className="text-sm text-muted-foreground">{detail.isLoading ? "Loading platform values…" : "No platform values are available for this model yet."}</p>}
