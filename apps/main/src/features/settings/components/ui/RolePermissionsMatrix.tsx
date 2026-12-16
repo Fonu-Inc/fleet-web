@@ -12,7 +12,9 @@ import { Skeleton } from "@/components/shadcn/skeleton";
 import {
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
 } from "@/components/shadcn/tooltip";
-import { accessFor } from "@/features/settings/utils/roleAccess";
+import {
+  accessFor, AREA_WHERE,
+} from "@/features/settings/utils/roleAccess";
 
 const LEGEND: {
   access: Access; label: string; detail: string; chip: string; icon: typeof Check;
@@ -125,7 +127,10 @@ export function RolePermissionsMatrix({
                             key={area.resource}
                             className="border-t border-border/60"
                           >
-                            <td className="sticky left-0 z-10 bg-card px-3 py-2 font-medium">{area.label}</td>
+                            <td className="sticky left-0 z-10 bg-card px-3 py-2 font-medium">
+                              {area.label}
+                              {AREA_WHERE[area.resource] && <p className="text-xs font-normal text-muted-foreground">{AREA_WHERE[area.resource]}</p>}
+                            </td>
                             {roles.map((role) => {
                               const cell = LEGEND_BY_ACCESS[accessFor(
                                 role.permissions,

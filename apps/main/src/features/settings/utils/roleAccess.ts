@@ -19,6 +19,12 @@ export type MatrixRole = {
 
 const PREFIX = /^(?:See|Change): /;
 
+/** Where an area shows up, for areas with no page of the same name. */
+export const AREA_WHERE: Record<string, string> = {
+  wallet: "On M2M IoT Bundles: the one wallet for bundles and messages",
+  messaging: "Messaging Center, WhatsApp Setup and messaging a driver from Drivers",
+};
+
 /** Groups the catalogue's read/manage pairs into one area each, in catalogue order. */
 export function permissionAreas(permissions: TenantPermission[]): PermissionArea[] {
   const areas = new Map<string, PermissionArea>();
