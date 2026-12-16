@@ -1333,6 +1333,14 @@ export default function LiveMap() {
                                   <p className={`mt-0.5 text-[11px] ${state && !state.gps_valid ? "text-warning" : "text-muted-foreground"}`}>
                                     {`${gpsLine}${detail?.zones.length ? ` · in ${detail.zones.join(", ")}` : ""}`}
                                   </p>
+                                  {power == null && state?.external_power != null && (
+                                    <p className={`mt-0.5 flex items-center gap-1 text-[11px] ${state.external_power ? "text-muted-foreground" : "text-destructive"}`}>
+                                      <Zap className="h-3 w-3" />
+                                      {state.external_power
+                                        ? "Vehicle power: Connected"
+                                        : `Vehicle power: Disconnected${state.external_power_at ? ` since ${formatDateTime(state.external_power_at)}` : ""}`}
+                                    </p>
+                                  )}
                                   {power != null && (
                                     <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
                                       <Zap className="h-3 w-3" />

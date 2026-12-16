@@ -230,6 +230,9 @@ export type VehicleState = {
   /** The vehicle's supply voltage. */
   power_voltage?: number
   power_voltage_at?: string
+  /** Whether the vehicle's supply feeds the tracker, from devices that report it without a voltage. */
+  external_power?: boolean
+  external_power_at?: string
   fuel_level?: number
   /** A vehicle odometer the device itself reports; most trackers send none. */
   odometer_km?: number
@@ -297,6 +300,7 @@ export type PlaybackPoint = {
   heading?: number
   engine_on?: boolean
   ext_power_v?: number
+  external_power?: boolean
   battery_pct?: number
   gps_valid?: boolean
 }

@@ -263,11 +263,12 @@ export function VehiclePlaybackPlayer({
           <p className="truncate text-sm font-semibold leading-tight">{when}</p>
           <p className="truncate text-[11px] text-muted-foreground">
             {stop
-              ? `Parked · ${formatMinutes(Math.round((stop.toMs - stop.fromMs) / 60_000))}`
+              ? `Parked · ${formatMinutes(Math.round((stop.toMs - stop.fromMs) / 60_000))}${sample.external_power === false ? " · Power off" : ""}`
               : [
                   sample.speed_kph != null ? `${Math.round(sample.speed_kph)} km/h` : null,
                   compass(frame?.heading),
                   sample.engine_on == null ? null : sample.engine_on ? "Ignition on" : "Ignition off",
+                  sample.external_power === false ? "Power off" : null,
                 ].filter(Boolean).join(" · ") || "No speed reported"}
           </p>
         </div>
