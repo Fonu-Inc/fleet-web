@@ -725,6 +725,13 @@ export default function LiveMap() {
   const selected = vehicles.find(v => v.vehicleId === selectedVehicle) ?? null;
 
   const togglePanel = (key: Exclude<PanelKey, null>) => setPanel(p => (p === key ? null : key));
+  const openVehicle = (vehicleId: string) => {
+    setSelectedVehicle(vehicleId);
+    setHistoryFor(null);
+    setExpanded(vehicleId);
+    setPanel("vehicles");
+    requestAnimationFrame(() => document.querySelector(`[data-vehicle-row="${vehicleId}"]`)?.scrollIntoView({ block: "nearest" }));
+  };
 
   const toggleFollow = (v: TrackingVehicle) => {
     if (trackedVehicle === v.vehicleId) {
@@ -911,7 +918,7 @@ export default function LiveMap() {
               alertPins={alertPins}
               selectedVehicleId={selectedVehicle}
               followVehicleId={trackedVehicle}
-              onVehicleSelect={setSelectedVehicle}
+              onVehicleSelect={openVehicle}
               onMapReady={(m) => {
                 mapInstance.current = m;
               }}
@@ -1201,6 +1208,7 @@ export default function LiveMap() {
                     return (
                       <div
                         key={vehicle.vehicleId}
+                        data-vehicle-row={vehicle.vehicleId}
                         className={`p-2.5 rounded-xl cursor-pointer transition-all ${isSelected ? "bg-primary/10 border border-primary/30" : "bg-muted/30 hover:bg-muted/50 border border-transparent"}`}
                         onClick={() => setSelectedVehicle(vehicle.vehicleId)}
                       >
