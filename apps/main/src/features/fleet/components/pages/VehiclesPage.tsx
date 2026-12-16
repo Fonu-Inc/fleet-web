@@ -192,10 +192,6 @@ export default function VehiclesPage() {
       filterValue.statusEnabled && filterValue.status !== "all"
         ? (filterValue.status as "active" | "inactive" | "maintenance" | "decommissioned")
         : undefined,
-    assigned:
-      filterValue.assignedEnabled && filterValue.assigned !== "all"
-        ? filterValue.assigned === "true"
-        : undefined,
     type:
       filterValue.typeEnabled && filterValue.type !== "all"
         ? (filterValue.type as VehicleType)
@@ -317,7 +313,6 @@ export default function VehiclesPage() {
     active: vehiclesSummaryResp?.data?.active ?? 0,
     inactive: vehiclesSummaryResp?.data?.inactive ?? 0,
     maintenance: vehiclesSummaryResp?.data?.maintenance ?? 0,
-    decommissioned: vehiclesSummaryResp?.data?.decommissioned ?? 0,
   };
 
   const handleExportVehicles = async () => {
@@ -351,7 +346,8 @@ export default function VehiclesPage() {
   const hasActiveFilters = !!debouncedSearch || activeFilterCount > 0;
 
   const tileClass = "rounded-2xl surface-sleek text-card-foreground";
-  const statusLabel = (status: string) => (status === "maintenance" ? "In maintenance" : status.charAt(0).toUpperCase() + status.slice(1));
+  // The design shows the raw status ("active") except maintenance.
+  const statusLabel = (status: string) => (status === "maintenance" ? "In maintenance" : status);
 
   return (
     <>
@@ -388,9 +384,6 @@ export default function VehiclesPage() {
                   {kpiPending
                     ? <Skeleton className="mt-1 h-7 w-12" />
                     : <p className="text-xl font-bold mt-1 truncate">{statusCounts.all}</p>}
-                  {!kpiPending && statusCounts.decommissioned > 0 && (
-                    <p className="text-xs text-muted-foreground">{`incl. ${statusCounts.decommissioned} decommissioned`}</p>
-                  )}
                 </div>
               </div>
             </div>
@@ -493,8 +486,7 @@ export default function VehiclesPage() {
                   <SelectItem value="all">All Statuses</SelectItem>
                   <SelectItem value="active">Active</SelectItem>
                   <SelectItem value="inactive">Inactive</SelectItem>
-                  <SelectItem value="maintenance">Maintenance</SelectItem>
-                  <SelectItem value="decommissioned">Decommissioned</SelectItem>
+                  <SelectItem value="maintenance">In Maintenance</SelectItem>
                 </SelectContent>
               </Select>
               <VehiclesFilterDialog
@@ -525,7 +517,7 @@ export default function VehiclesPage() {
           </div>
           <div className="p-6 pt-0">
             <div className="overflow-x-auto">
-              <table className="w-full text-xs">
+              <table className="w-full min-w-max whitespace-nowrap text-xs">
                 <thead>
                   <tr className="border-b border-border text-left text-xs text-muted-foreground">
                     <th className="pb-3 pr-6 font-medium">Registration No.</th>
@@ -718,7 +710,7 @@ export default function VehiclesPage() {
               Vehicle limit reached
             </DialogTitle>
             <DialogDescription>
-              {`Your Owner-Operator plan allows ${allowance?.limit} active vehicles and all ${allowance?.limit} are active. To run more than ${allowance?.limit} active vehicles, you will need to onboard as an Enterprise customer.`}
+              {`Adding this vehicle takes your fleet beyond the Owner-Operator limit of ${allowance?.limit} vehicles, so you would no longer be considered an Owner-Operator customer. To manage more than ${allowance?.limit} vehicles, you will need to onboard as an Enterprise customer.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="pt-2">
