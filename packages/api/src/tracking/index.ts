@@ -12,10 +12,11 @@ import {
   getVehiclePlayback,
   getVehicleState,
   getVehicleTrace,
+  getVehicleTrips,
   getVehicleTrails,
   publishTrackingAlert,
 } from './requests'
-import type { TripWindow, VehicleTraceQuery, VehicleTrailsQuery } from './types'
+import type { TripWindow, VehicleTraceQuery, VehicleTrailsQuery, VehicleTripsQuery } from './types'
 
 export type * from './types'
 
@@ -32,6 +33,7 @@ export const TRACKING_QUERY_KEY = {
   vehicleTrails: (query: VehicleTrailsQuery) => ['tracking', 'vehicles', 'trails', query],
   vehicleState: (vehicleIds: string[]) => ['tracking', 'vehicles', 'state', vehicleIds],
   dailyDriving: (vehicleIds: string[], days: number, timeZone: string) => ['tracking', 'insights', 'daily', vehicleIds, days, timeZone],
+  vehicleTrips: (query: VehicleTripsQuery) => ['tracking', 'vehicles', 'trips', query.vehicleIds, query.from, query.to],
   vehicleTrace: (query: VehicleTraceQuery) => ['tracking', 'vehicle', query.vehicleId, 'trace', query.from, query.to],
   vehiclePlayback: (query: VehicleTraceQuery) => ['tracking', 'vehicle', query.vehicleId, 'playback', query.from, query.to],
 } as const
@@ -151,6 +153,15 @@ export function getDailyDrivingQueryOptions(vehicleIds: string[], days: number, 
     queryKey: TRACKING_QUERY_KEY.dailyDriving(vehicleIds, days, timeZone),
     queryFn: () => getDailyDriving({ vehicleIds, days, timeZone }),
     enabled: vehicleIds.length > 0,
+  })
+}
+
+export function getVehicleTripsQueryOptions(query: VehicleTripsQuery) {
+  return queryOptions({
+    queryKey: TRACKING_QUERY_KEY.vehicleTrips(query),
+    queryFn: () => getVehicleTrips(query),
+    enabled: query.vehicleIds.length > 0,
+    staleTime: 60_000,
   })
 }
 

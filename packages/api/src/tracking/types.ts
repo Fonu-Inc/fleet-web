@@ -320,3 +320,21 @@ export type VehiclePlaybackPage = {
 }
 
 export type VehiclePlayback = { vehicle_id: string, from: string, to: string, points: PlaybackPoint[], events: PlaybackEvent[] }
+
+export type VehicleTripsQuery = { vehicleIds: string[], from: string, to: string }
+
+export type VehicleTrip = {
+  vehicle_id: string
+  status: 'active' | 'completed'
+  started_at: string
+  ended_at: string
+  start: { lat: number, lng: number }
+  end: { lat: number, lng: number }
+  distance_km: number
+  duration_minutes: number
+  max_speed_kph?: number
+  avg_speed_kph?: number
+}
+
+/** GET /tracking/vehicles/trips: journeys found in each vehicle's recorded fixes, newest first. */
+export type VehicleTrips = { from: string, to: string, trips: VehicleTrip[], truncated: string[] }

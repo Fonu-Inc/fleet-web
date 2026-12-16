@@ -19,6 +19,8 @@ import type {
   VehiclePlayback,
   VehiclePlaybackPage,
   VehicleTrace,
+  VehicleTrips,
+  VehicleTripsQuery,
   VehicleTraceQuery,
   VehicleTrailsQuery,
   VehicleTrailsResponse,
@@ -127,6 +129,13 @@ export async function getVehiclePlayback({ vehicleId, from, to }: VehicleTraceQu
       break
   }
   return { vehicle_id: vehicleId, from, to, points, events }
+}
+
+export async function getVehicleTrips({ vehicleIds, from, to }: VehicleTripsQuery) {
+  const { data } = await axiosInstance.get<ServerResponse<VehicleTrips>>('/tracking/vehicles/trips', {
+    params: { vehicle_ids: vehicleIds.join(','), from, to },
+  })
+  return data.data
 }
 
 export async function getTripStats({ trips }: { trips: TripWindow[] }) {

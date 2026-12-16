@@ -22,6 +22,8 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
 import { Skeleton } from "@/components/shadcn/skeleton";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
+import { PersonalTripsTab } from "@/features/fleet/components/ui/PersonalTripsTab";
 import { TripDetailsDialog } from "@/features/fleet/components/ui/TripDetailsDialog";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
 
@@ -140,6 +142,10 @@ function Stat({
 }
 
 export function TripsTab() {
+  return useIsOwnerOperatorAccount() ? <PersonalTripsTab /> : <JobTripsTab />;
+}
+
+function JobTripsTab() {
   const jobsQuery = useJobs();
   const vehiclesQuery = useVehicles();
   const driversQuery = useDrivers();
