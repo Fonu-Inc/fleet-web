@@ -390,3 +390,10 @@ From `FleetPro_Change_Log_11_Dec_2026.pdf`. Numbers are the change log's entry n
 - [ ] 🔌 #20 Approve / Reject blocked until every requested model is in stock: not built. The
   application detail has no per-model stock (`deviceRequests` carries no device model), so the
   gate would block every approval. Needs per-model requested vs available counts.
+
+### Customer app (apps/main) — audit log
+- [x] #18 Generate Report is removed from Settings → Audit Log; Export Data stays.
+- [x] #17 The Role column (table and export) is hidden for **Owner-Operators**. The change log
+  says "Enterprise only", but the design app shows Role for Enterprise Admin and hides it for
+  Owner-Operator, so we follow the design.
+- [x] #19 No "Demo activity data" badge existed, so nothing to remove.

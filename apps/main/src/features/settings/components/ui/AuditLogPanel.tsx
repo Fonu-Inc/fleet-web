@@ -6,20 +6,19 @@ import type {
 } from "@/components/shadcn/table-toolbar";
 import { useQuery } from "@tanstack/react-query";
 import {
-  getAuditEventsQueryOptions, getAuditReportQueryOptions, getOrganizationUsersQueryOptions,
+  getAuditEventsQueryOptions, getOrganizationUsersQueryOptions,
 } from "@truckmoov/api/auth";
 import { queryClient } from "@truckmoov/api/lib/query-client";
 import {
-  browserTimeZone, endOfDay, formatDateTime, startOfDay,
+  endOfDay, formatDateTime, startOfDay,
 } from "@truckmoov/app-core/utils/time-utils";
 import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
 import {
-  Activity, Download, FilePen, FilePlus2, FileX2, ListChecks, Shield,
+  Activity, FilePen, FilePlus2, FileX2, ListChecks, Shield,
 } from "lucide-react";
 import {
   useMemo, useState,
 } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
 import { ExportButton } from "@/components/shadcn/export-button";
 import { Skeleton } from "@/components/shadcn/skeleton";
@@ -27,6 +26,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/shadcn/table";
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { getRoleLabel } from "@/features/auth/utils/role-label";
 import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager";
 import { useDebouncedValue } from "@/features/fleet/utils/fleetFinancials";
@@ -78,12 +78,8 @@ const DEFAULT_ACTION_COLOR = "bg-muted text-muted-foreground border-border";
 // The design app's card, verbatim. The shared shadcn `Card` adds a border and shadow it doesn't have.
 const CARD = "rounded-2xl surface-sleek text-card-foreground bg-card/50 border-border/50";
 
-const COLUMN_COUNT = 7;
-
 const PAGE_SIZE = 10;
 const EXPORT_BATCH = 100;
-/** The server writes at most this many rows into a report, newest first. */
-const REPORT_MAX_ROWS = 5000;
 
 function toEntry(log: AuditEvent, names: Map<string, string>): AuditLogEntry {
   return {
@@ -107,10 +103,12 @@ const formatTimestamp = (at: string) => formatDateTime(at);
  * Settings → Audit Log. Routed directly from `shared/lib/route.tsx`.
  * Filtering, paging and the stat cards come from the server
  * (`GET /auth/activity-log/events`), so the counts cover every matching event,
- * not the loaded page. Generate Report downloads the same filters as a CSV.
+ * not the loaded page. The design has no Role column for Owner-Operators.
  */
 export function AuditLogPanel() {
   const usersQuery = useQuery(getOrganizationUsersQueryOptions());
+  const showRole = !useIsOwnerOperatorAccount();
+  const columnCount = showRole ? 7 : 6;
 
   const [
     search,
@@ -124,10 +122,6 @@ export function AuditLogPanel() {
     filters,
     setFilters,
   ] = useState<FilterValues>({});
-  const [
-    isGenerating,
-    setIsGenerating,
-  ] = useState(false);
 
   const debouncedSearch = useDebouncedValue(
     search.trim(),
@@ -220,37 +214,6 @@ export function AuditLogPanel() {
     },
   ];
 
-  const handleGenerateReport = async () => {
-    setIsGenerating(true);
-    try {
-      const blob = await queryClient.fetchQuery(getAuditReportQueryOptions({
-        params: {
-          ...serverFilters, timezone: browserTimeZone(),
-        },
-      }));
-      const url = URL.createObjectURL(blob as Blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "audit-report.csv";
-      a.click();
-      URL.revokeObjectURL(url);
-      const total = result?.total ?? 0;
-      const rows = Math.min(
-        total,
-        REPORT_MAX_ROWS,
-      );
-      toast.success(total > REPORT_MAX_ROWS
-        ? `Report generated for the newest ${rows.toLocaleString()} of ${total.toLocaleString()} events`
-        : `Report generated for ${rows.toLocaleString()} events`);
-    }
-    catch {
-      toast.error("Couldn't generate the report. Try again.");
-    }
-    finally {
-      setIsGenerating(false);
-    }
-  };
-
   const stats = [
     {
       label: "Total Events", value: result?.total ?? 0, icon: Activity, tint: "bg-primary/20", color: "text-primary",
@@ -322,9 +285,13 @@ export function AuditLogPanel() {
                   {
                     header: "User", accessor: "user",
                   },
-                  {
-                    header: "Role", accessor: "role",
-                  },
+                  ...(showRole
+                    ? [
+                        {
+                          header: "Role", accessor: "role" as const,
+                        },
+                      ]
+                    : []),
                   {
                     header: "Action", accessor: e => titleCase(e.verb ?? e.action),
                   },
@@ -345,14 +312,6 @@ export function AuditLogPanel() {
                   },
                 ]}
               />
-              <Button
-                variant="gradient"
-                onClick={handleGenerateReport}
-                loading={isGenerating}
-              >
-                <Download className="h-4 w-4 mr-2" />
-                Generate Report
-              </Button>
             </div>
           </div>
           <div className="p-6 pt-0 space-y-4">
@@ -386,7 +345,7 @@ export function AuditLogPanel() {
                 <TableHeader>
                   <TableRow className="border-border/50">
                     <TableHead>User</TableHead>
-                    <TableHead>Role</TableHead>
+                    {showRole && <TableHead>Role</TableHead>}
                     <TableHead>Action</TableHead>
                     <TableHead>Category</TableHead>
                     <TableHead>Entity</TableHead>
@@ -401,7 +360,7 @@ export function AuditLogPanel() {
                           key={`skeleton-${i}`}
                           className="border-border/50"
                         >
-                          {Array.from({ length: COLUMN_COUNT }).map((__, j) => (
+                          {Array.from({ length: columnCount }).map((__, j) => (
                             <TableCell key={j}>
                               <Skeleton className="h-4 w-full" />
                             </TableCell>
@@ -412,7 +371,7 @@ export function AuditLogPanel() {
                       ? (
                           <TableRow>
                             <TableCell
-                              colSpan={COLUMN_COUNT}
+                              colSpan={columnCount}
                               className="text-center py-8"
                             >
                               <p className="text-destructive">Unable to load the audit log.</p>
@@ -430,7 +389,7 @@ export function AuditLogPanel() {
                         ? (
                             <TableRow>
                               <TableCell
-                                colSpan={COLUMN_COUNT}
+                                colSpan={columnCount}
                                 className="text-center py-8 text-muted-foreground"
                               >
                                 {hasActiveFilters ? "No audit events match your filters." : "No audit events recorded yet."}
@@ -443,12 +402,14 @@ export function AuditLogPanel() {
                               className="border-border/50"
                             >
                               <TableCell className="font-medium">{e.user}</TableCell>
-                              <TableCell>
-                                <div className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 gap-1 font-medium ${roleColors[e.roleKey] ?? DEFAULT_ROLE_COLOR}`}>
-                                  <Shield className="h-3 w-3" />
-                                  {e.role}
-                                </div>
-                              </TableCell>
+                              {showRole && (
+                                <TableCell>
+                                  <div className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 gap-1 font-medium ${roleColors[e.roleKey] ?? DEFAULT_ROLE_COLOR}`}>
+                                    <Shield className="h-3 w-3" />
+                                    {e.role}
+                                  </div>
+                                </TableCell>
+                              )}
                               <TableCell>
                                 <div className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 shadow-sm hover:bg-primary/90 ${e.verb ? actionColors[e.verb] : DEFAULT_ACTION_COLOR}`}>
                                   {titleCase(e.verb ?? e.action)}
