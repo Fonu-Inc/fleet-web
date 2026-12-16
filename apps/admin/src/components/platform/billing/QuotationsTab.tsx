@@ -5,13 +5,14 @@ import type {
 import { useQuery } from "@tanstack/react-query";
 import { getBillingQuotationsQueryOptions } from "@truckmoov/api/billing";
 import {
-  Download, Eye, FileText, Search,
+  CircleCheck, Clock, Download, Eye, FileText, Search, Wallet,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
-  formatIsoDate,
+  formatIsoDateTime,
   formatNgn,
+  NO_ENDPOINT,
   NONE,
 } from "@/components/platform/billing/billingFormat";
 import {
@@ -37,6 +38,7 @@ import {
   SelectValue,
 } from "@/components/shadcn/select";
 import { exportToCSV } from "@/lib/exportTable";
+import { KpiTile } from "@/shared/components/ui/KpiTile";
 
 const PAGE_SIZE = 10;
 
@@ -50,22 +52,23 @@ const EXPORT_COLUMNS = [
     header: "Customer / Organization", accessor: "customerName" as const,
   },
   {
-    header: "Product", accessor: (row: QuotationRow) => row.productName || NONE,
-  },
-  {
-    header: "Date", accessor: (row: QuotationRow) => formatIsoDate(row.createdAt),
+    header: "Subscription Plan", accessor: (row: QuotationRow) => row.productName || NONE,
   },
   {
     header: "Devices Requested", accessor: (row: QuotationRow) => (row.deviceCount > 0 ? row.deviceCount : NONE),
   },
   {
+    // ponytail: needs installationNgn on QuotationRow.
+    header: "Installation (NGN)", accessor: () => NO_ENDPOINT,
+  },
+  {
     header: "Total Amount (NGN)", accessor: "totalNgn" as const,
   },
   {
-    header: "Amount Paid (NGN)", accessor: "paidNgn" as const,
+    header: "Payment Status", accessor: (row: QuotationRow) => (row.paymentComplete ? "Paid" : "Unpaid"),
   },
   {
-    header: "Payment Status", accessor: (row: QuotationRow) => (row.paymentComplete ? "Payment Completed" : "Payment Incomplete"),
+    header: "Date", accessor: (row: QuotationRow) => formatIsoDateTime(row.createdAt),
   },
 ];
 
@@ -106,6 +109,23 @@ export function QuotationsTab() {
     }),
   );
 
+  // KPI counts come from each filter's total; the API has no quotation stats endpoint.
+  const allCount = useQuery(getBillingQuotationsQueryOptions({
+    params: {
+      page: 1, limit: 1,
+    },
+  }));
+  const paidCount = useQuery(getBillingQuotationsQueryOptions({
+    params: {
+      paymentStatus: "complete", page: 1, limit: 1,
+    },
+  }));
+  const unpaidCount = useQuery(getBillingQuotationsQueryOptions({
+    params: {
+      paymentStatus: "incomplete", page: 1, limit: 1,
+    },
+  }));
+
   const rows = data?.data.items ?? [];
   const total = data?.data.total ?? 0;
 
@@ -120,33 +140,34 @@ export function QuotationsTab() {
       cell: ({ row: { original: r } }) => r.customerName,
     },
     {
-      id: "product", header: "Product", meta: { className: "min-w-[190px]" },
+      id: "plan", header: "Subscription Plan", meta: { className: "min-w-[190px]" },
       cell: ({ row: { original: r } }) => (r.productName ? <ProductChip>{r.productName}</ProductChip> : NONE),
-    },
-    {
-      id: "date", header: "Date", meta: { className: "text-sm text-muted-foreground min-w-[110px]" },
-      cell: ({ row: { original: r } }) => formatIsoDate(r.createdAt),
     },
     {
       id: "devices", header: "Devices Requested", meta: { className: "font-medium min-w-[140px]" },
       cell: ({ row: { original: r } }) => (r.deviceCount > 0 ? r.deviceCount : NONE),
     },
     {
+      // ponytail: needs installationNgn on QuotationRow (GET /billing/quotations).
+      id: "installation", header: "Installation", meta: { className: "min-w-[120px]" },
+      cell: () => NO_ENDPOINT,
+    },
+    {
       id: "total", header: "Total Amount", meta: { className: "font-medium min-w-[120px]" },
       cell: ({ row: { original: r } }) => formatNgn(r.totalNgn),
     },
     {
-      id: "paid", header: "Amount Paid", meta: { className: "min-w-[120px]" },
-      cell: ({ row: { original: r } }) => formatNgn(r.paidNgn),
+      id: "status", header: "Payment Status", meta: { className: "min-w-[130px]" },
+      cell: ({ row: { original: r } }) => <PaymentCompleteBadge complete={r.paymentComplete} />,
     },
     {
-      id: "status", header: "Payment Status", meta: { className: "min-w-[150px]" },
-      cell: ({ row: { original: r } }) => <PaymentCompleteBadge complete={r.paymentComplete} />,
+      id: "date", header: "Date", meta: { className: "text-sm text-muted-foreground min-w-[150px]" },
+      cell: ({ row: { original: r } }) => formatIsoDateTime(r.createdAt),
     },
     {
       id: "actions", header: "Actions", meta: { className: "text-right min-w-[150px]" },
       cell: ({ row: { original: r } }) => (
-        <div className="flex justify-end gap-1">
+        <div className="flex flex-wrap justify-end gap-1">
           <Button
             variant="ghost"
             size="sm"
@@ -170,12 +191,40 @@ export function QuotationsTab() {
 
   return (
     <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiTile
+          label="Total Quotations"
+          value={allCount.data?.data.total ?? 0}
+          icon={FileText}
+          loading={allCount.isLoading}
+        />
+        {/* ponytail: needs a quoted-amount total from the API (e.g. GET /billing/summary). */}
+        <KpiTile
+          label="Total Quoted Amount"
+          value={NO_ENDPOINT}
+          icon={Wallet}
+        />
+        <KpiTile
+          label="Paid Quotations"
+          value={paidCount.data?.data.total ?? 0}
+          icon={CircleCheck}
+          tone="success"
+          loading={paidCount.isLoading}
+        />
+        <KpiTile
+          label="Unpaid Quotations"
+          value={unpaidCount.data?.data.total ?? 0}
+          icon={Clock}
+          tone="warning"
+          loading={unpaidCount.isLoading}
+        />
+      </div>
       <BillingCard>
         <BillingCardHeader
           icon={FileText}
           title="Quotation History"
           subtitle="Account charges, billing records, and payment information."
-          description="Quotations the system generated for each customer, and whether payment has been completed."
+          description="Quotations the system generated for each customer, and whether each has been paid in full."
           action={(
             <ExportButton
               rows={rows}
@@ -207,8 +256,8 @@ export function QuotationsTab() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All payment statuses</SelectItem>
-                <SelectItem value="complete">Payment Completed</SelectItem>
-                <SelectItem value="incomplete">Payment Incomplete</SelectItem>
+                <SelectItem value="complete">Paid</SelectItem>
+                <SelectItem value="incomplete">Unpaid</SelectItem>
               </SelectContent>
             </Select>
           </div>

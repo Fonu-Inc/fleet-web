@@ -1,18 +1,17 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import type {
-  InvoiceRow, InvoiceStatus,
-} from "@truckmoov/api/billing";
+import type { InvoiceRow } from "@truckmoov/api/billing";
 import { useQuery } from "@tanstack/react-query";
 import { getBillingInvoicesQueryOptions } from "@truckmoov/api/billing";
 import {
-  Eye, FileText, MailCheck, Search,
+  CircleCheck, Clock, Eye, FileText, MailCheck, ReceiptText, Search, Wallet,
 } from "lucide-react";
 import { useState } from "react";
 import {
-  formatDateOnly,
+  formatDateOnlyTime,
   formatIsoDateTime,
   formatNgn,
-  INVOICE_STATUS_LABEL,
+  invoiceIsPaid,
+  NO_ENDPOINT,
   NONE,
 } from "@/components/platform/billing/billingFormat";
 import {
@@ -37,10 +36,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
+import { KpiTile } from "@/shared/components/ui/KpiTile";
 
 const PAGE_SIZE = 10;
 
-type Filters = { status: "all" | InvoiceStatus };
+type Filters = { status: "all" | "paid" | "unpaid" };
 
 const PENDING_EMAIL = "Sends automatically on payment";
 
@@ -56,31 +56,32 @@ const EXPORT_COLUMNS = [
     header: "Customer", accessor: "customerName" as const,
   },
   {
-    header: "Product", accessor: (row: InvoiceRow) => row.productName || NONE,
+    header: "Subscription Plan", accessor: (row: InvoiceRow) => row.productName || NONE,
   },
   {
     header: "Linked Quotation", accessor: (row: InvoiceRow) => row.quotationNumber ?? NONE,
   },
   {
-    header: "Issue Date", accessor: (row: InvoiceRow) => formatDateOnly(row.issueDate),
-  },
-  {
-    header: "Due Date", accessor: (row: InvoiceRow) => formatDateOnly(row.dueDate),
-  },
-  {
     header: "Devices Requested", accessor: (row: InvoiceRow) => (row.deviceCount > 0 ? row.deviceCount : NONE),
   },
   {
-    header: "Total (NGN)", accessor: "totalNgn" as const,
+    // ponytail: needs installationNgn on InvoiceRow.
+    header: "Installation (NGN)", accessor: () => NO_ENDPOINT,
   },
   {
-    header: "Outstanding (NGN)", accessor: "outstandingNgn" as const,
+    header: "Total Amount (NGN)", accessor: "totalNgn" as const,
   },
   {
-    header: "Status", accessor: (row: InvoiceRow) => INVOICE_STATUS_LABEL[row.status],
+    header: "Status", accessor: (row: InvoiceRow) => (invoiceIsPaid(row.status) ? "Paid" : "Unpaid"),
   },
   {
     header: "Delivery", accessor: deliveryText,
+  },
+  {
+    header: "Due Date", accessor: (row: InvoiceRow) => formatDateOnlyTime(row.dueDate),
+  },
+  {
+    header: "Issue Date", accessor: (row: InvoiceRow) => formatDateOnlyTime(row.issueDate),
   },
 ];
 
@@ -100,12 +101,27 @@ export function InvoicesTab() {
     getBillingInvoicesQueryOptions({
       params: {
         q: list.debouncedSearch || undefined,
-        status: filters.status === "all" ? undefined : filters.status,
+        // ponytail: "unpaid" needs an unpaid status filter on GET /billing/invoices; the option is disabled.
+        status: filters.status === "paid" ? "paid" : undefined,
         page,
         limit: PAGE_SIZE,
       },
     }),
   );
+
+  // KPI counts come from each filter's total; the API has no invoice stats endpoint.
+  const allCount = useQuery(getBillingInvoicesQueryOptions({
+    params: {
+      page: 1, limit: 1,
+    },
+  }));
+  const paidCount = useQuery(getBillingInvoicesQueryOptions({
+    params: {
+      status: "paid", page: 1, limit: 1,
+    },
+  }));
+  const allTotal = allCount.data?.data.total ?? 0;
+  const paidTotal = paidCount.data?.data.total ?? 0;
 
   const rows = data?.data.items ?? [];
   const total = data?.data.total ?? 0;
@@ -121,7 +137,7 @@ export function InvoicesTab() {
       cell: ({ row: { original: r } }) => r.customerName,
     },
     {
-      id: "product", header: "Product", meta: { className: "min-w-[180px]" },
+      id: "plan", header: "Subscription Plan", meta: { className: "min-w-[180px]" },
       cell: ({ row: { original: r } }) => (r.productName ? <ProductChip>{r.productName}</ProductChip> : NONE),
     },
     {
@@ -129,27 +145,20 @@ export function InvoicesTab() {
       cell: ({ row: { original: r } }) => r.quotationNumber ?? NONE,
     },
     {
-      id: "issued", header: "Issue Date", meta: { className: "text-sm text-muted-foreground min-w-[110px]" },
-      cell: ({ row: { original: r } }) => formatDateOnly(r.issueDate),
-    },
-    {
-      id: "due", header: "Due Date", meta: { className: "text-sm text-muted-foreground min-w-[110px]" },
-      cell: ({ row: { original: r } }) => formatDateOnly(r.dueDate),
-    },
-    {
       id: "devices", header: "Devices Requested", meta: { className: "font-medium min-w-[140px]" },
       cell: ({ row: { original: r } }) => (r.deviceCount > 0 ? r.deviceCount : NONE),
     },
     {
-      id: "total", header: "Total", meta: { className: "font-medium min-w-[120px]" },
+      // ponytail: needs installationNgn on InvoiceRow (GET /billing/invoices).
+      id: "installation", header: "Installation", meta: { className: "min-w-[120px]" },
+      cell: () => NO_ENDPOINT,
+    },
+    {
+      id: "total", header: "Total Amount", meta: { className: "font-medium min-w-[120px]" },
       cell: ({ row: { original: r } }) => formatNgn(r.totalNgn),
     },
     {
-      id: "outstanding", header: "Outstanding", meta: { className: "min-w-[120px]" },
-      cell: ({ row: { original: r } }) => formatNgn(r.outstandingNgn),
-    },
-    {
-      id: "status", header: "Status", meta: { className: "min-w-[130px]" },
+      id: "status", header: "Status", meta: { className: "min-w-[110px]" },
       cell: ({ row: { original: r } }) => <InvoiceStatusBadge status={r.status} />,
     },
     {
@@ -162,6 +171,14 @@ export function InvoicesTab() {
             </span>
           )
         : PENDING_EMAIL),
+    },
+    {
+      id: "due", header: "Due Date", meta: { className: "text-sm text-muted-foreground min-w-[150px]" },
+      cell: ({ row: { original: r } }) => formatDateOnlyTime(r.dueDate),
+    },
+    {
+      id: "issued", header: "Issue Date", meta: { className: "text-sm text-muted-foreground min-w-[150px]" },
+      cell: ({ row: { original: r } }) => formatDateOnlyTime(r.issueDate),
     },
     {
       id: "actions", header: "Actions", meta: { className: "text-right min-w-[120px]" },
@@ -182,6 +199,34 @@ export function InvoicesTab() {
 
   return (
     <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiTile
+          label="Total Invoices"
+          value={allTotal}
+          icon={ReceiptText}
+          loading={allCount.isLoading}
+        />
+        <KpiTile
+          label="Paid Invoices"
+          value={paidTotal}
+          icon={CircleCheck}
+          tone="success"
+          loading={paidCount.isLoading}
+        />
+        <KpiTile
+          label="Unpaid Invoices"
+          value={allTotal - paidTotal}
+          icon={Clock}
+          tone="warning"
+          loading={allCount.isLoading || paidCount.isLoading}
+        />
+        {/* ponytail: needs an invoiced-amount total from the API (e.g. GET /billing/summary). */}
+        <KpiTile
+          label="Total Invoiced Amount"
+          value={NO_ENDPOINT}
+          icon={Wallet}
+        />
+      </div>
       <BillingCard>
         <BillingCardHeader
           icon={FileText}
@@ -219,17 +264,14 @@ export function InvoicesTab() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All statuses</SelectItem>
-                {Object.entries(INVOICE_STATUS_LABEL).map(([
-                  value,
-                  label,
-                ]) => (
-                  <SelectItem
-                    key={value}
-                    value={value}
-                  >
-                    {label}
-                  </SelectItem>
-                ))}
+                <SelectItem value="paid">Paid</SelectItem>
+                {/* ponytail: needs an unpaid status filter on GET /billing/invoices. */}
+                <SelectItem
+                  value="unpaid"
+                  disabled
+                >
+                  Unpaid
+                </SelectItem>
               </SelectContent>
             </Select>
           </div>

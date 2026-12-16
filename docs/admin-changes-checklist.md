@@ -329,3 +329,30 @@ Request) and `Lqe` (Stock Waitlist). Live data is unchanged; only the markup mov
   shield row icon; cell tooltips use its wording ("Granted, role can perform this action").
 - [x] Notifications: the Device Approvals event category is removed (not in the design).
 - [x] My Profile description uses the design's wording.
+
+## 16. Billing redesign — design app `/platform/billing` (16 Dec 2026)
+
+Supersedes section 14 where they differ.
+
+- [x] Every tab has four `KpiTile`s again. Chargeable Items: Subscription Billing Options /
+  Active Billing Options (priced cycles across all / active plans), Enterprise and
+  Owner-Operator Installation Price. Quotations: Total, Paid, Unpaid (filtered list totals).
+  Invoices: Total, Paid, Unpaid (total − paid). Payments: Total, Payments Collected
+  (`/billing/summary`), Successful, Failed.
+- [~] 🔌 Total Quoted Amount and Total Invoiced Amount show `-`: no sum endpoint.
+- [x] Subscription plans are cards (`SubscriptionPlanCard.tsx`) with a Monthly / Annual toggle,
+  "What's included", and View / Edit / Deactivate. Deactivate confirms first, in the design's words.
+- [x] Plan form (`SubscriptionPlanDialogs.tsx`): name, description, features as free text (one
+  per line), billing cycles (locked on edit), monthly and annual price, status. The feature
+  picker, the renewal price and the price-change reason are gone. A new plan renews at its
+  annual price; an edit leaves the stored renewal price alone.
+- [x] Message Rates card (SMS / WhatsApp prices) removed from Chargeable Items: the design
+  doesn't have it. Those prices can only be changed through the API for now.
+- [x] Quotations and invoices read **Paid / Unpaid** (an invoice is Paid only when its status is
+  `paid`). Columns follow the design: Subscription Plan, Installation, Total Amount; Amount Paid
+  and Outstanding are gone; Due / Issue Date show 00:00.
+- [~] 🔌 The Installation column shows `-`: `QuotationRow` / `InvoiceRow` have no installation
+  amount. The invoices "Unpaid" filter is disabled: `GET /billing/invoices` has no unpaid status.
+- [x] Record dialogs: the summary box is Subscription plan `(Annual|Monthly) · price`, Devices
+  requested, Installation (from the record's lines), and Total amount. Renewal invoices use the
+  design's renewal wording. Invoice dialogs no longer show totals / paid / outstanding.

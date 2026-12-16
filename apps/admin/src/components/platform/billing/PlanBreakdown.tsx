@@ -3,7 +3,10 @@ import type { PlanCharge } from "@/components/platform/billing/subscriptionPlans
 import {
   Cpu, Database, KeyRound,
 } from "lucide-react";
-import { formatNgn } from "@/components/platform/billing/billingFormat";
+import {
+  formatNgn, NONE,
+} from "@/components/platform/billing/billingFormat";
+import { CYCLE_LABEL } from "@/components/platform/billing/subscriptionPlans";
 
 /** What the subscription bundles, in the design app's words. */
 const PARTS: {
@@ -13,7 +16,7 @@ const PARTS: {
     icon: Cpu, name: "Tracking device", description: "The tracking unit supplied for the vehicle.",
   },
   {
-    icon: KeyRound, name: "Platform licence", description: "Access to the FleetPro platform for the vehicle.",
+    icon: KeyRound, name: "Platform licence", description: "Access to the Fleet Pro platform for the vehicle.",
   },
   {
     icon: Database, name: "SIM", description: "Connectivity that keeps the tracker online.",
@@ -23,26 +26,53 @@ const PARTS: {
   },
 ];
 
-/** The design's "Devices requested" box and its plan breakdown, shared by the quotation, invoice and payment dialogs. */
+const money = (ngn: number | null) => (ngn == null ? NONE : formatNgn(ngn));
+
+function SummaryFact({
+  label, children,
+}: {
+  label: string; children: string;
+}) {
+  return (
+    <div>
+      <dt className="text-xs uppercase tracking-wide text-muted-foreground">{label}</dt>
+      <dd className="mt-1 text-sm font-medium">{children}</dd>
+    </div>
+  );
+}
+
+/** The design's charge summary and plan breakdown, shared by the quotation, invoice and payment dialogs. */
 export function PlanBreakdown({ charge }: { charge: PlanCharge }) {
-  const price = charge.perDeviceNgn === null ? "-" : formatNgn(charge.perDeviceNgn);
+  const price = money(charge.planPriceNgn);
+  const plan = charge.planName
+    ? `${charge.planName}${charge.cycle ? ` (${CYCLE_LABEL[charge.cycle]})` : ""} · ${price}`
+    : NONE;
   return (
     <>
-      <div className="rounded-xl border border-primary/30 bg-primary/5 p-4">
-        <p className="text-xs uppercase tracking-wide text-muted-foreground">Devices requested</p>
-        <p className="mt-1 text-lg font-semibold">
-          {charge.deviceCount > 1 ? `${charge.deviceCount} × ${price} = ` : "Subscription: "}
-          <span className="text-primary">{charge.totalNgn === null ? "-" : formatNgn(charge.totalNgn)}</span>
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {`${charge.productName ?? "-"} covers the account for ${charge.validityDays ?? "-"} days.`}
-        </p>
+      <div
+        className="rounded-xl border border-primary/30 bg-primary/5 p-4"
+        data-testid="subscription-charge-summary"
+      >
+        <dl className="grid gap-3 sm:grid-cols-3">
+          <SummaryFact label="Subscription plan">{plan}</SummaryFact>
+          <SummaryFact label="Devices requested">{charge.deviceCount > 0 ? String(charge.deviceCount) : NONE}</SummaryFact>
+          <SummaryFact label="Installation">{money(charge.installationNgn)}</SummaryFact>
+        </dl>
+        <div className="mt-3 flex items-end justify-between border-t border-primary/20 pt-3">
+          <span className="text-sm font-medium">Total amount</span>
+          <span className="text-lg font-semibold text-primary">{formatNgn(charge.totalNgn)}</span>
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">{`Paid in full for ${charge.validityDays ?? NONE} days of the subscription.`}</p>
       </div>
       <div className="space-y-3">
         <div className="rounded-xl border border-border/60">
           <div className="border-b border-border/60 px-4 py-2.5">
             <p className="text-sm font-medium">What makes up this plan</p>
-            <p className="text-xs text-muted-foreground">One price for the account. Devices come with their data plan and platform licence; these have no separate prices.</p>
+            <p className="text-xs text-muted-foreground">
+              {charge.renewal
+                ? "A renewal covers the data plan and the platform license. No new device is supplied."
+                : "One subscription price. The device comes with its data plan and platform license, these have no separate prices."}
+            </p>
           </div>
           <div className="divide-y divide-border/60">
             {PARTS.map(part => (
@@ -62,8 +92,12 @@ export function PlanBreakdown({ charge }: { charge: PlanCharge }) {
             ))}
           </div>
           <div className="border-t border-border/60 px-4 py-3">
-            <p className="text-sm font-medium">{`Subscription price: ${price}`}</p>
-            <p className="text-xs text-muted-foreground">Everything above is bundled into this one price.</p>
+            <p className="text-sm font-medium">{`${charge.renewal ? "Renewal" : "Subscription"} price: ${price}`}</p>
+            <p className="text-xs text-muted-foreground">
+              {charge.renewal
+                ? "Charged for another period of data and platform license, no new device supplied."
+                : "Everything above is bundled into this one subscription price."}
+            </p>
           </div>
         </div>
       </div>

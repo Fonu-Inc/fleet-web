@@ -38,41 +38,50 @@ export function cyclesLabel(plan: PlanView) {
   return cycles.length === 1 ? `${CYCLE_LABEL[cycles[0]]} only` : "Not priced";
 }
 
-export function isUpcoming(plan: PlanView, feature: string) {
-  return plan.upcomingComponents?.includes(feature) ?? false;
-}
-
+/** What the design's charge summary shows for a quotation, invoice or payment. */
 export type PlanCharge = {
+  planName: string | null;
+  cycle: BillingCycle | null;
+  planPriceNgn: number | null;
   deviceCount: number;
-  perDeviceNgn: number | null;
-  totalNgn: number | null;
-  productName: string | null;
+  installationNgn: number | null;
+  totalNgn: number;
   validityDays: number | null;
+  renewal: boolean;
 };
 
-/** A record's charge from its plan line (quotations and invoices carry their lines). */
+type ChargeLine = {
+  kind: string; name: string; lineTotalNgn: number; validityDays: number | null;
+};
+
+/** A plan of 365 days or more is billed annually; anything shorter, monthly. */
+export function cycleOfDays(days: number | null): BillingCycle | null {
+  if (days == null)
+    return null;
+  return days >= 365 ? "annual" : "monthly";
+}
+
+/** A record's charge from its lines (quotations and invoices carry their lines). */
 export function chargeFromLines(
-  lines: {
-    kind: string; name: string; quantity: number; unitPriceNgn: number; lineTotalNgn: number; validityDays: number | null;
-  }[],
-  fallback: {
-    deviceCount: number; productName: string | null;
+  lines: ChargeLine[],
+  record: {
+    deviceCount: number; productName: string | null; totalNgn: number;
   },
+  renewal = false,
 ): PlanCharge {
   const plan = lines.find(l => l.kind === "plan");
-  return plan
-    ? {
-        deviceCount: plan.quantity,
-        perDeviceNgn: plan.unitPriceNgn,
-        totalNgn: plan.lineTotalNgn,
-        productName: fallback.productName ?? plan.name,
-        validityDays: plan.validityDays,
-      }
-    : {
-        deviceCount: fallback.deviceCount,
-        perDeviceNgn: null,
-        totalNgn: null,
-        productName: fallback.productName,
-        validityDays: null,
-      };
+  const installation = lines.filter(l => l.kind === "installation");
+  return {
+    planName: record.productName ?? plan?.name ?? null,
+    cycle: cycleOfDays(plan?.validityDays ?? null),
+    planPriceNgn: plan?.lineTotalNgn ?? null,
+    deviceCount: record.deviceCount,
+    installationNgn: installation.length > 0 ? installation.reduce(
+      (sum, l) => sum + l.lineTotalNgn,
+      0,
+    ) : null,
+    totalNgn: record.totalNgn,
+    validityDays: plan?.validityDays ?? null,
+    renewal,
+  };
 }

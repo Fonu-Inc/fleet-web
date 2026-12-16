@@ -26,26 +26,21 @@ export type StatusMeta = {
   label: string; tone: Tone;
 };
 
-export const INVOICE_STATUS: Record<InvoiceStatus, StatusMeta> = {
-  draft: {
-    label: "Draft", tone: "muted",
-  },
-  issued: {
-    label: "Issued", tone: "info",
-  },
-  partially_paid: {
-    label: "Partially Paid", tone: "warning",
-  },
-  paid: {
-    label: "Paid", tone: "success",
-  },
-  overdue: {
-    label: "Overdue", tone: "destructive",
-  },
-  cancelled: {
-    label: "Cancelled", tone: "muted",
-  },
+// The design shows every invoice and quotation as Paid or Unpaid.
+export const PAID_STATUS: StatusMeta = {
+  label: "Paid", tone: "success",
 };
+export const UNPAID_STATUS: StatusMeta = {
+  label: "Unpaid", tone: "warning",
+};
+
+export function paidMeta(paid: boolean) {
+  return paid ? PAID_STATUS : UNPAID_STATUS;
+}
+
+export function invoiceIsPaid(status: InvoiceStatus) {
+  return status === "paid";
+}
 
 export const PAYMENT_STATUS: Record<PaymentStatus, StatusMeta> = {
   pending: {
@@ -64,16 +59,6 @@ export const PAYMENT_STATUS: Record<PaymentStatus, StatusMeta> = {
     label: "Requires Review", tone: "warning",
   },
 };
-
-export const INVOICE_STATUS_LABEL = Object.fromEntries(
-  Object.entries(INVOICE_STATUS).map(([
-    k,
-    v,
-  ]) => [
-    k,
-    v.label,
-  ]),
-) as Record<InvoiceStatus, string>;
 
 export const PAYMENT_STATUS_LABEL = Object.fromEntries(
   Object.entries(PAYMENT_STATUS).map(([
@@ -131,5 +116,13 @@ export function formatDateOnly(date: string | null | undefined) {
   return date ? formatDateValue(
     new Date(`${date}T00:00:00+01:00`),
     false,
+  ) : "-";
+}
+
+/** A date-only field shown the way the design's tables show it: with 00:00. */
+export function formatDateOnlyTime(date: string | null | undefined) {
+  return date ? formatDateValue(
+    new Date(`${date}T00:00:00+01:00`),
+    true,
   ) : "-";
 }

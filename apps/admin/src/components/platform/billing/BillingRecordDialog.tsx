@@ -38,11 +38,12 @@ export function RecordFact({
 
 /** The quotation, invoice and payment dialogs share this shell: number and badge as the title, then the body once loaded. */
 export function BillingRecordDialog({
-  open, onClose, width, title, badge, description, query, children,
+  open, onClose, width, maxHeight = "max-h-[88vh]", title, badge, description, query, children,
 }: {
   open: boolean;
   onClose: () => void;
   width: "max-w-2xl" | "max-w-3xl";
+  maxHeight?: "max-h-[85vh]" | "max-h-[88vh]";
   title: string | undefined;
   badge: ReactNode;
   description: string | undefined;
@@ -57,7 +58,8 @@ export function BillingRecordDialog({
       onOpenChange={o => !o && onClose()}
     >
       <DialogContent className={cn(
-        "max-h-[88vh] overflow-y-auto rounded-2xl",
+        "overflow-y-auto rounded-2xl",
+        maxHeight,
         width,
       )}
       >

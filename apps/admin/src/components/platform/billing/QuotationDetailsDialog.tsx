@@ -1,5 +1,5 @@
 import { useBillingQuotation } from "@truckmoov/api/billing";
-import { formatIsoDate } from "@/components/platform/billing/billingFormat";
+import { formatIsoDateTime } from "@/components/platform/billing/billingFormat";
 import { BillingRecordDialog } from "@/components/platform/billing/BillingRecordDialog";
 import { PaymentCompleteBadge } from "@/components/platform/billing/billingUi";
 import { PlanBreakdown } from "@/components/platform/billing/PlanBreakdown";
@@ -19,7 +19,7 @@ export function QuotationDetailsDialog({
       width="max-w-3xl"
       title={quotation?.number}
       badge={quotation && <PaymentCompleteBadge complete={quotation.paymentComplete} />}
-      description={quotation && `${quotation.customerName} · ${formatIsoDate(quotation.createdAt)}`}
+      description={quotation && `${quotation.customerName} · ${formatIsoDateTime(quotation.createdAt)}`}
       query={query}
     >
       {quotation && (

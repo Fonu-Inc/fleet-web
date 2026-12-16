@@ -11,7 +11,8 @@ import type {
 import { CreditCard } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
-  INVOICE_STATUS,
+  invoiceIsPaid,
+  paidMeta,
   PAYMENT_STATUS,
 } from "./billingFormat";
 
@@ -137,17 +138,7 @@ export function ProductChip({ children }: { children: ReactNode }) {
 }
 
 export function PaymentCompleteBadge({ complete }: { complete: boolean }) {
-  return (
-    <StatusBadge
-      meta={complete
-        ? {
-            label: "Payment Completed", tone: "success",
-          }
-        : {
-            label: "Payment Incomplete", tone: "warning",
-          }}
-    />
-  );
+  return <StatusBadge meta={paidMeta(complete)} />;
 }
 
 const PLAN_STATUS: Record<"active" | "inactive", StatusMeta> = {
@@ -164,7 +155,7 @@ export function PlanStatusBadge({ isActive }: { isActive: boolean }) {
 }
 
 export function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {
-  return <StatusBadge meta={INVOICE_STATUS[status]} />;
+  return <StatusBadge meta={paidMeta(invoiceIsPaid(status))} />;
 }
 
 export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {

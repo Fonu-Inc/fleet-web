@@ -2,31 +2,31 @@ import type {
   BillingPlanStatusFilter, PlanView,
 } from "@truckmoov/api/billing";
 import {
-  useActivateBillingPlan, useBillingPlans, useDeactivateBillingPlan,
+  useActivateBillingPlan, useBillingPlans, useDeactivateBillingPlan, useInstallationPrice,
 } from "@truckmoov/api/billing";
 import {
-  Eye, Package, Pencil, Plus, Power, Search,
+  CircleCheck, Package, Plus, Search, Wrench,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
-  formatIsoDate, formatNgn,
+  formatIsoDate, formatNgn, NO_ENDPOINT,
 } from "@/components/platform/billing/billingFormat";
 import {
   BillingCard,
   BillingCardBody,
   BillingCardHeader,
   FILTER_TRIGGER,
-  PlanStatusBadge,
 } from "@/components/platform/billing/billingUi";
 import { InstallationPriceCard } from "@/components/platform/billing/InstallationPriceCard";
-import { MessageRatesCard } from "@/components/platform/billing/MessageRatesCard";
+import { SubscriptionPlanCard } from "@/components/platform/billing/SubscriptionPlanCard";
 import {
   SubscriptionPlanDetailsDialog, SubscriptionPlanFormDialog,
 } from "@/components/platform/billing/SubscriptionPlanDialogs";
 import {
   cyclePriceLabel,
   cyclesLabel,
+  offeredCycles,
 } from "@/components/platform/billing/subscriptionPlans";
 import { useBillingList } from "@/components/platform/billing/useBillingList";
 import {
@@ -51,14 +51,7 @@ import {
   SelectValue,
 } from "@/components/shadcn/select";
 import { Skeleton } from "@/components/shadcn/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/shadcn/table";
+import { KpiTile } from "@/shared/components/ui/KpiTile";
 
 const PLAN_LIMIT = 100;
 
@@ -120,6 +113,20 @@ export function SubscriptionPlansTab() {
     setToggling,
   ] = useState<PlanView | null>(null);
 
+  // KPIs count every plan, whatever the search and status filter.
+  const allPlans = useBillingPlans({
+    params: {
+      status: "all", page: 1, limit: PLAN_LIMIT,
+    },
+  });
+  const installation = useInstallationPrice();
+  const everyPlan = allPlans.data?.data.items ?? [];
+  const cycleCount = (list: PlanView[]) => list.reduce(
+    (n, p) => n + offeredCycles(p).length,
+    0,
+  );
+  const priceTile = (ngn: number | null | undefined) => (ngn == null ? NO_ENDPOINT : formatNgn(ngn));
+
   const plans = data?.data.items ?? [];
   const total = data?.data.total ?? plans.length;
 
@@ -134,12 +141,39 @@ export function SubscriptionPlansTab() {
 
   return (
     <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiTile
+          label="Subscription Billing Options"
+          value={cycleCount(everyPlan)}
+          icon={Package}
+          loading={allPlans.isLoading}
+        />
+        <KpiTile
+          label="Active Billing Options"
+          value={cycleCount(everyPlan.filter(p => p.isActive))}
+          icon={CircleCheck}
+          tone="success"
+          loading={allPlans.isLoading}
+        />
+        <KpiTile
+          label="Enterprise Installation Price"
+          value={priceTile(installation.data?.data.enterpriseNgn)}
+          icon={Wrench}
+          loading={installation.isLoading}
+        />
+        <KpiTile
+          label="Owner-Operator Installation Price"
+          value={priceTile(installation.data?.data.ownerOperatorNgn)}
+          icon={Wrench}
+          loading={installation.isLoading}
+        />
+      </div>
       <BillingCard>
         <BillingCardHeader
           icon={Package}
           title="Subscription Plans"
           subtitle="Details and current information for subscription plans."
-          description="One price per account for each billing cycle. Annual plans renew at the renewal price from year 2."
+          description="Each card is one plan. Switch between Monthly and Annual to see its price for each billing cycle."
           action={(
             <div className="flex shrink-0 items-center gap-2">
               <ExportButton
@@ -201,82 +235,30 @@ export function SubscriptionPlansTab() {
               </Button>
             </div>
           )}
-          {!isLoading && !isError && (
-            <div className="overflow-x-auto rounded-xl border border-border/60">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Subscription Plan</TableHead>
-                    <TableHead>Billing Cycles</TableHead>
-                    <TableHead>Monthly Price</TableHead>
-                    <TableHead>Annual Price</TableHead>
-                    <TableHead>Renewal Price</TableHead>
-                    <TableHead>Features</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Last Updated</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+          {!isLoading && !isError && (plans.length > 0
+            ? (
+                <div
+                  className="grid gap-4"
+                  data-testid="subscription-plan-cards"
+                >
                   {plans.map(plan => (
-                    <TableRow key={plan.code}>
-                      <TableCell className="max-w-[280px]">
-                        <p className="font-medium text-foreground">{plan.name}</p>
-                        {plan.description && <p className="truncate text-xs text-muted-foreground">{plan.description}</p>}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap">{cyclesLabel(plan)}</TableCell>
-                      <TableCell className="whitespace-nowrap">{plan.perDeviceMonthlyNgn == null ? "-" : formatNgn(plan.perDeviceMonthlyNgn)}</TableCell>
-                      <TableCell className="whitespace-nowrap">{plan.perDeviceYear1Ngn == null ? "-" : formatNgn(plan.perDeviceYear1Ngn)}</TableCell>
-                      <TableCell className="whitespace-nowrap">{plan.perDeviceRenewalNgn == null ? "-" : formatNgn(plan.perDeviceRenewalNgn)}</TableCell>
-                      <TableCell>{plan.components.length}</TableCell>
-                      <TableCell><PlanStatusBadge isActive={plan.isActive} /></TableCell>
-                      <TableCell className="whitespace-nowrap text-muted-foreground">{formatIsoDate(plan.updatedAt)}</TableCell>
-                      <TableCell>
-                        <div className="flex justify-end gap-1">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`View ${plan.name}`}
-                            onClick={() => setViewing(plan)}
-                          >
-                            <Eye className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`Edit ${plan.name}`}
-                            onClick={() => setForm({
-                              open: true, plan,
-                            })}
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`${plan.isActive ? "Deactivate" : "Activate"} ${plan.name}`}
-                            onClick={() => setToggling(plan)}
-                          >
-                            <Power className={plan.isActive ? "h-4 w-4 text-destructive" : "h-4 w-4 text-success"} />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
+                    <SubscriptionPlanCard
+                      key={plan.code}
+                      plan={plan}
+                      onView={() => setViewing(plan)}
+                      onEdit={() => setForm({
+                        open: true, plan,
+                      })}
+                      onToggle={() => setToggling(plan)}
+                    />
                   ))}
-                  {plans.length === 0 && (
-                    <TableRow>
-                      <TableCell
-                        colSpan={9}
-                        className="py-10 text-center text-sm text-muted-foreground"
-                      >
-                        {list.debouncedSearch || list.filters.status !== "all" ? "No subscription plans match your search." : "No subscription plans yet."}
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-          )}
+                </div>
+              )
+            : (
+                <div className="rounded-2xl border border-border py-10 text-center text-sm text-muted-foreground">
+                  {list.debouncedSearch || list.filters.status !== "all" ? "No subscription plans match your search." : "No subscription plans yet."}
+                </div>
+              ))}
           {!isLoading && plans.length > 0 && (
             <Label className="text-xs text-muted-foreground">
               {`Showing ${plans.length} of ${total} subscription plans`}
@@ -287,8 +269,6 @@ export function SubscriptionPlansTab() {
 
       <InstallationPriceCard />
 
-      <MessageRatesCard />
-
       <AlertDialog
         open={!!toggling}
         onOpenChange={o => !o && setToggling(null)}
@@ -298,8 +278,8 @@ export function SubscriptionPlansTab() {
             <AlertDialogTitle>{toggling?.isActive ? "Deactivate this plan?" : "Activate this plan?"}</AlertDialogTitle>
             <AlertDialogDescription>
               {toggling?.isActive
-                ? `Customers won't be able to select ${toggling.name} until it's activated again.`
-                : `${toggling?.name ?? "This plan"} will be available for customers to select again.`}
+                ? `Are you sure you want to deactivate ${toggling.name}? Customers will no longer be able to select it until it is activated again.`
+                : `Are you sure you want to activate ${toggling?.name ?? "this plan"}? Customers will be able to select it again.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -31,7 +31,7 @@ export function PaymentDetailsDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <RecordFact
               small
-              label="Amount paid"
+              label="Amount"
             >
               {formatNgn(payment.amountNgn)}
             </RecordFact>
@@ -55,11 +55,15 @@ export function PaymentDetailsDialog({
             </RecordFact>
           </div>
           <PlanBreakdown charge={{
+            planName: payment.productName || breakdown?.planName || null,
+            cycle: breakdown?.billingCycle ?? null,
+            planPriceNgn: breakdown?.devicesNgn ?? null,
             deviceCount: breakdown?.deviceCount ?? payment.deviceCount,
-            perDeviceNgn: breakdown?.perDeviceNgn ?? null,
-            totalNgn: breakdown?.devicesNgn ?? null,
-            productName: payment.productName || breakdown?.planName || null,
+            installationNgn: breakdown?.installationNgn ? breakdown.installationNgn : null,
+            totalNgn: breakdown?.totalNgn ?? payment.amountNgn,
             validityDays: breakdown?.validityDays ?? null,
+            // ponytail: needs a renewal flag on the payment to show the renewal wording.
+            renewal: false,
           }}
           />
         </>

@@ -1,6 +1,6 @@
 import { useBillingInvoice } from "@truckmoov/api/billing";
 import {
-  formatDateOnly, formatIsoDateTime, formatNgn, methodLabel, NONE,
+  formatDateOnlyTime, formatIsoDateTime, methodLabel, NONE,
 } from "@/components/platform/billing/billingFormat";
 import {
   BillingRecordDialog, RecordFact,
@@ -21,6 +21,7 @@ export function InvoiceDetailsDialog({
       open={id !== null}
       onClose={onClose}
       width="max-w-2xl"
+      maxHeight="max-h-[85vh]"
       title={invoice?.number}
       badge={invoice && <InvoiceStatusBadge status={invoice.status} />}
       description={invoice?.customerName}
@@ -29,23 +30,19 @@ export function InvoiceDetailsDialog({
       {invoice && (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
-            <RecordFact label="Issue date">{formatDateOnly(invoice.issueDate)}</RecordFact>
-            <RecordFact label="Due date">{formatDateOnly(invoice.dueDate)}</RecordFact>
+            <RecordFact label="Issue date">{formatDateOnlyTime(invoice.issueDate)}</RecordFact>
+            <RecordFact label="Due date">{formatDateOnlyTime(invoice.dueDate)}</RecordFact>
             <RecordFact label="Linked quotation">{invoice.quotationNumber ?? NONE}</RecordFact>
             <RecordFact label="Delivery">
-              {invoice.emailedAt ? `Emailed automatically ${formatIsoDateTime(invoice.emailedAt)}` : "Sends automatically on payment"}
+              {invoice.emailedAt ? `Emailed automatically ${formatIsoDateTime(invoice.emailedAt)}` : "Sends automatically when payment completes"}
             </RecordFact>
           </div>
           <PlanBreakdown charge={chargeFromLines(
             invoice.lines,
             invoice,
+            invoice.isRenewal,
           )}
           />
-          <div className="grid gap-3 sm:grid-cols-3">
-            <RecordFact label="Invoice total">{formatNgn(invoice.totalNgn)}</RecordFact>
-            <RecordFact label="Amount paid">{formatNgn(invoice.amountPaidNgn)}</RecordFact>
-            <RecordFact label="Outstanding">{formatNgn(invoice.outstandingNgn)}</RecordFact>
-          </div>
           <div>
             <p className="mb-2 text-sm font-medium">Payment Method used</p>
             <div className="divide-y divide-border rounded-xl border border-border/60">

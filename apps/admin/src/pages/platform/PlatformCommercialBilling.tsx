@@ -29,7 +29,7 @@ const TABS = [
   },
 ];
 
-// Tab labels, headings and descriptions are copied verbatim from the design app, which shows no KPI tiles here.
+// Tab labels, headings and descriptions are copied verbatim from the design app.
 const TAB_HEADINGS: Record<string, {
   title: string; description: string;
 }> = {
@@ -40,7 +40,7 @@ const TAB_HEADINGS: Record<string, {
     title: "Quotation History", description: "View and track quotations generated for customers, including their amounts, statuses, and associated details.",
   },
   invoices: {
-    title: "Invoices", description: "Manage customer invoices, monitor payment statuses, and track outstanding balances.",
+    title: "Invoices", description: "View customer invoices and whether each has been paid in full.",
   },
   payments: {
     title: "Payment History", description: "View and track customer payment transactions, including payment dates, amounts, methods, and statuses.",

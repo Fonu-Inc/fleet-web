@@ -2,9 +2,11 @@ import type { ColumnDef } from "@tanstack/react-table";
 import type {
   PaymentMethod, PaymentRow, PaymentStatus,
 } from "@truckmoov/api/billing";
-import { useBillingPayments } from "@truckmoov/api/billing";
 import {
-  CreditCard, Eye, Search,
+  useBillingPayments, useBillingSummary,
+} from "@truckmoov/api/billing";
+import {
+  CircleCheck, CircleX, CreditCard, Eye, Search, Wallet,
 } from "lucide-react";
 import { useState } from "react";
 import {
@@ -37,6 +39,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
+import { KpiTile } from "@/shared/components/ui/KpiTile";
 
 const PAGE_SIZE = 10;
 
@@ -59,7 +62,7 @@ const EXPORT_COLUMNS = [
     header: "Customer", accessor: "customerName" as const,
   },
   {
-    header: "Product", accessor: (p: PaymentRow) => p.productName || NONE,
+    header: "Subscription Plan", accessor: (p: PaymentRow) => p.productName || NONE,
   },
   {
     header: "Linked Quotation", accessor: (p: PaymentRow) => p.quotationNumber ?? NONE,
@@ -68,16 +71,16 @@ const EXPORT_COLUMNS = [
     header: "Devices Requested", accessor: (p: PaymentRow) => (p.deviceCount > 0 ? p.deviceCount : NONE),
   },
   {
-    header: "Amount Paid (NGN)", accessor: "amountNgn" as const,
-  },
-  {
-    header: "Payment Date", accessor: (p: PaymentRow) => formatIsoDateTime(p.paidAt ?? p.createdAt),
+    header: "Amount (NGN)", accessor: "amountNgn" as const,
   },
   {
     header: "Method", accessor: (p: PaymentRow) => methodLabel(p.method),
   },
   {
     header: "Status", accessor: (p: PaymentRow) => PAYMENT_STATUS_LABEL[p.status],
+  },
+  {
+    header: "Payment Date", accessor: (p: PaymentRow) => formatIsoDateTime(p.paidAt ?? p.createdAt),
   },
 ];
 
@@ -105,6 +108,24 @@ export function PaymentsTab() {
     },
   });
 
+  // KPI counts come from each filter's total; collected comes from the billing summary.
+  const summary = useBillingSummary();
+  const allCount = useBillingPayments({
+    params: {
+      page: 1, limit: 1,
+    },
+  });
+  const successCount = useBillingPayments({
+    params: {
+      status: "successful", page: 1, limit: 1,
+    },
+  });
+  const failedCount = useBillingPayments({
+    params: {
+      status: "failed", page: 1, limit: 1,
+    },
+  });
+
   const rows = data?.data.items ?? [];
   const total = data?.data.total ?? 0;
 
@@ -119,7 +140,7 @@ export function PaymentsTab() {
       cell: ({ row: { original: r } }) => r.customerName,
     },
     {
-      id: "product", header: "Product", meta: { className: "min-w-[180px]" },
+      id: "plan", header: "Subscription Plan", meta: { className: "min-w-[180px]" },
       cell: ({ row: { original: r } }) => (r.productName ? <ProductChip>{r.productName}</ProductChip> : NONE),
     },
     {
@@ -131,12 +152,8 @@ export function PaymentsTab() {
       cell: ({ row: { original: r } }) => (r.deviceCount > 0 ? r.deviceCount : NONE),
     },
     {
-      id: "amount", header: "Amount Paid", meta: { className: "font-medium min-w-[120px]" },
+      id: "amount", header: "Amount", meta: { className: "font-medium min-w-[120px]" },
       cell: ({ row: { original: r } }) => formatNgn(r.amountNgn),
-    },
-    {
-      id: "date", header: "Payment Date", meta: { className: "text-sm text-muted-foreground min-w-[170px]" },
-      cell: ({ row: { original: r } }) => formatIsoDateTime(r.paidAt ?? r.createdAt),
     },
     {
       id: "method", header: "Method", meta: { className: "min-w-[120px]" },
@@ -145,6 +162,10 @@ export function PaymentsTab() {
     {
       id: "status", header: "Status", meta: { className: "min-w-[140px]" },
       cell: ({ row: { original: r } }) => <PaymentStatusBadge status={r.status} />,
+    },
+    {
+      id: "date", header: "Payment Date", meta: { className: "text-sm text-muted-foreground min-w-[170px]" },
+      cell: ({ row: { original: r } }) => formatIsoDateTime(r.paidAt ?? r.createdAt),
     },
     {
       id: "actions", header: "Actions", meta: { className: "text-right min-w-[120px]" },
@@ -165,6 +186,35 @@ export function PaymentsTab() {
 
   return (
     <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiTile
+          label="Total Payments"
+          value={allCount.data?.data.total ?? 0}
+          icon={CreditCard}
+          loading={allCount.isLoading}
+        />
+        <KpiTile
+          label="Payments Collected"
+          value={formatNgn(summary.data?.data.collectedNgn ?? 0)}
+          icon={Wallet}
+          tone="success"
+          loading={summary.isLoading}
+        />
+        <KpiTile
+          label="Successful Payments"
+          value={successCount.data?.data.total ?? 0}
+          icon={CircleCheck}
+          tone="success"
+          loading={successCount.isLoading}
+        />
+        <KpiTile
+          label="Failed Payments"
+          value={failedCount.data?.data.total ?? 0}
+          icon={CircleX}
+          tone="warning"
+          loading={failedCount.isLoading}
+        />
+      </div>
       <BillingCard>
         <BillingCardHeader
           icon={CreditCard}

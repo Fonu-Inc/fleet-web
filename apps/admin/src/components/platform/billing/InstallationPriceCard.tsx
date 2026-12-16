@@ -8,7 +8,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import * as z from "zod";
 import {
-  formatIsoDate,
+  formatIsoDateTime,
   formatNgn,
 } from "@/components/platform/billing/billingFormat";
 import {
@@ -31,17 +31,12 @@ const price = z.preprocess(
 const schema = z.object({
   enterpriseNgn: price,
   ownerOperatorNgn: price,
-  telecomMasterSimNgn: price,
 });
 type Values = z.infer<typeof schema>;
 
-const shown = (ngn: number | null) => (ngn == null ? "not set" : formatNgn(ngn));
-
+// The design names one price, the enterprise one, whether or not the two differ.
 function priceSentence(p: InstallationPrice) {
-  const sim = ` A new Telecom Master SIM is ${shown(p.telecomMasterSimNgn)}.`;
-  return p.enterpriseNgn === p.ownerOperatorNgn
-    ? `Current price: ${shown(p.enterpriseNgn)} per installation.${sim}`
-    : `Current price: ${shown(p.enterpriseNgn)} per installation for enterprise customers and ${shown(p.ownerOperatorNgn)} for owner-operators.${sim}`;
+  return `Current price: ${p.enterpriseNgn == null ? "not set" : formatNgn(p.enterpriseNgn)} per installation.`;
 }
 
 function PriceForm({ current }: { current: InstallationPrice }) {
@@ -52,15 +47,14 @@ function PriceForm({ current }: { current: InstallationPrice }) {
     values: {
       enterpriseNgn: current.enterpriseNgn ?? ("" as unknown as number),
       ownerOperatorNgn: current.ownerOperatorNgn ?? ("" as unknown as number),
-      telecomMasterSimNgn: current.telecomMasterSimNgn ?? ("" as unknown as number),
     },
   });
   const save = (v: Values) => update.mutate(
     {
       data: {
         enterpriseNgn: Number(v.enterpriseNgn),
+        // telecomMasterSimNgn is left out, so the server keeps the current SIM price.
         ownerOperatorNgn: Number(v.ownerOperatorNgn),
-        telecomMasterSimNgn: Number(v.telecomMasterSimNgn),
       },
     },
     {
@@ -74,7 +68,7 @@ function PriceForm({ current }: { current: InstallationPrice }) {
         className="space-y-4"
         onSubmit={form.handleSubmit(save)}
       >
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           {([
             [
               "enterpriseNgn",
@@ -83,10 +77,6 @@ function PriceForm({ current }: { current: InstallationPrice }) {
             [
               "ownerOperatorNgn",
               "Owner-Operator Price (NGN)",
-            ],
-            [
-              "telecomMasterSimNgn",
-              "New Telecom Master SIM (NGN)",
             ],
           ] as const).map(([
             name,
@@ -114,7 +104,7 @@ function PriceForm({ current }: { current: InstallationPrice }) {
           ))}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs text-muted-foreground">{`Last updated ${formatIsoDate(current.lastChangedAt)}`}</span>
+          <span className="text-xs text-muted-foreground">{`Last updated ${formatIsoDateTime(current.lastChangedAt)}`}</span>
           <Button
             type="submit"
             className="rounded-xl"
@@ -128,7 +118,7 @@ function PriceForm({ current }: { current: InstallationPrice }) {
   );
 }
 
-/** The design's Installation Price card: two prices, saved straight away. */
+/** The design's Installation Price card: the enterprise and owner-operator prices, saved straight away. */
 export function InstallationPriceCard() {
   const {
     data, isLoading, isError, refetch,
