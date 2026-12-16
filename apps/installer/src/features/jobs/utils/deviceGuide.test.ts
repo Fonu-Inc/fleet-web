@@ -2,7 +2,7 @@ import {
   describe, expect, it,
 } from "vitest";
 import {
-  featureLabel, inputHint, inputLabel, needsDetails, stepSent, stepSetsText,
+  featureLabel, inputHint, inputLabel, needsDetails, stepSent, stepSetsText, typedInputs,
 } from "@/features/jobs/utils/deviceGuide";
 
 describe(
@@ -84,6 +84,23 @@ describe(
         expect(inputHint("apn")).toBe("e.g. web.gprs.mtnnigeria.net");
         expect(inputHint("sos_number")).toBe("Phone number, e.g. 0803 123 4567");
         expect(inputHint("led_mode")).toBe("As written in the device manual for led mode");
+      },
+    );
+
+    it(
+      "never asks the installer for the server or a password",
+      () => {
+        expect(typedInputs([
+          "server_address",
+          "Server_Port",
+          "port",
+          "sms_password",
+          "sos_number",
+        ])).toEqual(["sos_number"]);
+        expect(needsDetails(
+          { inputs: ["password"] },
+          "+2348031234567",
+        )).toBe(false);
       },
     );
 

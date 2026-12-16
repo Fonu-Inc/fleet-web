@@ -3,7 +3,7 @@ import type {
 } from "@truckmoov/api/auth";
 import { useSendInstallerDeviceCommand } from "@truckmoov/api/auth";
 import {
-  Check, ChevronDown, Loader2, MessageSquare,
+  Check, ChevronDown, Loader2, MessageSquare, TriangleAlert,
 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/shadcn/button";
@@ -20,10 +20,10 @@ import { Label } from "@/components/shadcn/label";
 import { DeviceCheckPanel } from "@/features/jobs/components/ui/DeviceCheckPanel";
 import { DeviceLivePanel } from "@/features/jobs/components/ui/DeviceLivePanel";
 import {
-  featureLabel, inputHint, inputLabel, needsDetails, stepSent, stepSetsText,
+  featureLabel, inputHint, inputLabel, needsDetails, stepSent, stepSetsText, typedInputs,
 } from "@/features/jobs/utils/deviceGuide";
 
-type SetupStep = Pick<InstallerSetupStep, "name" | "command" | "inputs" | "values"> & { purpose?: string };
+type SetupStep = Pick<InstallerSetupStep, "name" | "command" | "inputs" | "values" | "blocked"> & { purpose?: string };
 type SendState = { state: "sending" } | { state: "opened" } | {
   state: "failed"; error: string;
 };
@@ -126,7 +126,7 @@ export function DeviceGuideSection({
   }
 
   function open(step: SetupStep) {
-    if (!sendable || results[keyOf(step)]?.state === "sending")
+    if (!sendable || step.blocked || results[keyOf(step)]?.state === "sending")
       return;
     if (needsDetails(
       step,
@@ -143,31 +143,42 @@ export function DeviceGuideSection({
   function stepRow(step: SetupStep, label: string, done: boolean) {
     const state = results[keyOf(step)];
     return (
-      <div className="flex items-center justify-between gap-3 rounded-xl border p-3">
-        <span className="flex min-w-0 items-center gap-2">
-          {done
-            ? <Check className="h-4 w-4 shrink-0 text-emerald-600" />
-            : <span className="h-4 w-4 shrink-0 rounded-full border" />}
-          <span className="min-w-0">
-            {label}
-            <code className="ml-2 break-all rounded bg-muted px-1.5 py-0.5 text-xs">{step.command}</code>
-            {!!step.values?.length && <span className="block text-xs text-muted-foreground">{stepSetsText(step.values)}</span>}
-            {state?.state === "failed" && <span className="block text-xs text-destructive">{state.error}</span>}
+      <div className="space-y-2 rounded-xl border p-3">
+        <div className="flex items-center justify-between gap-3">
+          <span className="flex min-w-0 items-center gap-2">
+            {done
+              ? <Check className="h-4 w-4 shrink-0 text-emerald-600" />
+              : <span className="h-4 w-4 shrink-0 rounded-full border" />}
+            <span className="min-w-0">
+              {label}
+              <code className="ml-2 break-all rounded bg-muted px-1.5 py-0.5 text-xs">{step.command}</code>
+              {!!step.values?.length && <span className="block text-xs text-muted-foreground">{stepSetsText(step.values)}</span>}
+              {state?.state === "failed" && <span className="block text-xs text-destructive">{state.error}</span>}
+            </span>
           </span>
-        </span>
-        {sendable && (
-          <Button
-            size="sm"
-            variant={done ? "outline" : "default"}
-            className="shrink-0"
-            disabled={state?.state === "sending"}
-            onClick={() => open(step)}
+          {sendable && (
+            <Button
+              size="sm"
+              variant={done ? "outline" : "default"}
+              className="shrink-0"
+              disabled={!!step.blocked || state?.state === "sending"}
+              onClick={() => open(step)}
+            >
+              {state?.state === "sending"
+                ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                : <MessageSquare className="mr-1 h-3.5 w-3.5" />}
+              Open in Messages
+            </Button>
+          )}
+        </div>
+        {step.blocked && (
+          <p
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-2 text-xs"
           >
-            {state?.state === "sending"
-              ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
-              : <MessageSquare className="mr-1 h-3.5 w-3.5" />}
-            Open in Messages
-          </Button>
+            <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
+            {step.blocked}
+          </p>
         )}
       </div>
     );
@@ -399,7 +410,7 @@ export function DeviceGuideSection({
                 <p className="text-xs text-muted-foreground">The number of the SIM inside the device. It is saved for the next commands.</p>
               </div>
             )}
-            {asking?.inputs.map(name => (
+            {typedInputs(asking?.inputs).map(name => (
               <div
                 key={name}
                 className="space-y-1.5"

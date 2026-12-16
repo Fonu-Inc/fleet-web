@@ -90,9 +90,24 @@ export function inputLabel(name: string) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+const PLATFORM_ONLY_INPUTS = new Set([
+  "server_address",
+  "server_ip",
+  "server_host",
+  "server_port",
+  "port",
+  "password",
+  "sms_password",
+]);
+
+/** The values the installer may type: never the server's address or port, nor a password. */
+export function typedInputs(inputs: string[] = []) {
+  return inputs.filter(name => !PLATFORM_ONLY_INPUTS.has(name.toLowerCase()));
+}
+
 /** Whether tapping a command needs the dialog first: values to type, or no SIM number known yet. */
 export function needsDetails(command: { inputs?: string[] }, simNumber: string | null) {
-  return !!command.inputs?.length || !simNumber;
+  return !!typedInputs(command.inputs).length || !simNumber;
 }
 
 /** The saved guide for a device's model, matched on manufacturer and model, case-insensitive. */

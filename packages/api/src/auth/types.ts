@@ -444,6 +444,8 @@ export type InstallerSetupStep = {
   command: string
   /** Placeholders the installer types before sending. */
   inputs: string[]
+  /** Why this step cannot be sent yet; null or absent when it can. */
+  blocked?: string | null
   /** Platform-filled values this step sets. */
   values?: { key: string, label: string, unit: 'seconds' | 'minutes' | null, value: number | string }[]
 }
