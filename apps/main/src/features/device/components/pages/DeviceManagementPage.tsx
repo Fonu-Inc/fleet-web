@@ -88,6 +88,7 @@ import {
   SelectValue,
 } from "@/components/shadcn/select";
 import { Skeleton } from "@/components/shadcn/skeleton";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { useAuthStore } from "@/features/auth/stores/authStore";
 import { DeviceDetailsSheet } from "@/features/device/components/ui/DeviceDetailsSheet";
 import { DeviceFormDialog } from "@/features/device/components/ui/DeviceFormDialog";
@@ -164,6 +165,7 @@ function toIoTDevice(device: FleetDevice): IoTDevice {
 }
 
 export default function DeviceManagement() {
+  const individual = useIsOwnerOperatorAccount();
   // Aggregator admins have no device list of their own: their /devices is the requests tab.
   const isAggregatorAdmin = useAuthStore(s => s.user?.role) === "AGGREGATOR_ADMIN";
 
@@ -676,7 +678,7 @@ export default function DeviceManagement() {
       <div className="space-y-6">
         <PageHeader
           title="Devices"
-          description="Monitor the trackers in your fleet, their status, signal health and last-seen times."
+          description={individual ? "Monitor the trackers on your vehicles, their status, signal health and last-seen times." : "Monitor the trackers in your fleet, their status, signal health and last-seen times."}
           align="start"
         />
         <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
@@ -739,7 +741,7 @@ export default function DeviceManagement() {
                   Devices
                   {devicesQuery.isLoading ? <Skeleton className="h-4 w-8" /> : ` (${totalDevices.toLocaleString()})`}
                 </h3>
-                <p className="text-sm text-muted-foreground mt-1">All trackers in your fleet, monitor lifecycle status, signal health, and last-seen timestamps.</p>
+                <p className="text-sm text-muted-foreground mt-1">{individual ? "All trackers on your vehicles, monitor lifecycle status, signal health, and last-seen timestamps." : "All trackers in your fleet, monitor lifecycle status, signal health, and last-seen timestamps."}</p>
               </div>
               <Button
                 variant="outline"

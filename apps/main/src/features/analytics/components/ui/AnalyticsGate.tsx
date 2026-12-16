@@ -6,6 +6,7 @@ import {
   Card, CardContent, CardHeader,
 } from "@/components/shadcn/card";
 import { Skeleton } from "@/components/shadcn/skeleton";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 
 /**
  * Page-shaped placeholder (stat cards, chart, table) shown while a report
@@ -86,6 +87,7 @@ export function AnalyticsGate({
   stats?: number;
   children: ReactNode;
 }) {
+  const individual = useIsOwnerOperatorAccount();
   if (isPending) {
     return <AnalyticsSkeleton stats={stats} />;
   }
@@ -110,8 +112,8 @@ export function AnalyticsGate({
       <EmptyState
         icon={FileText}
         title="No data for reports"
-        description="Add vehicles, drivers, and jobs to generate reports"
-        actionLabel="Go to Fleet"
+        description={individual ? "Add your vehicles to generate reports" : "Add vehicles, drivers, and jobs to generate reports"}
+        actionLabel={individual ? "Go to My Vehicles" : "Go to Fleet"}
         actionHref="/fleet"
       />
     );

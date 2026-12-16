@@ -46,6 +46,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
 import { Textarea } from "@/components/shadcn/textarea";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { useDebouncedValue } from "@/features/data-bundle/utils/dataBundle";
 import { MIN_TICKET_TEXT } from "@/features/help/utils/ticketAttachments";
 
@@ -217,6 +218,11 @@ const CATEGORIES: IssueCategory[] = [
   },
 ];
 
+const OWNER_OPERATOR_HIDDEN_CATEGORIES = new Set([
+  "messaging",
+  "jobs_dispatch",
+]);
+
 const CONTEXT_LABELS: Record<RecordContext, string> = {
   device: "Device", sim: "SIM", vehicle: "Vehicle",
 };
@@ -336,6 +342,7 @@ function StepBadge({
 
 export function ReportIssue({ onSuccess }: ReportIssueProps) {
   const createTicket = useCreateSupportTicket();
+  const individual = useIsOwnerOperatorAccount();
 
   const [
     step,
@@ -455,7 +462,7 @@ export function ReportIssue({ onSuccess }: ReportIssueProps) {
         {step === 1 && (
           <CardContent>
             <div className="grid gap-3 md:grid-cols-2">
-              {CATEGORIES.map(cat => (
+              {CATEGORIES.filter(cat => !individual || !OWNER_OPERATOR_HIDDEN_CATEGORIES.has(cat.id)).map(cat => (
                 <button
                   key={cat.id}
                   type="button"

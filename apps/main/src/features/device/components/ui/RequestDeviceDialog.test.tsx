@@ -15,6 +15,10 @@ vi.mock(
   () => ({ reviewDeviceSetupStock: vi.fn() }),
 );
 vi.mock(
+  "@/features/auth/hooks/useOrganizationType",
+  () => ({ useIsOwnerOperatorAccount: () => false }),
+);
+vi.mock(
   "@truckmoov/api/auth",
   () => ({
     getPickupLocationsQueryOptions: () => ({

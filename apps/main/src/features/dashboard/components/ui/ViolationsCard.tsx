@@ -5,6 +5,7 @@ import { formatDayMonthTime12 } from "@truckmoov/app-core/utils/time-utils";
 import {
   CarFront, ShieldAlert, Truck,
 } from "lucide-react";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { DriverAvatar } from "@/shared/components/ui/DriverAvatar";
 import {
   DashboardListCard, DashboardListRow, NO_ENDPOINT, RowIcon, RowPill,
@@ -68,6 +69,7 @@ export function ViolationsCard({
   onRetry: () => void;
 }) {
   const isDriver = mode === "driver";
+  const individual = useIsOwnerOperatorAccount();
   const recent = summary?.items.slice(
     0,
     RECENT_LIMIT,
@@ -127,7 +129,7 @@ export function ViolationsCard({
         const place = v.placeName
           ?? (v.latitude != null && v.longitude != null ? `${v.latitude.toFixed(3)}, ${v.longitude.toFixed(3)}` : NO_ENDPOINT);
         const details = [
-          isDriver ? plate : driver,
+          ...(individual && !isDriver ? [] : [isDriver ? plate : driver]),
           place,
           formatDayMonthTime12(v.occurredAt),
           reading,

@@ -31,6 +31,7 @@ import {
 } from "@/components/shadcn/select";
 import { Switch } from "@/components/shadcn/switch";
 import { Textarea } from "@/components/shadcn/textarea";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { formatSimBundle } from "./simBundle";
 import { SimBundlePicker } from "./SimBundlePicker";
 
@@ -69,6 +70,7 @@ export function DeviceSetupRequestDialog({
   manufacturers: manufacturerOptionsProp = DEFAULT_MANUFACTURERS,
   vehicles = [],
 }: DeviceSetupRequestDialogProps) {
+  const individual = useIsOwnerOperatorAccount();
   // TRU-FE-4 § 7 / § 8 — pre-wired catalog + tracker types. Fall back to the
   // hardcoded defaults (prop + hardcoded SelectItems) when BE returns 400/404.
   const catalogManufacturersQuery = useDeviceCatalogManufacturers();
@@ -464,7 +466,7 @@ export function DeviceSetupRequestDialog({
             <Input
               value={useCase}
               onChange={e => setUseCase(e.target.value)}
-              placeholder="e.g. Long-haul GPS tracking, Fleet telematics, Driver behavior monitoring"
+              placeholder={individual ? "e.g. Tracking my car, Theft alerts, Trip history" : "e.g. Long-haul GPS tracking, Fleet telematics, Driver behavior monitoring"}
             />
             <p className="text-xs text-muted-foreground">
               Why do you need this device? Helps Platform Admin approve faster.

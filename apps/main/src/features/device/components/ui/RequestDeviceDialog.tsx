@@ -23,6 +23,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
 import { Textarea } from "@/components/shadcn/textarea";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { cn } from "@/lib/utils";
 
 export type RequestDevicePayload = {
@@ -68,6 +69,7 @@ const EMPTY = {
 export function RequestDeviceDialog({
   open, onOpenChange, onSubmit,
 }: RequestDeviceDialogProps) {
+  const individual = useIsOwnerOperatorAccount();
   const [
     stockModel,
     setStockModel,
@@ -256,7 +258,7 @@ export function RequestDeviceDialog({
                   </Label>
                   <Textarea
                     id="req-use"
-                    placeholder="Explain how these devices will be used across your fleet."
+                    placeholder={individual ? "Explain how these devices will be used on your vehicles." : "Explain how these devices will be used across your fleet."}
                     value={form.useCase}
                     onChange={e => set(
                       "useCase",

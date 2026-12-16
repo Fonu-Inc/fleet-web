@@ -8,6 +8,7 @@ import {
   useMemo, useState,
 } from "react";
 import { Skeleton } from "@/components/shadcn/skeleton";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { VehicleViolationsTab } from "@/features/fleet/components/ui/violations/VehicleViolationsTab";
 import { ViolationEventsTab } from "@/features/fleet/components/ui/violations/ViolationEventsTab";
 import { ViolationRulesTab } from "@/features/fleet/components/ui/violations/ViolationRulesTab";
@@ -58,6 +59,7 @@ function Kpi({
 
 /** `/fleet/violations` — the design app's Violations tab. */
 export default function VehicleViolationsPage() {
+  const individual = useIsOwnerOperatorAccount();
   const [
     tab,
     setTab,
@@ -96,7 +98,7 @@ export default function VehicleViolationsPage() {
     <>
       <PageHeader
         title="Vehicle Violations"
-        description="Recorded driving incidents, affected Drivers, and their current status."
+        description={individual ? "Recorded driving incidents on your vehicles and their current status." : "Recorded driving incidents, affected Drivers, and their current status."}
         actions={(
           <ViolationsPeriodSelect
             value={period}

@@ -90,10 +90,14 @@ export function VehiclesInOperationCard({
             title={label.plate === "-" ? vehicle.plateNumber : label.name}
             subtitle={[
               vehicle.plateNumber,
-              ...(individual ? [] : [vehicle.driverName ?? "Unassigned"]),
-              vehicle.source === "tracking" ? "Driving, no job" : routeLabel(vehicle),
+              ...(individual
+                ? []
+                : [
+                    vehicle.driverName ?? "Unassigned",
+                    vehicle.source === "tracking" ? "Driving, no job" : routeLabel(vehicle),
+                  ]),
             ].join(" · ")}
-            right={<RowPill className="border-success/30 text-success">{operationPill(vehicle)}</RowPill>}
+            right={<RowPill className="border-success/30 text-success">{individual ? "Driving" : operationPill(vehicle)}</RowPill>}
           />
         );
       })}

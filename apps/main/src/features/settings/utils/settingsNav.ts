@@ -71,7 +71,9 @@ export const SETTINGS_TABS: SettingsTab[] = [
   //   to: "/settings/invoicing", label: "Invoicing", icon: Receipt, hasPermissions: ORG_SETTINGS_ROLES, description: "Configure invoice details, payment terms and billing preferences.", hidden: true,
   // },
   {
-    to: "/settings/fleet", label: "Fleet", icon: Wrench, hasPermissions: ORG_SETTINGS_ROLES, description: "Configure vehicle maintenance, fuel alerts and fleet monitoring preferences.",
+    to: "/settings/fleet", label: "Fleet", icon: Wrench, hasPermissions: ORG_SETTINGS_ROLES, description: "Configure vehicle maintenance, fuel alerts and fleet monitoring preferences.", ownerOperator: {
+      label: "Vehicles", description: "Configure maintenance warnings and fuel alerts for your vehicles.",
+    },
   },
   {
     to: "/settings/notifications", label: "Notifications", icon: Bell, hasPermissions: ORG_SETTINGS_ROLES, description: "Manage notification channels and the events you receive alerts for.",

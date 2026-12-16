@@ -115,10 +115,12 @@ export default function VehiclesPage() {
   const role = useAuthStore(s => s.user?.role);
   // The Fuel column goes wherever the Fuel tab does (customer accounts).
   const fuelOn = useFeature("fuel");
+  const individual = useIsOwnerOperatorAccount();
   const showFuel = getFleetTabsForRole(
     role,
-    useIsOwnerOperatorAccount(),
+    individual,
   ).some(t => t.to === "/fleet/fuel") && fuelOn;
+  const columnCount = 8 + (showFuel ? 1 : 0) + (individual ? 0 : 1);
   const isAggregatorAdmin = role === "AGGREGATOR_ADMIN";
   const navigate = useNavigate();
   const [
@@ -353,7 +355,7 @@ export default function VehiclesPage() {
     <>
       <PageHeader
         title="Vehicles"
-        description="Vehicle records, fleet membership, and operational details."
+        description={individual ? "Your vehicle records and details." : "Vehicle records, fleet membership, and operational details."}
         actions={!isAggregatorAdmin && (
           <>
             <Button
@@ -527,7 +529,7 @@ export default function VehiclesPage() {
                     <th className="pb-3 pr-6 font-medium">Year</th>
                     <th className="pb-3 pr-6 font-medium">Status</th>
                     {showFuel && <th className="pb-3 pr-6 font-medium">Fuel</th>}
-                    <th className="pb-3 pr-6 font-medium">Fleet</th>
+                    {!individual && <th className="pb-3 pr-6 font-medium">Fleet</th>}
                     <th className="pb-3 pr-6 font-medium">Date Added</th>
                     <th className="pb-3 font-medium text-right">Actions</th>
                   </tr>
@@ -537,7 +539,7 @@ export default function VehiclesPage() {
                     ? LOADING_ROWS.map(key => (
                         <tr key={key}>
                           <td
-                            colSpan={showFuel ? 10 : 9}
+                            colSpan={columnCount}
                             className="py-4"
                           >
                             <Skeleton className="h-4 w-full" />
@@ -548,7 +550,7 @@ export default function VehiclesPage() {
                       ? (
                           <tr>
                             <td
-                              colSpan={showFuel ? 10 : 9}
+                              colSpan={columnCount}
                               className="py-8 text-center text-muted-foreground"
                             >
                               {hasActiveFilters ? "No vehicles match your search or filters." : "No vehicles have been added yet."}
@@ -607,9 +609,11 @@ export default function VehiclesPage() {
                                       )}
                                 </td>
                               )}
-                              <td className="py-4 pr-6">
-                                <span className="text-sm text-foreground">{fleetNameByVehicle.get(vehicle.id) ?? "-"}</span>
-                              </td>
+                              {!individual && (
+                                <td className="py-4 pr-6">
+                                  <span className="text-sm text-foreground">{fleetNameByVehicle.get(vehicle.id) ?? "-"}</span>
+                                </td>
+                              )}
                               <td className="py-4 pr-6">
                                 <span className="text-sm text-muted-foreground">{formatAddedDate(vehicle.createdAt)}</span>
                               </td>

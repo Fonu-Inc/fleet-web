@@ -32,6 +32,7 @@ import {
   Popover, PopoverContent, PopoverTrigger,
 } from "@/components/shadcn/popover";
 import { ScrollArea } from "@/components/shadcn/scroll-area";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { useAuthStore } from "@/features/auth/stores/authStore";
 import { useLiveAgentSession } from "@/hooks/useLiveAgentSession";
 import { cn } from "@/lib/utils";
@@ -251,6 +252,7 @@ export function SupportChatWidget({
   };
 
   const email = useAuthStore(s => s.user?.email);
+  const individual = useIsOwnerOperatorAccount();
   const firstName = useMemo(
     () => {
       const local = email?.split("@")[0]?.split(/[._\-+]/)[0];
@@ -575,7 +577,7 @@ export function SupportChatWidget({
                       Topics
                     </div>
                     <ul className="divide-y divide-border/60">
-                      {TOPICS.map((t) => {
+                      {TOPICS.filter(t => !individual || (t.id !== "whatsapp" && t.id !== "jobs")).map((t) => {
                         const Icon = t.icon;
                         return (
                           <li key={t.id}>

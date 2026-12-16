@@ -11,6 +11,7 @@ import {
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from "@/components/shadcn/dialog";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { ViolationEventsTab } from "@/features/fleet/components/ui/violations/ViolationEventsTab";
 import { ViolationQuotaCell } from "@/features/fleet/components/ui/violations/ViolationQuotaCell";
 import { ViolationsSeverityFilter } from "@/features/fleet/components/ui/violations/ViolationsSeverityFilter";
@@ -54,6 +55,7 @@ export function VehicleViolationsTab({
   isError: boolean;
   onRetry: () => void;
 }) {
+  const individual = useIsOwnerOperatorAccount();
   const [
     selectedId,
     setSelectedId,
@@ -260,7 +262,7 @@ export function VehicleViolationsTab({
                       ...periodQuery,
                       vehicleId: selected.subjectId,
                     }}
-                    description="Every violation this vehicle has been involved in, with the driver at the time."
+                    description={individual ? "Every violation this vehicle has been involved in." : "Every violation this vehicle has been involved in, with the driver at the time."}
                   />
                 </div>
               </div>
