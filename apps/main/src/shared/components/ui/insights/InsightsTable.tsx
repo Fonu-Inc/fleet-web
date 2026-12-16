@@ -3,11 +3,20 @@ import type {
   InsightKind, InsightSummary,
 } from "@/shared/utils/insights";
 import {
-  Eye, Minus, TrendingDown, TrendingUp, Truck,
+  Eye, Truck,
 } from "lucide-react";
 import { useState } from "react";
 import { ExportButton } from "@/components/shadcn/export-button";
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
+import {
+  COUNT_BANDS,
+  DISTANCE_BANDS,
+  HOURS_BANDS,
+  IDLE_PCT_BANDS,
+  inBand,
+  SCORE_BANDS,
+  SPEED_BANDS,
+} from "@/shared/components/ui/insights/insightBands";
 import {
   CARD_CLASS,
   CARD_DESCRIPTION_CLASS,
@@ -16,7 +25,6 @@ import {
   TD_CLASS,
   TH_CLASS,
   TR_CLASS,
-  TREND_BADGE_CLASS,
 } from "@/shared/components/ui/insights/insightsClasses";
 import {
   formatKm,
@@ -24,7 +32,6 @@ import {
   formatPct,
   ratingOf,
   SCORE_TITLE,
-  TREND_LABEL,
 } from "@/shared/utils/insights";
 
 export type InsightRow = {
@@ -40,20 +47,6 @@ export type InsightRow = {
   } | null;
   focus: string;
 };
-
-function TrendCell({ row }: { row: InsightRow }) {
-  const trend = row.summary?.trend ?? "unknown";
-  if (trend === "unknown")
-    return <>—</>;
-  const Icon = trend === "improving" ? TrendingUp : trend === "declining" ? TrendingDown : Minus;
-  const tone = trend === "improving" ? "text-success" : trend === "declining" ? "text-destructive" : "text-muted-foreground";
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <Icon className={`h-4 w-4 ${tone}`} />
-      <div className={TREND_BADGE_CLASS[trend]}>{TREND_LABEL[trend]}</div>
-    </span>
-  );
-}
 
 /** The design app's per-vehicle / per-driver table under the insights. */
 export function InsightsTable({
@@ -73,33 +66,43 @@ export function InsightsTable({
     setSearch,
   ] = useState("");
   const [
-    status,
-    setStatus,
-  ] = useState("all");
-  const [
     filters,
     setFilters,
   ] = useState<FilterValues>({});
+
+  const score = (r: InsightRow) => r.summary?.scores?.overall ?? null;
+  /** Each filter's value for a row, by filter key. */
+  const measure = (row: InsightRow, key: string): number | null => {
+    const s = row.summary;
+    switch (key) {
+      case "distance": return s ? s.current.distanceKm : null;
+      case "engineHours": return row.usage ? row.usage.engineMinutes / 60 : null;
+      case "idlePct": return row.usage?.idlePct ?? null;
+      case "averageSpeed": return row.usage?.avgSpeedKmh ?? null;
+      case "trips":
+      case "completedTrips": return s ? s.current.trips : null;
+      case "performanceScore": return score(row);
+      case "drivingHours": return s ? s.current.drivingMinutes / 60 : null;
+      case "idleHours": return s ? s.current.idleMinutes / 60 : null;
+      default: return null;
+    }
+  };
 
   const shown = rows.filter((row) => {
     const q = search.trim().toLowerCase();
     if (q && !`${row.name} ${row.secondary ?? ""}`.toLowerCase().includes(q))
       return false;
-    if (!vehicle && status !== "all" && (row.summary?.trend ?? "unknown") !== status)
-      return false;
-    const band = filters.band;
-    if (!vehicle && band?.enabled && band.value && ratingOf(row.summary?.scores?.overall ?? null) !== band.value)
-      return false;
-    const distance = filters.distance;
-    if (distance?.enabled) {
-      const km = row.summary?.current.distanceKm ?? 0;
-      if ((distance.from && km < Number(distance.from)) || (distance.to && km > Number(distance.to)))
-        return false;
-    }
-    return true;
+    return Object.entries(filters).every(([
+      key,
+      f,
+    ]) => !f?.enabled || !f.value || inBand(
+      measure(
+        row,
+        key,
+      ),
+      f.value,
+    ));
   });
-
-  const score = (r: InsightRow) => r.summary?.scores?.overall ?? null;
 
   return (
     <div className={CARD_CLASS}>
@@ -114,14 +117,9 @@ export function InsightsTable({
               )
             </h3>
             <p className={`${CARD_DESCRIPTION_CLASS} mt-1`}>
-              {vehicle ? "Usage" : "Score, trend and usage"}
-              {" "}
-              for each
-              {" "}
-              {noun}
-              {" "}
-              {phrase}
-              .
+              {vehicle
+                ? `Figures and the top recommendation for each vehicle ${phrase}.`
+                : `${SCORE_TITLE}, driving time, trips completed and idle time for each driver ${phrase}.`}
             </p>
           </div>
           <ExportButton
@@ -136,13 +134,10 @@ export function InsightsTable({
                     header: "Registration", accessor: r => r.secondary ?? "",
                   },
                   {
-                    header: "Distance (km)", accessor: r => (r.summary ? Math.round(r.summary.current.distanceKm) : ""),
+                    header: "Distance Covered (km)", accessor: r => (r.summary ? Math.round(r.summary.current.distanceKm) : ""),
                   },
                   {
-                    header: "Engine Time (min)", accessor: r => r.usage?.engineMinutes ?? "",
-                  },
-                  {
-                    header: "Utilisation (%)", accessor: r => r.usage?.utilisationPct ?? "",
+                    header: "Engine Hours (min)", accessor: r => r.usage?.engineMinutes ?? "",
                   },
                   {
                     header: "Engine Idling (%)", accessor: r => r.usage?.idlePct ?? "",
@@ -154,36 +149,24 @@ export function InsightsTable({
                     header: "Trips", accessor: r => r.summary?.current.trips ?? "",
                   },
                   {
-                    header: "Focus", accessor: r => r.focus,
+                    header: "Top Focus", accessor: r => r.focus,
                   },
                 ]
               : [
                   {
-                    header: "Driver", accessor: r => r.name,
+                    header: "Driver Name", accessor: r => r.name,
                   },
                   {
                     header: SCORE_TITLE, accessor: r => score(r) ?? "",
                   },
                   {
-                    header: "Rating", accessor: r => ratingOf(score(r)),
+                    header: "Total Driving Time (min)", accessor: r => r.summary?.current.drivingMinutes ?? "",
                   },
                   {
-                    header: "Trend", accessor: r => TREND_LABEL[r.summary?.trend ?? "unknown"],
+                    header: "Total Trips Completed", accessor: r => r.summary?.current.trips ?? "",
                   },
                   {
-                    header: "Distance (km)", accessor: r => (r.summary ? Math.round(r.summary.current.distanceKm) : ""),
-                  },
-                  {
-                    header: "Driving Time (min)", accessor: r => r.summary?.current.drivingMinutes ?? "",
-                  },
-                  {
-                    header: "Trips", accessor: r => r.summary?.current.trips ?? "",
-                  },
-                  {
-                    header: "Safety Events", accessor: r => r.summary?.current.events ?? "",
-                  },
-                  {
-                    header: "Focus", accessor: r => r.focus,
+                    header: "Total Idle Time (min)", accessor: r => r.summary?.current.idleMinutes ?? "",
                   },
                 ]}
           />
@@ -192,46 +175,63 @@ export function InsightsTable({
           search={search}
           onSearchChange={setSearch}
           searchPlaceholder={vehicle ? "Search by make, model or registration..." : "Search by driver name..."}
-          {...(vehicle
-            ? {}
-            : {
-                status,
-                onStatusChange: setStatus,
-                statusOptions: [
-                  {
-                    value: "improving", label: "Improving",
-                  },
-                  {
-                    value: "stable", label: "Stable",
-                  },
-                  {
-                    value: "declining", label: "Declining",
-                  },
-                ],
-              })}
           filterEntity={`${noun}s`}
-          filterFields={[
-            ...(vehicle
-              ? []
-              : [
-                  {
-                    type: "select" as const,
-                    key: "band",
-                    label: "Rating",
-                    options: [
-                      "Excellent",
-                      "Good",
-                      "Fair",
-                      "Poor",
-                    ].map(v => ({
-                      value: v, label: v,
-                    })),
-                  },
-                ]),
-            {
-              type: "range" as const, key: "distance", label: "Distance (km)",
-            },
-          ]}
+          filterFields={(vehicle
+            ? [
+                [
+                  "distance",
+                  "Distance Covered (km)",
+                  DISTANCE_BANDS,
+                ],
+                [
+                  "engineHours",
+                  "Engine Hours",
+                  HOURS_BANDS,
+                ],
+                [
+                  "idlePct",
+                  "Idle Time (%)",
+                  IDLE_PCT_BANDS,
+                ],
+                [
+                  "averageSpeed",
+                  "Average Speed (km/h)",
+                  SPEED_BANDS,
+                ],
+                [
+                  "trips",
+                  "Trips",
+                  COUNT_BANDS,
+                ],
+              ] as const
+            : [
+                [
+                  "performanceScore",
+                  SCORE_TITLE,
+                  SCORE_BANDS,
+                ],
+                [
+                  "drivingHours",
+                  "Total Driving Time (hours)",
+                  HOURS_BANDS,
+                ],
+                [
+                  "completedTrips",
+                  "Trips Completed",
+                  COUNT_BANDS,
+                ],
+                [
+                  "idleHours",
+                  "Total Idle Time (hours)",
+                  HOURS_BANDS,
+                ],
+              ] as const).map(([
+            key,
+            label,
+            options,
+          ]) => ({
+            type: "select" as const, key, label, options,
+          }))}
           filterValues={filters}
           onFiltersApply={setFilters}
         />
@@ -245,23 +245,19 @@ export function InsightsTable({
                   {(vehicle
                     ? [
                         "Vehicle",
-                        "Distance",
+                        "Distance Covered",
                         "Engine Hours",
-                        "Utilisation",
                         "Engine Idling",
                         "Average Speed",
                         "Trips",
-                        "Focus",
+                        "Top Focus",
                       ]
                     : [
-                        "Driver",
+                        "Driver Name",
                         SCORE_TITLE,
-                        "Trend",
-                        "Distance",
-                        "Driving Time",
-                        "Trips",
-                        "Safety Events",
-                        "Focus",
+                        "Total Driving Time",
+                        "Total Trips Completed",
+                        "Total Idle Time",
                       ]).map(c => (
                     <th
                       key={c}
@@ -278,7 +274,7 @@ export function InsightsTable({
                   ? (
                       <tr className={TR_CLASS}>
                         <td
-                          colSpan={9}
+                          colSpan={vehicle ? 8 : 6}
                           className={`${TD_CLASS} py-10 text-center text-sm text-muted-foreground`}
                         >
                           No
@@ -317,10 +313,10 @@ export function InsightsTable({
                                 <>
                                   <td className={TD_CLASS}>{s ? formatKm(s.current.distanceKm) : "—"}</td>
                                   <td className={TD_CLASS}>{row.usage ? formatMinutes(row.usage.engineMinutes) : "—"}</td>
-                                  <td className={TD_CLASS}>{row.usage ? formatPct(row.usage.utilisationPct) : "—"}</td>
                                   <td className={TD_CLASS}>{row.usage ? formatPct(row.usage.idlePct) : "—"}</td>
                                   <td className={TD_CLASS}>{row.usage?.avgSpeedKmh == null ? "—" : `${row.usage.avgSpeedKmh} km/h`}</td>
                                   <td className={TD_CLASS}>{s ? s.current.trips : "—"}</td>
+                                  <td className={TD_CLASS}>{row.focus}</td>
                                 </>
                               )
                             : (
@@ -336,14 +332,11 @@ export function InsightsTable({
                                           </span>
                                         )}
                                   </td>
-                                  <td className={TD_CLASS}><TrendCell row={row} /></td>
-                                  <td className={TD_CLASS}>{s ? formatKm(s.current.distanceKm) : "—"}</td>
                                   <td className={TD_CLASS}>{s ? formatMinutes(s.current.drivingMinutes) : "—"}</td>
                                   <td className={TD_CLASS}>{s ? s.current.trips : "—"}</td>
-                                  <td className={TD_CLASS}>{s ? s.current.events : "—"}</td>
+                                  <td className={TD_CLASS}>{s ? formatMinutes(s.current.idleMinutes) : "—"}</td>
                                 </>
                               )}
-                          <td className={TD_CLASS}>{row.focus}</td>
                           <td className={`${TD_CLASS} text-right`}>
                             <button
                               type="button"

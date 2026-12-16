@@ -397,3 +397,15 @@ From `FleetPro_Change_Log_11_Dec_2026.pdf`. Numbers are the change log's entry n
   says "Enterprise only", but the design app shows Role for Enterprise Admin and hides it for
   Owner-Operator, so we follow the design.
 - [x] #19 No "Demo activity data" badge existed, so nothing to remove.
+
+### Customer app (apps/main) — insights
+- [x] #3 / #5 A "Vehicle quick insights" / "Driver quick insights" section heads the performance
+  table ("The figures behind this page, one row per …"). Page titles stay Vehicle / Driver Insights.
+- [x] #6 Vehicle Performance: columns Vehicle, Distance Covered, Engine Hours, Engine Idling,
+  Average Speed, Trips, Top Focus; range dropdowns for Distance Covered, Engine Hours, Idle Time
+  (0–20 / 20–50 / 50–70 / 70–100%), Average Speed and Trips (`insightBands.ts`).
+- [x] #7 Driver Performance: columns Driver Name, Performance Score, Total Driving Time, Total
+  Trips Completed, Total Idle Time; Performance Score bands 0–20 … 80–100 replace Rating, plus
+  Driving Time, Trips Completed and Idle Time ranges. The trend select is gone.
+- [ ] The rest of the design's insights page (Performance Overview, Top Performers, Road Habits…)
+  differs from ours and is outside the change log.

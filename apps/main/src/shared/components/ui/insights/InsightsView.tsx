@@ -353,6 +353,17 @@ export function InsightsView({
           period={period}
         />
         {!chosen && !individual && (
+          <div
+            className="border-b border-border/60 pb-2 pt-2"
+            data-testid="insight-section"
+          >
+            <h2 className="font-display text-lg font-semibold tracking-tight text-foreground">
+              {vehicle ? "Vehicle quick insights" : "Driver quick insights"}
+            </h2>
+            <p className="text-sm text-muted-foreground">{`The figures behind this page, one row per ${vehicle ? "vehicle" : "driver"}.`}</p>
+          </div>
+        )}
+        {!chosen && !individual && (
           <InsightsTable
             kind={kind}
             rows={rows}
