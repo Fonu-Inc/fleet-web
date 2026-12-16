@@ -70,7 +70,7 @@ function StatusBadge({ invoice }: { invoice: TenantInvoice }) {
       className="bg-warning/10 text-warning border-warning/20"
     >
       <Clock className="h-3 w-3 mr-1" />
-      {invoice.status === "partially_paid" ? "Partly paid" : "Awaiting payment"}
+      Awaiting payment
     </Badge>
   );
 }

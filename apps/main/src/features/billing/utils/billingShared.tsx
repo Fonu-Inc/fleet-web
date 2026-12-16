@@ -203,8 +203,6 @@ export type BreakdownTotals = {
   taxNgn: number;
   taxRateBp: number;
   totalNgn: number;
-  amountPaidNgn?: number;
-  outstandingNgn?: number;
 };
 
 type BreakdownRow = BillingLine & {
@@ -314,23 +312,13 @@ export function ChargeBreakdown({
           value={ngn(totals.totalNgn)}
           className="border-t border-border py-3 font-semibold [&>span:last-child]:text-base [&>span]:text-foreground"
         />
-        {totals.amountPaidNgn !== undefined && (
-          <TotalRow
-            label="Amount paid"
-            value={ngn(totals.amountPaidNgn)}
-          />
-        )}
-        {totals.outstandingNgn !== undefined && (
-          <TotalRow
-            label="Outstanding"
-            value={ngn(totals.outstandingNgn)}
-            className="font-medium [&>span]:text-foreground"
-          />
-        )}
       </div>
     </div>
   );
 }
+
+/** The design's full-payment rule (change log #16), under every plan summary. */
+export const FULL_PAYMENT_NOTE = "Full payment is required before subscription access. Instalments are not available.";
 
 export function PlanSummary({ lines }: { lines: BillingLine[] }) {
   const plan = planLineOf(lines);
@@ -357,6 +345,7 @@ export function PlanSummary({ lines }: { lines: BillingLine[] }) {
         One subscription covers your account: the tracking devices, platform licence, SIM
         and data connectivity. Installation is charged separately.
       </p>
+      <p className="text-xs text-muted-foreground">{FULL_PAYMENT_NOTE}</p>
     </div>
   );
 }

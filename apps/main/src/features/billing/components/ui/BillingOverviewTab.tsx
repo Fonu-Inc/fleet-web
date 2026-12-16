@@ -1,10 +1,13 @@
 import {
-  useTenantBillingActivity, useTenantBillingOverview,
+  useTenantBillingActivity, useTenantInvoices, useTenantLicence,
 } from "@truckmoov/api/billing";
+import {
+  cycleOfValidity, FLEET_SUBSCRIPTION,
+} from "@truckmoov/app-core/apply/subscriptionPlan";
 import { Search } from "lucide-react";
 import { useState } from "react";
 import {
-  Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import { Input } from "@/components/shadcn/input";
 import {
@@ -20,232 +23,178 @@ import { useDebouncedValue } from "@/features/data-bundle/utils/dataBundle";
 import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager";
 import { cn } from "@/lib/utils";
 import {
-  formatDate, monthLabel, ngn,
+  formatDate, ngn,
 } from "../../utils/billingHelpers";
 import {
-  BILLING_CARD, BILLING_CARD_SUBTITLE, BILLING_CARD_TITLE, BILLING_PAGE_SIZE, SectionError, TableStateRows,
+  BILLING_CARD, BILLING_CARD_SUBTITLE, BILLING_CARD_TITLE, BILLING_PAGE_SIZE, TableStateRows,
 } from "../../utils/billingShared";
 
-const CATEGORY_COLORS = [
-  "hsl(var(--primary))",
-  "hsl(var(--chart-2, 200 80% 45%))",
-  "hsl(var(--chart-3, 150 60% 40%))",
-  "hsl(var(--chart-4, 32 90% 50%))",
-  "hsl(var(--chart-5, 280 60% 55%))",
-];
-
 const thousands = (v: number) => `${Math.round(v / 1000)}k`;
+const DAY_MS = 86_400_000;
 
-function ChartCard({
-  title, lead = BILLING_CARD_SUBTITLE, subtitle, height, state, isEmpty, className, children,
+function InsightCard({
+  title, description, className, children,
 }: {
-  title: string;
-  /** The first muted line under the title (the design app repeats the card subtitle here). */
-  lead?: string;
-  subtitle: string;
-  height: string;
-  state: {
-    isLoading: boolean; isError: boolean; refetch: () => unknown;
-  };
-  isEmpty: boolean;
-  className?: string;
-  children: React.ReactNode;
+  title: string; description: string; className?: string; children: React.ReactNode;
 }) {
-  const body = () => {
-    if (state.isLoading)
-      return <Skeleton className="h-full w-full rounded-xl" />;
-    if (state.isError) {
-      return (
-        <SectionError
-          message="Could not load this chart."
-          onRetry={() => state.refetch()}
-        />
-      );
-    }
-    if (isEmpty)
-      return <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No billing data yet.</p>;
-    return children;
-  };
-
   return (
     <div className={cn(
       BILLING_CARD,
       className,
     )}
     >
-      <div className="flex flex-col space-y-1.5 p-6 pb-4">
+      <div className="flex flex-col space-y-1.5 p-6">
         <h3 className={BILLING_CARD_TITLE}>{title}</h3>
-        <p className="text-sm text-muted-foreground mt-1.5">{lead}</p>
-        <p className="text-sm text-muted-foreground mt-1">{subtitle}</p>
+        <p className="text-sm text-muted-foreground mt-1">{description}</p>
       </div>
-      <div className={cn(
-        "p-6 pt-0",
-        height,
-      )}
-      >
-        {body()}
-      </div>
+      <div className="p-6 pt-0 h-[280px]">{children}</div>
     </div>
   );
 }
 
-function BillingCharts() {
-  const overview = useTenantBillingOverview();
-  const data = overview.data?.data;
-  const spendTrend = (data?.spendTrend ?? []).map(m => ({
-    month: monthLabel(`${m.month}-01`), invoiced: m.invoicedNgn, paid: m.paidNgn,
-  }));
-  const spendByCategory = (data?.spendByCategory ?? []).map(c => ({
-    name: c.name, value: c.valueNgn,
-  }));
-  const outstandingTrend = (data?.outstandingTrend ?? []).map(p => ({
-    label: monthLabel(p.date), outstanding: p.outstandingNgn,
-  }));
+/**
+ * The design's current-subscription insights (change log #15): the current plan's invoice at
+ * full price, and how much of the paid period is left. Validity shows only once that invoice
+ * is paid in full; there are no instalments (#16).
+ */
+function CurrentSubscriptionInsights() {
+  const licence = useTenantLicence();
+  const plan = licence.data?.data;
+  const invoices = useTenantInvoices({
+    params: {
+      status: "all", q: plan?.invoiceNumber ?? undefined, page: 1, pageSize: BILLING_PAGE_SIZE,
+    },
+  });
+  const invoice = plan?.invoiceNumber
+    ? invoices.data?.data.items.find(inv => inv.number === plan.invoiceNumber)
+    : undefined;
+
+  if (licence.isLoading || (plan?.invoiceNumber && invoices.isLoading))
+    return <Skeleton className="h-[380px] w-full rounded-2xl" />;
+  if (!plan)
+    return null;
+
+  const cycle = cycleOfValidity(plan.validityDays) === "annual" ? "Annual" : "Monthly";
+  const fullyPaid = invoice?.status === "paid";
+  const duration = Math.max(
+    0,
+    Math.round((Date.parse(plan.periodEnd) - Date.parse(plan.periodStart)) / DAY_MS),
+  );
+  const remaining = Math.max(
+    0,
+    Math.min(
+      duration,
+      plan.daysLeft,
+    ),
+  );
+  const billed = invoice ? [
+    {
+      period: `${cycle} subscription`, billed: invoice.totalNgn,
+    },
+  ] : [];
+  const days = fullyPaid
+    ? [
+        {
+          name: "Days elapsed", value: duration - remaining, color: "hsl(var(--muted-foreground))",
+        },
+        {
+          name: "Days remaining", value: remaining, color: "hsl(var(--primary))",
+        },
+      ].filter(d => d.value > 0)
+    : [];
 
   return (
-    <>
-      <div className="grid gap-4 lg:grid-cols-3">
-        <ChartCard
-          title="Invoiced vs Paid"
-          subtitle="How much you were billed each month and how much you settled."
-          height="h-[280px]"
-          state={overview}
-          isEmpty={spendTrend.length === 0}
-          className="lg:col-span-2"
-        >
-          <ResponsiveContainer
-            width="100%"
-            height="100%"
-          >
-            <BarChart data={spendTrend}>
-              <CartesianGrid
-                strokeDasharray="3 3"
-                vertical={false}
-                stroke="hsl(var(--border))"
-              />
-              <XAxis
-                dataKey="month"
-                tickLine={false}
-                axisLine={false}
-                fontSize={12}
-              />
-              <YAxis
-                tickLine={false}
-                axisLine={false}
-                fontSize={12}
-                width={70}
-                tickFormatter={thousands}
-              />
-              <Tooltip formatter={v => ngn(Number(v))} />
-              <Legend />
-              <Bar
-                dataKey="invoiced"
-                name="Invoiced"
-                fill="hsl(var(--primary))"
-                radius={[
-                  6,
-                  6,
-                  0,
-                  0,
-                ]}
-              />
-              <Bar
-                dataKey="paid"
-                name="Paid"
-                fill="hsl(var(--muted-foreground))"
-                radius={[
-                  6,
-                  6,
-                  0,
-                  0,
-                ]}
-              />
-            </BarChart>
-          </ResponsiveContainer>
-        </ChartCard>
-
-        <ChartCard
-          title="Spend by Charge Type"
-          subtitle="Where your billing is concentrated."
-          height="h-[280px]"
-          state={overview}
-          isEmpty={spendByCategory.length === 0}
-        >
-          <ResponsiveContainer
-            width="100%"
-            height="100%"
-          >
-            <PieChart>
-              <Pie
-                data={spendByCategory}
-                dataKey="value"
-                nameKey="name"
-                innerRadius={55}
-                outerRadius={90}
-                paddingAngle={2}
-              >
-                {spendByCategory.map((entry, i) => (
-                  <Cell
-                    key={entry.name}
-                    fill={CATEGORY_COLORS[i % CATEGORY_COLORS.length]}
-                  />
-                ))}
-              </Pie>
-              <Tooltip formatter={v => ngn(Number(v))} />
-              <Legend
-                verticalAlign="bottom"
-                height={48}
-                iconSize={8}
-              />
-            </PieChart>
-          </ResponsiveContainer>
-        </ChartCard>
-      </div>
-
-      <ChartCard
-        title="Outstanding Balance Trend"
-        lead="Details and current information for outstanding balance trend."
-        subtitle="Amount left unpaid on each invoice issued to your organization."
-        height="h-[240px]"
-        state={overview}
-        isEmpty={outstandingTrend.length === 0}
+    <div className="grid gap-4 lg:grid-cols-3">
+      <InsightCard
+        title="Current Subscription Payment"
+        description={invoice
+          ? `${FLEET_SUBSCRIPTION.name} · ${cycle} · ${invoice.number}. Full price for the selected billing cycle. Payment status: ${fullyPaid ? "Paid in full" : "Awaiting full payment"}.`
+          : "No current subscription invoice is available."}
+        className="lg:col-span-2"
       >
-        <ResponsiveContainer
-          width="100%"
-          height="100%"
-        >
-          <LineChart data={outstandingTrend}>
-            <CartesianGrid
-              strokeDasharray="3 3"
-              vertical={false}
-              stroke="hsl(var(--border))"
-            />
-            <XAxis
-              dataKey="label"
-              tickLine={false}
-              axisLine={false}
-              fontSize={12}
-            />
-            <YAxis
-              tickLine={false}
-              axisLine={false}
-              fontSize={12}
-              width={70}
-              tickFormatter={thousands}
-            />
-            <Tooltip formatter={v => ngn(Number(v))} />
-            <Line
-              type="monotone"
-              dataKey="outstanding"
-              name="Outstanding"
-              stroke="hsl(var(--primary))"
-              strokeWidth={2}
-              dot={{ r: 3 }}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      </ChartCard>
-    </>
+        {invoice
+          ? (
+              <ResponsiveContainer
+                width="100%"
+                height="100%"
+              >
+                <BarChart data={billed}>
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke="hsl(var(--border))"
+                  />
+                  <XAxis
+                    dataKey="period"
+                    tickLine={false}
+                    axisLine={false}
+                    fontSize={12}
+                  />
+                  <YAxis
+                    tickLine={false}
+                    axisLine={false}
+                    fontSize={12}
+                    width={70}
+                    tickFormatter={thousands}
+                  />
+                  <Tooltip formatter={v => ngn(Number(v))} />
+                  <Legend />
+                  <Bar
+                    dataKey="billed"
+                    name="Full subscription price"
+                    fill="hsl(var(--primary))"
+                    radius={[
+                      6,
+                      6,
+                      0,
+                      0,
+                    ]}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            )
+          : <p className="text-sm text-muted-foreground">No current subscription payment data.</p>}
+      </InsightCard>
+
+      <InsightCard
+        title="Current Subscription Validity"
+        description={`${cycle} period: ${formatDate(plan.periodStart)} to ${formatDate(plan.periodEnd)}. ${remaining} of ${duration} days remaining.`}
+      >
+        {days.length
+          ? (
+              <ResponsiveContainer
+                width="100%"
+                height="100%"
+              >
+                <PieChart>
+                  <Pie
+                    data={days}
+                    dataKey="value"
+                    nameKey="name"
+                    innerRadius={55}
+                    outerRadius={90}
+                    paddingAngle={2}
+                    isAnimationActive={false}
+                  >
+                    {days.map(d => (
+                      <Cell
+                        key={d.name}
+                        fill={d.color}
+                      />
+                    ))}
+                  </Pie>
+                  <Tooltip formatter={v => `${v} days`} />
+                  <Legend
+                    verticalAlign="bottom"
+                    height={48}
+                    iconSize={8}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+            )
+          : <p className="text-sm text-muted-foreground">Subscription validity begins after full payment is confirmed.</p>}
+      </InsightCard>
+    </div>
   );
 }
 
@@ -374,7 +323,7 @@ export function BillingOverviewTab() {
     <div className="space-y-6">
       <CurrentPlanCard />
       <SubscriptionLifecycleCard />
-      <BillingCharts />
+      <CurrentSubscriptionInsights />
       <BillingActivity />
     </div>
   );

@@ -419,3 +419,18 @@ From `FleetPro_Change_Log_11_Dec_2026.pdf`. Numbers are the change log's entry n
 - [x] #11 Account & Security has a Save Changes button, disabled until the two-factor switch or
   the session timeout changes. Saving writes the timeout; a two-factor change opens the existing
   enable / disable dialog (it needs a code). The design shows no audit-logging option.
+
+### Customer app (apps/main) — billing
+- [x] #8 The design no longer has an "Enable Auto-Renewal" button: the "Auto-renew from wallet"
+  switch (already live) is the control, and the plan card's Renewal tile became an Auto-Renewal
+  tile (Enabled / Disabled). 🔌 Card or bank auto-renewal waits on MPG.
+- [x] #15 Overview charts are Current Subscription Payment (the licence's invoice at full price)
+  and Current Subscription Validity (days elapsed / remaining, shown once that invoice is paid).
+  They replace Invoiced vs Paid, Spend by Charge Type and Outstanding Balance Trend. The design's
+  "sample billing records" line is left out: ours is live data.
+- [x] #16 The full-payment notice sits under every billing tab's heading. Invoices lose Paid and
+  Outstanding (table, detail, PDF); part-paid invoices read Pending; plan summaries add "Full
+  payment is required…"; the payment detail says "Invoice total X. Full payment is required…".
+  The plan column header reads Subscription plan, as in the design.
+- [~] 🔌 The server's Pending filter means nothing paid, so an older part-paid invoice lists only
+  under All statuses.

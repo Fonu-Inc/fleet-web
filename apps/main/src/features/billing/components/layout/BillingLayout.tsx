@@ -90,6 +90,10 @@ export function BillingLayout() {
             description={activeTab.description}
           />
         )}
+        <p className="rounded-xl border border-border bg-muted/30 p-4 text-sm text-muted-foreground">
+          Pay the full subscription price for your selected billing cycle—monthly or annual—before
+          platform access. Instalments are not available.
+        </p>
         <div className="mt-3 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
           <Outlet />
         </div>

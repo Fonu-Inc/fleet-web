@@ -105,7 +105,7 @@ function PaymentDialog({
                   <p className="text-xs uppercase tracking-wide text-muted-foreground">Related invoice</p>
                   <p className="text-sm font-medium">{`${invoice.number} · ${invoice.billingPeriod}`}</p>
                   <p className="text-sm text-muted-foreground">
-                    {`Invoice total ${ngn(invoice.totalNgn)} · outstanding ${ngn(invoice.outstandingNgn)}`}
+                    {`Invoice total ${ngn(invoice.totalNgn)}. Full payment is required before subscription access.`}
                   </p>
                 </div>
               )}
@@ -229,7 +229,7 @@ export function BillingPaymentsTab() {
               <TableRow>
                 <TableHead>Reference</TableHead>
                 <TableHead>Date</TableHead>
-                <TableHead>M2M plan</TableHead>
+                <TableHead>Subscription plan</TableHead>
                 <TableHead className="text-right">Devices</TableHead>
                 <TableHead className="text-right">Amount paid</TableHead>
                 <TableHead>Method</TableHead>

@@ -93,10 +93,6 @@ function InvoiceDialog({
                 label="From quotation"
                 value={invoice.quotationNumber ?? "Recurring service charges"}
               />
-              <LabelValue
-                label="Outstanding"
-                value={ngn(invoice.outstandingNgn)}
-              />
             </div>
             <PlanSummary lines={invoice.lines} />
             <div>
@@ -153,7 +149,7 @@ function InvoiceDialog({
   );
 }
 
-const COLUMNS = 11;
+const COLUMNS = 9;
 
 export function BillingInvoicesTab() {
   const [
@@ -174,6 +170,8 @@ export function BillingInvoicesTab() {
   ] = useState<string | null>(null);
   const q = useDebouncedValue(search.trim());
 
+  // ponytail: the server's "pending" means nothing paid yet, so an older part-paid invoice shows
+  // as Pending but only lists under All statuses.
   const invoices = useTenantInvoices({
     params: {
       status: status as TenantInvoiceFilter, q: q || undefined, page, pageSize: BILLING_PAGE_SIZE,
@@ -242,14 +240,12 @@ export function BillingInvoicesTab() {
             <TableHeader>
               <TableRow>
                 <TableHead>Invoice</TableHead>
-                <TableHead>M2M plan</TableHead>
+                <TableHead>Subscription plan</TableHead>
                 <TableHead className="text-right">Devices</TableHead>
                 <TableHead>Billing period</TableHead>
                 <TableHead>Invoice date</TableHead>
                 <TableHead>Due date</TableHead>
                 <TableHead className="text-right">Total</TableHead>
-                <TableHead className="text-right">Paid</TableHead>
-                <TableHead className="text-right">Outstanding</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
@@ -282,8 +278,6 @@ export function BillingInvoicesTab() {
                   <TableCell className="whitespace-nowrap">{formatDate(inv.issueDate)}</TableCell>
                   <TableCell className="whitespace-nowrap">{formatDate(inv.dueDate)}</TableCell>
                   <TableCell className="text-right tabular-nums">{ngn(inv.totalNgn)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{ngn(inv.amountPaidNgn)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{ngn(inv.outstandingNgn)}</TableCell>
                   <TableCell>
                     <InvoiceStatus invoice={inv} />
                   </TableCell>

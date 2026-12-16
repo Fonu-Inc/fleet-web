@@ -8,6 +8,7 @@ import {
   BadgeCheck, CalendarCheck, CalendarClock, Cpu, Package, RefreshCw, Repeat,
 } from "lucide-react";
 import { Skeleton } from "@/components/shadcn/skeleton";
+import { useAutoRenew } from "@/features/billing/hooks/useSubscriptionLifecycle";
 import { formatLongDate } from "@/features/billing/utils/billingHelpers";
 import { SectionError } from "@/features/billing/utils/billingShared";
 
@@ -46,6 +47,9 @@ function plural(count: number, word: string) {
  * Renewal invoices are paid from the Invoices tab.
  */
 function PlanBody({ plan }: { plan: TenantLicence }) {
+  const autoRenew = useAutoRenew();
+  // Matches the switch in SubscriptionLifecycleCard, which treats a missing setting as on.
+  const autoRenewOn = autoRenew.data?.data.autoRenew ?? true;
   const cycle = cycleOfValidity(plan.validityDays);
   const annual = cycle === "annual";
   const period = subscriptionPeriodState(
@@ -145,16 +149,16 @@ function PlanBody({ plan }: { plan: TenantLicence }) {
               )} remaining`}
           />
           <Fact
-            icon={RefreshCw}
-            label="Renewal"
-            value={period?.status === "active" ? `Available from ${formatLongDate(period.renewalOpensOn.toISOString())}` : "Available now"}
-            hint={period?.status === "active" ? "You can renew once this date is reached" : "Renew to keep your devices connected"}
-          />
-          <Fact
             icon={Package}
             label="Subscription covers"
             value={`${SUBSCRIPTION_COVERS.length} services`}
             hint={SUBSCRIPTION_COVERS.join(", ")}
+          />
+          <Fact
+            icon={RefreshCw}
+            label="Auto-Renewal"
+            value={autoRenewOn ? "Enabled" : "Disabled"}
+            hint={autoRenewOn ? "Paid from your wallet when the renewal invoice falls due" : "Automatically renew subscription to keep your devices connected"}
           />
         </div>
       </div>

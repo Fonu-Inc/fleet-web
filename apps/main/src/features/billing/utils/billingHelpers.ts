@@ -13,7 +13,7 @@ export const TONE: Record<string, string> = {
   info: "bg-primary/12 text-primary border-primary/25",
 };
 
-export type InvoiceStatusKey = "paid" | "pending" | "partially_paid" | "overdue";
+export type InvoiceStatusKey = "paid" | "pending" | "overdue";
 
 export const QUOTATION_STATUS_LABEL: Record<TenantQuotationStatus, string> = {
   draft: "Draft",
@@ -28,7 +28,6 @@ export const QUOTATION_STATUS_LABEL: Record<TenantQuotationStatus, string> = {
 export const INVOICE_STATUS_LABEL: Record<InvoiceStatusKey, string> = {
   paid: "Paid",
   pending: "Pending",
-  partially_paid: "Partially Paid",
   overdue: "Overdue",
 };
 
@@ -51,8 +50,9 @@ export function methodLabel(method: TenantPaymentMethod | null) {
   return method ? METHOD_LABEL[method] : "-";
 }
 
+/** Full payment only (change log #16): an invoice with part of it paid still reads as Pending. */
 export function invoiceStatusKey(status: TenantInvoiceStatus): InvoiceStatusKey {
-  return status === "issued" ? "pending" : status;
+  return status === "issued" || status === "partially_paid" ? "pending" : status;
 }
 
 export function toneForStatus(status: string): keyof typeof TONE {
@@ -62,7 +62,6 @@ export function toneForStatus(status: string): keyof typeof TONE {
     case "accepted":
       return "positive";
     case "pending":
-    case "partially_paid":
     case "awaiting_decision":
     case "sent":
       return "warning";

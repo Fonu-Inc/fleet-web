@@ -216,7 +216,7 @@ export function BillingQuotationsTab() {
               <TableRow>
                 <TableHead>Quotation</TableHead>
                 <TableHead>Date</TableHead>
-                <TableHead>M2M plan</TableHead>
+                <TableHead>Subscription plan</TableHead>
                 <TableHead className="text-right">Devices</TableHead>
                 <TableHead>Description</TableHead>
                 <TableHead className="text-right">Amount</TableHead>

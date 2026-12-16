@@ -42,14 +42,6 @@ export function invoiceDocument(i: TenantInvoiceDetail): ReceiptData {
     taxRate: taxRateLabel(i.taxRateBp),
     amount: i.totalNgn,
     totalLabel: "TOTAL",
-    afterTotal: [
-      {
-        label: "Paid", amount: i.amountPaidNgn,
-      },
-      {
-        label: "Outstanding", amount: i.outstandingNgn,
-      },
-    ],
     currency: "NGN",
   };
 }
