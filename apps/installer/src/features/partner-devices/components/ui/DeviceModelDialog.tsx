@@ -671,7 +671,7 @@ export function DeviceModelDialog({
                 </Alert>
               )}
               <p className="text-xs text-muted-foreground">
-                {`The platform fills these placeholders when the command is sent: ${PLATFORM_COMMAND_PLACEHOLDERS.join(", ")}. Installers type any other placeholder on site.`}
+                {`The platform fills these placeholders when the command is sent: ${PLATFORM_COMMAND_PLACEHOLDERS.filter(p => p !== "{password}").join(", ")}, and {password} only if this model uses an SMS password. Installers type any other placeholder on site.`}
               </p>
               {!draft.commands.length && (
                 <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">

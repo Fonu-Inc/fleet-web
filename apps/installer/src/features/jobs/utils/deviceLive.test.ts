@@ -16,10 +16,10 @@ describe(
         })).toBe("Not connected yet");
         expect(connectionText({
           connected: true, onPermanentPort: false,
-        })).toBe("Connected to TruckMoov (setting up)");
+        })).toBe("Connected to FleetPro (setting up)");
         expect(connectionText({
           connected: true, onPermanentPort: null,
-        })).toBe("Connected to TruckMoov");
+        })).toBe("Connected to FleetPro");
       },
     );
 

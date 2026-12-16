@@ -3587,8 +3587,12 @@ export type InstallerUnitLiveResponse = ServerResponse<InstallerUnitLive>
 /** GET /auth/system/devices/:imei/connection: the tracker's latest connection to the gateway. */
 export type SystemDeviceConnection = {
   port: number | null
+  /** Always null for now. */
   remoteIp: string | null
   carrier: 'mtn' | 'other' | 'unknown' | null
+  /** Serving cell network code, when the tracker reports it. */
+  mcc: number | string | null
+  mnc: number | string | null
   allowed: boolean | null
   at: string | null
   onPermanentPort: boolean | null

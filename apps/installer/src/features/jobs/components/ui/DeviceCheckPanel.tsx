@@ -67,7 +67,7 @@ export function DeviceCheckPanel({
       {!check
         ? (
             <p className="text-muted-foreground">
-              Runs by itself once the device first reports. It is judged from the device's data: reporting to TruckMoov on an MTN SIM, a recent GPS fix and reports as often as expected.
+              Runs by itself once the device first reports. It is judged from the device's data: reporting to FleetPro on an MTN SIM, a recent GPS fix and reports as often as expected.
             </p>
           )
         : (
@@ -79,7 +79,7 @@ export function DeviceCheckPanel({
               {check.status !== "skipped" && (
                 <ul className="space-y-1.5">
                   <Row
-                    label="Reporting to TruckMoov"
+                    label="Reporting to FleetPro"
                     ok={check.online}
                   />
                   <Row

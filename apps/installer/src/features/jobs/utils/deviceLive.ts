@@ -1,6 +1,6 @@
 import type { InstallerUnitLive } from "@truckmoov/api/auth";
 
-export const CARRIER_BLOCKED_MESSAGE = "This tracker is not using a TruckMoov MTN SIM, so it has been blocked. Fit an MTN SIM supplied for TruckMoov.";
+export const CARRIER_BLOCKED_MESSAGE = "This tracker is not using a FleetPro MTN SIM, so it has been blocked. Fit an MTN SIM supplied for FleetPro.";
 
 export const onOff = (value: boolean | null, yes: string, no: string) => (value === null ? "Not reported yet" : value ? yes : no);
 
@@ -11,7 +11,7 @@ function seconds(value: number) {
 export function connectionText(live: Pick<InstallerUnitLive, "connected" | "onPermanentPort">) {
   if (!live.connected)
     return "Not connected yet";
-  return live.onPermanentPort === false ? "Connected to TruckMoov (setting up)" : "Connected to TruckMoov";
+  return live.onPermanentPort === false ? "Connected to FleetPro (setting up)" : "Connected to FleetPro";
 }
 
 export function simNetwork(live: Pick<InstallerUnitLive, "carrier" | "carrierBlocked">) {

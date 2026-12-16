@@ -204,7 +204,7 @@ export function UnitSetupPanel({
             <p>{confirmed ? "The device reported in with a GPS position." : verification.reasonOf(unit)}</p>
             <p>
               <span className="text-muted-foreground">Next: </span>
-              {confirmed ? "Hand over the vehicle." : "Check ignition is on and the TruckMoov MTN SIM has data, send the setup steps again from your phone, then retry."}
+              {confirmed ? "Hand over the vehicle." : "Check ignition is on and the FleetPro MTN SIM has data, send the setup steps again from your phone, then retry."}
             </p>
             {!confirmed && commands.length > 0 && (
               <div className="space-y-1">

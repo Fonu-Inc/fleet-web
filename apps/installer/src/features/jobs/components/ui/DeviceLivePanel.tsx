@@ -48,7 +48,7 @@ export function DeviceLivePanel({
               )}
               <div className="grid gap-3 sm:grid-cols-3">
                 <DetailTile
-                  label="TruckMoov connection"
+                  label="FleetPro connection"
                   value={connectionText(live)}
                 />
                 <DetailTile
