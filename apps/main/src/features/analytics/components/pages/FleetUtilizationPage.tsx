@@ -404,7 +404,7 @@ function FleetUtilizationReport({
         <div className={`${CARD} min-w-0 xl:col-span-2`}>
           <div className="flex flex-col space-y-1.5 p-6 pb-4">
             <h3 className={CARD_TITLE}>Fleet Utilization Trend</h3>
-            <p className="text-sm text-muted-foreground">Share of the fleet with a job on it each day, compared with the preceding equivalent period.</p>
+            <p className="text-sm text-muted-foreground">Share of the fleet driven or on a job each day, compared with the preceding equivalent period.</p>
           </div>
           <div className="p-6 pt-0">
             <div
@@ -485,7 +485,7 @@ function FleetUtilizationReport({
         <div className={`${CARD} min-w-0`}>
           <div className="flex flex-col space-y-1.5 p-6 pb-4">
             <h3 className={CARD_TITLE}>Vehicle Usage Distribution</h3>
-            <p className="text-sm text-muted-foreground">Share of days in the period each vehicle had a job on it.</p>
+            <p className="text-sm text-muted-foreground">Share of days in the period each vehicle was driven or on a job.</p>
           </div>
           <div className="p-6 pt-0 space-y-5">
             {bandCounts.map((b) => {
