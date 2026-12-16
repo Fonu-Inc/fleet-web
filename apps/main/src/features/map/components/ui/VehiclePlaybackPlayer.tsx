@@ -272,22 +272,6 @@ export function VehiclePlaybackPlayer({
                 ].filter(Boolean).join(" · ") || "No speed reported"}
           </p>
         </div>
-        <div className="flex shrink-0 overflow-hidden rounded-md border border-border">
-          {SPEEDS.map(s => (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={speed === s}
-              className={cn(
-                "px-1.5 py-0.5 text-[10px] tabular-nums",
-                speed === s ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted",
-              )}
-              onClick={() => setSpeed(s)}
-            >
-              {`${s}×`}
-            </button>
-          ))}
-        </div>
       </div>
 
       <div className="space-y-1.5 px-3 pt-2 pb-2.5">
@@ -338,15 +322,33 @@ export function VehiclePlaybackPlayer({
         />
         <div className="flex items-center justify-between text-[10px] text-muted-foreground">
           <span>{multiDay ? formatDayMonthTime(new Date(start)) : formatTime(new Date(start))}</span>
-          <label className="flex items-center gap-1.5">
-            <Switch
-              checked={skipStops}
-              onCheckedChange={setSkipStops}
-              className="scale-75"
-              aria-label="Skip stops"
-            />
-            Skip stops
-          </label>
+          <div className="flex items-center gap-1.5">
+            <label className="flex items-center gap-1 whitespace-nowrap">
+              <Switch
+                checked={skipStops}
+                onCheckedChange={setSkipStops}
+                className="scale-75"
+                aria-label="Skip stops"
+              />
+              Skip stops
+            </label>
+            <div className="flex shrink-0 overflow-hidden rounded-md border border-border">
+              {SPEEDS.map(s => (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={speed === s}
+                  className={cn(
+                    "px-1.5 py-0.5 text-[10px] tabular-nums",
+                    speed === s ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted",
+                  )}
+                  onClick={() => setSpeed(s)}
+                >
+                  {`${s}×`}
+                </button>
+              ))}
+            </div>
+          </div>
           <span>{multiDay ? formatDayMonthTime(new Date(end)) : formatTime(new Date(end))}</span>
         </div>
         {haltedOn && (
