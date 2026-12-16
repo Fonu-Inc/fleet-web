@@ -890,6 +890,8 @@ export type AlertsQuery = {
     status?: 'open' | 'acknowledged' | 'resolved' | 'escalated'
     type?: string
     vehicleId?: string
+    /** Newest first; default and maximum 200. */
+    limit?: number
   }
 }
 
@@ -2624,6 +2626,10 @@ export type TrackingVehicle = {
     // The live payload sends `dropoffAddress`.
     dropoffAddress?: string | null
     deadline?: string | null
+    /** Where the vehicle is heading: the pickup before loading, the dropoff after. Null without coordinates. */
+    destination?: { kind: 'pickup' | 'dropoff', latitude: number, longitude: number, address: string } | null
+    /** Straight-line road estimate from the vehicle's last fix; null when offline or without a destination. */
+    eta?: { at: string, minutes: number, distanceKm: number } | null
   } | null
 }
 

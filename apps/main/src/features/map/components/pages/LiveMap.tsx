@@ -9,14 +9,17 @@ import type {
   TrackingVehicleJobEvent,
 } from "@truckmoov/api/fleet";
 import type L from "leaflet";
+import type { VehicleDetail } from "../../lib/vehicleDetails";
 import type {
   MapAlertPin, MapRoute,
 } from "@/features/map/components/ui/LiveTrackingMap";
+import type { TraceOverlay } from "@/features/map/components/ui/VehicleHistoryPanel";
 import {
   useQuery, useQueryClient,
 } from "@tanstack/react-query";
 import {
   FLEET_QUERY_KEY,
+  getDevicesQueryOptions,
   useFleetGroups,
   useGeofences,
   useShareVehicleLocation,
@@ -24,16 +27,21 @@ import {
   useTrackingLive,
   useTrackingVehicles,
 } from "@truckmoov/api/fleet";
-import { getVehicleTrailsQueryOptions } from "@truckmoov/api/tracking";
+import {
+  getDailyDrivingQueryOptions,
+  getVehicleStateQueryOptions,
+  getVehicleTrailsQueryOptions,
+  TRACKING_QUERY_KEY,
+} from "@truckmoov/api/tracking";
 import { debounce } from "@truckmoov/app-core/utils/general-utils";
 import {
   formatDateTime,
   formatRelative,
 } from "@truckmoov/app-core/utils/time-utils";
 import {
-  AlertTriangle, Clock, Crosshair, ExternalLink, Eye, Fuel, LayoutGrid,
+  AlertTriangle, BatteryMedium, ChevronDown, Clock, Cpu, Crosshair, Eye, Fuel, Gauge, History, Key, LayoutGrid,
   Loader2, Map as MapIcon, MapPin, Maximize2, Minimize2, Minus, Navigation,
-  Package, Plus, Route, Satellite, Search, Settings, Shield, Truck, Wifi, WifiOff, X,
+  Package, Plus, Route, Satellite, Search, Settings, Shield, Signal, Truck, Wifi, WifiOff, X,
 } from "lucide-react";
 import {
   useEffect, useMemo, useRef, useState,
@@ -61,12 +69,16 @@ import {
   zoneTypeColors, zoneTypeLabels,
 } from "@/features/fleet/utils/geofenceZones";
 import { LiveTrackingMap } from "@/features/map/components/ui/LiveTrackingMap";
+import { VehicleHistoryPanel } from "@/features/map/components/ui/VehicleHistoryPanel";
 import {
   useRealtimeEvent, useRealtimeStatus,
 } from "@/features/map/hooks/useRealtime";
 import {
   alertFromFrame, alertHeadline, alertPosition, alertTime, ZONE_ALERT_TYPES,
 } from "../../lib/alertText";
+import {
+  batteryOf, compass, formatMinutes, lagosToday, liveEta, networkOf, zonesAt,
+} from "../../lib/vehicleDetails";
 
 type PanelKey = "settings" | "vehicles" | "alerts" | null;
 
@@ -117,6 +129,65 @@ function WhatsAppIcon() {
       />
     </svg>
   );
+}
+
+function GoogleMapsIcon() {
+  return (
+    <svg
+      className="h-3.5 w-3.5 shrink-0"
+      viewBox="0 0 24 24"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path
+        d="M12 1.5C7.86 1.5 4.5 4.86 4.5 9c0 5.4 6.38 12.37 6.65 12.66a1.15 1.15 0 0 0 1.7 0C13.12 21.37 19.5 14.4 19.5 9c0-4.14-3.36-7.5-7.5-7.5z"
+        fill="#34A853"
+      />
+      <path
+        d="M12 1.5c-2.3 0-4.36 1.04-5.74 2.67l3.4 2.86A3 3 0 0 1 15 9l3.6-1.5A7.5 7.5 0 0 0 12 1.5z"
+        fill="#1A73E8"
+      />
+      <path
+        d="M6.26 4.17A7.47 7.47 0 0 0 4.5 9c0 1.45.46 3 1.17 4.5L9.67 7.03z"
+        fill="#EA4335"
+      />
+      <path
+        d="M15 9a3 3 0 0 1-5.12 2.12l-4.2 2.38c1.86 3.94 5.3 7.94 5.47 8.16a1.15 1.15 0 0 0 1.7 0c.27-.29 6.65-7.26 6.65-12.66 0-.52-.05-1.02-.15-1.5z"
+        fill="#FBBC04"
+        opacity="0.9"
+      />
+      <circle
+        cx="12"
+        cy="9"
+        r="2.6"
+        fill="#fff"
+      />
+    </svg>
+  );
+}
+
+const PAGE_TITLE = "Live Fleet Map";
+const PAGE_SUBTITLE = "Real-time vehicle tracking and monitoring";
+/** Signal, battery and ignition come from the trackers' newest reports; refreshed off socket frames, at most this often. */
+const STATE_REFRESH_MS = 60_000;
+
+function PageFrame({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex h-[calc(100dvh-4rem)] w-full flex-col overflow-hidden">
+      <div className="shrink-0 border-b border-border px-4 py-3 md:px-6">
+        <h1 className="font-display text-xl font-bold text-foreground sm:text-2xl">{PAGE_TITLE}</h1>
+        <p className="text-sm text-muted-foreground">{PAGE_SUBTITLE}</p>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function vehicleName(v: TrackingVehicle) {
+  return [
+    v.make,
+    v.model,
+  ].filter(Boolean).join(" ") || vehicleLabel(v);
 }
 
 const REFUSED_COPY: Record<string, string> = {
@@ -239,6 +310,18 @@ export default function LiveMap() {
     lastFrameAt,
     setLastFrameAt,
   ] = useState<string | null>(null);
+  const [
+    historyFor,
+    setHistoryFor,
+  ] = useState<string | null>(null);
+  const [
+    traceOverlay,
+    setTraceOverlay,
+  ] = useState<TraceOverlay | null>(null);
+  const [
+    expanded,
+    setExpanded,
+  ] = useState<string | null>(null);
   const mapInstance = useRef<L.Map | null>(null);
 
   const debouncedSetSearch = useMemo(
@@ -278,7 +361,10 @@ export default function LiveMap() {
     [alertsQuery.data],
   );
   const geofencesQuery = useGeofences({ params: { status: "ACTIVE" } });
-  const geofences = geofencesQuery.data?.data ?? [];
+  const geofences = useMemo(
+    () => geofencesQuery.data?.data ?? [],
+    [geofencesQuery.data],
+  );
 
   const alertPins = useMemo<MapAlertPin[]>(
     () => (showAlerts
@@ -366,6 +452,82 @@ export default function LiveMap() {
       })
     : [];
 
+  // Keyed on the id list, not the rows, so a position frame doesn't refetch tracker state.
+  const vehicleIdKey = vehicles.map(v => v.vehicleId).sort().join(",");
+  const vehicleIds = useMemo(
+    () => (vehicleIdKey ? vehicleIdKey.split(",") : []),
+    [vehicleIdKey],
+  );
+  const stateQuery = useQuery({
+    ...getVehicleStateQueryOptions(vehicleIds),
+    staleTime: STATE_REFRESH_MS,
+  });
+  const dailyQuery = useQuery({
+    ...getDailyDrivingQueryOptions(
+      vehicleIds,
+      1,
+    ),
+    staleTime: STATE_REFRESH_MS,
+  });
+  const devicesQuery = useQuery({
+    ...getDevicesQueryOptions({
+      params: {
+        assigned: true, limit: 100,
+      },
+    }),
+    enabled: vehicleIds.length > 0,
+    staleTime: 5 * 60_000,
+  });
+  const details = useMemo(
+    () => {
+      const today = lagosToday();
+      const states = new Map((stateQuery.data?.items ?? []).map(s => [
+        s.vehicle_id,
+        s,
+      ]));
+      const daily = new Map((dailyQuery.data ?? []).filter(d => d.date === today).map(d => [
+        d.vehicle_id,
+        d,
+      ]));
+      const devices = new Map((devicesQuery.data?.data ?? []).filter(d => d.vehicleId).map(d => [
+        d.vehicleId!,
+        d,
+      ]));
+      const out = new Map<string, VehicleDetail>();
+      for (const v of vehicles) {
+        const d = daily.get(v.vehicleId);
+        out.set(
+          v.vehicleId,
+          {
+            state: states.get(v.vehicleId),
+            device: devices.get(v.vehicleId),
+            today: d
+              ? {
+                  distanceKm: d.distance_km, drivingMinutes: d.driving_minutes, idleMinutes: d.idle_minutes, trips: d.trips,
+                }
+              : undefined,
+            zones: v.position
+              ? zonesAt(
+                  geofences,
+                  v.position.lat,
+                  v.position.lng,
+                )
+              : [],
+          },
+        );
+      }
+      return out;
+    },
+    [
+      vehicles,
+      stateQuery.data,
+      dailyQuery.data,
+      devicesQuery.data,
+      geofences,
+    ],
+  );
+  const stateRefreshedRef = useRef(0);
+
   const share = useShareVehicleLocation();
   const [
     sharingId,
@@ -448,6 +610,16 @@ export default function LiveMap() {
         }),
       }));
       setLastFrameAt(new Date().toISOString());
+      if (Date.now() - stateRefreshedRef.current > STATE_REFRESH_MS) {
+        stateRefreshedRef.current = Date.now();
+        queryClient.invalidateQueries({ queryKey: TRACKING_QUERY_KEY.vehicleState(vehicleIds) });
+        queryClient.invalidateQueries({
+          queryKey: TRACKING_QUERY_KEY.dailyDriving(
+            vehicleIds,
+            1,
+          ),
+        });
+      }
     },
   );
 
@@ -559,6 +731,18 @@ export default function LiveMap() {
 
   const togglePanel = (key: Exclude<PanelKey, null>) => setPanel(p => (p === key ? null : key));
 
+  const toggleFollow = (v: TrackingVehicle) => {
+    if (trackedVehicle === v.vehicleId) {
+      setTrackedVehicle(null);
+      toast.info(`Stopped tracking ${vehicleName(v)}`);
+    }
+    else {
+      setTrackedVehicle(v.vehicleId);
+      toast.success(`Now following ${vehicleName(v)} on the map`);
+    }
+  };
+  const historyVehicle = historyFor ? vehicles.find(v => v.vehicleId === historyFor) ?? null : null;
+
   const handleShare = (v: TrackingVehicle) => {
     // Open the tab on the click itself so popup blockers allow it; point it at WhatsApp once the link exists.
     const win = window.open(
@@ -619,15 +803,29 @@ export default function LiveMap() {
     );
   };
 
+  if (liveQuery.isLoading) {
+    return (
+      <PageFrame>
+        <div className="flex h-64 items-center justify-center">
+          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        </div>
+      </PageFrame>
+    );
+  }
+
   if (snapshot && vehicles.length === 0) {
     return (
-      <EmptyState
-        icon={Truck}
-        title="No vehicles to track"
-        description="Add vehicles to your fleet to see them on the live map"
-        actionLabel="Add Vehicle"
-        actionHref="/fleet"
-      />
+      <PageFrame>
+        <div className="p-4 md:p-6">
+          <EmptyState
+            icon={Truck}
+            title="No vehicles to track"
+            description="Add vehicles to your fleet to see them on the live map"
+            actionLabel="Add Vehicle"
+            actionHref="/fleet"
+          />
+        </div>
+      </PageFrame>
     );
   }
 
@@ -693,7 +891,7 @@ export default function LiveMap() {
   const LiveIcon = liveBadge.icon;
 
   const mapSurface = (
-    <div className={isFullscreen ? "fixed inset-0 z-40 bg-background" : "absolute inset-0 isolate"}>
+    <div className={isFullscreen ? "absolute inset-0 isolate z-40 bg-background" : "absolute inset-0 isolate"}>
       {liveQuery.isError
         ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
@@ -718,13 +916,12 @@ export default function LiveMap() {
               alertPins={alertPins}
               selectedVehicleId={selectedVehicle}
               followVehicleId={trackedVehicle}
-              onVehicleSelect={(id) => {
-                setSelectedVehicle(id);
-                setPanel("vehicles");
-              }}
+              onVehicleSelect={setSelectedVehicle}
               onMapReady={(m) => {
                 mapInstance.current = m;
               }}
+              details={details}
+              trace={traceOverlay}
             />
           )}
 
@@ -741,15 +938,8 @@ export default function LiveMap() {
         )}
       </div>
 
-      {liveQuery.isLoading && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[1000] flex items-center gap-2 rounded-full border border-border bg-card/95 px-3 py-1.5 shadow-lg backdrop-blur-sm">
-          <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
-          <span className="text-xs font-medium">Loading vehicles...</span>
-        </div>
-      )}
-
       {trackedVehicle && (
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[1000] flex items-center gap-2 rounded-full border border-primary/30 bg-card/95 px-3 py-1.5 shadow-lg backdrop-blur-md">
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[1000] flex items-center gap-2 rounded-full border border-primary/30 bg-card/95 px-3 py-1.5 shadow-lg backdrop-blur-md">
           <span className="relative flex h-2 w-2">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
             <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
@@ -757,14 +947,21 @@ export default function LiveMap() {
           <span className="text-xs font-medium">
             {`Tracking ${(() => {
               const v = vehicles.find(x => x.vehicleId === trackedVehicle);
-              return v ? vehicleLabel(v) : trackedVehicle;
+              return v ? vehicleName(v) : trackedVehicle;
             })()}`}
           </span>
           <Button
             variant="ghost"
             size="icon"
             className="h-5 w-5"
-            onClick={() => setTrackedVehicle(null)}
+            aria-label="Stop tracking"
+            onClick={() => {
+              const v = vehicles.find(x => x.vehicleId === trackedVehicle);
+              if (v)
+                toggleFollow(v);
+              else
+                setTrackedVehicle(null);
+            }}
           >
             <X className="h-3 w-3" />
           </Button>
@@ -776,14 +973,17 @@ export default function LiveMap() {
           <div className="flex items-center justify-between p-3 border-b border-border">
             <p className="text-sm font-semibold">
               {panel === "settings" && "Map layers"}
-              {panel === "vehicles" && `Vehicles (${listedVehicles.length})`}
+              {panel === "vehicles" && (historyVehicle ? "Vehicle history" : `Vehicles (${listedVehicles.length})`)}
               {panel === "alerts" && `Open alerts${alertsTotal === undefined ? "" : ` (${alertsTotal})`}`}
             </p>
             <Button
               variant="ghost"
               size="icon"
               className="h-7 w-7"
-              onClick={() => setPanel(null)}
+              onClick={() => {
+                setPanel(null);
+                setHistoryFor(null);
+              }}
             >
               <X className="h-4 w-4" />
             </Button>
@@ -882,7 +1082,22 @@ export default function LiveMap() {
               </div>
             )}
 
-            {panel === "vehicles" && (
+            {panel === "vehicles" && historyVehicle && (
+              <VehicleHistoryPanel
+                key={historyVehicle.vehicleId}
+                vehicleId={historyVehicle.vehicleId}
+                vehicleName={vehicleName(historyVehicle)}
+                onTrace={setTraceOverlay}
+                onFocus={position => mapInstance.current?.flyTo(
+                  position,
+                  16,
+                  { duration: 0.6 },
+                )}
+                onClose={() => setHistoryFor(null)}
+              />
+            )}
+
+            {panel === "vehicles" && !historyVehicle && (
               <>
                 <div className="relative">
                   <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -922,6 +1137,72 @@ export default function LiveMap() {
                   {listedVehicles.map((vehicle) => {
                     const meta = STATUS_META[vehicle.status];
                     const isSelected = selectedVehicle === vehicle.vehicleId;
+                    const isExpanded = expanded === vehicle.vehicleId;
+                    const detail = details.get(vehicle.vehicleId);
+                    const state = detail?.state;
+                    const network = networkOf(
+                      vehicle.status,
+                      detail,
+                    );
+                    const battery = batteryOf(detail);
+                    const eta = liveEta(vehicle);
+                    const heading = compass(vehicle.position?.heading);
+                    const fuel = vehicle.fuelLevelPercent ?? vehicle.fuelLevel ?? state?.fuel_level;
+                    const facts: {
+                      icon: typeof Gauge; label: string; value: string; tone?: string;
+                    }[] = [];
+                    if (vehicle.position) {
+                      facts.push({
+                        icon: MapPin,
+                        label: "Position",
+                        value: `${vehicle.position.lat.toFixed(5)}, ${vehicle.position.lng.toFixed(5)}${detail?.zones.length ? ` · in ${detail.zones.join(", ")}` : ""}`,
+                      });
+                      facts.push({
+                        icon: Clock,
+                        label: "Last fix",
+                        value: formatDateTime(vehicle.position.fixedAt),
+                      });
+                    }
+                    if (state) {
+                      facts.push({
+                        icon: Satellite,
+                        label: "GPS",
+                        value: `${state.gps_valid ? "Valid fix" : "No fix in last report"}${state.satellites != null ? ` · ${state.satellites} satellites` : ""}`,
+                        tone: state.gps_valid ? undefined : "text-warning",
+                      });
+                      if (state.engine_on != null) {
+                        facts.push({
+                          icon: Key, label: "Ignition", value: state.engine_on ? "On" : "Off",
+                        });
+                      }
+                      if (state.odometer_km != null) {
+                        facts.push({
+                          icon: Gauge, label: "Odometer", value: `${Math.round(state.odometer_km).toLocaleString()} km`,
+                        });
+                      }
+                      if (state.alarm) {
+                        facts.push({
+                          icon: AlertTriangle, label: "Alarm", value: state.alarm, tone: "text-destructive",
+                        });
+                      }
+                    }
+                    if (detail?.today) {
+                      facts.push({
+                        icon: Route,
+                        label: "Today",
+                        value: `${detail.today.distanceKm.toFixed(1)} km · ${formatMinutes(detail.today.drivingMinutes)} driving · ${formatMinutes(detail.today.idleMinutes)} idling · ${detail.today.trips} ${detail.today.trips === 1 ? "trip" : "trips"}`,
+                      });
+                    }
+                    if (detail?.device) {
+                      facts.push({
+                        icon: Cpu,
+                        label: "Tracker",
+                        value: `${[
+                          detail.device.manufacturer,
+                          detail.device.model,
+                        ].filter(Boolean).join(" ")} · IMEI …${detail.device.imei.slice(-4)}`,
+                      });
+                    }
                     return (
                       <div
                         key={vehicle.vehicleId}
@@ -932,13 +1213,8 @@ export default function LiveMap() {
                           <div className="flex items-center gap-2 min-w-0">
                             <div className={`h-2 w-2 rounded-full shrink-0 ${meta.dot}`} />
                             <div className="min-w-0">
-                              <span className="font-medium text-sm block truncate">{vehicleLabel(vehicle)}</span>
-                              <span className="text-[10px] text-muted-foreground block truncate">
-                                {[
-                                  vehicle.make,
-                                  vehicle.model,
-                                ].filter(Boolean).join(" ") || "-"}
-                              </span>
+                              <span className="font-medium text-sm block truncate">{vehicleName(vehicle)}</span>
+                              <span className="text-[10px] text-muted-foreground block truncate">{vehicleLabel(vehicle)}</span>
                             </div>
                           </div>
                           <Badge
@@ -952,8 +1228,13 @@ export default function LiveMap() {
                         {!individual && vehicle.job && (
                           <div className="mb-1.5 rounded-lg bg-primary/5 border border-primary/20 px-2 py-1.5">
                             <div className="flex items-center gap-1.5 text-[11px] font-medium text-primary">
-                              <Package className="h-3 w-3" />
-                              {vehicle.job.reference}
+                              <Package className="h-3 w-3 shrink-0" />
+                              <span className="truncate">{vehicle.job.reference}</span>
+                              {eta && (
+                                <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">
+                                  {`ETA ${eta.minutes < 1 ? "now" : formatMinutes(eta.minutes)}`}
+                                </span>
+                              )}
                             </div>
                             {(vehicle.job.pickupAddress || vehicle.job.deliveryAddress || vehicle.job.dropoffAddress) && (
                               <p className="mt-0.5 truncate text-[10px] text-muted-foreground">
@@ -962,22 +1243,70 @@ export default function LiveMap() {
                             )}
                           </div>
                         )}
-                        <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
                           <span className="flex items-center gap-1">
-                            <Navigation className="h-3 w-3" />
-                            {vehicle.position?.speedKph != null ? `${Math.round(vehicle.position.speedKph)} km/h` : "-"}
+                            <Navigation
+                              className="h-3 w-3"
+                              style={vehicle.position?.heading != null ? { transform: `rotate(${vehicle.position.heading}deg)` } : undefined}
+                            />
+                            {vehicle.position?.speedKph != null ? `${Math.round(vehicle.position.speedKph)} km/h${heading ? ` ${heading}` : ""}` : "-"}
                           </span>
-                          {(vehicle.fuelLevelPercent ?? vehicle.fuelLevel) != null && (
+                          {fuel != null && (
                             <span className="flex items-center gap-1">
                               <Fuel className="h-3 w-3" />
-                              {`${vehicle.fuelLevelPercent ?? vehicle.fuelLevel}%`}
+                              {`${Math.round(fuel)}%`}
+                            </span>
+                          )}
+                          {network && (
+                            <span className={`flex items-center gap-1 ${network.tone === "degraded" ? "text-warning" : ""}`}>
+                              <Signal className="h-3 w-3" />
+                              {network.percent != null ? `${Math.round(network.percent)}%` : network.label}
+                            </span>
+                          )}
+                          {battery?.percent != null && (
+                            <span className="flex items-center gap-1">
+                              <BatteryMedium className="h-3 w-3" />
+                              {`${Math.round(battery.percent)}%`}
                             </span>
                           )}
                           <span className="flex items-center gap-1 truncate">
-                            <MapPin className="h-3 w-3" />
+                            <Clock className="h-3 w-3" />
                             {vehicle.position ? formatRelative(vehicle.position.fixedAt) : "Never reported"}
                           </span>
                         </div>
+
+                        {facts.length > 0 && (
+                          <button
+                            type="button"
+                            className="mt-1.5 flex items-center gap-1 text-[10px] font-medium text-primary"
+                            aria-expanded={isExpanded}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setExpanded(x => (x === vehicle.vehicleId ? null : vehicle.vehicleId));
+                            }}
+                          >
+                            <ChevronDown className={`h-3 w-3 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
+                            {isExpanded ? "Less detail" : "More detail"}
+                          </button>
+                        )}
+                        {isExpanded && (
+                          <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 rounded-lg bg-background/60 p-2 text-[10px]">
+                            {facts.map(({
+                              icon: Icon, label, value, tone,
+                            }) => (
+                              <div
+                                key={label}
+                                className="contents"
+                              >
+                                <dt className="flex items-center gap-1 text-muted-foreground">
+                                  <Icon className="h-3 w-3" />
+                                  {label}
+                                </dt>
+                                <dd className={`min-w-0 break-words font-medium ${tone ?? "text-foreground"}`}>{value}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                        )}
 
                         {isSelected && (
                           <div className="mt-2 pt-2 border-t border-border/30 space-y-2">
@@ -994,6 +1323,18 @@ export default function LiveMap() {
                               variant="outline"
                               size="sm"
                               className="w-full text-xs gap-1.5"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setHistoryFor(vehicle.vehicleId);
+                              }}
+                            >
+                              <History className="h-3.5 w-3.5" />
+                              History
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="w-full text-xs gap-1.5"
                               disabled={!vehicle.position}
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -1006,7 +1347,7 @@ export default function LiveMap() {
                                 }
                               }}
                             >
-                              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                              <GoogleMapsIcon />
                               Navigate to Vehicle via Google Map
                             </Button>
                             <Button
@@ -1029,7 +1370,7 @@ export default function LiveMap() {
                               disabled={!vehicle.position}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setTrackedVehicle(t => (t === vehicle.vehicleId ? null : vehicle.vehicleId));
+                                toggleFollow(vehicle);
                               }}
                             >
                               <Crosshair className="h-3.5 w-3.5" />
@@ -1089,9 +1430,11 @@ export default function LiveMap() {
                                     size="sm"
                                     className="shrink-0 h-6 text-[10px] px-2 gap-1 border border-border"
                                     onClick={() => {
+                                      const v = vehicles.find(x => x.vehicleId === alert.vehicleId);
                                       setSelectedVehicle(alert.vehicleId ?? null);
-                                      setTrackedVehicle(alert.vehicleId ?? null);
                                       setPanel(null);
+                                      if (v && trackedVehicle !== v.vehicleId)
+                                        toggleFollow(v);
                                     }}
                                   >
                                     <MapPin className="h-3 w-3" />
@@ -1109,7 +1452,7 @@ export default function LiveMap() {
       )}
 
       <TooltipProvider delayDuration={200}>
-        <div className="absolute top-4 right-4 z-[1000] flex flex-col gap-2">
+        <div className="absolute top-36 right-4 z-[1000] flex flex-col gap-2 sm:top-4">
           {railItems.map(({
             key, icon: Icon, label, onClick,
           }) => (
@@ -1154,7 +1497,7 @@ export default function LiveMap() {
 
       {/* Fleet-wide counts from the server (snapshot, then tracking.counts) — never from the list or the search. */}
       {counts && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[1000] flex items-center gap-2 rounded-2xl border border-border bg-card/95 backdrop-blur-md px-3 py-2 shadow-lg">
+        <div className="absolute top-14 left-3 right-3 z-[1000] grid grid-cols-2 items-center gap-2 rounded-2xl border border-border bg-card/95 backdrop-blur-md px-3 py-2 shadow-lg sm:top-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:flex">
           {(Object.keys(STATUS_META) as TrackingStatus[]).map(key => (
             <div
               key={key}
@@ -1182,6 +1525,19 @@ export default function LiveMap() {
                 <span className="text-xs text-muted-foreground">{STATUS_META[key].label}</span>
               </div>
             ))}
+            {traceOverlay && (
+              <>
+                <div className="h-px bg-border my-1.5" />
+                <div className="flex items-center gap-2">
+                  <div className="h-1 w-3 rounded-full bg-[#2563eb]" />
+                  <span className="text-xs text-muted-foreground">History trace</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="h-3 w-3 rounded-full bg-[#f59e0b]" />
+                  <span className="text-xs text-muted-foreground">Stop (5 min or more)</span>
+                </div>
+              </>
+            )}
             {showGeofences && (
               <>
                 <div className="h-px bg-border my-1.5" />
@@ -1194,7 +1550,7 @@ export default function LiveMap() {
                     className="flex items-center gap-2"
                   >
                     <div
-                      className="h-3 w-3 rounded-full border-2"
+                      className={`h-3 w-3 rounded-full border-2 ${category === "restricted" ? "border-dashed" : ""}`}
                       style={{
                         borderColor: zoneTypeColors[category],
                         background: `${zoneTypeColors[category]}33`,
@@ -1231,9 +1587,11 @@ export default function LiveMap() {
 
   return (
     <>
-      <div className="relative h-[calc(100vh-4rem)] w-full overflow-hidden">
-        {mapSurface}
-      </div>
+      <PageFrame>
+        <div className="relative min-h-0 w-full flex-1 overflow-hidden">
+          {mapSurface}
+        </div>
+      </PageFrame>
 
       <GeofenceManagementDialog
         open={geofenceDialogOpen}

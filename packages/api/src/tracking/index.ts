@@ -5,13 +5,16 @@ import {
   getDeviceFirmware,
   getDeviceOverview,
   getDeviceTelemetry,
+  getDailyDriving,
   getTripStats,
   getVehicleLocationHistory,
   getVehicleLocations,
+  getVehicleState,
+  getVehicleTrace,
   getVehicleTrails,
   publishTrackingAlert,
 } from './requests'
-import type { TripWindow, VehicleTrailsQuery } from './types'
+import type { TripWindow, VehicleTraceQuery, VehicleTrailsQuery } from './types'
 
 export type * from './types'
 
@@ -26,6 +29,9 @@ export const TRACKING_QUERY_KEY = {
   vehicleLocationHistory: (vehicleId: string, limit?: number) => ['tracking', 'vehicle', vehicleId, 'history', limit],
   tripStats: (trips: TripWindow[]) => ['tracking', 'trips', 'stats', trips],
   vehicleTrails: (query: VehicleTrailsQuery) => ['tracking', 'vehicles', 'trails', query],
+  vehicleState: (vehicleIds: string[]) => ['tracking', 'vehicles', 'state', vehicleIds],
+  dailyDriving: (vehicleIds: string[], days: number) => ['tracking', 'insights', 'daily', vehicleIds, days],
+  vehicleTrace: (query: VehicleTraceQuery) => ['tracking', 'vehicle', query.vehicleId, 'trace', query.from, query.to],
 } as const
 
 // ─── queryOptions factories ───────────────────────────────────────────────────
@@ -128,4 +134,27 @@ export function getTripStatsQueryOptions(trips: TripWindow[]) {
 
 export function useTripStats(trips: TripWindow[]) {
   return useQuery(getTripStatsQueryOptions(trips))
+}
+
+export function getVehicleStateQueryOptions(vehicleIds: string[]) {
+  return queryOptions({
+    queryKey: TRACKING_QUERY_KEY.vehicleState(vehicleIds),
+    queryFn: () => getVehicleState({ vehicleIds }),
+    enabled: vehicleIds.length > 0,
+  })
+}
+
+export function getDailyDrivingQueryOptions(vehicleIds: string[], days: number) {
+  return queryOptions({
+    queryKey: TRACKING_QUERY_KEY.dailyDriving(vehicleIds, days),
+    queryFn: () => getDailyDriving({ vehicleIds, days }),
+    enabled: vehicleIds.length > 0,
+  })
+}
+
+export function getVehicleTraceQueryOptions(query: VehicleTraceQuery) {
+  return queryOptions({
+    queryKey: TRACKING_QUERY_KEY.vehicleTrace(query),
+    queryFn: () => getVehicleTrace(query),
+  })
 }

@@ -75,7 +75,7 @@ import {
 import { Slider } from "@/components/shadcn/slider";
 import { Switch } from "@/components/shadcn/switch";
 import {
-  Tabs, TabsContent, TabsList, TabsTrigger,
+  Tabs, TabsContent,
 } from "@/components/shadcn/tabs";
 import { GeofenceDrawMap } from "@/features/fleet/components/ui/GeofenceDrawMap";
 import {
@@ -97,6 +97,23 @@ const weekDays = [
   "Sat",
   "Sun",
 ];
+
+const WIZARD_STEPS = [
+  {
+    value: "general", label: "General Details",
+  },
+  {
+    value: "alerts", label: "Alerts",
+  },
+  {
+    value: "schedule", label: "Schedule & Vehicles",
+  },
+  {
+    value: "review", label: "Review Geofence",
+  },
+] as const;
+
+type WizardStep = (typeof WIZARD_STEPS)[number]["value"];
 
 type EditFormState = {
   id?: string;
@@ -221,6 +238,11 @@ export function GeofenceManagementDialog({
     editForm,
     setEditForm,
   ] = useState<EditFormState>(defaultEditForm);
+  const [
+    stepIndex,
+    setStepIndex,
+  ] = useState(0);
+  const step: WizardStep = WIZARD_STEPS[stepIndex].value;
 
   // Filter to show only ACTIVE geofences
   const activeGeofences = geofences?.filter(g => g.status === "ACTIVE") || [];
@@ -235,6 +257,7 @@ export function GeofenceManagementDialog({
         });
         setIsCreating(true);
         setIsEditing(true);
+        setStepIndex(0);
       }
     },
     [
@@ -246,6 +269,7 @@ export function GeofenceManagementDialog({
 
   const handleCreateNew = () => {
     setEditForm(defaultEditForm);
+    setStepIndex(0);
     setIsCreating(true);
     setIsEditing(true);
   };
@@ -293,6 +317,24 @@ export function GeofenceManagementDialog({
     setSelectedZone(zone);
     setIsEditing(true);
     setIsCreating(false);
+    setStepIndex(0);
+  };
+
+  const handleNextStep = () => {
+    if (step === "general") {
+      if (!editForm.name?.trim()) {
+        toast.error("Zone name is required");
+        return;
+      }
+      if (editForm.geofence_type === "POLYGON" && editForm.points.length < 3) {
+        toast.error("Click at least 3 points on the map to draw the zone");
+        return;
+      }
+    }
+    setStepIndex(i => Math.min(
+      i + 1,
+      WIZARD_STEPS.length - 1,
+    ));
   };
 
   const handleSaveZone = async () => {
@@ -621,34 +663,32 @@ export function GeofenceManagementDialog({
                         <X className="h-4 w-4 mr-1" />
                         Cancel
                       </Button>
-                      <Button
-                        size="sm"
-                        onClick={handleSaveZone}
-                        disabled={isSaving}
-                      >
-                        {isSaving
-                          ? (
-                              <Loader2 className="h-4 w-4 mr-1 animate-spin" />
-                            )
-                          : (
-                              <Save className="h-4 w-4 mr-1" />
-                            )}
-                        Save Zone
-                      </Button>
                     </div>
                   </div>
 
                   <ScrollArea className="h-[calc(min(780px,calc(92vh-90px))-57px)]">
                     <Tabs
-                      defaultValue="general"
+                      value={step}
                       className="p-4"
                     >
-                      <TabsList className="w-full grid grid-cols-4">
-                        <TabsTrigger value="general">General</TabsTrigger>
-                        <TabsTrigger value="alerts">Alerts</TabsTrigger>
-                        <TabsTrigger value="schedule">Schedule</TabsTrigger>
-                        <TabsTrigger value="vehicles">Vehicles</TabsTrigger>
-                      </TabsList>
+                      <ol className="grid grid-cols-4 gap-2">
+                        {WIZARD_STEPS.map((item, i) => (
+                          <li key={item.value}>
+                            <button
+                              type="button"
+                              aria-current={i === stepIndex ? "step" : undefined}
+                              disabled={i > stepIndex}
+                              onClick={() => setStepIndex(i)}
+                              className={`flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors ${i === stepIndex ? "border-primary bg-primary/10 text-foreground" : i < stepIndex ? "border-border text-foreground hover:bg-muted/50" : "border-border text-muted-foreground"}`}
+                            >
+                              <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${i < stepIndex ? "bg-primary text-primary-foreground" : i === stepIndex ? "border border-primary text-primary" : "border border-border"}`}>
+                                {i < stepIndex ? <Check className="h-3 w-3" /> : i + 1}
+                              </span>
+                              <span className="truncate font-medium">{item.label}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ol>
 
                       <TabsContent
                         value="general"
@@ -1075,7 +1115,7 @@ export function GeofenceManagementDialog({
                       </TabsContent>
 
                       <TabsContent
-                        value="vehicles"
+                        value="schedule"
                         className="mt-4 space-y-4"
                       >
                         <Card>
@@ -1174,6 +1214,90 @@ export function GeofenceManagementDialog({
                           </Card>
                         )}
                       </TabsContent>
+
+                      <TabsContent
+                        value="review"
+                        className="mt-4 space-y-4"
+                      >
+                        <Card>
+                          <CardContent className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 p-4 text-sm">
+                            <span className="text-muted-foreground">Name</span>
+                            <span className="font-medium">{editForm.name || "-"}</span>
+                            <span className="text-muted-foreground">Type</span>
+                            <span className="flex items-center gap-2">
+                              <span
+                                className="h-3 w-3 rounded-full"
+                                style={{ background: zoneTypeColors[zoneCategoryKey(editForm.category)] }}
+                              />
+                              {zoneTypeLabels[zoneCategoryKey(editForm.category)]}
+                            </span>
+                            <span className="text-muted-foreground">Shape</span>
+                            <span>
+                              {editForm.geofence_type === "CIRCLE"
+                                ? `Circle, ${editForm.radius_meters} m radius`
+                                : `Polygon, ${editForm.points.length} points`}
+                            </span>
+                            {editForm.description && (
+                              <>
+                                <span className="text-muted-foreground">Description</span>
+                                <span>{editForm.description}</span>
+                              </>
+                            )}
+                            <span className="text-muted-foreground">Alerts</span>
+                            <span>
+                              {[
+                                editForm.alert_on_entry && "Entry",
+                                editForm.alert_on_exit && "Exit",
+                                editForm.alert_on_dwell && `Dwell over ${editForm.dwell_threshold_minutes} min`,
+                                editForm.speed_limit_kmh != null && `Speed over ${editForm.speed_limit_kmh} km/h`,
+                              ].filter(Boolean).join(", ") || "None"}
+                            </span>
+                            <span className="text-muted-foreground">Schedule</span>
+                            <span>
+                              {editForm.schedule_enabled
+                                ? `${editForm.schedule_days.join(", ") || "No days"}, ${editForm.schedule_start_time}–${editForm.schedule_end_time}`
+                                : "Always active"}
+                            </span>
+                            <span className="text-muted-foreground">Vehicles</span>
+                            <span>
+                              {editForm.assignedVehicleIds.length === 0
+                                ? "All vehicles"
+                                : vehicles
+                                    .filter(v => editForm.assignedVehicleIds.includes(v.id))
+                                    .map(v => v.registrationNumber)
+                                    .join(", ")}
+                            </span>
+                          </CardContent>
+                        </Card>
+                      </TabsContent>
+
+                      <div className="mt-6 flex items-center justify-between border-t border-border pt-4">
+                        {stepIndex > 0
+                          ? (
+                              <Button
+                                variant="outline"
+                                onClick={() => setStepIndex(i => i - 1)}
+                                disabled={isSaving}
+                              >
+                                <ArrowLeft className="h-4 w-4 mr-1" />
+                                Back
+                              </Button>
+                            )
+                          : <span />}
+                        {step === "review"
+                          ? (
+                              <Button
+                                onClick={handleSaveZone}
+                                disabled={isSaving}
+                              >
+                                {isSaving
+                                  ? <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                                  : <Save className="h-4 w-4 mr-1" />}
+                                Save Zone
+                              </Button>
+                            )
+                          : <Button onClick={handleNextStep}>Next</Button>}
+                      </div>
                     </Tabs>
                   </ScrollArea>
                 </div>

@@ -1,6 +1,8 @@
 import type {
   Geofence, TrackingStatus, TrackingVehicle,
 } from "@truckmoov/api/fleet";
+import type { VehicleDetail } from "../../lib/vehicleDetails";
+import type { TraceOverlay } from "./VehicleHistoryPanel";
 import { escapeHtml as esc } from "@truckmoov/app-core/utils/general-utils";
 import { formatRelative } from "@truckmoov/app-core/utils/time-utils";
 import {
@@ -11,8 +13,11 @@ import {
   useEffect, useRef,
 } from "react";
 import {
-  zoneCategoryKey, zoneTypeColors,
+  zoneCategoryKey, zoneTypeColors, zoneTypeLabels,
 } from "@/features/fleet/utils/geofenceZones";
+import {
+  batteryOf, liveEta, networkOf,
+} from "../../lib/vehicleDetails";
 import "leaflet/dist/leaflet.css";
 
 const STATUS_COLOR: Record<TrackingStatus, string> = {
@@ -68,8 +73,34 @@ function vehicleLabel(v: TrackingVehicle) {
   );
 }
 
-// Fleetflow's FleetMap popup, minus the network/battery row we have no data for.
-function vehiclePopup(v: TrackingVehicle, individual: boolean) {
+const NETWORK_COLOR = {
+  online: "#16a34a", degraded: "#d97706", offline: "#64748b",
+};
+
+function healthRows(v: TrackingVehicle, detail?: VehicleDetail) {
+  const network = networkOf(
+    v.status,
+    detail,
+  );
+  const battery = batteryOf(detail);
+  const rows: string[] = [];
+  if (network) {
+    rows.push(`<div style="color:#94a3b8;">Network</div><div style="font-weight:500;color:${NETWORK_COLOR[network.tone]};">${network.label}${network.percent != null ? ` · ${Math.round(network.percent)}%` : ""}</div>`);
+  }
+  if (battery) {
+    const parts = [
+      battery.volts != null ? `${battery.volts.toFixed(1)} V` : null,
+      battery.percent != null ? `${Math.round(battery.percent)}%` : null,
+    ].filter(Boolean).join(" · ");
+    rows.push(`<div style="color:#94a3b8;">Battery</div><div style="font-weight:500;">${esc(parts)}</div>`);
+  }
+  return rows.length
+    ? `<div style="display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:12px;color:#475569;margin-top:10px;">${rows.join("")}</div>`
+    : "";
+}
+
+// Fleetflow's FleetMap popup.
+function vehiclePopup(v: TrackingVehicle, individual: boolean, detail?: VehicleDetail) {
   const model = [
     v.make,
     v.model,
@@ -98,6 +129,7 @@ function vehiclePopup(v: TrackingVehicle, individual: boolean) {
   ] = pill[v.status];
   const fuel = v.fuelLevelPercent ?? v.fuelLevel;
   const job = v.job;
+  const eta = liveEta(v);
   return `
     <div style="min-width:240px;padding:6px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #e2e8f0;">
@@ -113,8 +145,13 @@ function vehiclePopup(v: TrackingVehicle, individual: boolean) {
             <div style="color:#94a3b8;">Job</div><div style="font-weight:600;color:#3b82f6;">${esc(job.reference)}</div>
             <div style="color:#94a3b8;">Start</div><div style="font-weight:500;">${esc(job.pickupAddress || "-")}</div>
             <div style="color:#94a3b8;">End</div><div style="font-weight:500;">${esc(job.deliveryAddress || job.dropoffAddress || "-")}</div>
+            ${eta ? `<div style="color:#94a3b8;">ETA</div><div style="font-weight:500;">${eta.minutes < 1 ? "Arriving" : `${eta.minutes} min`} · ${eta.distanceKm} km to ${eta.destination.kind}</div>` : ""}
           </div>`
         : ""}
+      ${healthRows(
+        v,
+        detail,
+      )}
       <div style="display:flex;gap:10px;margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;flex-wrap:wrap;">
         <div>🚗 ${v.position?.speedKph != null ? `${Math.round(v.position.speedKph)} km/h` : "-"}</div>
         ${fuel != null ? `<div>⛽ ${esc(fuel)}%</div>` : ""}
@@ -144,6 +181,57 @@ export type MapRoute = {
   moving: boolean;
 };
 
+const TRACE_COLOR = "#2563eb";
+
+function pinIcon(color: string, label: string, size = 22) {
+  return L.divIcon({
+    className: "trace-pin",
+    html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;color:#fff;font:600 10px/1 system-ui">${label}</div>`,
+    iconSize: [
+      size,
+      size,
+    ],
+    iconAnchor: [
+      size / 2,
+      size / 2,
+    ],
+  });
+}
+
+function zoneSize(g: Geofence) {
+  if (g.shape === "CIRCLE" && g.radiusMeters)
+    return `Radius ${g.radiusMeters >= 1000 ? `${(g.radiusMeters / 1000).toFixed(1)} km` : `${Math.round(g.radiusMeters)} m`}`;
+  if (g.shape === "POLYGON" && g.coordinates.length > 2) {
+    const ring = g.coordinates.map(([
+      lng,
+      lat,
+    ]) => L.latLng(
+      lat,
+      lng,
+    ));
+    const lat0 = ring[0].lat * Math.PI / 180;
+    let twice = 0;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i];
+      const b = ring[(i + 1) % ring.length];
+      twice += (a.lng * Math.cos(lat0) * 111_320) * (b.lat * 110_540) - (b.lng * Math.cos(lat0) * 111_320) * (a.lat * 110_540);
+    }
+    const m2 = Math.abs(twice) / 2;
+    return `Area ${m2 >= 1_000_000 ? `${(m2 / 1_000_000).toFixed(2)} km²` : `${Math.round(m2).toLocaleString()} m²`}`;
+  }
+  return "";
+}
+
+function zonePopup(g: Geofence) {
+  const key = zoneCategoryKey(g.category);
+  return `
+    <div style="min-width:180px;padding:6px;">
+      <div style="font-weight:700;font-size:14px;margin-bottom:4px;">${esc(g.name)}</div>
+      <div style="font-size:12px;color:${zoneTypeColors[key]};margin-bottom:4px;">${esc(zoneTypeLabels[key])}</div>
+      <div style="font-size:11px;color:#64748b;">${esc(zoneSize(g))}${g.vehiclesInside !== undefined ? ` · ${g.vehiclesInside} inside` : ""}</div>
+    </div>`;
+}
+
 export type MapAlertPin = {
   id: string;
   position: [number, number];
@@ -165,6 +253,8 @@ type Props = {
   followVehicleId: string | null;
   onVehicleSelect: (vehicleId: string) => void;
   onMapReady?: (map: L.Map) => void;
+  details?: Map<string, VehicleDetail>;
+  trace?: TraceOverlay | null;
 };
 
 /**
@@ -173,7 +263,7 @@ type Props = {
  * first paint that has positions — never per frame, so it doesn't fight the user.
  */
 export function LiveTrackingMap({
-  vehicles, individual = false, geofences, showGeofences, tileStyle, routes, alertPins, selectedVehicleId, followVehicleId, onVehicleSelect, onMapReady,
+  vehicles, individual = false, geofences, showGeofences, tileStyle, routes, alertPins, selectedVehicleId, followVehicleId, onVehicleSelect, onMapReady, details, trace,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -181,6 +271,7 @@ export function LiveTrackingMap({
   const geofenceLayerRef = useRef<L.LayerGroup | null>(null);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const alertLayerRef = useRef<L.LayerGroup | null>(null);
+  const traceLayerRef = useRef<L.LayerGroup | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const fittedRef = useRef(false);
   const selectRef = useRef(onVehicleSelect);
@@ -203,6 +294,7 @@ export function LiveTrackingMap({
       geofenceLayerRef.current = L.layerGroup().addTo(map);
       routeLayerRef.current = L.layerGroup().addTo(map);
       alertLayerRef.current = L.layerGroup().addTo(map);
+      traceLayerRef.current = L.layerGroup().addTo(map);
       mapRef.current = map;
       onMapReady?.(map);
       const markers = markersRef.current;
@@ -211,6 +303,7 @@ export function LiveTrackingMap({
         geofenceLayerRef.current = null;
         routeLayerRef.current = null;
         alertLayerRef.current = null;
+        traceLayerRef.current = null;
         tileLayerRef.current = null;
         mapRef.current = null;
         map.remove();
@@ -260,6 +353,7 @@ export function LiveTrackingMap({
         const popup = vehiclePopup(
           v,
           individual,
+          details?.get(v.vehicleId),
         );
         const zIndexOffset = v.vehicleId === selectedVehicleId ? 1000 : 0;
         const existing = markers.get(v.vehicleId);
@@ -325,6 +419,7 @@ export function LiveTrackingMap({
       vehicles,
       selectedVehicleId,
       individual,
+      details,
     ],
   );
 
@@ -346,10 +441,7 @@ export function LiveTrackingMap({
           position.lat,
           position.lng,
         ],
-        Math.max(
-          map.getZoom(),
-          14,
-        ),
+        14,
         { duration: 0.8 },
       );
       markersRef.current.get(selectedVehicleId)?.openPopup();
@@ -440,8 +532,9 @@ export function LiveTrackingMap({
       if (!showGeofences)
         return;
       for (const g of geofences) {
+        const restricted = zoneCategoryKey(g.category) === "restricted";
         const style = {
-          color: zoneTypeColors[zoneCategoryKey(g.category)], weight: 2, fillOpacity: 0.15,
+          color: zoneTypeColors[zoneCategoryKey(g.category)], weight: 2, fillOpacity: 0.15, dashArray: restricted ? "6, 6" : undefined,
         };
         const tip = `${esc(g.name)}${g.vehiclesInside !== undefined ? ` · ${g.vehiclesInside} inside` : ""}`;
         if (g.shape === "CIRCLE" && g.center && g.radiusMeters) {
@@ -453,7 +546,7 @@ export function LiveTrackingMap({
             {
               ...style, radius: g.radiusMeters,
             },
-          ).bindTooltip(tip).addTo(layer);
+          ).bindTooltip(tip).bindPopup(zonePopup(g)).addTo(layer);
         }
         else if (g.shape === "POLYGON" && g.coordinates.length > 2) { // stored GeoJSON-style [lng, lat]
           L.polygon(
@@ -465,7 +558,7 @@ export function LiveTrackingMap({
               lng,
             ] as L.LatLngTuple),
             style,
-          ).bindTooltip(tip).addTo(layer);
+          ).bindTooltip(tip).bindPopup(zonePopup(g)).addTo(layer);
         }
       }
     },
@@ -473,6 +566,100 @@ export function LiveTrackingMap({
       geofences,
       showGeofences,
     ],
+  );
+
+  // A vehicle's history: the path, where it started and ended, each stop and the alerts along it.
+  useEffect(
+    () => {
+      const map = mapRef.current;
+      const layer = traceLayerRef.current;
+      if (!map || !layer)
+        return;
+      layer.clearLayers();
+      if (!trace || trace.trace.path.length === 0)
+        return;
+      const line = trace.trace.path.map(p => [
+        p.lat,
+        p.lng,
+      ] as L.LatLngTuple);
+      L.polyline(
+        line,
+        {
+          color: "#ffffff", weight: 7, opacity: 0.9,
+        },
+      ).addTo(layer);
+      L.polyline(
+        line,
+        {
+          color: TRACE_COLOR, weight: 4, opacity: 0.95,
+        },
+      ).addTo(layer);
+      const first = trace.trace.path[0];
+      const last = trace.trace.path[trace.trace.path.length - 1];
+      L.marker(
+        [
+          first.lat,
+          first.lng,
+        ],
+        {
+          icon: pinIcon(
+            "#16a34a",
+            "A",
+            24,
+          ),
+        },
+      ).bindPopup(`<div style="padding:4px;font-size:12px;"><strong>Start</strong><br/>${esc(new Date(first.at).toLocaleString())}</div>`).addTo(layer);
+      L.marker(
+        [
+          last.lat,
+          last.lng,
+        ],
+        {
+          icon: pinIcon(
+            "#dc2626",
+            "B",
+            24,
+          ),
+        },
+      ).bindPopup(`<div style="padding:4px;font-size:12px;"><strong>End</strong><br/>${esc(new Date(last.at).toLocaleString())}</div>`).addTo(layer);
+      trace.trace.stops.forEach((stop, i) => {
+        const engine = stop.engine_on === true ? "Engine running" : stop.engine_on === false ? "Engine off" : "";
+        L.marker(
+          [
+            stop.lat,
+            stop.lng,
+          ],
+          {
+            icon: pinIcon(
+              "#f59e0b",
+              String(i + 1),
+            ),
+          },
+        ).bindPopup(`<div style="padding:4px;font-size:12px;"><strong>Stop ${i + 1}</strong> · ${stop.minutes} min<br/>${esc(new Date(stop.from).toLocaleTimeString())} – ${esc(new Date(stop.to).toLocaleTimeString())}${engine ? `<br/><span style="color:#64748b;">${engine}</span>` : ""}</div>`).addTo(layer);
+      });
+      for (const event of trace.events) {
+        L.marker(
+          event.position,
+          {
+            icon: pinIcon(
+              "#ef4444",
+              "!",
+              18,
+            ),
+          },
+        ).bindPopup(`<div style="padding:4px;font-size:12px;"><strong>${esc(event.title)}</strong><br/><span style="color:#64748b;">${esc(new Date(event.at).toLocaleString())}</span></div>`).addTo(layer);
+      }
+      map.fitBounds(
+        L.latLngBounds(line),
+        {
+          padding: [
+            60,
+            60,
+          ], maxZoom: 16,
+        },
+      );
+    },
+    [trace],
   );
 
   return (

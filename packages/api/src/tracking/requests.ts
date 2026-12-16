@@ -9,11 +9,15 @@ import type {
   DeviceTelemetryResponse,
   PublishTrackingAlertPayload,
   PublishTrackingAlertResponse,
+  DailyDriving,
   TripStatsResponse,
   TripWindow,
   VehicleLocationHistoryQuery,
   VehicleLocationHistoryResponse,
   VehicleLocationsResponse,
+  VehicleStateResponse,
+  VehicleTrace,
+  VehicleTraceQuery,
   VehicleTrailsQuery,
   VehicleTrailsResponse,
 } from './types'
@@ -62,6 +66,27 @@ export async function getVehicleTrails({ vehicleIds, since }: VehicleTrailsQuery
     '/tracking/vehicles/history/batch',
     { vehicle_ids: vehicleIds, since },
   )
+  return data.data
+}
+
+export async function getVehicleState({ vehicleIds }: { vehicleIds: string[] }) {
+  const { data } = await axiosInstance.get<ServerResponse<VehicleStateResponse>>('/tracking/vehicles/state', {
+    params: { vehicle_ids: vehicleIds.join(',') },
+  })
+  return data.data
+}
+
+export async function getDailyDriving({ vehicleIds, days }: { vehicleIds: string[], days: number }) {
+  const { data } = await axiosInstance.get<ServerResponse<DailyDriving[]>>('/tracking/insights/daily', {
+    params: { vehicle_ids: vehicleIds.join(','), days },
+  })
+  return data.data
+}
+
+export async function getVehicleTrace({ vehicleId, from, to }: VehicleTraceQuery) {
+  const { data } = await axiosInstance.get<ServerResponse<VehicleTrace>>(`/tracking/vehicles/${vehicleId}/trace`, {
+    params: { from, to },
+  })
   return data.data
 }
 

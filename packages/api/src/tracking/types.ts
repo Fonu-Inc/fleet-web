@@ -204,3 +204,74 @@ export type TripStats = {
 }
 
 export type TripStatsResponse = { trips: TripStats[] }
+
+// ─── Live map: vehicle state, daily driving and trace ─────────────────────────
+
+/** GET /tracking/vehicles/state: each vehicle's newest report in the last 30 days, fix or not. */
+export type VehicleState = {
+  vehicle_id: string
+  observed_at: string
+  fix_time?: string
+  gps_valid: boolean
+  satellites?: number
+  engine_on?: boolean
+  /** 0–100, normalised from the device's own scale. */
+  signal_strength?: number
+  battery_level?: number
+  battery_voltage?: number
+  power_voltage?: number
+  fuel_level?: number
+  odometer_km?: number
+  alarm?: string
+  protocol?: string
+}
+
+export type VehicleStateResponse = { items: VehicleState[] }
+
+/** GET /tracking/insights/daily: one row per vehicle per Lagos day. */
+export type DailyDriving = {
+  vehicle_id: string
+  date: string
+  distance_km: number
+  driving_minutes: number
+  idle_minutes: number
+  trips: number
+  night_trips: number
+}
+
+export type VehicleTraceQuery = { vehicleId: string, from: string, to: string }
+
+export type VehicleTracePoint = { lat: number, lng: number, at: string, speed_kph?: number }
+
+export type VehicleTraceStop = {
+  lat: number
+  lng: number
+  from: string
+  to: string
+  minutes: number
+  /** True when the engine ran the whole stop (idling), false when it was off, absent when unknown. */
+  engine_on?: boolean
+}
+
+/** GET /tracking/vehicles/:id/trace: the simplified path, stops of 5 minutes or more, and totals. */
+export type VehicleTrace = {
+  vehicle_id: string
+  from: string
+  to: string
+  path: VehicleTracePoint[]
+  stops: VehicleTraceStop[]
+  summary: {
+    distance_km: number
+    max_speed_kph?: number
+    avg_speed_kph?: number
+    moving_minutes: number
+    idle_minutes: number
+    stopped_minutes: number
+    stops: number
+    fixes: number
+    first_fix_at?: string
+    last_fix_at?: string
+  }
+  /** The range held more fixes than are read at once; the trace covers the earliest ones. */
+  truncated: boolean
+}

@@ -161,7 +161,7 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
 
   // ─── Map ───────────────────────────────────────────────────────
   {
-    label: "Live Tracking", href: "/map", icon: MapPin, fullWidth: true,
+    label: "Live Tracking", href: "/map", icon: MapPin, fullWidth: true, manualTitle: true,
     labelByRole: {
       DISPATCHER: "Live Map & Zones",
       OPERATIONS_MANAGER: "Live Map & Zones",
@@ -199,7 +199,7 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
     // ponytail: second /map entry so OPERATIONS_MANAGER gets the map after
     // bundles (demo order) while enterprise/owner-operator keep it before.
     // Same trick as the DISPATCHER Communications group below.
-    label: "Live Map & Zones", href: "/map", icon: MapPin, fullWidth: true,
+    label: "Live Map & Zones", href: "/map", icon: MapPin, fullWidth: true, manualTitle: true,
     hasPermission: ["OPERATIONS_MANAGER"],
   },
 
