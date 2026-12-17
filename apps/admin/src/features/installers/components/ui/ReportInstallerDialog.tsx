@@ -25,6 +25,7 @@ import { Textarea } from "@/components/shadcn/textarea";
 import {
   installerName, REPORT_REASON_LABEL,
 } from "@/features/installers/installerOptions";
+import { EVEN_WITH_FIELD_ERRORS } from "@/lib/zodChecks";
 
 const DETAILS_MAX = 1000;
 
@@ -40,7 +41,7 @@ const reportSchema = z.object({
 }).refine(
   v => v.reason !== "other" || v.details.length > 0,
   {
-    path: ["details"], message: "Describe what happened.",
+    path: ["details"], message: "Describe what happened.", ...EVEN_WITH_FIELD_ERRORS,
   },
 );
 

@@ -67,6 +67,7 @@ import {
   vehicleSchema,
 } from "@/features/apply/utils/applySchemas";
 import { cn } from "@/lib/utils";
+import { EVEN_WITH_FIELD_ERRORS } from "@/lib/zodChecks";
 
 const EMPTY_VEHICLE: VehicleValues = {
   registrationNumber: "",
@@ -542,6 +543,7 @@ export function RequestDevicesModal({
       {
         message: `You can request at most ${maxQuantity} more device${maxQuantity === 1 ? "" : "s"}, one per vehicle.`,
         path: ["quantity"],
+        ...EVEN_WITH_FIELD_ERRORS,
       },
     )),
     mode: "onTouched",

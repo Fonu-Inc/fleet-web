@@ -21,19 +21,19 @@ import { Textarea } from "@/components/shadcn/textarea";
 import { useCurrency } from "@/contexts/CurrencyContext";
 
 const completionSchema = z.object({
-  revenueNgn: z.coerce.number().min(
+  revenueNgn: z.coerce.number<number>().min(
     0,
     "Revenue must be positive",
   ),
-  billableKm: z.coerce.number().min(
+  billableKm: z.coerce.number<number>().min(
     0,
     "Distance must be positive",
   ).optional(),
-  billableHours: z.coerce.number().min(
+  billableHours: z.coerce.number<number>().min(
     0,
     "Hours must be positive",
   ).optional(),
-  customerChargeNgn: z.coerce.number().min(
+  customerChargeNgn: z.coerce.number<number>().min(
     0,
     "Charge must be positive",
   ).optional(),

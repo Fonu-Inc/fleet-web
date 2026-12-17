@@ -86,7 +86,7 @@ export function NewContactDialog({
       name, phone,
     });
     if (!parsed.success) {
-      toast.error(parsed.error.errors[0]?.message ?? "Invalid input");
+      toast.error(parsed.error.issues[0]?.message ?? "Invalid input");
       return;
     }
     const selected = (Object.keys(channels) as Channel[]).filter(c => channels[c]);

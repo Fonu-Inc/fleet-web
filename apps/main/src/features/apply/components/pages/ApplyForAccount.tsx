@@ -1,9 +1,10 @@
 import type { ServerErrorResponse } from "@truckmoov/api/lib/types";
 import type { ApplicantCustomerType } from "@truckmoov/app-core/apply/applyTypes";
 import type { ReactNode } from "react";
+import type { Resolver } from "react-hook-form";
 import type { BusinessDetailsValues } from "@/features/apply/utils/applySchemas";
-import { zodResolver } from "@hookform/resolvers/zod";
 
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AUTH_QUERY_KEY,
@@ -35,12 +36,12 @@ import {
   ArrowLeft,
   Loader2,
 } from "lucide-react";
+
 import {
   useEffect,
   useRef,
   useState,
 } from "react";
-
 import { useForm } from "react-hook-form";
 import {
   useLocation,
@@ -279,7 +280,7 @@ export default function ApplyForAccount() {
   } = useConfirmDialog();
 
   const form = useForm<BusinessDetailsValues>({
-    resolver: zodResolver(businessDetailsSchemaFor(customerType ?? "enterprise")),
+    resolver: zodResolver(businessDetailsSchemaFor(customerType ?? "enterprise")) as Resolver<BusinessDetailsValues>,
     mode: "onTouched",
     // Before the application exists, step 1 is only in this tab — restore what was typed.
     defaultValues: applicationId ? EMPTY_BUSINESS_DETAILS : readDetailsDraft(),

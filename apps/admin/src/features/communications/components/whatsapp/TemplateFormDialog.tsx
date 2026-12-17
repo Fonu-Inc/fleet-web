@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from "@/components/shadcn/select";
 import { Textarea } from "@/components/shadcn/textarea";
+import { EVEN_WITH_FIELD_ERRORS } from "@/lib/zodChecks";
 import {
   buildTemplateComponents,
   placeholderNumbers,
@@ -110,18 +111,21 @@ const templateSchema = z.object({
     "Footer is at most 60 characters.",
   ),
   examples: z.array(z.string()),
-}).superRefine((value, context) => {
-  placeholderNumbers(value.body).forEach((_, index) => {
-    if (!value.examples[index]?.trim()) {
-      context.addIssue({
-        code: "custom", path: [
-          "examples",
-          index,
-        ], message: "Give an example value.",
-      });
-    }
-  });
-});
+}).superRefine(
+  (value, context) => {
+    placeholderNumbers(value.body).forEach((_, index) => {
+      if (!value.examples[index]?.trim()) {
+        context.addIssue({
+          code: "custom", path: [
+            "examples",
+            index,
+          ], message: "Give an example value.",
+        });
+      }
+    });
+  },
+  EVEN_WITH_FIELD_ERRORS,
+);
 
 type TemplateFormValues = Required<z.infer<typeof templateSchema>>;
 

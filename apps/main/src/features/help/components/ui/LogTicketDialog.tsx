@@ -51,6 +51,7 @@ import {
   addTicketFiles, MAX_TICKET_FILE_MB, MAX_TICKET_FILES, MIN_TICKET_TEXT, TICKET_FILE_ACCEPT,
 } from "@/features/help/utils/ticketAttachments";
 import { TICKET_PRIORITY } from "@/features/help/utils/ticketBadges";
+import { EVEN_WITH_FIELD_ERRORS } from "@/lib/zodChecks";
 
 /** The design's 40px select trigger (the shared one is 36px). */
 const SELECT_TRIGGER = "h-10 rounded-xl px-3.5 focus:ring-primary/50 focus:border-primary transition-colors duration-150";
@@ -86,7 +87,7 @@ const logTicketSchema = z.object({
 }).refine(
   values => values.channel !== "other" || values.otherChannel.length > 0,
   {
-    path: ["otherChannel"], message: "Specify the other channel",
+    path: ["otherChannel"], message: "Specify the other channel", ...EVEN_WITH_FIELD_ERRORS,
   },
 );
 

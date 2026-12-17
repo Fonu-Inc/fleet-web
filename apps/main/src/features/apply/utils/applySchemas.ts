@@ -31,6 +31,7 @@ import {
   MAX_ADDRESS_LENGTH,
   savedAddressVerification,
 } from "@/features/apply/utils/addressVerification";
+import { EVEN_WITH_FIELD_ERRORS } from "@/lib/zodChecks";
 
 export const IDENTIFICATION_TYPES = [
   {
@@ -108,7 +109,7 @@ const stateField = z
   .transform(value => normalizeState(value) ?? value);
 
 /** Not sent to the server: the address text only counts while it matches what was picked or confirmed. */
-const addressVerificationField = z.custom<AddressVerification | null | undefined>(() => true);
+const addressVerificationField = z.custom<AddressVerification | null>(() => true).optional();
 
 function refineAddressVerified(
   values: {
@@ -273,7 +274,10 @@ const businessDetailsBase = z.object({
   telecomMasterVerifiedMsisdn: z.string().default(""),
 });
 
-export const businessDetailsSchema = businessDetailsBase.superRefine(refineAddressVerified);
+export const businessDetailsSchema = businessDetailsBase.superRefine(
+  refineAddressVerified,
+  EVEN_WITH_FIELD_ERRORS,
+);
 
 export type BusinessDetailsValues = z.infer<typeof businessDetailsBase>;
 
@@ -290,20 +294,23 @@ export function businessDetailsSchemaFor(customerType: "enterprise" | "owner_ope
         1,
         "Select your LGA.",
       ),
-    }).superRefine((values, ctx) => {
-      refineAddressVerified(
-        values,
-        ctx,
-      );
-      refineLga(
-        values,
-        ctx,
-      );
-      refineTelecomMaster(
-        values,
-        ctx,
-      );
-    });
+    }).superRefine(
+      (values, ctx) => {
+        refineAddressVerified(
+          values,
+          ctx,
+        );
+        refineLga(
+          values,
+          ctx,
+        );
+        refineTelecomMaster(
+          values,
+          ctx,
+        );
+      },
+      EVEN_WITH_FIELD_ERRORS,
+    );
   }
   // An owner operator's organisation is named after them: see detailsToPayload.
   return businessDetailsBase.extend({
@@ -311,7 +318,10 @@ export function businessDetailsSchemaFor(customerType: "enterprise" | "owner_ope
     firstName: nameWordField,
     middleName: optionalNameField,
     lastName: nameWordField,
-  }).superRefine(refineAddressVerified);
+  }).superRefine(
+    refineAddressVerified,
+    EVEN_WITH_FIELD_ERRORS,
+  );
 }
 
 /** MTN Nigeria prefixes, the server's list (telecom-master.use-cases normalizeMtnNumber). */
@@ -580,7 +590,7 @@ export const vehicleSchema = z
     ),
     year: z.string().trim().refine(
       value => !value || (/^\d{4}$/.test(value) && Number(value) >= 1950 && Number(value) <= maxYear()),
-      () => ({ message: `Enter a year from 1950 to ${maxYear()}, e.g. 2021.` }),
+      { error: () => `Enter a year from 1950 to ${maxYear()}, e.g. 2021.` },
     ).optional(),
     engineNumber: optionalText(
       64,
@@ -664,7 +674,7 @@ export const deviceRequestSchema = z.object({
     1,
     "Select a supported model",
   ),
-  quantity: z.coerce.number().int().min(
+  quantity: z.coerce.number<number>().int().min(
     1,
     "Enter the number of devices you need.",
   ),
@@ -718,16 +728,19 @@ export const installationSchema = z.object({
   contactName: personNameField,
   contactPhone: phoneField,
   notes: z.string().trim().optional(),
-}).superRefine((values, ctx) => {
-  refineAddressVerified(
-    values,
-    ctx,
-  );
-  refineLga(
-    values,
-    ctx,
-  );
-});
+}).superRefine(
+  (values, ctx) => {
+    refineAddressVerified(
+      values,
+      ctx,
+    );
+    refineLga(
+      values,
+      ctx,
+    );
+  },
+  EVEN_WITH_FIELD_ERRORS,
+);
 
 export type InstallationValues = z.infer<typeof installationSchema>;
 

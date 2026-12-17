@@ -57,15 +57,15 @@ function buildEditSchema(sim: SimRow) {
       imsi: sim.imsi ?? "",
     }),
     plan: z.enum(SIM_PLANS),
-    dataLimitMb: z.coerce.number().int("Data limit must be a whole number.").min(
+    dataLimitMb: z.coerce.number<number>().int("Data limit must be a whole number.").min(
       0,
       "Data limit must be 0 or higher.",
     ),
-    smsLimit: z.coerce.number().int("SMS limit must be a whole number.").min(
+    smsLimit: z.coerce.number<number>().int("SMS limit must be a whole number.").min(
       0,
       "SMS limit must be 0 or higher.",
     ),
-    monthlyCostNgn: z.coerce.number().min(
+    monthlyCostNgn: z.coerce.number<number>().min(
       0,
       "Monthly cost must be 0 or higher.",
     ),

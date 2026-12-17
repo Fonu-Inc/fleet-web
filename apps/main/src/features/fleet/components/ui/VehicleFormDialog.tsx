@@ -3,6 +3,7 @@ import type {
   VehiclePaperErrors,
   VehiclePaperFiles,
 } from "@truckmoov/app-core/apply/vehiclePapers";
+import type { Resolver } from "react-hook-form";
 import type { VehicleFormValues } from "@/features/fleet/utils/vehicleForm";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -158,7 +159,7 @@ export function VehicleFormDialog({
 }: VehicleFormDialogProps) {
   const individual = useIsOwnerOperatorAccount();
   const form = useForm<VehicleFormValues>({
-    resolver: zodResolver(vehicleSchema),
+    resolver: zodResolver(vehicleSchema) as Resolver<VehicleFormValues>,
     defaultValues: EMPTY_FORM,
   });
   // Set once an add has created the vehicle, so a failed paper is fixed on that vehicle, not a second one.

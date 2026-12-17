@@ -73,6 +73,7 @@ import {
   bestStopOrder, routeCost,
 } from "@/features/jobs/utils/stopOrder";
 import { cn } from "@/lib/utils";
+import { EVEN_WITH_FIELD_ERRORS } from "@/lib/zodChecks";
 import {
   ANY_VEHICLE_TYPE,
   CARGO_CATEGORIES,
@@ -101,8 +102,8 @@ const jobSchema = z.object({
     5,
     "Enter a full pickup address",
   ).max(200),
-  pickupLat: z.coerce.number().min(-90).max(90),
-  pickupLng: z.coerce.number().min(-180).max(180),
+  pickupLat: z.coerce.number<number>().min(-90).max(90),
+  pickupLng: z.coerce.number<number>().min(-180).max(180),
   deliveryAddress: z.string().min(
     1,
     "Delivery address is required. Search and select a location.",
@@ -110,12 +111,12 @@ const jobSchema = z.object({
     5,
     "Enter a full delivery address",
   ).max(200),
-  deliveryLat: z.coerce.number().min(-90).max(90),
-  deliveryLng: z.coerce.number().min(-180).max(180),
+  deliveryLat: z.coerce.number<number>().min(-90).max(90),
+  deliveryLng: z.coerce.number<number>().min(-180).max(180),
   cargoType: z.string().max(100).optional(),
-  cargoWeight: z.coerce.number().positive("Enter a quantity above 0"),
+  cargoWeight: z.coerce.number<number>().positive("Enter a quantity above 0"),
   cargoDescription: z.string().max(500).optional(),
-  amount: z.coerce.number().min(
+  amount: z.coerce.number<number>().min(
     1,
     "Enter the job amount",
   ),
@@ -135,27 +136,30 @@ const jobSchema = z.object({
   ]),
   cargoCategory: z.string().optional(),
   cargoCategoryOther: z.string().optional(),
-  packagesCount: z.coerce.number().min(0).optional(),
+  packagesCount: z.coerce.number<number>().min(0).optional(),
   cargoUnit: z.string().optional(),
-  cargoValue: z.coerce.number().min(0).optional(),
+  cargoValue: z.coerce.number<number>().min(0).optional(),
   vehicleType: z.string().optional(),
-}).superRefine((data, ctx) => {
-  for (const key of [
-    "pickup",
-    "delivery",
-  ] as const) {
-    const message = locationError(
-      data[`${key}Address`],
-      data[`${key}Lat`],
-      data[`${key}Lng`],
-    );
-    if (message) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom, message, path: [`${key}Address`],
-      });
+}).superRefine(
+  (data, ctx) => {
+    for (const key of [
+      "pickup",
+      "delivery",
+    ] as const) {
+      const message = locationError(
+        data[`${key}Address`],
+        data[`${key}Lat`],
+        data[`${key}Lng`],
+      );
+      if (message) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom, message, path: [`${key}Address`],
+        });
+      }
     }
-  }
-});
+  },
+  EVEN_WITH_FIELD_ERRORS,
+);
 
 type JobFormData = z.infer<typeof jobSchema>;
 

@@ -32,13 +32,13 @@ const simSchema = z.object({
     1,
     "Operator required",
   ),
-  dataLimit: z.coerce.number().min(1).max(100),
+  dataLimit: z.coerce.number<number>().min(1).max(100),
   simType: z.enum([
     "IOT",
     "DRIVER",
     "HOTSPOT",
   ]).default("IOT"),
-  monthlyRentalNgn: z.coerce.number().min(0).default(0),
+  monthlyRentalNgn: z.coerce.number<number>().min(0).default(0),
 });
 
 const simTypes: {
@@ -78,7 +78,7 @@ const operators = [
 export function SIMFormDialog({
   open, onOpenChange, onSubmit, sim, title, isSubmitting = false,
 }: SIMFormDialogProps) {
-  const form = useForm<SIMFormData>({
+  const form = useForm<z.input<typeof simSchema>, unknown, SIMFormData>({
     resolver: zodResolver(simSchema),
     defaultValues: {
       iccid: "", imsi: "", mobileNumber: "", networkOperator: "", dataLimit: 5, simType: "IOT", monthlyRentalNgn: 0,

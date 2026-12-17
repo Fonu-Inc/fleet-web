@@ -69,6 +69,7 @@ import {
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { Textarea } from "@/components/shadcn/textarea";
 import { cn } from "@/lib/utils";
+import { EVEN_WITH_FIELD_ERRORS } from "@/lib/zodChecks";
 import { useConfirmAction } from "@/shared/hooks/useConfirmAction";
 
 /** The design's note on View and on the Edit review step (not on Add). */
@@ -302,29 +303,32 @@ const schema = z.object({
     ) && v.trim() !== "0",
     "Enter 1 to 365 days, or leave it empty.",
   ),
-}).superRefine((v, ctx) => {
-  const discount = Number(v.discount);
-  if (v.hasDiscount && !(AMOUNT.test(v.discount.trim()) && discount > 0 && discount < 100)) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom, path: ["discount"], message: "Enter a discount above 0 and below 100.",
-    });
-  }
-  if (!v.hasMonthly && !v.hasAnnual) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom, path: ["hasMonthly"], message: "Enable at least one billing cycle.",
-    });
-  }
-  if (v.hasMonthly && !positive(v.monthly)) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom, path: ["monthly"], message: "Enter a whole-naira monthly price greater than zero.",
-    });
-  }
-  if (v.hasAnnual && !positive(v.annual)) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom, path: ["annual"], message: "Enter a whole-naira annual price greater than zero.",
-    });
-  }
-});
+}).superRefine(
+  (v, ctx) => {
+    const discount = Number(v.discount);
+    if (v.hasDiscount && !(AMOUNT.test(v.discount.trim()) && discount > 0 && discount < 100)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom, path: ["discount"], message: "Enter a discount above 0 and below 100.",
+      });
+    }
+    if (!v.hasMonthly && !v.hasAnnual) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom, path: ["hasMonthly"], message: "Enable at least one billing cycle.",
+      });
+    }
+    if (v.hasMonthly && !positive(v.monthly)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom, path: ["monthly"], message: "Enter a whole-naira monthly price greater than zero.",
+      });
+    }
+    if (v.hasAnnual && !positive(v.annual)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom, path: ["annual"], message: "Enter a whole-naira annual price greater than zero.",
+      });
+    }
+  },
+  EVEN_WITH_FIELD_ERRORS,
+);
 type Values = z.infer<typeof schema>;
 type Field = keyof Values;
 

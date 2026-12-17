@@ -27,6 +27,7 @@ import { errorMessage } from "@/features/tenants/utils/onboarding";
 import {
   normalizeMtnNumber, TM_STATUS_LABEL,
 } from "@/features/tenants/utils/tmNumber";
+import { EVEN_WITH_FIELD_ERRORS } from "@/lib/zodChecks";
 
 const OUTCOMES: Partial<Record<SystemTelecomMasterRequest["status"], TelecomMasterOutcome[]>> = {
   pending_verification: [
@@ -50,18 +51,21 @@ const schema = z.object({
   simSerial: z.string().trim(),
   mtnReference: z.string().trim(),
   failureReason: z.string().trim(),
-}).superRefine((v, ctx) => {
-  if (v.outcome === "allocated" && !normalizeMtnNumber(v.msisdn)) {
-    ctx.addIssue({
-      code: "custom", path: ["msisdn"], message: "Enter the allocated MTN number.",
-    });
-  }
-  if (v.outcome.endsWith("_failed") && !v.failureReason) {
-    ctx.addIssue({
-      code: "custom", path: ["failureReason"], message: "Give the reason MTN refused it.",
-    });
-  }
-});
+}).superRefine(
+  (v, ctx) => {
+    if (v.outcome === "allocated" && !normalizeMtnNumber(v.msisdn)) {
+      ctx.addIssue({
+        code: "custom", path: ["msisdn"], message: "Enter the allocated MTN number.",
+      });
+    }
+    if (v.outcome.endsWith("_failed") && !v.failureReason) {
+      ctx.addIssue({
+        code: "custom", path: ["failureReason"], message: "Give the reason MTN refused it.",
+      });
+    }
+  },
+  EVEN_WITH_FIELD_ERRORS,
+);
 type Values = z.infer<typeof schema>;
 
 export const TM_RESOLVE_FORM_ID = "tm-resolve-form";

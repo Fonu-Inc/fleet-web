@@ -42,7 +42,7 @@ type BundleItem = {
 };
 
 const simRequestSchema = z.object({
-  numberOfSims: z.coerce.number().min(
+  numberOfSims: z.coerce.number<number>().min(
     1,
     "At least 1 SIM required",
   ).max(
@@ -111,7 +111,7 @@ export function SIMRequestFormDialog({
     setDeviceMappingFile,
   ] = useState<File | null>(null);
 
-  const form = useForm<SIMRequestFormData>({
+  const form = useForm<z.input<typeof simRequestSchema>, unknown, SIMRequestFormData>({
     resolver: zodResolver(simRequestSchema),
     defaultValues: {
       numberOfSims: 1,
