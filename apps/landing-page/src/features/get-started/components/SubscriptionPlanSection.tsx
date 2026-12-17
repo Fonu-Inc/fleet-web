@@ -215,6 +215,7 @@ export function SubscriptionPlanSection({
 }) {
   const plansQuery = useQuery(getOnboardingM2mPlansQueryOptions());
   const plans = sellablePlans(plansQuery.data?.data.plans);
+  const devicePrice = plansQuery.data?.data.trackingDeviceNgn;
   const selected = chosenPlan(
     plans,
     planCode,
@@ -318,8 +319,7 @@ export function SubscriptionPlanSection({
         <span>
           The license plan does not include the tracking device. Each device is a one-time purchase of
           {" "}
-          {/* ponytail: GET /auth/onboarding/applications/m2m-plans has no tracking-device price (devicePriceNgn), so it shows "-". */}
-          <span className="font-semibold text-heading">-</span>
+          <span className="font-semibold text-heading">{devicePrice != null ? formatCurrency(devicePrice) : "-"}</span>
           .
         </span>
       </p>

@@ -5083,7 +5083,7 @@ export type OnboardingM2mPlan = {
   components?: string[]
   upcomingComponents?: string[]
 }
-export type OnboardingM2mPlansResponse = ServerResponse<{ plans: OnboardingM2mPlan[], telecomMasterSimNgn?: number | null }>
+export type OnboardingM2mPlansResponse = ServerResponse<{ plans: OnboardingM2mPlan[], telecomMasterSimNgn?: number | null, trackingDeviceNgn?: number | null }>
 export type OnboardingEmailAvailabilityResponse = ServerResponse<{ available: boolean }>
 export type OnboardingTelecomMasterNumberType = 'existing' | 'new'
 /** MTN prefix, not a live Telecom Master, not a device SIM. msisdn is 234XXXXXXXXXX. */

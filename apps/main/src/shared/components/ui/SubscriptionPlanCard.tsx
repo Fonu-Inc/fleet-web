@@ -221,10 +221,8 @@ export function SubscriptionPlanCard({
   prices?: Record<BillingCycle, number | null>;
   className?: string;
 }) {
-  const plansQuery = useQuery({
-    ...getOnboardingM2mPlansQueryOptions(),
-    enabled: !prices,
-  });
+  const plansQuery = useQuery(getOnboardingM2mPlansQueryOptions());
+  const devicePrice = plansQuery.data?.data.trackingDeviceNgn;
   const plans: OnboardingM2mPlan[] = prices ? [] : sellablePlans(plansQuery.data?.data.plans);
   const selected = prices ? null : chosenPlan(
     plans,
@@ -338,8 +336,7 @@ export function SubscriptionPlanCard({
         <span>
           The license plan does not include the tracking device. Each device is a one-time purchase of
           {" "}
-          {/* ponytail: GET /auth/onboarding/applications/m2m-plans has no tracking-device price (devicePriceNgn), so it shows "-". */}
-          <span className="font-semibold text-foreground">-</span>
+          <span className="font-semibold text-foreground">{devicePrice != null ? `₦${devicePrice.toLocaleString("en-NG")}` : "-"}</span>
           .
         </span>
       </p>
