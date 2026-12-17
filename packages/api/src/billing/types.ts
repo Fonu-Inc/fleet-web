@@ -13,7 +13,7 @@ export type InvoiceStatus = 'draft' | 'issued' | 'partially_paid' | 'paid' | 'ov
 export type PaymentStatus = 'pending' | 'successful' | 'failed' | 'requires_review' | 'refunded'
 export type QuotationPaymentStatus = PaymentStatus
 export type PaymentMethod = 'card' | 'bank_transfer' | 'mtn_momo' | 'other'
-export type BillingLineKind = 'plan' | 'installation' | 'telecom_master_sim'
+export type BillingLineKind = 'plan' | 'tracking_device' | 'installation' | 'telecom_master_sim'
 
 // ─── Plans ────────────────────────────────────────────────────────────────────
 
@@ -325,6 +325,8 @@ export type PaymentBreakdown = {
   deviceCount: number
   perDeviceNgn: number
   devicesNgn: number
+  trackingDevicePerDeviceNgn: number
+  trackingDevicesNgn: number
   installationPerDeviceNgn: number
   installationNgn: number
   telecomMasterSimNgn: number

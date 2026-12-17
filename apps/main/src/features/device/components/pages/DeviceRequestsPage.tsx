@@ -17,10 +17,8 @@ import { PageHeader } from "@/shared/components/layout/PageHeader";
 /** What a new device costs, from the tenant's licence: covered now and renewed per device, or priced before payment. */
 function coverNote(licence: { renewalPricePerDeviceNgn: number | null } | null | undefined) {
   if (!licence)
-    return "Your first device is priced with the subscription and installation, and you see the total before you pay.";
-  return licence.renewalPricePerDeviceNgn != null
-    ? `Your subscription covers each new device until renewal, then it renews at ₦${licence.renewalPricePerDeviceNgn.toLocaleString("en-NG")} per device.`
-    : "Your subscription covers each new device until renewal.";
+    return "Your first devices are priced with the subscription and installation, and you see the total before you pay.";
+  return "Each device is a one-time purchase plus installation, and you see the total before you pay.";
 }
 
 /** `/devices/requests` — the design app's Device Requests tab. */

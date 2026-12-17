@@ -5172,6 +5172,9 @@ export type OnboardingOrder = {
   devicesNgn: number
   installationNgn: number
   installationPerDeviceNgn: number
+  /** One-time price of each tracking device; absent on orders priced before devices were sold. */
+  trackingDevicePerDeviceNgn?: number
+  trackingDevicesNgn?: number
   /** 0 unless a new Telecom Master number was requested; absent on older paid orders. */
   telecomMasterSimNgn?: number
   totalNgn: number

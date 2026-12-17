@@ -10,7 +10,7 @@ import {
 } from "@/components/platform/billing/billingFormat";
 import {
   CYCLE_LABEL,
-  installationNgnOf,
+  kindNgnOf,
   planLineOf,
   withoutCycle,
 } from "@/components/platform/billing/subscriptionPlans";
@@ -56,7 +56,14 @@ export function QuotationSummary({
     charge.lines,
     charge.productName,
   );
-  const installation = installationNgnOf(charge.lines);
+  const installation = kindNgnOf(
+    charge.lines,
+    "installation",
+  );
+  const devices = kindNgnOf(
+    charge.lines,
+    "tracking_device",
+  );
   const others = charge.lines.filter(l => l.kind === "telecom_master_sim");
   const renewal = !!plan && charge.renewal;
   return (
@@ -98,8 +105,7 @@ export function QuotationSummary({
         {charge.deviceCount > 0 && !renewal && (
           <Row
             label={`Tracking devices (${charge.deviceCount})`}
-            // ponytail: BillingLine has no device kind or device unit price, so the device charge shows "-".
-            value={NONE}
+            value={devices !== undefined ? formatNgn(devices) : NONE}
           />
         )}
         {plan && (
@@ -161,9 +167,8 @@ export function PaymentChargeSummary({
     ],
     [
       "Tracking devices",
-      `${breakdown.deviceCount} covered`,
-      // ponytail: PaymentBreakdown has no device price, so the device charge shows "-".
-      NONE,
+      breakdown.trackingDevicesNgn ? `${breakdown.deviceCount} × ${formatNgn(breakdown.trackingDevicePerDeviceNgn)}` : `${breakdown.deviceCount}`,
+      breakdown.trackingDevicesNgn ? formatNgn(breakdown.trackingDevicesNgn) : NONE,
     ],
     [
       "Installation",

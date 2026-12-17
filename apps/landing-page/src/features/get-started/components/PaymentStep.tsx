@@ -399,18 +399,14 @@ export function PaymentStep({
             </p>
           </div>
           <dl className="mt-4 space-y-2 text-sm">
-            {/* ponytail: the order prices the plan per device (devicesNgn = perDeviceNgn × devices) and has no
-                device line. The decision is plan once + devices × device price + one installation fee, so the
-                device line shows "-" until the order sends devicePriceNgn / devicesTotalNgn; Grand Total stays the server's. */}
             <Line
-              label={`Tracking devices (${order.deviceCount} × -)`}
-              value="-"
+              label={`Tracking devices (${order.deviceCount} × ${formatCurrency(order.trackingDevicePerDeviceNgn ?? 0)})`}
+              value={formatCurrency(order.trackingDevicesNgn ?? 0)}
             />
             <Line
               label={`${planName} plan`}
               value={formatCurrency(order.perDeviceNgn)}
             />
-            {/* One installation fee per quotation, as the server prices it. */}
             <Line
               label="Installation"
               value={formatCurrency(order.installationNgn)}

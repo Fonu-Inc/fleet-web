@@ -123,9 +123,9 @@ export function OnboardingStockReviewPanel({
                   {" "}
                   available ·
                   {" "}
-                  {money.format(review.order.perDeviceNgn)}
+                  {money.format(review.order.trackingDevicePerDeviceNgn ?? 0)}
                   {" "}
-                  device and plan ·
+                  per device ·
                   {" "}
                   {money.format(review.order.installationPerDeviceNgn)}
                   {" "}

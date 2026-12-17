@@ -289,9 +289,10 @@ export function QuotationSummary({
 }) {
   const plan = planLineOf(lines);
   const installation = lines.filter(l => l.kind === "installation");
-  const other = lines.filter(l => l.kind !== "plan" && l.kind !== "installation");
+  const tracked = lines.filter(l => l.kind === "tracking_device");
+  const other = lines.filter(l => l.kind !== "plan" && l.kind !== "installation" && l.kind !== "tracking_device");
   const devices = deviceCount ?? plan?.quantity ?? 0;
-  const planOnly = renewal ?? (!!plan && !installation.length && !other.length && !deviceCount);
+  const planOnly = renewal ?? (!!plan && !installation.length && !tracked.length && !other.length && !deviceCount);
 
   return (
     <section
@@ -330,11 +331,9 @@ export function QuotationSummary({
       </div>
       <dl className="mt-4 space-y-2 text-sm">
         {devices > 0 && !planOnly && (
-          // ponytail: BillingLine has no device kind or unit price, so the tracking-device
-          // charge reads "-" until the quotation/invoice detail sends device lines.
           <SummaryRow
             label={`Tracking devices (${devices})`}
-            value="-"
+            value={tracked.length ? ngn(sum(tracked)) : "-"}
           />
         )}
         {plan && (
@@ -388,18 +387,17 @@ export function ChargeSummary({
 }) {
   const plan = planLineOf(lines);
   const installation = sum(lines.filter(l => l.kind === "installation"));
+  const devices = sum(lines.filter(l => l.kind === "tracking_device"));
   const rows: [string, string, string][] = [
     [
       "Subscription plan",
       plan ? planLineLabel(plan) : "Not charged",
       plan ? ngn(plan.lineTotalNgn) : "-",
     ],
-    // ponytail: no device lines or device unit price on the payment's documents, so the
-    // device charge reads "-" until the API sends them.
     [
       "Tracking devices",
       `${deviceCount} device${deviceCount === 1 ? "" : "s"}`,
-      "-",
+      devices ? ngn(devices) : "-",
     ],
     [
       "Installation",

@@ -1,11 +1,14 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type { OnboardingApplicationSummary } from "@truckmoov/api/auth";
-import type { DeviceSetupRequest } from "@truckmoov/api/fleet";
+import type {
+  DeviceSetupRequest, DeviceSetupRequestCharges,
+} from "@truckmoov/api/fleet";
 import type { FilterValues } from "@/components/shadcn/table-toolbar";
 import {
   useQuery, useQueryClient,
 } from "@tanstack/react-query";
 import { getOnboardingStatusQueryOptions } from "@truckmoov/api/auth";
+import { getTenantStockPaymentOffers } from "@truckmoov/api/auth/device-stock";
 import {
   FLEET_QUERY_KEY,
   getDeviceSetupRequestQueryOptions,
@@ -15,12 +18,14 @@ import {
 } from "@truckmoov/api/fleet";
 import { formatWithPattern } from "@truckmoov/app-core/utils/time-utils";
 import {
-  CalendarClock, CircleCheck, ClipboardList, Clock, Eye, Loader2, RefreshCw,
+  CalendarClock, CircleCheck, ClipboardList, Clock, CreditCard, Eye, Loader2, RefreshCw,
 } from "lucide-react";
 import {
   useEffect, useRef, useState,
 } from "react";
-import { useSearchParams } from "react-router";
+import {
+  Link, useSearchParams,
+} from "react-router";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -41,6 +46,7 @@ import {
 import { ExportButton } from "@/components/shadcn/export-button";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
+import { formatCurrency } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { StockInstallationBooking } from "./StockInstallationBooking";
 
@@ -48,20 +54,21 @@ import { StockInstallationBooking } from "./StockInstallationBooking";
 const BADGE_BASE = "rounded-full px-2.5 whitespace-nowrap";
 const MUTED = "shadow-none border-muted-foreground/20 bg-muted-foreground/10 text-muted-foreground hover:bg-muted-foreground/10 dark:border-muted-foreground/20 dark:bg-muted-foreground/10 dark:text-muted-foreground";
 const SCHEDULE = "shadow-none border-installation-scheduled/20 bg-installation-scheduled/10 text-installation-scheduled hover:bg-installation-scheduled/10 dark:border-installation-scheduled/20 dark:bg-installation-scheduled/10 dark:text-installation-scheduled";
+const WARNING = "shadow-none border-warning/20 bg-warning/10 text-warning hover:bg-warning/10 dark:border-warning/20 dark:bg-warning/10 dark:text-warning";
 const INFO = "shadow-none border-info/20 bg-info/10 text-info hover:bg-info/10 dark:border-info/20 dark:bg-info/10 dark:text-info";
 const DESTRUCTIVE = "shadow-none border-destructive/20 bg-destructive/10 text-destructive hover:bg-destructive/10 dark:border-destructive/20 dark:bg-destructive/10 dark:text-destructive";
 
-/**
- * The design's request stages (10 Dec 2026). Devices are covered by the subscription,
- * so there is no payment stage: an approved request goes straight to scheduling.
- */
-type Stage = "under_review" | "schedule_installation" | "installation_in_progress" | "rejected" | "cancelled";
+/** Devices are bought one-time per device, so an approved request waits for payment before scheduling. */
+type Stage = "under_review" | "awaiting_payment" | "schedule_installation" | "installation_in_progress" | "rejected" | "cancelled";
 
 const STAGE: Record<Stage, {
   label: string; tone: string;
 }> = {
   under_review: {
     label: "Under Review", tone: MUTED,
+  },
+  awaiting_payment: {
+    label: "Awaiting Payment", tone: WARNING,
   },
   schedule_installation: {
     label: "Schedule Installation", tone: SCHEDULE,
@@ -78,11 +85,10 @@ const STAGE: Record<Stage, {
 };
 
 /**
- * Backend statuses (setup requests and the onboarding application) mapped onto the
- * design's stages. The backend still emits the pre-subscription payment statuses, so:
+ * Backend statuses (setup requests and the onboarding application) mapped onto stages:
  *   under_review, pending_review, more_info                  -> Under Review
- *   approved, awaiting_payment, payment_completed,
- *   ready_for_installation                                   -> Schedule Installation
+ *   approved, awaiting_payment                               -> Awaiting Payment
+ *   payment_completed, ready_for_installation                -> Schedule Installation
  *   assigned, installation_scheduled, installer_assigned,
  *   installation_in_progress, in_progress, awaiting_heartbeat -> Installation In Progress
  *   rejected -> Rejected, cancelled -> Cancelled
@@ -93,8 +99,8 @@ const STATUS_STAGE: Record<string, Stage | null> = {
   under_review: "under_review",
   pending_review: "under_review",
   more_info: "under_review",
-  approved: "schedule_installation",
-  awaiting_payment: "schedule_installation",
+  approved: "awaiting_payment",
+  awaiting_payment: "awaiting_payment",
   payment_completed: "schedule_installation",
   ready_for_installation: "schedule_installation",
   assigned: "installation_in_progress",
@@ -131,7 +137,6 @@ const CANCELLABLE_STATUSES = ["under_review"];
 
 /** Statuses the stock installation API knows about: the dialog shows the booking step for these. */
 const STOCK_INSTALLATION_STATUSES = [
-  "awaiting_payment",
   "payment_completed",
   "ready_for_installation",
   "installation_scheduled",
@@ -172,7 +177,73 @@ function UnderReviewNote() {
   return (
     <section className="flex items-start gap-3 rounded-xl border border-border/60 bg-muted/40 p-3 text-sm">
       <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-      <p className="text-muted-foreground">Waiting for approval. Your subscription covers this request, so once it is approved you can schedule the installation straight away.</p>
+      <p className="text-muted-foreground">Waiting for approval. Once it is approved you pay for the devices and their installation, then schedule the installation.</p>
+    </section>
+  );
+}
+
+const CHARGE_LABEL: Record<DeviceSetupRequestCharges["lines"][number]["kind"], string> = {
+  licence: "Subscription plan",
+  device: "Tracking devices",
+  installation: "Installation",
+};
+
+function PaymentDue({
+  requestId, charges,
+}: {
+  requestId: string; charges: DeviceSetupRequestCharges | null;
+}) {
+  const offers = useQuery({
+    queryKey: [
+      "tenant-stock-payment-offers",
+      requestId,
+    ],
+    queryFn: () => getTenantStockPaymentOffers(requestId),
+    refetchInterval: 15_000,
+  });
+  return (
+    <section className="space-y-3 rounded-xl border border-warning/40 bg-warning/5 p-3 text-sm">
+      <p className="font-semibold">Payment due</p>
+      {charges && (
+        <dl className="space-y-1">
+          {charges.lines.map(line => (
+            <div
+              key={line.kind}
+              className="flex justify-between gap-4"
+            >
+              <dt className="text-muted-foreground">{`${CHARGE_LABEL[line.kind]}${line.quantity > 1 ? ` (${line.quantity} × ${formatCurrency(line.unitPriceNgn)})` : ""}`}</dt>
+              <dd>{formatCurrency(line.amountNgn)}</dd>
+            </div>
+          ))}
+          <div className="flex justify-between gap-4 border-t border-border/60 pt-1 font-semibold">
+            <dt>Total</dt>
+            <dd>{formatCurrency(charges.totalNgn)}</dd>
+          </div>
+        </dl>
+      )}
+      <p className="text-muted-foreground">Devices are a one-time purchase and stay yours. Pay to reserve them, then schedule the installation.</p>
+      {offers.isError && (
+        <p
+          role="alert"
+          className="text-destructive"
+        >
+          Could not load the payment link. Reopen the request to try again.
+        </p>
+      )}
+      {offers.data?.length === 0 && <p className="text-muted-foreground">We will email you a payment link as soon as devices are reserved for this request.</p>}
+      <div className="flex flex-wrap gap-2">
+        {offers.data?.map(offer => (
+          <Button
+            key={offer.id}
+            asChild
+          >
+            <Link to={offer.path}>
+              <CreditCard className="mr-2 h-4 w-4" />
+              {`Pay for ${offer.quantity} × ${offer.manufacturer} ${offer.model}`}
+            </Link>
+          </Button>
+        ))}
+      </div>
     </section>
   );
 }
@@ -308,9 +379,12 @@ function RequestDetailsDialog({
                     />
                   </RequestDetailsSection>
                   {stage === "under_review" && <UnderReviewNote />}
-                  {/* ponytail: the stock installation API still gates booking on a paid stock offer. Until the
-                      backend drops payment, an approved or awaiting_payment request has no bookable batch, so
-                      the dialog shows only its details, as the design does for those statuses. */}
+                  {stage === "awaiting_payment" && (
+                    <PaymentDue
+                      requestId={request.id}
+                      charges={request.charges}
+                    />
+                  )}
                   {STOCK_INSTALLATION_STATUSES.includes(request.status) && (
                     <StockInstallationBooking
                       requestId={request.id}
@@ -763,6 +837,9 @@ export function DeviceRequestsTracker({ withKpis = false }: { withKpis?: boolean
       label: "Under Review", value: stageCount("under_review"), icon: Clock, tone: "text-warning", bg: "bg-warning/10",
     },
     {
+      label: "Awaiting Payment", value: stageCount("awaiting_payment"), icon: CreditCard, tone: "text-warning", bg: "bg-warning/10",
+    },
+    {
       label: "Schedule Installation", value: stageCount("schedule_installation"), icon: CalendarClock, tone: "text-installation-scheduled", bg: "bg-installation-scheduled/10",
     },
     {
@@ -855,7 +932,7 @@ export function DeviceRequestsTracker({ withKpis = false }: { withKpis?: boolean
   return (
     <>
       {withKpis && (
-        <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-5">
           {kpis.map(k => (
             <div
               key={k.label}

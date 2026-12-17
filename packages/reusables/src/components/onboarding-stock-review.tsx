@@ -54,7 +54,7 @@ export function OnboardingStockReviewPanel({ review, selections, onSelectionsCha
         return <label key={item.modelId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
           <span className="space-y-1">
             <strong className="block">{item.manufacturer} {item.model}</strong>
-            <span className="block text-muted-foreground">{item.available} available{review.order && ` · ${money.format(review.order.perDeviceNgn)} device and plan · ${money.format(review.order.installationPerDeviceNgn)} installation per unit`}</span>
+            <span className="block text-muted-foreground">{item.available} available{review.order && ` · ${money.format(review.order.trackingDevicePerDeviceNgn ?? 0)} per device · ${money.format(review.order.installationPerDeviceNgn)} installation per unit`}</span>
           </span>
           <span className="flex items-center gap-2">
             Quantity

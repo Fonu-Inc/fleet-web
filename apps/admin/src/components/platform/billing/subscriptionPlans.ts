@@ -80,9 +80,9 @@ export function planLineOf(lines: BillingLine[], productName: string | null) {
   };
 }
 
-export function installationNgnOf(lines: BillingLine[]) {
-  const installation = lines.filter(l => l.kind === "installation");
-  return installation.length > 0 ? installation.reduce(
+export function kindNgnOf(lines: BillingLine[], kind: BillingLine["kind"]) {
+  const matching = lines.filter(l => l.kind === kind);
+  return matching.length > 0 ? matching.reduce(
     (sum, l) => sum + l.lineTotalNgn,
     0,
   ) : undefined;

@@ -1757,6 +1757,14 @@ export type DeviceSetupRequestTimelineItem = {
   note: string | null
 }
 
+export type DeviceSetupRequestCharges = {
+  currency: 'NGN'
+  planCode: string
+  planName: string
+  lines: { kind: 'licence' | 'device' | 'installation', quantity: number, unitPriceNgn: number, amountNgn: number }[]
+  totalNgn: number
+}
+
 export type DeviceSetupRequest = {
   id: string
   tenantId: string
@@ -1784,6 +1792,8 @@ export type DeviceSetupRequest = {
   notes: string | null
   status: string
   timeline: DeviceSetupRequestTimelineItem[]
+  /** Set when the request is approved; null before. */
+  charges: DeviceSetupRequestCharges | null
   createdAt: string
   updatedAt: string
 }
