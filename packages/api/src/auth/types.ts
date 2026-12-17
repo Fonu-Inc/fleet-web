@@ -4535,6 +4535,40 @@ export type DataBundleLedgerEntry = {
 }
 export type DataBundleLedgerResponse = ServerResponse<{ items: DataBundleLedgerEntry[], total: number }>
 
+// ─── Data Bundles (transaction history) ───────────────────────────────────────
+
+export type DataBundleHistoryType = 'top_up' | 'bundle' | 'message' | 'refund' | 'other'
+export type DataBundleHistoryStatus = 'success' | 'pending' | 'failed'
+export type DataBundleHistoryFilters = {
+  search?: string
+  status?: DataBundleHistoryStatus
+  type?: DataBundleHistoryType
+  carriers?: string[]
+  startDate?: string
+  endDate?: string
+  format?: 'csv' | 'xlsx'
+}
+export type DataBundleHistoryQuery = { params?: DataBundleHistoryFilters & { page?: number; limit?: number } }
+export type DataBundleHistoryEntry = {
+  id: string
+  type: DataBundleHistoryType
+  category: string
+  direction: 'debit' | 'credit'
+  description: string
+  reference: string | null
+  mobileNumbers: string[]
+  bundle: { id: string; code: string; name: string; carrier: string } | null
+  amount: number
+  /** Null when the wallet never moved, e.g. a bundle attempt that failed before charging. */
+  balanceAfter: number | null
+  status: DataBundleHistoryStatus
+  paymentReference: string | null
+  transactionIds: string[]
+  failureReason: string | null
+  createdAt: string
+}
+export type DataBundleHistoryResponse = ServerResponse<{ items: DataBundleHistoryEntry[], total: number }>
+
 // ─── Platform Wallets ─────────────────────────────────────────────────────────
 
 export type PlatformWalletsQuery = {

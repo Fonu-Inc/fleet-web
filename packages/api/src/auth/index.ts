@@ -291,6 +291,7 @@ import {
   exportDataBundleRates,
   exportDataBundleTransactions,
   exportDataBundleWalletLedger,
+  exportDataBundleHistory,
   getAllocatableSims,
   getDataBundleAllocation,
   getDataBundleAllocations,
@@ -306,6 +307,7 @@ import {
   getDataBundleDashboardSummary,
   getDataBundleSpendingLimit,
   getDataBundleTransactions,
+  getDataBundleHistory,
   getDataBundleWalletBalance,
   getSimDataBundles,
   provisionSims,
@@ -455,6 +457,7 @@ import type {
   AuditReportQuery,
   CommunicationChannel,
   DataBundleLedgerQuery,
+  DataBundleHistoryQuery,
   PlatformWalletLedgerQuery,
   PlatformWalletsQuery,
   MailboxAttachmentPayload,
@@ -703,6 +706,7 @@ export const AUTH_QUERY_KEY = {
     payload ? ['systemKycReviewQueue', payload] : ['systemKycReviewQueue'],
 
   dataBundleLedger: (payload?: DataBundleLedgerQuery) => ['dataBundleLedger', payload],
+  dataBundleHistory: (payload?: DataBundleHistoryQuery) => ['dataBundleHistory', payload],
 
   platformWallets: (payload?: PlatformWalletsQuery) => ['platformWallets', payload],
   platformWalletLedger: (payload?: PlatformWalletLedgerQuery) => ['platformWalletLedger', payload],
@@ -2726,6 +2730,7 @@ export function useAllocateDataBundle() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['dataBundleAllocations'] })
       queryClient.invalidateQueries({ queryKey: ['dataBundleTransactions'] })
+      queryClient.invalidateQueries({ queryKey: ['dataBundleHistory'] })
       queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.dataBundleWalletBalance })
       queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.dataBundleDashboardSummary })
       queryClient.invalidateQueries({ queryKey: ['dataBundleSpendTrend'] })
@@ -2792,6 +2797,7 @@ export {
   exportDataBundleRates,
   exportDataBundleTransactions,
   exportDataBundleWalletLedger,
+  exportDataBundleHistory,
 }
 
 export function useTopUpDataBundleWallet() {
@@ -2801,6 +2807,7 @@ export function useTopUpDataBundleWallet() {
       queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.dataBundleWalletBalance })
       queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.dataBundleDashboardSummary })
       queryClient.invalidateQueries({ queryKey: ['dataBundleLedger'] })
+      queryClient.invalidateQueries({ queryKey: ['dataBundleHistory'] })
     },
   })
 }
@@ -3347,6 +3354,13 @@ export function useRejectSystemKycDocument() {
 }
 
 // ─── Data Bundles (ledger) ────────────────────────────────────────────────────
+
+export function getDataBundleHistoryQueryOptions(payload?: DataBundleHistoryQuery) {
+  return queryOptions({
+    queryKey: AUTH_QUERY_KEY.dataBundleHistory(payload),
+    queryFn: () => getDataBundleHistory(payload),
+  })
+}
 
 export function getDataBundleWalletLedgerQueryOptions(payload?: DataBundleLedgerQuery) {
   return queryOptions({

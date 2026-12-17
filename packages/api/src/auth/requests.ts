@@ -25,6 +25,8 @@ import type {
   DataBundleLedgerQuery,
   DataBundleLedgerFilters,
   DataBundleLedgerResponse,
+  DataBundleHistoryQuery,
+  DataBundleHistoryResponse,
   MailboxAttachmentLinkResponse,
   MailboxAttachmentPayload,
   MailboxCredentialsResponse,
@@ -2049,6 +2051,21 @@ export async function exportDataBundleAllocations(payload?: DataBundleAllocation
 
 export async function exportDataBundleTransactions(payload?: DataBundleTransactionsQuery) {
   const { data } = await axiosInstance.get<Blob>('/auth/data-bundles/transactions/export', {
+    responseType: 'blob',
+    params: payload?.params,
+  })
+  return data
+}
+
+export async function getDataBundleHistory(payload?: DataBundleHistoryQuery) {
+  const { data } = await axiosInstance.get<DataBundleHistoryResponse>('/auth/data-bundles/history', {
+    params: payload?.params,
+  })
+  return data
+}
+
+export async function exportDataBundleHistory(payload?: DataBundleHistoryQuery) {
+  const { data } = await axiosInstance.get<Blob>('/auth/data-bundles/history/export', {
     responseType: 'blob',
     params: payload?.params,
   })

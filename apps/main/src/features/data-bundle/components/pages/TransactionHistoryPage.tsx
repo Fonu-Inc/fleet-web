@@ -1,12 +1,14 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import type { DataBundleTransactionsQuery } from "@truckmoov/api/auth";
+import type {
+  DataBundleHistoryEntry, DataBundleHistoryQuery, DataBundleHistoryStatus, DataBundleHistoryType,
+} from "@truckmoov/api/auth";
 import {
   keepPreviousData, useQuery,
 } from "@tanstack/react-query";
 import {
-  exportDataBundleTransactions,
+  exportDataBundleHistory,
   getDataBundleCarriersQueryOptions,
-  getDataBundleTransactionsQueryOptions,
+  getDataBundleHistoryQueryOptions,
 } from "@truckmoov/api/auth";
 import { downloadBlob } from "@truckmoov/app-core/utils/general-utils";
 import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
@@ -31,7 +33,6 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
-import { WalletActivityCard } from "@/features/data-bundle/components/ui/WalletActivityCard";
 import {
   bundleReceiptFilename, canDownloadReceipt, generateBundleTransactionReceipt,
 } from "@/features/data-bundle/utils/bundleReceipt";
@@ -42,11 +43,114 @@ import {
   useDebouncedValue,
 } from "@/features/data-bundle/utils/dataBundle";
 
-type TopupRow = {
-  id: string; created_at: string; msisdn: string; bundle_code: string; status: string; amount_ngn?: number; payment_reference?: string | null; bundle?: {
-    carrier?: string; name?: string;
-  };
-};
+function subLine(entry: DataBundleHistoryEntry) {
+  if (entry.mobileNumbers.length === 0)
+    return entry.reference;
+  const [first] = entry.mobileNumbers;
+  const more = entry.mobileNumbers.length - 1;
+  return more > 0 ? `${formatMobile(first)} +${more} more` : formatMobile(first);
+}
+
+const hasReceipt = (entry: DataBundleHistoryEntry) => entry.type === "bundle" && entry.mobileNumbers.length > 0 && canDownloadReceipt(entry);
+
+function downloadReceipt(entry: DataBundleHistoryEntry) {
+  const id = entry.transactionIds.length === 1 ? entry.transactionIds[0] : entry.id;
+  try {
+    downloadBlob(
+      generateBundleTransactionReceipt(
+        {
+          id,
+          created_at: entry.createdAt,
+          msisdn: entry.mobileNumbers.join(", "),
+          bundle_code: entry.bundle?.code || entry.bundle?.id || "",
+          status: entry.status.toUpperCase(),
+          amount_ngn: entry.amount,
+          payment_reference: entry.paymentReference,
+        },
+        entry.bundle?.name,
+      ),
+      bundleReceiptFilename(id),
+    );
+  }
+  catch {
+    toast.error("Unable to download this receipt. Please try again.");
+  }
+}
+
+const columns: ColumnDef<DataBundleHistoryEntry>[] = [
+  {
+    accessorKey: "createdAt",
+    header: "Date",
+    cell: ({ row }) => <span className="whitespace-nowrap text-sm">{new Date(row.original.createdAt).toLocaleString()}</span>,
+  },
+  {
+    accessorKey: "description",
+    header: "Description",
+    cell: ({ row }) => {
+      const detail = subLine(row.original);
+      return (
+        <div className="min-w-0">
+          <p className="truncate text-sm">{row.original.description}</p>
+          {detail && <p className="truncate text-xs text-muted-foreground">{detail}</p>}
+        </div>
+      );
+    },
+  },
+  {
+    accessorKey: "amount",
+    header: "Amount",
+    cell: ({ row }) => {
+      const credit = row.original.direction === "credit";
+      return (
+        <span className={`whitespace-nowrap text-sm font-medium tabular-nums ${credit ? "text-success" : ""}`}>
+          {`${credit ? "+" : "−"}${formatNgn(row.original.amount)}`}
+        </span>
+      );
+    },
+  },
+  {
+    accessorKey: "status",
+    header: "Status",
+    cell: ({ row }) => {
+      const { status } = row.original;
+      return (
+        <Badge
+          variant={status === "success" ? "default" : status === "failed" ? "destructive" : "secondary"}
+          title={row.original.failureReason ?? undefined}
+        >
+          {status.toUpperCase()}
+        </Badge>
+      );
+    },
+  },
+  {
+    accessorKey: "balanceAfter",
+    header: "Balance",
+    cell: ({ row }) => (
+      <span className="whitespace-nowrap text-sm tabular-nums">
+        {row.original.balanceAfter == null ? "—" : formatNgn(row.original.balanceAfter)}
+      </span>
+    ),
+  },
+  {
+    id: "receipt",
+    header: "Receipt",
+    enableSorting: false,
+    meta: { className: "text-right" },
+    cell: ({ row }) => hasReceipt(row.original) && (
+      <Button
+        variant="outline"
+        size="sm"
+        className="whitespace-nowrap"
+        onClick={() => downloadReceipt(row.original)}
+      >
+        <Download className="mr-2 h-4 w-4" />
+        {" "}
+        Download Receipt
+      </Button>
+    ),
+  },
+];
 
 export function TransactionHistoryPage() {
   const { catalog } = useDataBundleCatalog();
@@ -59,7 +163,11 @@ export function TransactionHistoryPage() {
   const [
     txStatus,
     setTxStatus,
-  ] = useState("all");
+  ] = useState<"all" | DataBundleHistoryStatus>("all");
+  const [
+    txType,
+    setTxType,
+  ] = useState<"all" | DataBundleHistoryType>("all");
   const [
     txCarriers,
     setTxCarriers,
@@ -75,51 +183,37 @@ export function TransactionHistoryPage() {
   } = useServerPagination([
     debouncedTransactionSearch,
     txStatus,
+    txType,
     txCarriers,
   ]);
   // Filters only — the export takes every matching row, not the visible page.
-  const transactionQueryPayload = useMemo<DataBundleTransactionsQuery>(
+  const historyFilters = useMemo<DataBundleHistoryQuery>(
     () => ({
       params: {
         search: debouncedTransactionSearch || undefined,
         status: txStatus === "all" ? undefined : txStatus,
+        type: txType === "all" ? undefined : txType,
         carriers: txCarriers.length > 0 ? txCarriers : undefined,
       },
     }),
     [
       debouncedTransactionSearch,
       txStatus,
+      txType,
       txCarriers,
     ],
   );
 
-  const transactionsQuery = useQuery({
-    ...getDataBundleTransactionsQueryOptions({
+  const historyQuery = useQuery({
+    ...getDataBundleHistoryQueryOptions({
       params: {
-        ...transactionQueryPayload.params,
+        ...historyFilters.params,
         page,
         limit: pageSize,
       },
     }),
     placeholderData: keepPreviousData,
   });
-  const topups = useMemo(
-    () => {
-      return (transactionsQuery.data?.data.items ?? []).map(item => ({
-        id: item.id,
-        created_at: item.date,
-        msisdn: item.mobileNumber,
-        bundle_code: item.bundle.code || item.bundle.id,
-        bundle: item.bundle,
-        status: String(item.status).toUpperCase(),
-        amount_ngn: item.amount,
-        payment_reference: item.paymentReference,
-        failure_reason: item.failureReason,
-      }));
-    },
-    [transactionsQuery.data],
-  );
-  const filteredTopups = topups;
 
   const dataBundleCarriers = useMemo(
     () => {
@@ -154,87 +248,18 @@ export function TransactionHistoryPage() {
     setTxCarriers([]);
   };
 
-  const exportTopupsCsv = () => {
-    if (!transactionsQuery.data?.data.total) {
+  const exportHistoryCsv = () => {
+    if (!historyQuery.data?.data.total) {
       toast.info("Nothing to export");
       return;
     }
-    exportDataBundleTransactions(transactionQueryPayload)
+    exportDataBundleHistory(historyFilters)
       .then(blob => downloadBlob(
         blob,
-        `transactions-${Date.now()}.csv`,
+        `transaction-history-${Date.now()}.csv`,
       ))
       .catch((error: Error) => toast.error(error.message));
   };
-
-  const amountFor = (t: TopupRow) => Number(t.amount_ngn ?? catalog.find(c => c.code === t.bundle_code)?.price_ngn ?? 0);
-  const transactionColumns: ColumnDef<TopupRow>[] = [
-    {
-      accessorKey: "created_at",
-      header: "Date",
-      meta: { className: "text-sm" },
-      cell: ({ row }) => new Date(row.original.created_at).toLocaleString(),
-    },
-    {
-      id: "msisdn",
-      header: "Mobile Number",
-      meta: { className: "text-sm" },
-      cell: ({ row }) => formatMobile(row.original.msisdn),
-    },
-    {
-      accessorKey: "bundle_code",
-      header: "Bundle",
-    },
-    {
-      id: "amount",
-      header: "Amount",
-      accessorFn: amountFor,
-      cell: ({ row }) => formatNgn(amountFor(row.original)),
-    },
-    {
-      accessorKey: "status",
-      header: "Status",
-      cell: ({ row }) => {
-        const { status } = row.original;
-        return (
-          <Badge variant={status === "SUCCESS" ? "default" : status === "FAILED" ? "destructive" : "secondary"}>
-            {status}
-          </Badge>
-        );
-      },
-    },
-    {
-      id: "receipt",
-      header: "Receipt",
-      enableSorting: false,
-      meta: { className: "text-right" },
-      cell: ({ row }) => canDownloadReceipt(row.original) && (
-        <Button
-          variant="outline"
-          size="sm"
-          className="whitespace-nowrap"
-          onClick={() => {
-            try {
-              downloadBlob(
-                generateBundleTransactionReceipt(
-                  row.original,
-                  row.original.bundle?.name,
-                ),
-                bundleReceiptFilename(row.original.id),
-              );
-            }
-            catch {
-              toast.error("Unable to download this receipt. Please try again.");
-            }
-          }}
-        >
-          <Download className="mr-2 h-4 w-4" />
-          {" "}
-          Download Receipt
-        </Button>
-      ),
-    },
-  ];
 
   return (
     <div className="space-y-4">
@@ -243,12 +268,12 @@ export function TransactionHistoryPage() {
           <div className="flex items-center justify-between">
             <div>
               <CardTitle>Transaction History</CardTitle>
-              <CardDescription>Chronological log of every bundle top-up, useful for reconciling spend and tracking failed attempts.</CardDescription>
+              <CardDescription>Every wallet top-up, bundle purchase, message charge and refund, newest first, with the balance after each one. Failed bundle attempts are listed too.</CardDescription>
             </div>
             <Button
               variant="outline"
               size="sm"
-              onClick={exportTopupsCsv}
+              onClick={exportHistoryCsv}
             >
               <Download className="h-4 w-4 mr-2" />
               {" "}
@@ -260,14 +285,14 @@ export function TransactionHistoryPage() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 className="pl-9"
-                placeholder="Search mobile number or bundle..."
+                placeholder="Search mobile number, bundle, reference or description..."
                 value={txSearch}
                 onChange={e => setTxSearch(e.target.value)}
               />
             </div>
             <Select
               value={txStatus}
-              onValueChange={setTxStatus}
+              onValueChange={value => setTxStatus(value as typeof txStatus)}
             >
               <SelectTrigger className="h-10 rounded-xl px-3.5 w-[160px]"><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -275,6 +300,19 @@ export function TransactionHistoryPage() {
                 <SelectItem value="success">Success</SelectItem>
                 <SelectItem value="pending">Pending</SelectItem>
                 <SelectItem value="failed">Failed</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select
+              value={txType}
+              onValueChange={value => setTxType(value as typeof txType)}
+            >
+              <SelectTrigger className="h-10 rounded-xl px-3.5 w-[160px]"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All types</SelectItem>
+                <SelectItem value="top_up">Top-ups</SelectItem>
+                <SelectItem value="bundle">Bundles</SelectItem>
+                <SelectItem value="message">Messages</SelectItem>
+                <SelectItem value="refund">Refunds</SelectItem>
               </SelectContent>
             </Select>
             <Popover>
@@ -290,7 +328,7 @@ export function TransactionHistoryPage() {
                 align="end"
                 sideOffset={8}
               >
-                <h4 className="text-xs font-medium text-foreground px-0.5">Only show transactions by...</h4>
+                <h4 className="text-xs font-medium text-foreground px-0.5">Only show bundle purchases by...</h4>
                 <div className="space-y-1.5">
                   <p className="text-xs font-medium">Carrier</p>
                   <div className="space-y-1.5 pl-0.5">
@@ -338,18 +376,17 @@ export function TransactionHistoryPage() {
         </CardHeader>
         <CardContent className="p-6 pt-0">
           <DataTable
-            columns={transactionColumns}
-            data={filteredTopups}
-            isLoading={transactionsQuery.isLoading}
-            isError={transactionsQuery.isError}
-            errorMessage={transactionsQuery.error?.message}
-            onRetry={() => transactionsQuery.refetch()}
+            columns={columns}
+            data={historyQuery.data?.data.items ?? []}
+            isLoading={historyQuery.isLoading}
+            isError={historyQuery.isError}
+            errorMessage={historyQuery.error?.message}
+            onRetry={() => historyQuery.refetch()}
             emptyState="No transactions match your filters"
-            pagination={pagination(transactionsQuery.data?.data.total ?? 0)}
+            pagination={pagination(historyQuery.data?.data.total ?? 0)}
           />
         </CardContent>
       </Card>
-      <WalletActivityCard />
     </div>
   );
 }
