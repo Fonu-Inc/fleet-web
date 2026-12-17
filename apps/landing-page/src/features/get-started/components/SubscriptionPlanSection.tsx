@@ -159,9 +159,11 @@ function PlanOption({
               : pending}
         </p>
         {discount && cycle === "annual" && price != null && (
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <s>{formatCurrency(discount.fullNgn)}</s>
-            {` · ${discount.percent}% off`}
+            <span className="rounded-full bg-brand-tint text-brand-deep px-2 py-0.5 text-xs font-semibold">
+              {`Save ${discount.percent}%`}
+            </span>
           </p>
         )}
       </button>
