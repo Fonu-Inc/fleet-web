@@ -410,6 +410,8 @@ export function InstallationUnitsTabs({
                 )}
                 <DeviceGuideSection
                   jobId={job.id}
+                  unitIndex={device.index}
+                  live={job.status === "in_progress"}
                   setup={job.commandSetup}
                   manufacturer={device.device.manufacturer}
                   model={device.device.model}

@@ -54,6 +54,7 @@ import {
   SelectValue,
 } from "@/components/shadcn/select";
 import { VehiclePaperField } from "@/features/apply/components/ui/VehiclePaperField";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { carriesGoods } from "@/features/fleet/utils/vehicleForm";
 
 const MAX_TONS = 100;
@@ -155,6 +156,7 @@ export function VehicleFormDialog({
   title,
   isSubmitting = false,
 }: VehicleFormDialogProps) {
+  const individual = useIsOwnerOperatorAccount();
   const form = useForm<VehicleFormValues>({
     resolver: zodResolver(vehicleSchema),
     defaultValues: EMPTY_FORM,
@@ -299,7 +301,7 @@ export function VehicleFormDialog({
         <DialogHeader>
           <DialogTitle>{editing && !vehicleId ? "Fix Vehicle Papers" : title}</DialogTitle>
           <DialogDescription>
-            {editing ? "Update the vehicle details below. Choose a file only to replace that paper." : "Fill in the vehicle details and upload its papers to add it to your fleet."}
+            {editing ? "Update the vehicle details below. Choose a file only to replace that paper." : individual ? "Fill in the vehicle details and upload its papers to add it to your vehicles." : "Fill in the vehicle details and upload its papers to add it to your fleet."}
           </DialogDescription>
         </DialogHeader>
 

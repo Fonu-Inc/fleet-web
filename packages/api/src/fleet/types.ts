@@ -2235,6 +2235,9 @@ export type FleetUtilizationVehicle = {
   utilizationPercent: number
   /** End of the latest job on the vehicle up to the end of the window. */
   lastActiveAt: string | null
+  distanceKm?: number
+  drivingMinutes?: number
+  idleMinutes?: number
 }
 
 export type FleetUtilizationDay = {
@@ -2674,6 +2677,41 @@ export type TrackingAlert = {
 
 /** total counts every matching alert, not just this page. */
 export type TrackingAlertsResponse = ServerResponse<{ total: number, items: TrackingAlert[] }>
+
+export type DeviceIssueKind = 'offline' | 'never_reported' | 'carrier_blocked' | 'power_lost' | 'low_battery' | 'device_check_failed'
+
+export type DeviceTrackerStatus = 'online' | 'offline' | 'never_reported'
+
+/** The end-of-day summary of an account's trackers and vehicles; never carries a location. */
+export type DeviceInsightsDigest = {
+  id: string
+  day: string
+  timeZone: string
+  createdAt: string
+  totals: {
+    trackers: number
+    online: number
+    offline: number
+    neverReported: number
+    vehiclesMoved: number
+    vehiclesParked: number
+    distanceKm: number
+    drivingMinutes: number
+    trips: number
+  }
+  issues: Array<{ kind: DeviceIssueKind, vehicleId: string, vehicleLabel: string, deviceId: string, detail: string }>
+  vehicles: Array<{
+    vehicleId: string
+    vehicleLabel: string
+    trackerStatus: DeviceTrackerStatus
+    distanceKm: number
+    drivingMinutes: number
+    idleMinutes: number
+    trips: number
+  }>
+}
+
+export type DeviceInsightsDigestsResponse = ServerResponse<DeviceInsightsDigest[]>
 
 /** Socket "tracking.vehicle_jobs": a vehicle started, changed or finished its active job. */
 export type TrackingVehicleJobEvent = {

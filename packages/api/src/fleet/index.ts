@@ -182,6 +182,7 @@ import {
   getFleetOverview,
   getPublicTrack,
   getTrackingAlerts,
+  getDeviceInsightDigests,
   getTrackingLive,
   getTrackingVehicles,
   shareVehicleLocation,
@@ -261,6 +262,7 @@ export const FLEET_QUERY_KEY = {
   trackingLive: ['fleet', 'tracking', 'live'] as const,
   trackingVehicles: (payload?: TrackingVehiclesQuery) => ['fleet', 'tracking', 'vehicles', payload],
   trackingAlerts: (payload?: TrackingAlertsQuery) => ['fleet', 'tracking', 'alerts', payload],
+  deviceInsightDigests: (days: number) => ['fleet', 'device-insights', 'digests', days],
   publicTrack: (token: string) => ['track', token],
   overview: ['fleet', 'overview'] as const,
   vehiclesRoot: ['fleet', 'vehicles'],
@@ -2157,6 +2159,16 @@ export function getTrackingAlertsQueryOptions(payload?: TrackingAlertsQuery) {
 
 export function useTrackingAlerts(payload?: TrackingAlertsQuery, enabled = true) {
   return useQuery({ ...getTrackingAlertsQueryOptions(payload), enabled })
+}
+
+export function useDeviceInsightDigests(days = 7, enabled = true) {
+  return useQuery({
+    queryKey: FLEET_QUERY_KEY.deviceInsightDigests(days),
+    queryFn: () => getDeviceInsightDigests(days),
+    staleTime: 15 * 60 * 1000,
+    refetchInterval: 30 * 60 * 1000,
+    enabled,
+  })
 }
 
 export function useShareVehicleLocation() {

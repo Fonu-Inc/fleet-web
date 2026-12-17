@@ -10,6 +10,7 @@ import { Progress } from "@/components/shadcn/progress";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/shadcn/table";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 
 const STORAGE_CATEGORIES = [
   {
@@ -29,18 +30,23 @@ const STORAGE_CATEGORIES = [
   },
 ];
 
+const DELIVERY_FILE_KEYS = new Set([
+  "pod",
+  "waybill",
+]);
+
 const STORAGE_TIPS = [
   {
-    title: "Keep POD photos lean", body: "Every proof of delivery photo counts towards your storage, so ask drivers to attach only the photos a delivery needs.",
+    key: "pod", title: "Keep POD photos lean", body: "Every proof of delivery photo counts towards your storage, so ask drivers to attach only the photos a delivery needs.",
   },
   {
-    title: "Scan waybills at a lower resolution", body: "Files are stored as uploaded, so a smaller scan uses less of your storage.",
+    key: "waybill", title: "Scan waybills at a lower resolution", body: "Files are stored as uploaded, so a smaller scan uses less of your storage.",
   },
   {
-    title: "Remove expired compliance docs", body: "Outdated insurance, FRSC and roadworthiness scans can be safely deleted after renewal.",
+    key: "compliance", title: "Remove expired compliance docs", body: "Outdated insurance, FRSC and roadworthiness scans can be safely deleted after renewal.",
   },
   {
-    title: "Ask for more storage", body: "Your subscription has one storage allowance. If you need more, raise a support ticket and Fonu will review it.",
+    key: "more", title: "Ask for more storage", body: "Your subscription has one storage allowance. If you need more, raise a support ticket and Fonu will review it.",
   },
 ];
 
@@ -50,6 +56,7 @@ type CategoryUsage = {
 
 export function StoragePanel() {
   const navigate = useNavigate();
+  const individual = useIsOwnerOperatorAccount();
   const usage = useTenantStorageUsage().data?.data;
   const planLabel = usage?.planName ? subscriptionPlanName(usage.planName) : null;
 
@@ -107,10 +114,10 @@ export function StoragePanel() {
       footerClass: "",
     },
     {
-      label: "Total files", value: totalFiles === null ? "-" : totalFiles.toLocaleString(), icon: Archive, chip: "bg-warning/10", iconClass: "text-warning", footer: partial ? "Fleet files couldn't be counted right now" : "Across PODs, waybills, KYC & compliance", footerClass: "",
+      label: "Total files", value: totalFiles === null ? "-" : totalFiles.toLocaleString(), icon: Archive, chip: "bg-warning/10", iconClass: "text-warning", footer: partial ? (individual ? "Some files couldn't be counted right now" : "Fleet files couldn't be counted right now") : (individual ? "Across KYC & compliance documents" : "Across PODs, waybills, KYC & compliance"), footerClass: "",
     },
     {
-      label: "Largest category", value: formatBytes(largest?.usage?.bytes), icon: TrendingUp, chip: "bg-accent/10", iconClass: "text-accent-foreground", footer: partial ? "Fleet files couldn't be counted right now" : largest?.label ?? "-", footerClass: " truncate",
+      label: "Largest category", value: formatBytes(largest?.usage?.bytes), icon: TrendingUp, chip: "bg-accent/10", iconClass: "text-accent-foreground", footer: partial ? (individual ? "Some files couldn't be counted right now" : "Fleet files couldn't be counted right now") : largest?.label ?? "-", footerClass: " truncate",
     },
   ];
 
@@ -206,7 +213,7 @@ export function StoragePanel() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((category) => {
+              {rows.filter(category => !individual || !DELIVERY_FILE_KEYS.has(category.key)).map((category) => {
                 const share = !category.usage ? null : categoryBytes > 0 ? ((category.usage.bytes ?? 0) / categoryBytes) * 100 : 0;
                 return (
                   <TableRow key={category.key}>
@@ -250,7 +257,7 @@ export function StoragePanel() {
           <p className="text-sm text-muted-foreground">Keep within your subscription's storage allowance</p>
         </div>
         <div className="p-6 pt-0 grid gap-3 sm:grid-cols-2">
-          {STORAGE_TIPS.map(tip => (
+          {STORAGE_TIPS.filter(tip => !individual || !DELIVERY_FILE_KEYS.has(tip.key)).map(tip => (
             <div
               key={tip.title}
               className="flex items-start gap-3 rounded-md border p-3 text-sm"

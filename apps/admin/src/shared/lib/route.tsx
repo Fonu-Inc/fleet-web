@@ -171,35 +171,35 @@ export const router = createBrowserRouter([
             path: "/data-bundles",
             lazy: async () => ({ Component: (await import("@/pages/platform/PlatformDataBundles")).default }),
           },
-          {
-            path: "/simulator",
-            lazy: async () => ({ Component: (await import("@/pages/platform/DeviceSimulator")).default }),
-          },
-          {
-            path: "/messaging",
-            lazy: async () => ({ Component: (await import("@/pages/platform/PlatformMessagingCenter")).default }),
-          },
-          // Communications group. WhatsApp Setup is off the admin nav; its old
-          // URL lands on the inbox instead of a 404.
-          {
-            path: "/whatsapp", loader: () => redirect("/inbox"),
-          },
-          {
-            path: "/inbox",
-            lazy: async () => ({ Component: (await import("@/pages/platform/PlatformInbox")).default }),
-          },
-          {
-            path: "/sms-templates",
-            lazy: async () => ({ Component: (await import("@/pages/platform/PlatformSmsTemplates")).default }),
-          },
-          {
-            path: "/voice",
-            lazy: async () => ({ Component: (await import("@/pages/platform/PlatformVoice")).default }),
-          },
-          {
-            path: "/campaigns",
-            lazy: async () => ({ Component: (await import("@/pages/platform/PlatformCampaigns")).default }),
-          },
+          // Hidden until the feature is enabled.
+          // {
+          //   path: "/simulator",
+          //   lazy: async () => ({ Component: (await import("@/pages/platform/DeviceSimulator")).default }),
+          // },
+          // {
+          //   path: "/messaging",
+          //   lazy: async () => ({ Component: (await import("@/pages/platform/PlatformMessagingCenter")).default }),
+          // },
+          // Communications group, hidden until the feature is enabled.
+          // {
+          //   path: "/whatsapp", loader: () => redirect("/inbox"),
+          // },
+          // {
+          //   path: "/inbox",
+          //   lazy: async () => ({ Component: (await import("@/pages/platform/PlatformInbox")).default }),
+          // },
+          // {
+          //   path: "/sms-templates",
+          //   lazy: async () => ({ Component: (await import("@/pages/platform/PlatformSmsTemplates")).default }),
+          // },
+          // {
+          //   path: "/voice",
+          //   lazy: async () => ({ Component: (await import("@/pages/platform/PlatformVoice")).default }),
+          // },
+          // {
+          //   path: "/campaigns",
+          //   lazy: async () => ({ Component: (await import("@/pages/platform/PlatformCampaigns")).default }),
+          // },
           {
             path: "/subscription",
             lazy: async () => ({ Component: (await import("@/pages/platform/PlatformCommercialBilling")).default }),
@@ -245,22 +245,22 @@ export const router = createBrowserRouter([
                 path: "team",
                 lazy: async () => ({ Component: (await import("@/features/settings/components/pages/TeamSettingsPage")).default }),
               },
-              {
-                // Off the tab bar (as in fleetflow) — still reachable by URL.
-                path: "telephony",
-                lazy: async () => ({ Component: (await import("@/features/settings/components/pages/TelephonySettingsPage")).default }),
-                children: [
-                  {
-                    index: true, lazy: async () => ({ Component: (await import("@/features/settings/components/ui/TelephonySettings")).TelephonySettings }),
-                  },
-                  {
-                    path: "numbers", lazy: async () => ({ Component: (await import("@/features/settings/components/ui/PhoneNumberManagement")).PhoneNumberManagement }),
-                  },
-                  {
-                    path: "sender-ids", lazy: async () => ({ Component: (await import("@/features/settings/components/ui/SenderIdApprovalQueue")).SenderIdApprovalQueue }),
-                  },
-                ],
-              },
+              // Hidden until the feature is enabled.
+              // {
+              //   path: "telephony",
+              //   lazy: async () => ({ Component: (await import("@/features/settings/components/pages/TelephonySettingsPage")).default }),
+              //   children: [
+              //     {
+              //       index: true, lazy: async () => ({ Component: (await import("@/features/settings/components/ui/TelephonySettings")).TelephonySettings }),
+              //     },
+              //     {
+              //       path: "numbers", lazy: async () => ({ Component: (await import("@/features/settings/components/ui/PhoneNumberManagement")).PhoneNumberManagement }),
+              //     },
+              //     {
+              //       path: "sender-ids", lazy: async () => ({ Component: (await import("@/features/settings/components/ui/SenderIdApprovalQueue")).SenderIdApprovalQueue }),
+              //     },
+              //   ],
+              // },
               {
                 path: "notifications",
                 lazy: async () => ({ Component: (await import("@/features/settings/components/ui/NotificationPreferencesPanel")).NotificationPreferencesPanel }),

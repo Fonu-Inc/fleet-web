@@ -10,6 +10,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/shadcn/table";
 import { usePreferences } from "@/contexts/PreferencesContext";
+import { DeviceConnectionCard } from "@/features/installers/components/ui/DeviceConnectionCard";
 
 const VIA_LABEL: Record<SystemDeviceCommandSend["via"], string> = {
   gprs: "GPRS",
@@ -68,6 +69,7 @@ export function InstallationDeviceCommands({ orderId }: { orderId: string }) {
                     ].filter(Boolean).join(" ")}` : ""}
                     {unit.imei && <span className="ml-2 font-mono text-xs text-muted-foreground">{unit.imei}</span>}
                   </p>
+                  {unit.imei && <DeviceConnectionCard imei={unit.imei} />}
                   {unit.check
                     ? (
                         <div className="space-y-2 text-sm">
@@ -156,7 +158,7 @@ export function InstallationDeviceCommands({ orderId }: { orderId: string }) {
                                 <TableRow key={send.id}>
                                   <TableCell className="whitespace-nowrap text-xs">
                                     {at(send.sentAt)}
-                                    <span className="block text-muted-foreground">{send.sentBy ? "Installer" : "Platform check"}</span>
+                                    <span className="block text-muted-foreground">{send.sentBy ? "Installer" : "Platform"}</span>
                                   </TableCell>
                                   <TableCell className="break-all font-mono text-xs">{send.command}</TableCell>
                                   <TableCell className="text-xs">{VIA_LABEL[send.via]}</TableCell>

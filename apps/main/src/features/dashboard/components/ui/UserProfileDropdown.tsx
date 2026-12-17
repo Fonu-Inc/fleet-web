@@ -20,6 +20,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/shadcn/dropdown-menu";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { useAuthStore } from "@/features/auth/stores/authStore";
 import { getRoleLabel } from "@/features/auth/utils/role-label";
 import { getRolesForHref } from "@/features/dashboard/utils/sidebarNav";
@@ -34,7 +35,9 @@ export function UserProfileDropdown() {
   } = useTheme();
   const { data: orgSettings } = useQuery(getOrganizationSettingsQueryOptions());
   const { data: profileData } = useQuery(getProfileQueryOptions());
-  const fullName = (profileData?.data?.profile as { fullName?: string } | undefined)?.fullName?.trim();
+  const individual = useIsOwnerOperatorAccount();
+  const profileName = (profileData?.data?.profile as { fullName?: string } | undefined)?.fullName?.trim();
+  const fullName = profileName && profileName !== "Owner Operator" ? profileName : undefined;
   const displayName = fullName || user?.email || "Signed in";
   const branding = orgSettings?.data?.branding;
   const logoUrl = branding?.profilePictureUrl;
@@ -73,9 +76,11 @@ export function UserProfileDropdown() {
             <span className="text-xs font-semibold text-foreground truncate max-w-[140px]">
               {displayName}
             </span>
-            <span className="text-[10px] text-muted-foreground">
-              {getRoleLabel(user?.role)}
-            </span>
+            {!individual && (
+              <span className="text-[10px] text-muted-foreground">
+                {getRoleLabel(user?.role)}
+              </span>
+            )}
           </span>
         </Button>
       </DropdownMenuTrigger>
@@ -94,9 +99,11 @@ export function UserProfileDropdown() {
                 {user.email}
               </p>
             )}
-            <p className="text-xs leading-none text-muted-foreground">
-              {getRoleLabel(user?.role)}
-            </p>
+            {!individual && (
+              <p className="text-xs leading-none text-muted-foreground">
+                {getRoleLabel(user?.role)}
+              </p>
+            )}
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />

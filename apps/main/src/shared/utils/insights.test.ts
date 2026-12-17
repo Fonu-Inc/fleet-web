@@ -393,5 +393,74 @@ describe(
         });
       },
     );
+
+    it(
+      "keeps the before figures when last week only idled",
+      () => {
+        const s = summarize(
+          [
+            day(
+              "2026-12-06",
+              {
+                distanceKm: 0, drivingMinutes: 0, trips: 0,
+              },
+            ),
+            day("2026-12-07"),
+          ],
+          "day",
+          NOW,
+          true,
+        );
+        expect(vehicleComparisons(s).map(c => c.before)).toEqual([
+          "0 km",
+          "0",
+          "40 min",
+          "40 min",
+        ]);
+      },
+    );
+
+    it(
+      "scores zero events on recorded distance, but not missing behaviour data",
+      () => {
+        expect(summarize(
+          [day("2026-12-07")],
+          "day",
+          NOW,
+          true,
+        ).scores?.overall).toBe(100);
+        const missing = {
+          ...day("2026-12-07"), harshBraking: undefined,
+        } as unknown as InsightDay;
+        expect(summarize(
+          [missing],
+          "day",
+          NOW,
+          true,
+        ).scores).toBeNull();
+        expect(summarize(
+          mergeHistories([
+            [missing],
+            [day("2026-12-07")],
+          ]),
+          "day",
+          NOW,
+          true,
+        ).scores).toBeNull();
+        expect(summarize(
+          [
+            day(
+              "2026-12-07",
+              {
+                distanceKm: 0, trips: 0,
+              },
+            ),
+          ],
+          "day",
+          NOW,
+          true,
+        ).scores).toBeNull();
+      },
+    );
   },
 );

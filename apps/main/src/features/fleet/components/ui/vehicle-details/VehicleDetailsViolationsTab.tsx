@@ -1,5 +1,6 @@
 import { reportPeriodBounds } from "@truckmoov/app-core/utils/time-utils";
 import { useState } from "react";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { ViolationEventsTab } from "@/features/fleet/components/ui/violations/ViolationEventsTab";
 
 /**
@@ -13,6 +14,7 @@ export function VehicleDetailsViolationsTab({
   vehicleId: string;
   plate: string;
 }) {
+  const individual = useIsOwnerOperatorAccount();
   const [allTime] = useState(() => reportPeriodBounds("allTime"));
   return (
     <ViolationEventsTab
@@ -21,7 +23,7 @@ export function VehicleDetailsViolationsTab({
         ...allTime,
         vehicleId,
       }}
-      description={`Every violation ${plate || "this vehicle"} has been involved in, with the driver at the time.`}
+      description={`Every violation ${plate || "this vehicle"} has been involved in${individual ? "" : ", with the driver at the time"}.`}
     />
   );
 }

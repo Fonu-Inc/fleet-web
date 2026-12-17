@@ -2,11 +2,15 @@ import type { TrackingAlert } from "@truckmoov/api/fleet";
 import { useQueryClient } from "@tanstack/react-query";
 import { getInstallationStatusQueryOptions } from "@truckmoov/api/auth";
 import {
-  FLEET_QUERY_KEY, useTrackingAlerts, useVehicles,
+  FLEET_QUERY_KEY, useDeviceInsightDigests, useTrackingAlerts, useVehicles,
 } from "@truckmoov/api/fleet";
 import { formatRelative } from "@truckmoov/app-core/utils/time-utils";
-import { Bell } from "lucide-react";
-import { useNavigate } from "react-router";
+import {
+  Activity, Bell,
+} from "lucide-react";
+import {
+  Link, useNavigate,
+} from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
 import {
@@ -19,6 +23,9 @@ import { useRealtimeEvent } from "@/features/map/hooks/useRealtime";
 import {
   alertHeadline, alertTime,
 } from "@/features/map/lib/alertText";
+import {
+  digestHeadline, isRecent, ISSUE_LABEL,
+} from "../../lib/deviceInsights";
 
 const BELL_QUERY = {
   params: {
@@ -44,6 +51,10 @@ export function NotificationCenter() {
   const vehiclesQuery = useVehicles();
   const alerts: TrackingAlert[] = alertsQuery.data?.data?.items ?? [];
   const total = alertsQuery.data?.data?.total ?? 0;
+  const digestQuery = useDeviceInsightDigests(1);
+  const latestDigest = digestQuery.data?.data?.[0];
+  const digest = latestDigest && isRecent(latestDigest) ? latestDigest : null;
+  const flagged = (digest?.issues.length ?? 0) > 0;
 
   const navigate = useNavigate();
   useRealtimeEvent<DeviceLive>(
@@ -90,7 +101,7 @@ export function NotificationCenter() {
             aria-label={total > 0 ? `Notifications, ${total} open` : "Notifications"}
           >
             <Bell className="h-4 w-4" />
-            {total > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-destructive" />}
+            {(total > 0 || flagged) && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-destructive" />}
           </Button>
         </PopoverTrigger>
       </TooltipWrapper>
@@ -103,6 +114,44 @@ export function NotificationCenter() {
           <span className="text-sm font-semibold">Notifications</span>
           {total > 0 && <span className="ml-auto text-xs text-muted-foreground">{`${total} open`}</span>}
         </div>
+        {digest && (
+          <div className="border-b border-border px-4 py-3">
+            <div className="flex items-center gap-2">
+              <Activity className="h-4 w-4 text-muted-foreground" />
+              <span className="text-sm font-medium text-foreground">Device insights</span>
+              <span className="ml-auto text-xs text-muted-foreground">{formatRelative(digest.createdAt)}</span>
+            </div>
+            <p className={`mt-1 text-sm ${flagged ? "text-destructive" : "text-foreground"}`}>{digestHeadline(digest)}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {`${digest.totals.online} of ${digest.totals.trackers} trackers online · ${digest.totals.distanceKm} km · ${digest.totals.trips} trips`}
+            </p>
+            {flagged && (
+              <ul className="mt-2 space-y-1">
+                {digest.issues.slice(
+                  0,
+                  3,
+                ).map(issue => (
+                  <li
+                    key={`${issue.deviceId}-${issue.kind}`}
+                    className="text-xs text-foreground"
+                  >
+                    <span className="font-medium">{issue.vehicleLabel}</span>
+                    {` · ${ISSUE_LABEL[issue.kind]}`}
+                  </li>
+                ))}
+                {digest.issues.length > 3 && (
+                  <li className="text-xs text-muted-foreground">{`+${digest.issues.length - 3} more`}</li>
+                )}
+              </ul>
+            )}
+            <Link
+              to="/devices"
+              className="mt-2 inline-block text-xs font-medium text-primary hover:underline"
+            >
+              View devices
+            </Link>
+          </div>
+        )}
         {alerts.length === 0
           ? (
               <div className="px-6 py-10 text-center">

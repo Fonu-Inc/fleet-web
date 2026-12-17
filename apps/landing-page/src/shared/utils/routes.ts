@@ -67,8 +67,9 @@ export const routes = {
   stakeholders: {
     enterprise: "/stalkholder/enterprise-admin",
     ownerOperator: "/stalkholder/owner-operator",
-    fleetProvider: "/stalkholder/fleet-provider",
-    aggregator: "/stalkholder/aggregator-admin",
+    // Hidden until the feature is enabled.
+    // fleetProvider: "/stalkholder/fleet-provider",
+    // aggregator: "/stalkholder/aggregator-admin",
   },
   roles: {
     operationsManager: "/roles/operations-manager",

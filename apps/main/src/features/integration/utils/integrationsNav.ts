@@ -1,7 +1,7 @@
 import type { ElementType } from "react";
 import {
   Activity, AlertTriangle, BarChart3, BookOpen,
-  Code, Database, Key, Lock, Webhook, Zap,
+  Code, Key, Lock, Webhook, Zap,
 } from "lucide-react";
 
 export type IntegrationsTab = {
@@ -21,9 +21,10 @@ export const OUTER_TABS: IntegrationsTab[] = [
   {
     to: "/integrations", label: "Developer Portal", icon: Code, end: false,
   },
-  {
-    to: "/integrations/erp-wms", label: "ERP & WMS", icon: Database, end: true,
-  },
+  // Hidden until the feature is enabled.
+  // {
+  //   to: "/integrations/erp-wms", label: "ERP & WMS", icon: Database, end: true,
+  // },
 ];
 
 export const DEVELOPER_PORTAL_TABS: IntegrationsTab[] = [

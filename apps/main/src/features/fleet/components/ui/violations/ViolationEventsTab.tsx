@@ -16,6 +16,7 @@ import { PaginationBar } from "@/components/shadcn/data-table";
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from "@/components/shadcn/dialog";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { ViolationsSeverityFilter } from "@/features/fleet/components/ui/violations/ViolationsSeverityFilter";
 import { ViolationsTableState } from "@/features/fleet/components/ui/violations/ViolationsTableState";
 import { ViolationStatusSelect } from "@/features/fleet/components/ui/violations/ViolationStatusSelect";
@@ -48,6 +49,7 @@ export function ViolationEventsTab({
   description?: string;
 }) {
   const queryClient = useQueryClient();
+  const individual = useIsOwnerOperatorAccount();
   const [
     selected,
     setSelected,
@@ -84,7 +86,7 @@ export function ViolationEventsTab({
 
   const scoped = !!scope;
   const showVehicle = scope !== "vehicle";
-  const showDriver = scope !== "driver";
+  const showDriver = scope !== "driver" && !individual;
   const colSpan = 9 + (showVehicle ? 1 : 0) + (showDriver ? 1 : 0);
 
   const handleExport = async () => {
@@ -105,7 +107,7 @@ export function ViolationEventsTab({
         "violation_events",
         [
           "Event ID",
-          "Driver",
+          ...(individual ? [] : ["Driver"]),
           "Vehicle",
           "Violation Type",
           "Triggered Rule",
@@ -118,7 +120,7 @@ export function ViolationEventsTab({
         ],
         rows.map(e => [
           e.id,
-          driverName(e),
+          ...(individual ? [] : [driverName(e)]),
           e.vehicleName ? `${e.vehicleName} ${vehiclePlate(e)}` : vehiclePlate(e),
           typeLabel(e.type),
           e.ruleName,
@@ -145,7 +147,7 @@ export function ViolationEventsTab({
         <Search className={SEARCH_ICON_CLASS} />
         <input
           className={INPUT_CLASS}
-          placeholder={scope === "driver" ? "Search by vehicle, rule or event ID..." : scope === "vehicle" ? "Search by driver, rule or event ID..." : "Search by driver, vehicle, rule or event ID..."}
+          placeholder={scope === "driver" ? "Search by vehicle, rule or event ID..." : individual ? (scope === "vehicle" ? "Search by rule or event ID..." : "Search by vehicle, rule or event ID...") : scope === "vehicle" ? "Search by driver, rule or event ID..." : "Search by driver, vehicle, rule or event ID..."}
           value={search}
           onChange={e => setSearch(e.target.value)}
         />
@@ -280,6 +282,7 @@ export function ViolationEventDialog({
   typeLabel?: (type: string) => string;
   description?: string;
 }) {
+  const individual = useIsOwnerOperatorAccount();
   return (
     <Dialog
       open={!!event}
@@ -306,10 +309,14 @@ export function ViolationEventDialog({
                     event.vehiclePlate,
                   ].filter(Boolean).join(" · ") || "-",
                 ],
-                [
-                  "Driver at time of incident",
-                  driverName(event),
-                ],
+                ...(individual
+                  ? []
+                  : [
+                      [
+                        "Driver at time of incident",
+                        driverName(event),
+                      ],
+                    ]),
                 [
                   "Date & Time",
                   formatViolationDate(event.occurredAt),

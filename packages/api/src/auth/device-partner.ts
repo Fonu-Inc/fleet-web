@@ -227,7 +227,85 @@ export type PartnerGetStarted = {
   ready: boolean;
 };
 
-export type PartnerModelCommand = { name: string; command: string; description?: string };
+export const PARTNER_COMMAND_PURPOSES = [
+  "server_setup", "reporting_interval", "heartbeat", "apn", "settings_read", "restart", "engine_cut", "engine_restore", "other",
+] as const;
+export type PartnerCommandPurpose = (typeof PARTNER_COMMAND_PURPOSES)[number];
+export const REQUIRED_COMMAND_PURPOSES: PartnerCommandPurpose[] = ["server_setup", "reporting_interval", "heartbeat"];
+export const COMMAND_PURPOSE_LABELS: Record<PartnerCommandPurpose, string> = {
+  server_setup: "Server setup",
+  reporting_interval: "Reporting interval",
+  heartbeat: "Heartbeat",
+  apn: "APN",
+  settings_read: "Settings read",
+  restart: "Restart",
+  engine_cut: "Cut engine",
+  engine_restore: "Restore engine",
+  other: "Other",
+};
+export const LOCATION_COMMAND_ERROR = "Commands that report the tracker's location are not allowed";
+
+/** WHERE, URL and POSITION make a tracker report where it is; the platform refuses them. */
+export function isLocationCommand(text: string) {
+  return /^(?:WHERE|URL|POSITION)/.test(text.replace(/\s+/g, "").toUpperCase());
+}
+
+/** Filled by the platform when the command is sent; any other placeholder is typed by the installer. */
+export const PLATFORM_COMMAND_PLACEHOLDERS = [
+  "{server_address}", "{server_port}", "{imei}", "{password}", "{interval_moving}", "{interval_parked}", "{heartbeat_minutes}", "{apn}",
+] as const;
+
+export type PartnerModelCommand = { name: string; command: string; purpose: PartnerCommandPurpose; description?: string };
+
+export type PlatformValueKey = "interval_moving" | "interval_parked" | "heartbeat_minutes" | "apn";
+/** A value the platform fills into a placeholder; numbers carry the recommended value and allowed range. */
+export type PlatformValue = {
+  key: PlatformValueKey;
+  label: string;
+  unit: "seconds" | "minutes" | null;
+  value: number | string;
+  recommended: number | string;
+  min: number | null;
+  max: number | null;
+  /** Admin set this model's own value. */
+  overridden: boolean;
+};
+/** null puts a value back to the recommended one. */
+export type PlatformValuesInput = Partial<Record<PlatformValueKey, number | string | null>>;
+
+const withUnit = (value: number | string, unit: PlatformValue["unit"]) => (unit ? `${value} ${unit}` : String(value));
+
+/** "30 seconds (recommended; 10–60)", or the plain value when there is no range. */
+export function platformValueText(v: PlatformValue) {
+  const range = v.min != null && v.max != null ? `; ${v.min}–${v.max}` : "";
+  const note = String(v.value) === String(v.recommended) ? `recommended${range}` : `recommended ${withUnit(v.recommended, v.unit)}${range}`;
+  return `${withUnit(v.value, v.unit)} (${note})`;
+}
+
+/** "Recommended: 30 seconds, allowed 10–60". */
+export function platformValueAdvice(v: PlatformValue) {
+  const range = v.min != null && v.max != null ? `, allowed ${v.min}–${v.max}` : "";
+  return `Recommended: ${withUnit(v.recommended, v.unit)}${range}`;
+}
+
+/** Why a typed value cannot be saved; null when it can. */
+export function platformValueError(v: PlatformValue, typed: string) {
+  const text = typed.trim();
+  if (!text)
+    return `Enter a value for ${v.label.toLowerCase()}`;
+  if (v.unit === null)
+    return null;
+  const n = Number(text);
+  if (!Number.isInteger(n))
+    return "Enter a whole number";
+  if ((v.min != null && n < v.min) || (v.max != null && n > v.max))
+    return `Use between ${v.min} and ${v.max}${v.unit ? ` ${v.unit}` : ""}; we recommend ${v.recommended}`;
+  return null;
+}
+
+/** Required purposes no saved command covers, in the order they are required. */
+export const missingCommandPurposes = (commands: Pick<PartnerModelCommand, "purpose">[]) =>
+  REQUIRED_COMMAND_PURPOSES.filter(p => !commands.some(c => c.purpose === p));
 
 export type PartnerModel = {
   id: string;
@@ -252,6 +330,8 @@ export type PartnerModel = {
     smsPasswordSet: boolean; submittedAt: string;
   } | null;
   revisionRejectionReason: string | null;
+  missingRequiredPurposes: PartnerCommandPurpose[];
+  platformValues?: PlatformValue[];
   /** Units available now; null on create/update answers. */
   available: number | null;
   sampleImei: string | null;
@@ -495,7 +575,8 @@ export const partnerRequests = {
   suspendInstaller: (installerId: string) => post<SystemInstaller>(`${P}/installers/${id(installerId)}/suspend`),
   reactivateInstaller: (installerId: string) => post<SystemInstaller>(`${P}/installers/${id(installerId)}/reactivate`),
   resendInstallerInvite: (installerId: string) => post<SystemInstaller>(`${P}/installers/${id(installerId)}/resend-invite`),
-  models: (status?: PartnerModelStatus) => get<{ items: PartnerModel[] }>(`${P}/models`, { status }),
+  /** platformDefaults: the recommended platform values, for a model not saved yet. */
+  models: (status?: PartnerModelStatus) => get<{ items: PartnerModel[]; platformDefaults?: PlatformValue[] }>(`${P}/models`, { status }),
   model: (modelId: string) => get<PartnerModelDetail>(`${P}/models/${id(modelId)}`),
   createModel: (body: PartnerModelInput) => post<PartnerModel>(`${P}/models`, body),
   updateModel: ({ id: modelId, data }: { id: string; data: PartnerModelInput }) => patch<PartnerModel>(`${P}/models/${id(modelId)}`, data),
@@ -564,6 +645,8 @@ export const adminPartnerRequests = {
   model: (modelId: string) => get<AdminPartnerModel & { photoUrls: string[] }>(`${A}/models/${id(modelId)}`),
   approveModel: (modelId: string) => post<PartnerModel>(`${A}/models/${id(modelId)}/approve`),
   rejectModel: ({ id: modelId, reason }: { id: string; reason: string }) => post<PartnerModel>(`${A}/models/${id(modelId)}/reject`, { reason }),
+  setPlatformValues: ({ id: modelId, values }: { id: string; values: PlatformValuesInput }) =>
+    patch<PartnerModel>(`/auth/system/device-models/${id(modelId)}/platform-values`, values),
   restocks: (status?: RestockStatus) => get<{ items: AdminRestock[] }>(`${A}/restocks`, { status }),
   approveRestocks: (ids: string[]) => post<{ approved: number; rejected: number }>(`${A}/restocks/approve`, { ids }),
   rejectRestocks: ({ ids, reason }: { ids: string[]; reason: string }) => post<{ rejected: number }>(`${A}/restocks/reject`, { ids, reason }),
@@ -717,6 +800,7 @@ export const useResendDevicePartnerInvite = adminMutation(adminPartnerRequests.r
 export const useDecideDevicePartnerKyc = adminMutation(adminPartnerRequests.decideKyc);
 export const useApprovePartnerModel = adminMutation(adminPartnerRequests.approveModel);
 export const useRejectPartnerModel = adminMutation(adminPartnerRequests.rejectModel);
+export const useSetModelPlatformValues = adminMutation(adminPartnerRequests.setPlatformValues);
 export const useApprovePartnerRestocks = adminMutation(adminPartnerRequests.approveRestocks);
 export const useRejectPartnerRestocks = adminMutation(adminPartnerRequests.rejectRestocks);
 export const useDecideInstallerKyc = adminMutation(adminPartnerRequests.decideInstallerKyc);

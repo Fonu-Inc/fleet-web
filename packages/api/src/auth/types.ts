@@ -413,6 +413,8 @@ export type InstallerChecklistItem = {
   checkedAt: string | null
   /** Can only be ticked once devices communicate / evidence exists — the server enforces it. */
   gated?: 'device_communicating' | 'evidence'
+  /** Ticked by the platform from the device's data; the installer cannot change it. */
+  auto?: boolean
 }
 
 /** null = verification never started. */
@@ -432,39 +434,58 @@ export type InstallerDeviceGuide = {
   commands: { name: string, command: string, description: string | null, inputs?: string[] }[]
   setupSequence: string[]
   smsPasswordSet?: boolean
+  steps?: InstallerSetupStep[]
+}
+
+/** One required setup command, in the order the installer sends them. `command` is masked: the server shows as "Server settings". */
+export type InstallerSetupStep = {
+  purpose: string
+  name: string
+  command: string
+  /** Placeholders the installer types before sending. */
+  inputs: string[]
+  /** Why this step cannot be sent yet; null or absent when it can. */
+  blocked?: string | null
+  /** Platform-filled values this step sets. */
+  values?: { key: string, label: string, unit: 'seconds' | 'minutes' | null, value: number | string }[]
 }
 
 export type InstallerDeviceCommandSend = {
   id: string
   /** The saved command's name, "Server settings", or the text when it shows no server address or port. */
   command: string
-  /** gprs: the platform sent it and waits for the reply; installer_phone: opened in the installer's Messages app. */
+  /** installer_phone: opened in the installer's Messages app; gprs and sms only on older rows. */
   via: 'gprs' | 'installer_phone' | 'sms'
   status: 'awaiting_reply' | 'replied' | 'no_reply' | 'opened_on_phone' | 'failed' | 'sent'
-  /** "Reply received" when the reply showed the server address or port (replyHidden). */
-  reply: string | null
-  replyHidden?: boolean
-  replyAt: string | null
   error: string | null
   sentAt: string
 }
 
-/** null on a setting means it was not judged: nothing expected, or the device did not answer. */
+/** Judged from the device's data only. */
 export type InstallerDeviceCheck = {
   status: 'running' | 'passed' | 'failed' | 'skipped'
   reason: string | null
   online: boolean | null
   gpsFix: boolean | null
-  answered: boolean
-  gprsOn: boolean | null
-  expectedKnown: boolean
-  serverMatches: boolean | null
-  portMatches: boolean | null
-  apnMatches: boolean | null
-  mismatches: string[]
-  corrected: boolean
   startedAt: string
   finishedAt: string | null
+}
+
+/** GET /auth/installer/jobs/:jobId/units/:unitIndex/live: what the platform sees from the unit's tracker. */
+export type InstallerUnitLive = {
+  connected: boolean
+  /** false: still on the enrolment connection; null: not connected yet. */
+  onPermanentPort: boolean | null
+  carrier: 'mtn' | 'other' | 'unknown' | null
+  carrierBlocked: boolean
+  lastReportAt: string | null
+  gpsFix: boolean | null
+  externalPower: boolean | null
+  ignition: boolean | null
+  signal: number | null
+  satellites: number | null
+  observedIntervalSeconds: number | null
+  expectedIntervalSeconds: { moving: number, parked: number }
 }
 
 export type InstallerCommandSetup = {
@@ -479,6 +500,7 @@ export type InstallerCommandSetup = {
     simNumber: string | null
     sends: InstallerDeviceCommandSend[]
     check?: InstallerDeviceCheck | null
+    steps?: InstallerSetupStep[]
   }[]
 }
 
@@ -1039,6 +1061,7 @@ export type NotificationPreferences = {
   fuelAlerts: boolean
   geofenceAlerts: boolean
   emailDigest: boolean
+  deviceInsights: boolean
 }
 
 export type NotificationPreferencesData = {
@@ -3563,7 +3586,46 @@ export type SystemLoginTwoFactorResponse = ServerResponse<AuthSession & { recove
 export type InstallerDashboardResponse = ServerResponse<InstallerDashboard>
 /** Accept, start, checklist, notes, issue and complete all answer with the whole job. */
 export type InstallerJobResponse = ServerResponse<InstallerJobDetail>
-export type InstallerDeviceCommandResponse = ServerResponse<InstallerJobDetail & { sentVia: 'gprs' | 'installer_phone', smsLink: string | null }>
+export type InstallerDeviceCommandResponse = ServerResponse<{ via: 'installer_phone', smsLink: string }>
+export type InstallerUnitLiveResponse = ServerResponse<InstallerUnitLive>
+
+/** GET /auth/system/devices/:imei/connection: the tracker's latest connection to the gateway. */
+/** connection is null for a tracker never seen. */
+export type SystemDeviceConnection = {
+  imei: string
+  connection: { port: number | null, at: string | null, onPermanentPort: boolean | null } | null
+  move: { movedAt: string | null, attempts: number, lastAttemptAt: string | null, error: string | null, alertedAt: string | null } | null
+  carrier: {
+    carrier: 'mtn' | 'other' | 'unknown' | null
+    /** e.g. "MCC 621 MNC 30". */
+    detail: string | null
+    checkedAt: string | null
+    blocked: boolean
+    blockedAt: string | null
+    reason: string | null
+    clearedBy: string | null
+    clearedAt: string | null
+    apnProbeSentAt: string | null
+    apnReported: string | null
+  } | null
+}
+export type SystemDeviceConnectionResponse = ServerResponse<SystemDeviceConnection>
+
+export type SystemDeviceQueryPurpose = 'settings_read'
+/** POST /auth/system/devices/:imei/query: sent over data now, or queued until the tracker is online. */
+export type SystemDeviceQueryResult = {
+  sent: boolean
+  queued: boolean
+  /** Why it was neither sent nor queued. */
+  reason: string | null
+  command: string | null
+  sentAt: string | null
+}
+export type SystemDeviceReplies = {
+  replies: { text: string, at: string }[]
+  online: boolean
+  gpsFix: boolean | null
+}
 export type InstallerJobsResponse = ServerResponse<InstallerJobsPage>
 // ponytail: Swagger documents no body for the evidence upload (201) or link (200); the upload is
 // read back through the job refetch, and the link is read from `url` — confirm once dev has a job.
@@ -4222,8 +4284,17 @@ export type SystemAdminInviteCancelResponse = ServerResponse<Record<string, unkn
 
 export type ResendVerificationPayload = { data: { email: string, portal: AccountPortal } }
 // ponytail: spec ships no response schema, tighten when @ApiResponse lands
-export type TenantStatusResponse = ServerResponse<unknown>
-// ponytail: spec ships no response schema
+export type TenantStatus = {
+  tenantId: string
+  active: boolean
+  /** Suspended for non-payment: users still sign in, but only to pay. */
+  paused: boolean
+  pausedSince: string | null
+  unpaidSince: string | null
+  /** Admin-onboarded and never paid; older servers leave it out. */
+  awaitingFirstPayment?: boolean
+}
+export type TenantStatusResponse = ServerResponse<TenantStatus>
 export type ActivityLogVerifyResponse = ServerResponse<unknown>
 
 // ─── Mailbox ──────────────────────────────────────────────────────────────────
@@ -6021,6 +6092,18 @@ export type SubmitInstallationFeedbackPayload = { rating: number; comment?: stri
 
 export type TenantAutoRenew = { autoRenew: boolean }
 export type TenantAutoRenewResponse = ServerResponse<TenantAutoRenew>
+export type LicencePurchaseQuote = {
+  planCode: string
+  planName: string
+  amountKobo: number
+  amountNgn: number
+  deviceCount: number
+  validityDays: number
+  payable: boolean
+}
+export type LicencePurchaseQuoteResponse = ServerResponse<LicencePurchaseQuote | null>
+export type LicencePurchaseResult = { paid: true; invoiceId: string; periodStart: string; periodEnd: string }
+export type LicencePurchaseResultResponse = ServerResponse<LicencePurchaseResult>
 export type TenantPriceChange = {
   id: string
   planCode: string

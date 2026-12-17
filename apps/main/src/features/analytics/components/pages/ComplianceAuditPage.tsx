@@ -15,6 +15,7 @@ import {
 import { AnalyticsGate } from "@/features/analytics/components/ui/AnalyticsGate";
 import { ChartPeriodFilter } from "@/features/analytics/components/ui/ChartPeriodFilter";
 import { periodToRange } from "@/features/analytics/utils/period";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 
 export default function ComplianceAuditPage() {
   const [
@@ -23,12 +24,13 @@ export default function ComplianceAuditPage() {
   ] = useState<ChartPeriod>("30d");
   const query = useQuery(getFleetComplianceAuditQueryOptions({ params: periodToRange(chartPeriod) }));
   const report = query.data?.data;
+  const individual = useIsOwnerOperatorAccount();
 
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-2xl font-bold tracking-tight">Compliance Audit Report</h2>
-        <p className="text-sm text-muted-foreground">Monitor regulatory compliance, document expiry, and audit readiness across your fleet.</p>
+        <p className="text-sm text-muted-foreground">{individual ? "Monitor regulatory compliance, document expiry, and audit readiness across your vehicles." : "Monitor regulatory compliance, document expiry, and audit readiness across your fleet."}</p>
       </div>
       <AnalyticsGate
         isPending={query.isPending}
@@ -86,6 +88,7 @@ function ComplianceAuditReport({
 }: {
   report: FleetComplianceAudit; chartPeriod: ChartPeriod; onPeriodChange: (v: ChartPeriod) => void;
 }) {
+  const individual = useIsOwnerOperatorAccount();
   const {
     expiringIn30Days: expiringSoon, nonCompliantVehicles,
   } = report.summary;
@@ -159,7 +162,7 @@ function ComplianceAuditReport({
         <div className="p-6 pb-4 flex flex-row items-start justify-between gap-4 space-y-0">
           <div className="space-y-1">
             <h3 className="font-semibold tracking-tight text-foreground font-display text-base">Compliance Breakdown</h3>
-            <p className="text-sm text-muted-foreground">Current documents and driver licences by status: valid, expiring, expired, missing.</p>
+            <p className="text-sm text-muted-foreground">{individual ? "Current documents by status: valid, expiring, expired, missing." : "Current documents and driver licences by status: valid, expiring, expired, missing."}</p>
           </div>
           <ChartPeriodFilter
             value={chartPeriod}

@@ -14,35 +14,17 @@ function Mark({ ok }: { ok: boolean | null | undefined }) {
 }
 
 function Row({
-  label, ok, detail,
+  label, ok,
 }: {
   label: string;
   ok: boolean | null | undefined;
-  detail?: string | null;
 }) {
   return (
     <li className="flex items-start gap-2">
       <Mark ok={ok} />
-      <span className="min-w-0">
-        <span className="font-medium">{label}</span>
-        {detail && <span className="block break-all text-xs text-muted-foreground">{detail}</span>}
-      </span>
+      <span className="font-medium">{label}</span>
     </li>
   );
-}
-
-function settingsDetail(check: InstallerDeviceCheck) {
-  if (!check.answered)
-    return check.status === "running" ? "Asking the device…" : "No answer from the device";
-  return `GPRS ${check.gprsOn === false ? "off" : "on"}`;
-}
-
-function settingsOk(check: InstallerDeviceCheck) {
-  if (check.status === "running" && !check.answered)
-    return null;
-  if (!check.expectedKnown)
-    return null;
-  return check.answered && check.mismatches.length === 0;
 }
 
 const TITLES: Record<InstallerDeviceCheck["status"], string> = {
@@ -52,7 +34,7 @@ const TITLES: Record<InstallerDeviceCheck["status"], string> = {
   skipped: "Live check not available",
 };
 
-/** The platform's own check of a fitted unit: online, settings read back from the device, GPS fix. */
+/** The platform's check of a fitted unit, judged from the device's data only. */
 export function DeviceCheckPanel({
   jobId, unit, check, canRun,
 }: {
@@ -63,7 +45,6 @@ export function DeviceCheckPanel({
 }) {
   const run = useRunInstallerDeviceCheck();
   const running = check?.status === "running" || run.isPending;
-  const noExpected = check && check.status !== "skipped" && !check.expectedKnown;
 
   return (
     <div className="space-y-3 rounded-xl border p-3">
@@ -86,7 +67,7 @@ export function DeviceCheckPanel({
       {!check
         ? (
             <p className="text-muted-foreground">
-              Runs by itself once the device first reports. It reads the settings back from the device and looks for a GPS fix.
+              Runs by itself once the device first reports. It is judged from the device's data: reporting to FleetPro on an MTN SIM, a recent GPS fix and reports as often as expected.
             </p>
           )
         : (
@@ -98,49 +79,16 @@ export function DeviceCheckPanel({
               {check.status !== "skipped" && (
                 <ul className="space-y-1.5">
                   <Row
-                    label="Online"
+                    label="Reporting to FleetPro"
                     ok={check.online}
                   />
-                  <Row
-                    label={check.corrected ? "Settings (corrected by the platform)" : "Settings"}
-                    ok={settingsOk(check)}
-                    detail={settingsDetail(check)}
-                  />
-                  {check.answered && (
-                    <>
-                      {check.serverMatches !== null && (
-                        <Row
-                          label={check.serverMatches ? "Server address matches" : "Server address doesn't match"}
-                          ok={check.serverMatches}
-                        />
-                      )}
-                      {check.portMatches !== null && (
-                        <Row
-                          label={check.portMatches ? "Server port matches" : "Server port doesn't match"}
-                          ok={check.portMatches}
-                        />
-                      )}
-                      {check.apnMatches !== null && (
-                        <Row
-                          label={check.apnMatches ? "APN matches" : "APN doesn't match"}
-                          ok={check.apnMatches}
-                        />
-                      )}
-                      {check.gprsOn === false && (
-                        <Row
-                          label="GPRS is off on the device"
-                          ok={false}
-                        />
-                      )}
-                    </>
-                  )}
                   <Row
                     label="GPS fix"
                     ok={check.status === "running" ? null : check.gpsFix}
                   />
                 </ul>
               )}
-              {noExpected && <p className="text-xs text-muted-foreground">No expected server or APN is set for this model, so the settings are not judged.</p>}
+              <p className="text-xs text-muted-foreground">Judged from the device's data.</p>
             </>
           )}
       {run.error && <p className="text-xs text-destructive">{run.error.message}</p>}

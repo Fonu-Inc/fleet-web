@@ -18,6 +18,7 @@ import {
 } from "@/components/shadcn/alert";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { Switch } from "@/components/shadcn/switch";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 
 type PreferenceRow = {
   key: keyof NotificationPreferences;
@@ -45,7 +46,16 @@ const ALERT_PREFERENCES: PreferenceRow[] = [
   {
     key: "geofenceAlerts", label: "Geofence Alerts", description: "When vehicles enter or exit zones",
   },
+  {
+    key: "deviceInsights", label: "Device Insights", description: "A summary of your trackers and vehicles at 20:00 each day, emailed only when a tracker needs attention",
+  },
 ];
+
+const OWNER_OPERATOR_ALERT_PREFERENCES: PreferenceRow[] = ALERT_PREFERENCES
+  .filter(row => row.key !== "jobAssignment" && row.key !== "jobCompletion")
+  .map(row => (row.key === "incidentAlerts" ? {
+    ...row, label: "Vehicle Alerts",
+  } : row));
 
 const DELIVERY_CHANNELS: PreferenceRow[] = [
   {
@@ -101,6 +111,7 @@ function LoadingPanel() {
 export function NotificationPreferencesPanel() {
   const preferencesQuery = useQuery(getNotificationPreferencesQueryOptions());
   const updateMutation = useUpdateNotificationPreferences();
+  const individual = useIsOwnerOperatorAccount();
   const serverPreferences = preferencesQuery.data?.data.notificationPreferences;
   const [
     preferences,
@@ -190,7 +201,7 @@ export function NotificationPreferencesPanel() {
           <h3 className={CARD_TITLE}>Alert Preferences</h3>
           <p className="text-sm text-muted-foreground">Choose which events trigger notifications</p>
         </div>
-        <div className={CARD_CONTENT}>{renderRows(ALERT_PREFERENCES)}</div>
+        <div className={CARD_CONTENT}>{renderRows(individual ? OWNER_OPERATOR_ALERT_PREFERENCES : ALERT_PREFERENCES)}</div>
       </div>
 
       <div className={CARD}>

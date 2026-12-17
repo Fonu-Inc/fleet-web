@@ -35,6 +35,7 @@ import {
   getInstallerJob,
   startInstallerDeviceVerification,
   runInstallerDeviceCheck,
+  getInstallerUnitLive,
   sendInstallerDeviceCommand,
   getInstallerJobs,
   reportInstallerJobIssue,
@@ -143,6 +144,10 @@ import {
   getSystemDeviceSetupRequest,
   getSystemDeviceSetupRequests,
   getSystemDevice,
+  getSystemDeviceConnection,
+  getSystemDeviceReplies,
+  querySystemDevice,
+  clearSystemDeviceCarrierBlock,
   getSystemDevices,
   getSystemDevicesCatalog,
   getStillReportingDevices,
@@ -578,6 +583,7 @@ export const AUTH_QUERY_KEY = {
   systemDevices: (payload?: SystemDevicesQuery) =>
     payload ? ['systemDevices', payload] : ['systemDevices'],
   systemDevice: (id: string) => ['systemDevice', id],
+  systemDeviceConnection: (imei: string) => ['systemDeviceConnection', imei],
   systemDevicesSummary: ['systemDevicesSummary'],
   systemDeviceManufacturers: (period?: SystemSnapshotPeriod, scope?: SystemDeviceManufacturerScope) => ['systemDeviceManufacturers', period, scope],
   systemSimCarrierBreakdown: (period?: SystemSnapshotPeriod) => ['systemSimCarrierBreakdown', period],
@@ -620,6 +626,7 @@ export const AUTH_QUERY_KEY = {
   installerWorkPreferences: ['installerWorkPreferences'],
   installerJobs: (params?: InstallerJobsQuery) => params ? ['installerJobs', params] : ['installerJobs'],
   installerJob: (jobId: string) => ['installerJob', jobId],
+  installerUnitLive: (jobId: string, unit: number) => ['installerJob', jobId, 'live', unit],
   installerSupportTickets: (payload?: InstallerSupportTicketsQuery) =>
     payload?.params ? ['installerSupportTickets', payload.params] : ['installerSupportTickets'],
   installerSupportTicket: (id: string) => ['installerSupportTicket', id],
@@ -1075,11 +1082,10 @@ export function useInstallerJob(jobId: string | undefined) {
     queryKey: AUTH_QUERY_KEY.installerJob(jobId ?? ''),
     queryFn: async () => withQueuedTicks(await getInstallerJob({ jobId: jobId! }), jobId!),
     enabled: !!jobId,
-    // Poll while a device command waits for its reply or a device check runs.
+    // Poll while a device check runs.
     refetchInterval: (query) => {
       const units = query.state.data?.data?.commandSetup?.units ?? []
-      const pending = units.some(u => u.check?.status === 'running' || u.sends.some(s => s.status === 'awaiting_reply'))
-      return pending ? 4000 : false
+      return units.some(u => u.check?.status === 'running') ? 4000 : false
     },
     // A 404 is an answer ("not found, or not yours"), not a blip worth retrying.
     retry: (count, error) => error.statusCode !== 404 && count < 2,
@@ -1266,13 +1272,19 @@ export function useStartInstallerDeviceVerification() {
 export function useSendInstallerDeviceCommand() {
   return useMutation({
     mutationFn: sendInstallerDeviceCommand,
-    onSuccess: (res: InstallerDeviceCommandResponse, { jobId }: Parameters<typeof sendInstallerDeviceCommand>[0]) => {
-      queryClient.setQueryData(AUTH_QUERY_KEY.installerJob(jobId), res)
+    onSettled: (_res: InstallerDeviceCommandResponse | undefined, _error: ServerErrorResponse | null, { jobId }: Parameters<typeof sendInstallerDeviceCommand>[0]) => {
+      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.installerJob(jobId), exact: true })
     },
-    // A failed send is recorded on the job, so show it.
-    onError: (_error: ServerErrorResponse, { jobId }: Parameters<typeof sendInstallerDeviceCommand>[0]) => {
-      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.installerJob(jobId) })
-    },
+  })
+}
+
+/** What the platform sees from a unit's tracker, every 10 seconds while `enabled`. */
+export function useInstallerUnitLive(jobId: string, unit: number, enabled: boolean) {
+  return useQuery({
+    queryKey: AUTH_QUERY_KEY.installerUnitLive(jobId, unit),
+    queryFn: () => getInstallerUnitLive({ jobId, unit }),
+    enabled,
+    refetchInterval: enabled ? 10_000 : false,
   })
 }
 
@@ -1776,6 +1788,37 @@ export function getSystemDeviceQueryOptions(id: string) {
   return queryOptions({
     queryKey: AUTH_QUERY_KEY.systemDevice(id),
     queryFn: () => getSystemDevice({ id }),
+  })
+}
+
+export function getSystemDeviceConnectionQueryOptions(imei: string) {
+  return queryOptions({
+    queryKey: AUTH_QUERY_KEY.systemDeviceConnection(imei),
+    queryFn: () => getSystemDeviceConnection({ imei }),
+    enabled: Boolean(imei),
+  })
+}
+
+export function useQuerySystemDevice() {
+  return useMutation({ mutationFn: querySystemDevice })
+}
+
+/** A tracker's replies since `since`, every 5 seconds while `poll`. */
+export function useSystemDeviceReplies(imei: string, since: string | null, poll: boolean) {
+  return useQuery({
+    queryKey: ['systemDeviceReplies', imei, since],
+    queryFn: () => getSystemDeviceReplies({ imei, since: since! }),
+    enabled: !!since,
+    refetchInterval: poll ? 5000 : false,
+  })
+}
+
+export { getSystemDeviceReplies, querySystemDevice }
+
+export function useClearSystemDeviceCarrierBlock() {
+  return useMutation({
+    mutationFn: clearSystemDeviceCarrierBlock,
+    onSuccess: (_res, { imei }) => queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.systemDeviceConnection(imei) }),
   })
 }
 
@@ -4131,4 +4174,6 @@ export function useSubmitInstallationFeedback() {
 
 export { acceptTenantPriceChange, getTenantAutoRenew, getTenantPriceChanges, setTenantAutoRenew } from './requests'
 export type { TenantAutoRenew, TenantPriceChange } from './types'
+export { getLicencePurchase, payLicencePurchase } from './requests'
+export type { LicencePurchaseQuote, LicencePurchaseResult } from './types'
 export type { OnboardingLivenessLaunch, OnboardingLivenessProvider, OnboardingLivenessSession, OnboardingLivenessStatus } from './types'

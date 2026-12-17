@@ -17,8 +17,8 @@ export type SettingsTab = {
  * sidebar. Text only: this bar has never had icons. Labels and order are
  * fleetflow's `PlatformSettings` tabs.
  *
- * Telephony (`/settings/telephony/*`) is deliberately off the bar — its routes
- * and components stay, reachable by URL, as in fleetflow. `/settings/security`
+ * Telephony (`/settings/telephony/*`) is not routed until the feature is
+ * enabled; its components stay. `/settings/security`
  * redirects to Team & Access, whose Account & Security card holds two-factor.
  * The design has no Platform Profile tab: `/settings/platform-profile` redirects to My Profile.
  *
@@ -67,23 +67,12 @@ export const SETTINGS_TABS: SettingsTab[] = [
 ];
 
 /**
- * Heading for the Telephony routes, which sit off the bar (fleetflow has no
- * heading for them — they're hidden there).
- */
-export const TELEPHONY_HEADING = {
-  title: "Telephony",
-  description: "Manage voice calling, phone numbers, sender IDs and telephony spend.",
-};
-
-/**
  * The heading for the current settings route: the matching tab (longest
- * prefix, so `/settings` only matches exactly), Telephony, or My Profile.
+ * prefix, so `/settings` only matches exactly), or My Profile.
  */
 export function settingsHeading(pathname: string): {
   title: string; description: string;
 } {
-  if (pathname.startsWith("/settings/telephony"))
-    return TELEPHONY_HEADING;
   const tab = SETTINGS_TABS.filter(t => t.to !== "/settings" && pathname.startsWith(t.to))[0] ?? SETTINGS_TABS[0];
   return {
     title: tab.title, description: tab.description,

@@ -19,6 +19,7 @@ import { Label } from "@/components/shadcn/label";
 import { Progress } from "@/components/shadcn/progress";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { Textarea } from "@/components/shadcn/textarea";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { useAuthStore } from "@/features/auth/stores/authStore";
 
 const slotLabels: Record<StockInstallationSlot, string> = {
@@ -48,6 +49,7 @@ function BookBatch({
   preferredVehicleId: string | null;
   preferredDate: string | null;
 }) {
+  const individual = useIsOwnerOperatorAccount();
   const id = useId();
   const queryClient = useQueryClient();
   const [
@@ -165,7 +167,7 @@ function BookBatch({
         </div>
         {batch.quantity > vehicles.length && (
           <p className="rounded-xl border border-border/60 bg-muted/30 p-3 text-xs text-muted-foreground">
-            {`You requested ${batch.quantity} devices but only ${vehicles.length} vehicles are in your fleet. Add more vehicles to fit every device.`}
+            {`You requested ${batch.quantity} devices but only ${vehicles.length} vehicles are ${individual ? "on your account" : "in your fleet"}. Add more vehicles to fit every device.`}
           </p>
         )}
         {/* ponytail: the design assigns a vehicle per device (with its IMEI and SIM carrier) and offers

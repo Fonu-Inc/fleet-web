@@ -40,7 +40,7 @@ import {
 } from "@truckmoov/app-core/utils/time-utils";
 import {
   AlertTriangle, BatteryMedium, Clock, Copy, Cpu, Crosshair, Eye, Fuel, Gauge, History, Key, LayoutGrid,
-  Loader2, Map as MapIcon, MapPin, Maximize2, Minimize2, Minus, Navigation, Navigation2,
+  Loader2, Map as MapIcon, MapPin, Maximize2, Minimize2, Minus, Navigation,
   Package, Plus, Route, Satellite, Search, Settings, Share2, Shield, Signal, Truck, Wifi, WifiOff, X, Zap,
 } from "lucide-react";
 import {
@@ -757,7 +757,9 @@ export default function LiveMap() {
             copied = true;
           }
           catch {}
-          const text = `Track ${data.jobReference ? `delivery ${data.jobReference}` : "your delivery"} live: ${data.url}`;
+          const text = individual
+            ? `Follow ${vehicleLabel(v)} live: ${data.url}`
+            : `Track ${data.jobReference ? `delivery ${data.jobReference}` : "your delivery"} live: ${data.url}`;
           const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
           if (win) {
             win.location.href = waUrl;
@@ -806,7 +808,7 @@ export default function LiveMap() {
           <EmptyState
             icon={Truck}
             title="No vehicles to track"
-            description="Add vehicles to your fleet to see them on the live map"
+            description={individual ? "Add your vehicles to see them on the live map" : "Add vehicles to your fleet to see them on the live map"}
             actionLabel="Add Vehicle"
             actionHref="/fleet"
           />
@@ -1103,25 +1105,27 @@ export default function LiveMap() {
                     <Loader2 className="absolute right-2.5 inset-y-0 my-auto h-4 w-4 animate-spin text-muted-foreground" />
                   )}
                 </div>
-                <Select
-                  value={fleetFilter}
-                  onValueChange={setFleetFilter}
-                >
-                  <SelectTrigger className="h-9 text-xs">
-                    <SelectValue placeholder="All fleets" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All fleets</SelectItem>
-                    {fleets.map(f => (
-                      <SelectItem
-                        key={f.id}
-                        value={f.id}
-                      >
-                        {f.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                {!individual && (
+                  <Select
+                    value={fleetFilter}
+                    onValueChange={setFleetFilter}
+                  >
+                    <SelectTrigger className="h-9 text-xs">
+                      <SelectValue placeholder="All fleets" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All fleets</SelectItem>
+                      {fleets.map(f => (
+                        <SelectItem
+                          key={f.id}
+                          value={f.id}
+                        >
+                          {f.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
                 <div className="space-y-1.5">
                   {listedVehicles.map((vehicle) => {
                     const meta = STATUS_META[vehicle.status];
@@ -1243,25 +1247,13 @@ export default function LiveMap() {
                       key: string; icon: typeof Gauge; label: string; onClick: () => void; disabled?: boolean; className?: string; spin?: boolean;
                     }[] = [
                       {
-                        key: "history", icon: History, label: "History", className: "text-primary", onClick: () => setHistoryFor(vehicle.vehicleId),
+                        key: "history", icon: History, label: "History", className: "text-primary", onClick: () => {
+                          setTrackedVehicle(null);
+                          setHistoryFor(vehicle.vehicleId);
+                        },
                       },
                       {
                         key: "follow", icon: Crosshair, label: following ? "Following" : "Follow", className: following ? "text-primary" : undefined, disabled: !position, onClick: () => toggleFollow(vehicle),
-                      },
-                      {
-                        key: "directions",
-                        icon: Navigation2,
-                        label: "Directions",
-                        disabled: !position,
-                        onClick: () => {
-                          if (position) {
-                            window.open(
-                              `https://www.google.com/maps/dir/?api=1&destination=${position.lat},${position.lng}`,
-                              "_blank",
-                              "noopener",
-                            );
-                          }
-                        },
                       },
                       {
                         key: "share", icon: sharing ? Loader2 : Share2, label: "Share", spin: sharing, disabled: sharing, onClick: () => handleShare(vehicle),

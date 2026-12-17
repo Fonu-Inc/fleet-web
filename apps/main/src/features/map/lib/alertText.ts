@@ -16,6 +16,8 @@ const PLAIN_SENTENCES: Record<string, (vehicle: string) => string> = {
   unauthorized_usage: vehicle => `${vehicle} is being used without permission`,
 };
 
+const TYPE_LABELS: Record<string, string> = { vehicle_document_expired: "Vehicle document expired" };
+
 function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
@@ -25,6 +27,8 @@ export function zoneNameOf(details: Record<string, unknown> | null | undefined):
 }
 
 function humanise(type: string): string {
+  if (TYPE_LABELS[type])
+    return TYPE_LABELS[type];
   const words = type.replace(
     /[_.]+/g,
     " ",

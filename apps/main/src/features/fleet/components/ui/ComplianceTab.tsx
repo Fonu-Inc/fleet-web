@@ -71,6 +71,12 @@ import { cn } from "@/lib/utils";
 
 import { PageHeader } from "@/shared/components/layout/PageHeader";
 
+const documentTypeLabels: Record<string, string> = {
+  vehicle_license: "Vehicle licence",
+  roadworthiness_certificate: "Roadworthiness certificate",
+};
+const documentTypeLabel = (type?: string) => (type ? documentTypeLabels[type] ?? type : type);
+
 const statusColors: Record<string, string> = {
   valid: "bg-success/20 text-success border-success/30",
   expiring: "bg-warning/20 text-warning border-warning/30",
@@ -637,7 +643,7 @@ export function ComplianceTab() {
                               key={t}
                               value={t}
                             >
-                              {t}
+                              {documentTypeLabel(t)}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -1014,7 +1020,7 @@ export function ComplianceTab() {
           <DialogHeader>
             <DialogTitle>Document Details</DialogTitle>
             <DialogDescription>
-              {selectedDocument?.documentType}
+              {documentTypeLabel(selectedDocument?.documentType)}
               {" "}
               for
               {selectedDocument?.documentName}
@@ -1029,7 +1035,7 @@ export function ComplianceTab() {
                 </div>
                 <div>
                   <Label className="text-muted-foreground text-xs">Document Type</Label>
-                  <p className="font-medium">{selectedDocument.documentType}</p>
+                  <p className="font-medium">{documentTypeLabel(selectedDocument.documentType)}</p>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
@@ -1088,7 +1094,7 @@ export function ComplianceTab() {
             <DialogDescription>
               Upload a renewed
               {" "}
-              {selectedDocument?.documentType}
+              {documentTypeLabel(selectedDocument?.documentType)}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
@@ -1203,8 +1209,8 @@ export function ComplianceTab() {
             <DialogTitle>Edit Licence Details</DialogTitle>
             <DialogDescription>
               {documentBeingEdited?.vehicleRegistrationNumber
-                ? `${documentBeingEdited.documentType} for ${documentBeingEdited.vehicleRegistrationNumber}`
-                : documentBeingEdited?.documentType}
+                ? `${documentTypeLabel(documentBeingEdited.documentType)} for ${documentBeingEdited.vehicleRegistrationNumber}`
+                : documentTypeLabel(documentBeingEdited?.documentType)}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">

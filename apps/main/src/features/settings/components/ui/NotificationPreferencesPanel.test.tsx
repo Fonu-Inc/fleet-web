@@ -57,6 +57,7 @@ const notificationPreferences = {
   fuelAlerts: false,
   geofenceAlerts: false,
   emailDigest: false,
+  deviceInsights: true,
 };
 
 function successfulQuery() {
@@ -87,18 +88,22 @@ describe(
     });
 
     it(
-      "keeps the job and vehicle alerts in an owner operator's account, since they still gate its pushes",
+      "drops the job alerts and names vehicle alerts plainly in an owner operator's account",
       () => {
         account.ownerOperator = true;
         render(<NotificationPreferencesPanel />);
 
-        expect(screen.getByRole(
+        expect(screen.queryByRole(
           "switch",
           { name: "Job Assignments" },
-        )).toBeInTheDocument();
+        )).not.toBeInTheDocument();
+        expect(screen.queryByRole(
+          "switch",
+          { name: "Job Completions & Cancellations" },
+        )).not.toBeInTheDocument();
         expect(screen.getByRole(
           "switch",
-          { name: "Vehicle & Driver Alerts" },
+          { name: "Vehicle Alerts" },
         )).toBeInTheDocument();
         expect(screen.getByRole(
           "switch",

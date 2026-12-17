@@ -1,12 +1,17 @@
 /* The partner screens' view types; usePartnerStore maps the API onto them. */
 
+import type {
+  PartnerCommandPurpose, PlatformValue,
+} from "@truckmoov/api/auth/device-partner";
+
 export type ModelStatus = "Draft" | "Waiting for Approval" | "Approved" | "Rejected" | "Blocked";
 
 export type ModelCommand = {
   id: string;
   label: string;
   text: string;
-  purpose: string;
+  purpose: PartnerCommandPurpose;
+  description: string;
 };
 
 export type ModelSequenceStep
@@ -53,6 +58,10 @@ export type DeviceModel = {
   smsPasswordSet?: boolean;
   /** Why the platform turned down the last proposed version. */
   revisionRejectionReason?: string;
+  /** Required command purposes the saved commands do not cover yet. */
+  missingRequiredPurposes?: PartnerCommandPurpose[];
+  /** What the platform fills into its numeric and APN placeholders for this model. */
+  platformValues?: PlatformValue[];
 };
 
 export type ModelVariable = {

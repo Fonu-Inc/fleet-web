@@ -8,7 +8,7 @@ import type {
 } from "@/components/shadcn/table-toolbar";
 import { useQuery } from "@tanstack/react-query";
 import {
-  adminPartnerModelQueryOptions, adminPartnerModelsQueryOptions, useApprovePartnerModel, useRejectPartnerModel,
+  adminPartnerModelQueryOptions, adminPartnerModelsQueryOptions, COMMAND_PURPOSE_LABELS, missingCommandPurposes, useApprovePartnerModel, useRejectPartnerModel,
 } from "@truckmoov/api/auth/device-partner";
 import { formatDayMonthYearTimeInTimezone } from "@truckmoov/app-core/utils/time-utils";
 import {
@@ -33,6 +33,7 @@ import {
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
 import { Textarea } from "@/components/shadcn/textarea";
 import { usePreferences } from "@/contexts/PreferencesContext";
+import { PlatformValuesSection } from "@/features/devices/components/ui/PlatformValuesSection";
 import { cn } from "@/lib/utils";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
 
@@ -148,6 +149,11 @@ function reviewed(m: AdminPartnerModel) {
     ...m, ...m.pendingRevision,
   } : m;
 }
+/** Required command purposes the version under review does not cover. */
+function missingPurposes(m: AdminPartnerModel) {
+  return m.pendingRevision ? missingCommandPurposes(m.pendingRevision.commands) : m.missingRequiredPurposes ?? missingCommandPurposes(m.commands);
+}
+const missingText = (m: AdminPartnerModel) => `Add commands for: ${missingPurposes(m).map(p => COMMAND_PURPOSE_LABELS[p]).join(", ")}`;
 /** Commands no setup step sends: kept for later use, such as checking or resetting a unit. */
 function otherCommands(m: Pick<AdminPartnerModel, "commands" | "setupSequence">) {
   return m.commands.filter(c => !m.setupSequence.includes(`Send command: ${c.name}`));
@@ -241,16 +247,26 @@ export function DeviceModelApprovalTab() {
   const rejecting = requests.find(r => r.id === rejectId) ?? null;
   const reasonError = rejectionReasonError(reason);
 
-  const approve = (r: AdminPartnerModel) => approveModel.mutate(
-    r.id,
-    {
-      onSuccess: () => {
-        toast.success(`${name(r)} approved`);
-        setOpenId(null);
+  const [
+    approveError,
+    setApproveError,
+  ] = useState<string | null>(null);
+  const approve = (r: AdminPartnerModel) => {
+    setApproveError(null);
+    approveModel.mutate(
+      r.id,
+      {
+        onSuccess: () => {
+          toast.success(`${name(r)} approved`);
+          setOpenId(null);
+        },
+        onError: (error) => {
+          setApproveError(error.message);
+          toast.error(error.message);
+        },
       },
-      onError: error => toast.error(error.message),
-    },
-  );
+    );
+  };
   const startReject = (r: AdminPartnerModel) => {
     setRejectId(r.id);
     setReason("");
@@ -336,7 +352,12 @@ export function DeviceModelApprovalTab() {
     {
       id: "status",
       header: "Status",
-      cell: ({ row: { original: r } }) => <StatusBadge value={reviewStatus(r)} />,
+      cell: ({ row: { original: r } }) => (
+        <div className="space-y-1">
+          <StatusBadge value={reviewStatus(r)} />
+          {!!missingPurposes(r).length && <p className="whitespace-nowrap text-xs text-warning">Missing required commands</p>}
+        </div>
+      ),
     },
     {
       id: "createdAt",
@@ -360,13 +381,21 @@ export function DeviceModelApprovalTab() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => setOpenId(r.id)}>
+            <DropdownMenuItem onClick={() => {
+              setApproveError(null);
+              setOpenId(r.id);
+            }}
+            >
               <Eye className="mr-2 h-4 w-4" />
               View Details
             </DropdownMenuItem>
             {needsReview(r) && (
               <>
-                <DropdownMenuItem onClick={() => approve(r)}>
+                <DropdownMenuItem
+                  disabled={!!missingPurposes(r).length}
+                  title={missingPurposes(r).length ? missingText(r) : undefined}
+                  onClick={() => approve(r)}
+                >
                   <CheckCircle2 className="mr-2 h-4 w-4" />
                   Approve
                 </DropdownMenuItem>
@@ -513,6 +542,7 @@ export function DeviceModelApprovalTab() {
             } = splitGuide(model.wiringNotes);
             const others = otherCommands(model);
             const photos = detail.data?.photoUrls ?? [];
+            const platformValues = detail.data?.platformValues ?? open.platformValues ?? [];
             return (
               <>
                 <DialogHeader>
@@ -522,6 +552,15 @@ export function DeviceModelApprovalTab() {
                   </DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-wrap gap-2"><StatusBadge value={reviewStatus(open)} /></div>
+                {!!missingPurposes(open).length && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm"
+                  >
+                    <p className="font-semibold">Missing required commands</p>
+                    <p className="mt-1">{`${missingText(open)}. The partner must add them before this model can be approved.`}</p>
+                  </div>
+                )}
                 {open.revisionRejectionReason && !open.pendingRevision && (
                   <div className="rounded-xl border p-3 text-sm">
                     <p className="font-semibold">Last proposed version was rejected</p>
@@ -627,6 +666,7 @@ export function DeviceModelApprovalTab() {
                                 <TableRow>
                                   <TableHead>Command</TableHead>
                                   <TableHead>Purpose</TableHead>
+                                  <TableHead>Description</TableHead>
                                   <TableHead>Command Text</TableHead>
                                 </TableRow>
                               </TableHeader>
@@ -635,6 +675,7 @@ export function DeviceModelApprovalTab() {
                                   // eslint-disable-next-line react/no-array-index-key -- commands carry no id
                                   <TableRow key={i}>
                                     <TableCell className="whitespace-nowrap font-medium">{c.name || "Untitled command"}</TableCell>
+                                    <TableCell className="whitespace-nowrap">{c.purpose ? COMMAND_PURPOSE_LABELS[c.purpose] ?? c.purpose : "Not set"}</TableCell>
                                     <TableCell>{c.description || "—"}</TableCell>
                                     <TableCell><code className="break-all rounded bg-muted px-2 py-1 text-xs">{c.command || "—"}</code></TableCell>
                                   </TableRow>
@@ -644,6 +685,18 @@ export function DeviceModelApprovalTab() {
                           </div>
                         )
                       : <p className="text-sm text-muted-foreground">No commands were added.</p>}
+                  </Section>
+                  <Section title="Platform Values">
+                    {platformValues.length
+                      ? (
+                          <PlatformValuesSection
+                            key={JSON.stringify(platformValues)}
+                            modelId={open.id}
+                            values={platformValues}
+                            editable={open.status === "approved"}
+                          />
+                        )
+                      : <p className="text-sm text-muted-foreground">{detail.isLoading ? "Loading platform values…" : "No platform values are available for this model yet."}</p>}
                   </Section>
                   <Section title="Setup Sequence">
                     {model.setupSequence.length
@@ -685,7 +738,10 @@ export function DeviceModelApprovalTab() {
                   </Section>
                 </div>
                 {needsReview(open) && (
-                  <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 gap-2 border-t bg-background px-6 py-4">
+                  <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 gap-2 border-t bg-background px-6 py-4 sm:items-center">
+                    {(approveError || !!missingPurposes(open).length) && (
+                      <p className="mr-auto text-sm text-destructive">{approveError ?? `${missingText(open)} before approving.`}</p>
+                    )}
                     <Button
                       variant="outline"
                       className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
@@ -696,6 +752,7 @@ export function DeviceModelApprovalTab() {
                     </Button>
                     <Button
                       loading={approveModel.isPending}
+                      disabled={!!missingPurposes(open).length}
                       onClick={() => approve(open)}
                     >
                       <CheckCircle2 className="mr-2 h-4 w-4" />

@@ -28,6 +28,7 @@ import {
 } from "@/components/shadcn/card";
 import { Label } from "@/components/shadcn/label";
 import { Textarea } from "@/components/shadcn/textarea";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { InstallationFeedbackCard } from "@/features/get-started/components/ui/InstallationFeedbackCard";
 import { TrackerConnectionCard } from "@/features/get-started/components/ui/TrackerConnectionCard";
 import { WelcomeDialog } from "@/features/get-started/components/ui/WelcomeDialog";
@@ -114,6 +115,7 @@ export default function GetStartedPage() {
     setResult,
   ] = useState<InstallationConfirmation | null>(null);
   const cancel = useCancelInstallation();
+  const individual = useIsOwnerOperatorAccount();
   const [
     cancelOpen,
     setCancelOpen,
@@ -141,7 +143,7 @@ export default function GetStartedPage() {
   const fleetReady = stage === "fleet_ready";
   const done = order ? STEPS_DONE[order.status] ?? 0 : 0;
   const statusLabel = fleetReady
-    ? "Fleet live"
+    ? (individual ? "Vehicles live" : "Fleet live")
     : order ? STATUS_LABEL[order.status] ?? order.status.replace(
       /_/g,
       " ",
@@ -190,8 +192,8 @@ export default function GetStartedPage() {
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Welcome to FleetPro</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
           {fleetReady
-            ? "Every device is reporting. Your fleet is live."
-            : "Your fleet setup is underway. Track your installation status from here."}
+            ? (individual ? "Every device is reporting. Your vehicles are live." : "Every device is reporting. Your fleet is live.")
+            : (individual ? "Your setup is underway. Track your installation status from here." : "Your fleet setup is underway. Track your installation status from here.")}
         </p>
         {fleetReady && (
           <Button
@@ -445,7 +447,7 @@ export default function GetStartedPage() {
                       <div>
                         <h2 className="text-sm font-medium tracking-tight">Confirm your installation</h2>
                         <p className="mt-1 text-sm text-muted-foreground">
-                          We check every fitted device is reporting before your fleet goes live.
+                          {individual ? "We check every fitted device is reporting before your vehicles go live." : "We check every fitted device is reporting before your fleet goes live."}
                         </p>
                       </div>
                       <Button

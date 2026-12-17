@@ -3,10 +3,12 @@ import {
   useFleetInsights, useVehicles,
 } from "@truckmoov/api/fleet";
 import { useMemo } from "react";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { InsightsView } from "@/shared/components/ui/insights/InsightsView";
 
 /** `/fleet/insights` — the design app's Vehicle Insights tab (Enterprise Admin only). */
 export default function VehicleInsightsPage() {
+  const individual = useIsOwnerOperatorAccount();
   const vehiclesQuery = useVehicles();
   const insights = useFleetInsights("vehicles");
   const subjects = useMemo<InsightSubject[]>(
@@ -25,7 +27,7 @@ export default function VehicleInsightsPage() {
     <InsightsView
       kind="vehicle"
       title="Vehicle Insights"
-      description="Usage, performance and recommendations for each vehicle in your fleet."
+      description={individual ? "Usage, performance and recommendations for each of your vehicles." : "Usage, performance and recommendations for each vehicle in your fleet."}
       subjects={subjects}
     />
   );

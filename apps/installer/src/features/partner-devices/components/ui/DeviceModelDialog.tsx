@@ -1,6 +1,11 @@
+import type { PartnerCommandPurpose } from "@truckmoov/api/auth/device-partner";
 import type {
   DeviceModel, ModelCommand, ModelDraft, ModelSequenceStep,
 } from "@/shared/utils/partnerDemoSeed";
+import { useQuery } from "@tanstack/react-query";
+import {
+  COMMAND_PURPOSE_LABELS, isLocationCommand, LOCATION_COMMAND_ERROR, missingCommandPurposes, PARTNER_COMMAND_PURPOSES, partnerModelsQueryOptions, PLATFORM_COMMAND_PLACEHOLDERS,
+} from "@truckmoov/api/auth/device-partner";
 import {
   ArrowDown,
   ArrowUp,
@@ -45,6 +50,7 @@ import {
   MODEL_FEATURES,
   MODEL_STEPS,
   parseVariable,
+  placeholderNote,
   sequenceProblems,
   stepProblems,
   withSampleValues,
@@ -79,8 +85,14 @@ export function DeviceModelDialog({
   /** The model to edit, or null to add one. */
   model: DeviceModel | null;
   onOpenChange: (open: boolean) => void;
-  onSave: (draft: ModelDraft, submit: boolean) => void;
+  /** Resolves to the server's refusal, or null once saved. */
+  onSave: (draft: ModelDraft, submit: boolean) => Promise<string | null>;
 }) {
+  const platformDefaults = useQuery(partnerModelsQueryOptions()).data?.platformDefaults;
+  const [
+    saveError,
+    setSaveError,
+  ] = useState<string | null>(null);
   const [
     draft,
     setDraft,
@@ -114,6 +126,7 @@ export function DeviceModelDialog({
       setStep(0);
       setShowProblems(false);
       setVariableDraft(null);
+      setSaveError(null);
     },
     [
       open,
@@ -129,6 +142,7 @@ export function DeviceModelDialog({
     draft.commands,
     draft.sequence,
   );
+  const missingPurposes = missingCommandPurposes(draft.commands);
   const hasBasics = draft.brand.trim() && draft.manufacturer.trim() && draft.model.trim();
   const approved = model?.status === "Approved";
   const variables = draft.variables;
@@ -254,15 +268,21 @@ export function DeviceModelDialog({
       toast.error("Brand, manufacturer and model name are required.");
       return;
     }
+    if (draft.commands.some(c => isLocationCommand(c.text))) {
+      setStep(1);
+      toast.error(`${LOCATION_COMMAND_ERROR}.`);
+      return;
+    }
     if (submit && problems.length) {
       setStep(2);
       toast.error("Fix the setup sequence before submitting.");
       return;
     }
-    onSave(
+    setSaveError(null);
+    void onSave(
       draft,
       submit,
-    );
+    ).then(setSaveError);
   };
 
   const fixedStep = (n: number, label: string) => (
@@ -657,6 +677,31 @@ export function DeviceModelDialog({
 
           {step === 1 && (
             <div className="space-y-3 pt-2">
+              {!!missingPurposes.length && (
+                <Alert data-testid="missing-required-purposes">
+                  <CircleAlert className="h-4 w-4 text-warning" />
+                  <AlertDescription>
+                    {`Add commands for: ${missingPurposes.map(p => COMMAND_PURPOSE_LABELS[p]).join(", ")}. The platform cannot approve this model until every required command is saved.`}
+                  </AlertDescription>
+                </Alert>
+              )}
+              <div
+                className="space-y-1 text-xs text-muted-foreground"
+                data-testid="platform-placeholders"
+              >
+                <p>The platform fills these placeholders when the command is sent. Installers type any other placeholder on site.</p>
+                <ul className="space-y-0.5">
+                  {PLATFORM_COMMAND_PLACEHOLDERS.map(p => (
+                    <li key={p}>
+                      <code className="font-mono">{p}</code>
+                      {placeholderNote(
+                        p,
+                        model?.platformValues ?? platformDefaults,
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
               {!draft.commands.length && (
                 <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
                   No commands yet. Add the SMS commands installers will send to this model.
@@ -667,7 +712,7 @@ export function DeviceModelDialog({
                   key={c.id}
                   className="space-y-2 rounded-xl border p-3"
                 >
-                  <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="grid gap-2 sm:grid-cols-3">
                     <Input
                       aria-label="Command label"
                       placeholder="Command Label"
@@ -677,13 +722,32 @@ export function DeviceModelDialog({
                         { label: e.target.value },
                       )}
                     />
-                    <Input
-                      aria-label="Purpose"
-                      placeholder="Purpose / Description"
+                    <Select
                       value={c.purpose}
+                      onValueChange={purpose => updateCommand(
+                        c.id,
+                        { purpose: purpose as PartnerCommandPurpose },
+                      )}
+                    >
+                      <SelectTrigger aria-label="Purpose"><SelectValue placeholder="Purpose" /></SelectTrigger>
+                      <SelectContent>
+                        {PARTNER_COMMAND_PURPOSES.map(p => (
+                          <SelectItem
+                            key={p}
+                            value={p}
+                          >
+                            {COMMAND_PURPOSE_LABELS[p]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Input
+                      aria-label="Description"
+                      placeholder="Description (optional)"
+                      value={c.description}
                       onChange={e => updateCommand(
                         c.id,
-                        { purpose: e.target.value },
+                        { description: e.target.value },
                       )}
                     />
                   </div>
@@ -692,11 +756,13 @@ export function DeviceModelDialog({
                     placeholder="Command Text"
                     className="font-mono text-xs"
                     value={c.text}
+                    aria-invalid={isLocationCommand(c.text) || undefined}
                     onChange={e => updateCommand(
                       c.id,
                       { text: e.target.value },
                     )}
                   />
+                  {isLocationCommand(c.text) && <p className="text-xs text-destructive">{LOCATION_COMMAND_ERROR}</p>}
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-xs text-muted-foreground">Insert variable:</span>
                     {[
@@ -812,7 +878,8 @@ export function DeviceModelDialog({
                       id: newId("c"),
                       label: "",
                       text: "",
-                      purpose: "",
+                      purpose: missingPurposes[0] ?? "other",
+                      description: "",
                     },
                   ],
                 )}
@@ -944,6 +1011,16 @@ export function DeviceModelDialog({
             </div>
           )}
 
+          {saveError && (
+            <Alert
+              variant="destructive"
+              className="mt-4"
+              data-testid="model-save-error"
+            >
+              <CircleAlert className="h-4 w-4" />
+              <AlertDescription>{saveError}</AlertDescription>
+            </Alert>
+          )}
           {showProblems && step < 2 && !!currentStepProblems.length && (
             <Alert
               variant="destructive"

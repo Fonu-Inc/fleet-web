@@ -28,6 +28,7 @@ import {
 } from "@/components/shadcn/select";
 import { Separator } from "@/components/shadcn/separator";
 import { Switch } from "@/components/shadcn/switch";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 
 /** The design app's select trigger is taller and rounder than the shared one. */
 const SELECT_TRIGGER_CLASS = "h-10 rounded-xl px-3.5";
@@ -48,6 +49,7 @@ function DispatchActionOptions() {
 
 /** The Fleet tab (`/settings/fleet`): the tenant's maintenance dispatch rules and fuel-drop alerts. */
 export function MaintenanceConfigPanel() {
+  const individual = useIsOwnerOperatorAccount();
   const settingsQuery = useMaintenanceSettings();
   const updateMutation = useUpdateMaintenanceSettings();
   const [
@@ -127,13 +129,13 @@ export function MaintenanceConfigPanel() {
           <Settings className="h-5 w-5 text-primary" />
           Maintenance & Fuel Configuration
         </h3>
-        <p className="text-sm text-muted-foreground">Configure dispatch rules and fuel monitoring thresholds for your fleet.</p>
+        <p className="text-sm text-muted-foreground">{individual ? "Configure maintenance warnings and fuel monitoring thresholds for your vehicles." : "Configure dispatch rules and fuel monitoring thresholds for your fleet."}</p>
       </div>
       <div className="p-6 pt-0 space-y-6">
         {settingsQuery.isError && (
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
-            <AlertTitle>Unable to load fleet settings</AlertTitle>
+            <AlertTitle>{individual ? "Unable to load maintenance settings" : "Unable to load fleet settings"}</AlertTitle>
             <AlertDescription>{settingsQuery.error.message}</AlertDescription>
           </Alert>
         )}
@@ -148,46 +150,48 @@ export function MaintenanceConfigPanel() {
         <div className="space-y-4">
           <div className="flex items-center gap-2 text-sm font-medium">
             <Wrench className="h-4 w-4 text-muted-foreground" />
-            Dispatch Rules
+            {individual ? "Maintenance Warnings" : "Dispatch Rules"}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="dispatchOverdueAction">When maintenance is OVERDUE</Label>
-              <Select
-                disabled={!form}
-                value={form?.dispatchOverdueAction}
-                onValueChange={setAction("dispatchOverdueAction")}
-              >
-                <SelectTrigger
-                  id="dispatchOverdueAction"
-                  className={SELECT_TRIGGER_CLASS}
+          {!individual && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="dispatchOverdueAction">When maintenance is OVERDUE</Label>
+                <Select
+                  disabled={!form}
+                  value={form?.dispatchOverdueAction}
+                  onValueChange={setAction("dispatchOverdueAction")}
                 >
-                  <SelectValue placeholder={loading ? "Loading…" : "-"} />
-                </SelectTrigger>
-                <DispatchActionOptions />
-              </Select>
-              <p className="text-xs text-muted-foreground">Action when a vehicle has overdue maintenance items</p>
-            </div>
+                  <SelectTrigger
+                    id="dispatchOverdueAction"
+                    className={SELECT_TRIGGER_CLASS}
+                  >
+                    <SelectValue placeholder={loading ? "Loading…" : "-"} />
+                  </SelectTrigger>
+                  <DispatchActionOptions />
+                </Select>
+                <p className="text-xs text-muted-foreground">Action when a vehicle has overdue maintenance items</p>
+              </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="dispatchDueAction">When maintenance is DUE</Label>
-              <Select
-                disabled={!form}
-                value={form?.dispatchDueAction}
-                onValueChange={setAction("dispatchDueAction")}
-              >
-                <SelectTrigger
-                  id="dispatchDueAction"
-                  className={SELECT_TRIGGER_CLASS}
+              <div className="space-y-2">
+                <Label htmlFor="dispatchDueAction">When maintenance is DUE</Label>
+                <Select
+                  disabled={!form}
+                  value={form?.dispatchDueAction}
+                  onValueChange={setAction("dispatchDueAction")}
                 >
-                  <SelectValue placeholder={loading ? "Loading…" : "-"} />
-                </SelectTrigger>
-                <DispatchActionOptions />
-              </Select>
-              <p className="text-xs text-muted-foreground">Action when maintenance is due within the warning period</p>
+                  <SelectTrigger
+                    id="dispatchDueAction"
+                    className={SELECT_TRIGGER_CLASS}
+                  >
+                    <SelectValue placeholder={loading ? "Loading…" : "-"} />
+                  </SelectTrigger>
+                  <DispatchActionOptions />
+                </Select>
+                <p className="text-xs text-muted-foreground">Action when maintenance is due within the warning period</p>
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="space-y-2">
             <Label

@@ -47,6 +47,7 @@ import {
   personalInsights,
   ratingOf,
   SCORE_HABITS,
+  SCORE_METHOD,
   SCORE_NAME,
   SCORE_TITLE,
   summaryLines,
@@ -284,7 +285,7 @@ export function InsightsOverview({
           <>
             <InsightKpi
               title={SCORE_TITLE}
-              value={scores ? `${scores.overall} / 100` : "—"}
+              value={scores ? `${scores.overall} / 100` : "No driving recorded"}
               icon={Gauge}
             />
             <InsightKpi
@@ -409,7 +410,7 @@ export function InsightsOverview({
           title={vehicle ? "Wear Indicators" : "Score Breakdown"}
           description={vehicle
             ? `Recorded events that wear ${single ? "this vehicle" : "your vehicles"} faster ${phrase}, against the previous ${noun}.`
-            : `How each habit scored ${phrase}, against the previous ${noun}.`}
+            : `How each habit scored ${phrase}, against the previous ${noun}. ${SCORE_METHOD}`}
           contentClassName="space-y-4"
         >
           {vehicle && WEAR_INDICATORS.map(({

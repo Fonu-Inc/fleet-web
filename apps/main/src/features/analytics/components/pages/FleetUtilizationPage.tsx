@@ -44,10 +44,14 @@ import { AnalyticsGate } from "@/features/analytics/components/ui/AnalyticsGate"
 import {
   formatChartDay, formatPeriodDay, UTILIZATION_PERIOD_OPTIONS, utilizationWindow,
 } from "@/features/analytics/utils/fleetUtilizationPeriod";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager";
 import { useClientPage } from "@/features/fleet/utils/useClientPage";
 import { exportToCSV } from "@/lib/exportTable";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
+import {
+  formatKm, formatMinutes,
+} from "@/shared/utils/insights";
 
 type Band = "high" | "moderate" | "low" | "none";
 
@@ -109,13 +113,23 @@ type UtilizationRow = {
   previousUtilization: number | null;
   activeDays: number;
   lastActiveAt: string | null;
+  distanceKm: number | null;
+  drivingMinutes: number | null;
+  idleMinutes: number | null;
   band: Band;
 };
 
-type SortKey = "utilization";
+type SortKey = "utilization" | "distanceKm" | "drivingMinutes" | "idleMinutes";
 
-/** Neither distance nor engine hours are recorded on jobs yet. */
 const UNKNOWN = "-";
+
+function formatDistance(km: number | null): string {
+  return km == null ? UNKNOWN : formatKm(km);
+}
+
+function formatDuration(minutes: number | null): string {
+  return minutes == null ? UNKNOWN : formatMinutes(minutes);
+}
 
 function formatPercent(value: number): string {
   return `${Number(value.toFixed(1))}%`;
@@ -151,7 +165,7 @@ function fleetStats(report: FleetUtilization | undefined) {
 
 function formatLastActive(iso: string | null): string {
   return iso === null
-    ? "No jobs on record"
+    ? "No trips recorded"
     : new Date(iso).toLocaleDateString(
         "en-GB",
         {
@@ -281,6 +295,7 @@ function FleetUtilizationReport({
     detail,
     setDetail,
   ] = useState<UtilizationRow | null>(null);
+  const individual = useIsOwnerOperatorAccount();
 
   const rows = useMemo<UtilizationRow[]>(
     () => {
@@ -299,11 +314,14 @@ function FleetUtilizationReport({
           name: v.name,
           plate: v.plateNumber,
           registration: vehicle?.registrationNumber || v.plateNumber,
-          driver: vehicle ? (vehicle.assignedDriverName || "Unassigned") : null,
+          driver: vehicle && !individual ? (vehicle.assignedDriverName || "Unassigned") : null,
           utilization: v.utilizationPercent,
           previousUtilization: previousById.get(v.vehicleId) ?? null,
           activeDays: v.activeDays,
           lastActiveAt: v.lastActiveAt,
+          distanceKm: v.distanceKm ?? null,
+          drivingMinutes: v.drivingMinutes ?? null,
+          idleMinutes: v.idleMinutes ?? null,
           band: bandFor(v.utilizationPercent),
         };
       });
@@ -312,6 +330,7 @@ function FleetUtilizationReport({
       report,
       previous,
       vehicles,
+      individual,
     ],
   );
 
@@ -385,7 +404,7 @@ function FleetUtilizationReport({
         <div className={`${CARD} min-w-0 xl:col-span-2`}>
           <div className="flex flex-col space-y-1.5 p-6 pb-4">
             <h3 className={CARD_TITLE}>Fleet Utilization Trend</h3>
-            <p className="text-sm text-muted-foreground">Share of the fleet with a job on it each day, compared with the preceding equivalent period.</p>
+            <p className="text-sm text-muted-foreground">{individual ? "Share of your vehicles driven each day, compared with the period before." : "Share of the fleet driven or on a job each day, compared with the preceding equivalent period."}</p>
           </div>
           <div className="p-6 pt-0">
             <div
@@ -466,7 +485,7 @@ function FleetUtilizationReport({
         <div className={`${CARD} min-w-0`}>
           <div className="flex flex-col space-y-1.5 p-6 pb-4">
             <h3 className={CARD_TITLE}>Vehicle Usage Distribution</h3>
-            <p className="text-sm text-muted-foreground">Share of days in the period each vehicle had a job on it.</p>
+            <p className="text-sm text-muted-foreground">{individual ? "Share of days in the period each vehicle was driven." : "Share of days in the period each vehicle was driven or on a job."}</p>
           </div>
           <div className="p-6 pt-0 space-y-5">
             {bandCounts.map((b) => {
@@ -619,13 +638,14 @@ function SearchBox({
 }: {
   value: string; onChange: (v: string) => void; label: string;
 }) {
+  const individual = useIsOwnerOperatorAccount();
   return (
     <div className="relative min-w-0 flex-1">
       <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
       <Input
         className="pl-10"
         aria-label={label}
-        placeholder="Search registration number or driver name..."
+        placeholder={individual ? "Search registration number..." : "Search registration number or driver name..."}
         value={value}
         onChange={e => onChange(e.target.value)}
       />
@@ -638,6 +658,7 @@ function ExportDataButton({
 }: {
   rows: UtilizationRow[]; filename: string;
 }) {
+  const individual = useIsOwnerOperatorAccount();
   return (
     <Button
       variant="outline"
@@ -653,8 +674,21 @@ function ExportDataButton({
           {
             header: "Registration Number", accessor: "registration",
           },
+          ...(individual
+            ? []
+            : [
+                {
+                  header: "Assigned Driver", accessor: (r: UtilizationRow) => r.driver ?? "",
+                },
+              ]),
           {
-            header: "Assigned Driver", accessor: r => r.driver ?? "",
+            header: "Total Distance (km)", accessor: r => (r.distanceKm == null ? "" : Math.round(r.distanceKm)),
+          },
+          {
+            header: "Active Hours (min)", accessor: r => (r.drivingMinutes == null ? "" : Math.round(r.drivingMinutes)),
+          },
+          {
+            header: "Idle Hours (min)", accessor: r => (r.idleMinutes == null ? "" : Math.round(r.idleMinutes)),
           },
           {
             header: "Active Days", accessor: "activeDays",
@@ -680,6 +714,7 @@ function UtilizationBreakdownCard({
 }: {
   rows: UtilizationRow[]; onView: (row: UtilizationRow) => void;
 }) {
+  const individual = useIsOwnerOperatorAccount();
   const [
     search,
     setSearch,
@@ -708,7 +743,14 @@ function UtilizationBreakdownCard({
         search,
       ) && (bands.length === 0 || bands.includes(r.band)));
       const sign = sort.dir === "asc" ? 1 : -1;
-      list.sort((a, b) => sign * (a.utilization - b.utilization));
+      // Rows without the figure sort last either way.
+      list.sort((a, b) => {
+        const x = a[sort.key];
+        const y = b[sort.key];
+        if (x == null || y == null)
+          return (x == null ? 1 : 0) - (y == null ? 1 : 0);
+        return sign * (x - y);
+      });
       return list;
     },
     [
@@ -732,17 +774,6 @@ function UtilizationBreakdownCard({
   const last = Math.min(
     page * pageSize,
     total,
-  );
-
-  const unsortable = (label: string) => (
-    <button
-      type="button"
-      className={SORT_BUTTON}
-      disabled
-      title={`${label} is not recorded yet`}
-    >
-      {label}
-    </button>
   );
 
   const sortHeader = (key: SortKey, label: string) => {
@@ -773,7 +804,7 @@ function UtilizationBreakdownCard({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className={CARD_TITLE}>Vehicle Utilization Breakdown</h3>
-            <p className="text-sm text-muted-foreground">Days with a job on each vehicle in the selected period. Distance and engine hours are not recorded yet.</p>
+            <p className="text-sm text-muted-foreground">{individual ? "Days each vehicle was driven in the selected period." : "Days each vehicle was driven or on a job in the selected period."}</p>
           </div>
           <ExportDataButton
             rows={filtered}
@@ -805,15 +836,24 @@ function UtilizationBreakdownCard({
                 <tr className={TR}>
                   <th className={`${TH} w-[185px]`}>Vehicle</th>
                   <th className={`${TH} w-[145px]`}>Registration Number</th>
-                  <th className={`${TH} w-[170px]`}>Assigned Driver</th>
+                  {!individual && <th className={`${TH} w-[170px]`}>Assigned Driver</th>}
                   <th className={`${TH} w-[130px]`}>
-                    {unsortable("Total Distance")}
+                    {sortHeader(
+                      "distanceKm",
+                      "Total Distance",
+                    )}
                   </th>
                   <th className={`${TH} w-[120px]`}>
-                    {unsortable("Active Hours")}
+                    {sortHeader(
+                      "drivingMinutes",
+                      "Active Hours",
+                    )}
                   </th>
                   <th className={`${TH} w-[110px]`}>
-                    {unsortable("Idle Hours")}
+                    {sortHeader(
+                      "idleMinutes",
+                      "Idle Hours",
+                    )}
                   </th>
                   <th className={`${TH} w-[140px]`}>
                     {sortHeader(
@@ -829,7 +869,7 @@ function UtilizationBreakdownCard({
                 {pageRows.length === 0 && (
                   <tr className={TR}>
                     <td
-                      colSpan={9}
+                      colSpan={individual ? 8 : 9}
                       className={`${TD} h-24 text-center text-muted-foreground`}
                     >
                       No vehicles match your filters
@@ -849,10 +889,10 @@ function UtilizationBreakdownCard({
                         <p className="mt-1 text-xs text-muted-foreground">{row.plate}</p>
                       </td>
                       <td className={`${TD} break-words`}>{row.registration}</td>
-                      <td className={`${TD} break-words`}>{row.driver ?? "-"}</td>
-                      <td className={`${TD} tabular-nums`}>{UNKNOWN}</td>
-                      <td className={`${TD} tabular-nums`}>{UNKNOWN}</td>
-                      <td className={`${TD} tabular-nums`}>{UNKNOWN}</td>
+                      {!individual && <td className={`${TD} break-words`}>{row.driver ?? "-"}</td>}
+                      <td className={`${TD} tabular-nums`}>{formatDistance(row.distanceKm)}</td>
+                      <td className={`${TD} tabular-nums`}>{formatDuration(row.drivingMinutes)}</td>
+                      <td className={`${TD} tabular-nums`}>{formatDuration(row.idleMinutes)}</td>
                       <td className={TD}>
                         <span className="font-medium tabular-nums">{formatPercent(row.utilization)}</span>
                         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
@@ -954,6 +994,7 @@ function UnderutilizedCard({
 }: {
   rows: UtilizationRow[]; onView: (row: UtilizationRow) => void;
 }) {
+  const individual = useIsOwnerOperatorAccount();
   const [
     search,
     setSearch,
@@ -1019,7 +1060,7 @@ function UnderutilizedCard({
               <thead className="[&_tr]:border-b">
                 <tr className={TR}>
                   <th className={TH}>Registration Number</th>
-                  <th className={TH}>Assigned Driver</th>
+                  {!individual && <th className={TH}>Assigned Driver</th>}
                   <th className={TH}>Utilization Rate</th>
                   <th className={TH}>Active Hours</th>
                   <th className={TH}>Last Recorded Activity</th>
@@ -1030,7 +1071,7 @@ function UnderutilizedCard({
                 {pageRows.length === 0 && (
                   <tr className={TR}>
                     <td
-                      colSpan={6}
+                      colSpan={individual ? 5 : 6}
                       className={`${TD} h-24 text-center text-muted-foreground`}
                     >
                       No underutilized vehicles
@@ -1043,9 +1084,9 @@ function UnderutilizedCard({
                     className={TR}
                   >
                     <td className={`${TD} py-4 font-medium`}>{row.registration}</td>
-                    <td className={TD}>{row.driver ?? "-"}</td>
+                    {!individual && <td className={TD}>{row.driver ?? "-"}</td>}
                     <td className={TD}>{formatPercent(row.utilization)}</td>
-                    <td className={TD}>{UNKNOWN}</td>
+                    <td className={TD}>{formatDuration(row.drivingMinutes)}</td>
                     <td className={TD}>{formatLastActive(row.lastActiveAt)}</td>
                     <td className={`${TD} text-right`}>
                       <Button
@@ -1079,6 +1120,7 @@ function UtilizationDetailDialog({
 }: {
   row: UtilizationRow | null; onClose: () => void;
 }) {
+  const individual = useIsOwnerOperatorAccount();
   const fields: [string, string][] = row
     ? [
         [
@@ -1091,15 +1133,15 @@ function UtilizationDetailDialog({
         ],
         [
           "Total Distance",
-          UNKNOWN,
+          formatDistance(row.distanceKm),
         ],
         [
           "Active Hours",
-          UNKNOWN,
+          formatDuration(row.drivingMinutes),
         ],
         [
           "Idle Hours",
-          UNKNOWN,
+          formatDuration(row.idleMinutes),
         ],
         [
           "Active Days",
@@ -1121,7 +1163,7 @@ function UtilizationDetailDialog({
           "Status",
           BAND_BY_VALUE[row.band].label,
         ],
-      ]
+      ].filter(([label]) => !individual || label !== "Assigned Driver") as [string, string][]
     : [];
   return (
     <Dialog

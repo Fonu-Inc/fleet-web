@@ -6,6 +6,7 @@ import { Outlet } from "react-router";
 import { Toaster as Sonner } from "@/components/shadcn/sonner";
 import { AuthGuard } from "@/features/auth/components/providers/AuthGuard";
 import { useAuthStore } from "@/features/auth/stores/authStore";
+import { PausedGate } from "@/features/billing/components/providers/PausedGate";
 import { GlobalSupportChat } from "./components/support/GlobalSupportChat";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { CurrencyProvider } from "./contexts/CurrencyContext";
@@ -38,7 +39,9 @@ function App() {
               <Sonner />
               <AuthGuard>
                 <ErrorBoundary variant="page">
-                  <Outlet />
+                  <PausedGate>
+                    <Outlet />
+                  </PausedGate>
                 </ErrorBoundary>
                 <GlobalSupportChat />
               </AuthGuard>

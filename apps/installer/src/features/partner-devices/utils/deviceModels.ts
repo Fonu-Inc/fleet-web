@@ -1,6 +1,10 @@
+import type { PlatformValue } from "@truckmoov/api/auth/device-partner";
 import type {
   DeviceModel, ModelCommand, ModelDraft, ModelSequenceStep, ModelStatus, ModelVariable,
 } from "@/shared/utils/partnerDemoSeed";
+import {
+  isLocationCommand, LOCATION_COMMAND_ERROR, PLATFORM_COMMAND_PLACEHOLDERS, platformValueText,
+} from "@truckmoov/api/auth/device-partner";
 
 export const DEVICE_TYPES = [
   "Vehicle Tracker",
@@ -19,20 +23,35 @@ export const MODEL_FEATURES = [
   "Bluetooth",
 ];
 
-/** Variables every command can use; the platform fills them in on site. */
-export const BUILT_IN_VARIABLES = [
-  "{server_address}",
-  "{server_port}",
-  "{password}",
-  "{apn}",
-];
+/** Variables every command can use; the platform fills them in when the command is sent. */
+export const BUILT_IN_VARIABLES: string[] = [...PLATFORM_COMMAND_PLACEHOLDERS];
 
 const SAMPLE_VALUES: Record<string, string> = {
   "{server_address}": "gw.fleetpro.ng",
   "{server_port}": "5027",
+  "{imei}": "359339075123456",
   "{password}": "••••",
+  "{interval_moving}": "30",
+  "{interval_parked}": "300",
+  "{heartbeat_minutes}": "3",
   "{apn}": "web.gprs.mtnnigeria.net",
 };
+
+const PLACEHOLDER_NOTES: Record<string, string> = {
+  "{server_address}": "FleetPro's server, never shown",
+  "{server_port}": "FleetPro's server port, never shown",
+  "{imei}": "the device's IMEI",
+  "{password}": "only if this model uses an SMS password",
+};
+
+/** " — 30 seconds (recommended; 10–60)" for a platform value, else what the platform puts there. */
+export function placeholderNote(placeholder: string, values: PlatformValue[] = []) {
+  const value = values.find(v => `{${v.key}}` === placeholder);
+  if (value)
+    return ` — ${platformValueText(value)}`;
+  const note = PLACEHOLDER_NOTES[placeholder];
+  return note ? ` — ${note}` : "";
+}
 
 const TYPED_IP = /\b(?:\d{1,3}\.){3}\d{1,3}\b/;
 
@@ -87,6 +106,8 @@ export function sequenceProblems(commands: ModelCommand[], sequence: ModelSequen
       problems.push(`Command "${c.label || "Untitled"}" needs a label and command text.`);
     if (TYPED_IP.test(c.text))
       problems.push(`Command "${c.label || "Untitled"}" contains a typed IP address. Use {server_address} instead.`);
+    if (isLocationCommand(c.text))
+      problems.push(`Command "${c.label || "Untitled"}": ${LOCATION_COMMAND_ERROR}.`);
   });
   const sent = sequence.flatMap(step => (step.kind === "command" ? commands.filter(c => c.id === step.commandId) : []));
   if (!sent.some(c => c.text.includes("{server_address}") && c.text.includes("{server_port}")))

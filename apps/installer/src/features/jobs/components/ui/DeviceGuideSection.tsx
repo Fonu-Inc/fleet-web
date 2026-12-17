@@ -1,13 +1,11 @@
 import type {
-  InstallerCommandSetup, InstallerDeviceGuide,
+  InstallerCommandSetup, InstallerDeviceGuide, InstallerSetupStep,
 } from "@truckmoov/api/auth";
 import { useSendInstallerDeviceCommand } from "@truckmoov/api/auth";
 import {
-  Check, ChevronDown, Loader2, Send, Timer, X,
+  Check, ChevronDown, Loader2, MessageSquare, TriangleAlert,
 } from "lucide-react";
-import {
-  useEffect, useState,
-} from "react";
+import { useState } from "react";
 import { Button } from "@/components/shadcn/button";
 import {
   Collapsible,
@@ -19,28 +17,24 @@ import {
 } from "@/components/shadcn/dialog";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/shadcn/select";
 import { DeviceCheckPanel } from "@/features/jobs/components/ui/DeviceCheckPanel";
+import { DeviceLivePanel } from "@/features/jobs/components/ui/DeviceLivePanel";
 import {
-  DEFAULT_SEQUENCE, describeStep, featureLabel, inputLabel, needsDetails,
+  featureLabel, inputHint, inputLabel, needsDetails, stepSent, stepSetsText, typedInputs,
 } from "@/features/jobs/utils/deviceGuide";
 
-type SavedCommand = InstallerDeviceGuide["commands"][number];
-type SendState = { state: "sending" } | {
-  state: "sent"; at: string; via: "gprs" | "installer_phone";
-} | {
+type SetupStep = Pick<InstallerSetupStep, "name" | "command" | "inputs" | "values" | "blocked"> & { purpose?: string };
+type SendState = { state: "sending" } | { state: "opened" } | {
   state: "failed"; error: string;
 };
 
 const SEND_LABELS: Record<string, string> = {
-  awaiting_reply: "Waiting for reply",
-  replied: "Replied",
-  no_reply: "No reply",
   opened_on_phone: "Opened in Messages",
   failed: "Failed",
   sent: "Sent",
+  awaiting_reply: "Sent",
+  replied: "Sent",
+  no_reply: "Sent",
 };
 
 function lagosTime(iso: string) {
@@ -52,92 +46,35 @@ function lagosTime(iso: string) {
   );
 }
 
-function SendStatus({ status }: { status?: SendState }) {
-  if (!status)
-    return <Send className="h-4 w-4 shrink-0 text-muted-foreground" />;
-  if (status.state === "sending")
-    return <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />;
-  if (status.state === "sent") {
-    return (
-      <span className="flex shrink-0 items-center gap-1 text-xs text-emerald-600">
-        <Check className="h-3.5 w-3.5" />
-        {status.via === "gprs" ? `Sent ${lagosTime(status.at)}` : "Opened in Messages"}
-      </span>
-    );
-  }
-  return (
-    <span
-      className="flex max-w-[50%] shrink-0 items-center gap-1 text-xs text-destructive"
-      title={status.error}
-    >
-      <X className="h-3.5 w-3.5 shrink-0" />
-      <span className="truncate">{status.error}</span>
-    </span>
-  );
-}
-
-function WaitStep({
-  label, seconds,
-}: {
-  label: string;
-  seconds: number;
-}) {
-  const [
-    left,
-    setLeft,
-  ] = useState<number | null>(null);
-  useEffect(
-    () => {
-      if (left === null || left <= 0)
-        return;
-      const timer = setTimeout(
-        setLeft,
-        1000,
-        left - 1,
-      );
-      return () => clearTimeout(timer);
-    },
-    [left],
-  );
-  return (
-    <button
-      type="button"
-      onClick={() => setLeft(seconds)}
-      className="flex w-full items-center justify-between gap-3 rounded-xl border p-3 text-left hover:bg-muted/40"
-    >
-      <span>{label}</span>
-      <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-        <Timer className="h-3.5 w-3.5" />
-        {left === null ? "Start timer" : left > 0 ? `${left}s` : "Done"}
-      </span>
-    </button>
-  );
-}
-
 /**
- * The design's "Device Installation & Setup" section of a device's details (change log #28): the
- * model's specifications, fitting/wiring guide and setup sequence. Steps and commands send by SMS
- * when tapped.
+ * The design's "Device Installation & Setup" section of one unit's details (change log #28): the
+ * model's specifications and fitting guide, the setup steps the installer sends from their own
+ * phone, and what the platform sees from the device.
  */
 export function DeviceGuideSection({
-  jobId, manufacturer, model, deviceType, guide, setup,
+  jobId, unitIndex, manufacturer, model, deviceType, guide, setup, live,
 }: {
   jobId: string;
+  unitIndex: number;
   manufacturer: string;
   model: string;
   deviceType: string | null;
   guide?: InstallerDeviceGuide;
   setup?: InstallerCommandSetup | null;
+  /** The installation is under way: poll the device's data. */
+  live: boolean;
 }) {
   const features = guide?.features ?? [];
-  const sequence = guide?.setupSequence.length ? guide.setupSequence : null;
-  const units = (setup?.units ?? []).filter(u => u.imei && `${u.manufacturer}|${u.model}`.toLowerCase() === `${manufacturer}|${model}`.toLowerCase());
-  const [
-    unitIndex,
-    setUnitIndex,
-  ] = useState<number | null>(null);
-  const unit = units.find(u => u.index === unitIndex) ?? units[0] ?? null;
+  const found = setup?.units.find(u => u.index === unitIndex);
+  const unit = found?.imei ? found : null;
   const sendable = !!setup?.canSend && !!unit;
+  const steps: SetupStep[] = found?.steps ?? guide?.steps ?? [];
+  const stepNames = new Set(steps.map(s => s.name));
+  const others: SetupStep[] = (guide?.commands ?? [])
+    .filter(c => !stepNames.has(c.name))
+    .map(c => ({
+      name: c.name, command: c.command, inputs: c.inputs ?? [],
+    }));
   const [
     results,
     setResults,
@@ -145,7 +82,7 @@ export function DeviceGuideSection({
   const [
     asking,
     setAsking,
-  ] = useState<SavedCommand | null>(null);
+  ] = useState<SetupStep | null>(null);
   const [
     values,
     setValues,
@@ -156,29 +93,26 @@ export function DeviceGuideSection({
   ] = useState("");
   const sendCommand = useSendInstallerDeviceCommand();
 
-  const keyOf = (command: SavedCommand) => `${unit?.index}|${command.command}`;
+  const keyOf = (step: SetupStep) => `${unitIndex}|${step.name}|${step.command}`;
 
-  function send(command: SavedCommand, typed: Record<string, string> = {}, sim?: string) {
+  function send(step: SetupStep, typed: Record<string, string> = {}, sim?: string) {
     if (!unit)
       return;
-    const key = keyOf(command);
+    const key = keyOf(step);
     setResults(r => ({
       ...r, [key]: { state: "sending" },
     }));
     sendCommand.mutate(
       {
-        jobId, unit: unit.index, command: command.command, values: typed, simNumber: sim || undefined,
+        jobId, unit: unit.index, command: step.command, values: typed, simNumber: sim || undefined,
       },
       {
         onSuccess: (res) => {
           setResults(r => ({
-            ...r, [key]: {
-              state: "sent", at: new Date().toISOString(), via: res.data.sentVia,
-            },
+            ...r, [key]: { state: "opened" },
           }));
           setAsking(null);
-          if (res.data.smsLink)
-            window.location.href = res.data.smsLink;
+          window.location.href = res.data.smsLink;
         },
         onError: (error) => {
           setResults(r => ({
@@ -191,40 +125,72 @@ export function DeviceGuideSection({
     );
   }
 
-  function tap(command: SavedCommand) {
-    if (!sendable || results[keyOf(command)]?.state === "sending")
+  function open(step: SetupStep) {
+    if (!sendable || step.blocked || results[keyOf(step)]?.state === "sending")
       return;
     if (needsDetails(
-      command,
+      step,
       unit?.simNumber ?? null,
     )) {
       setValues({});
       setSimNumber("");
-      setAsking(command);
+      setAsking(step);
       return;
     }
-    send(command);
+    send(step);
   }
 
-  function commandRow(command: SavedCommand, label: string) {
+  function stepRow(step: SetupStep, label: string, done: boolean) {
+    const state = results[keyOf(step)];
     return (
-      <button
-        type="button"
-        disabled={!sendable}
-        onClick={() => tap(command)}
-        className="flex w-full items-center justify-between gap-3 rounded-xl border p-3 text-left enabled:hover:bg-muted/40 disabled:cursor-default"
-      >
-        <span className="min-w-0">
-          {label}
-          <code className="ml-2 break-all rounded bg-muted px-1.5 py-0.5 text-xs">{command.command}</code>
-        </span>
-        {sendable && <SendStatus status={results[keyOf(command)]} />}
-      </button>
+      <div className="space-y-2 rounded-xl border p-3">
+        <div className="flex items-center justify-between gap-3">
+          <span className="flex min-w-0 items-center gap-2">
+            {done
+              ? <Check className="h-4 w-4 shrink-0 text-emerald-600" />
+              : <span className="h-4 w-4 shrink-0 rounded-full border" />}
+            <span className="min-w-0">
+              {label}
+              <code className="ml-2 break-all rounded bg-muted px-1.5 py-0.5 text-xs">{step.command}</code>
+              {!!step.values?.length && <span className="block text-xs text-muted-foreground">{stepSetsText(step.values)}</span>}
+              {state?.state === "failed" && <span className="block text-xs text-destructive">{state.error}</span>}
+            </span>
+          </span>
+          {sendable && (
+            <Button
+              size="sm"
+              variant={done ? "outline" : "default"}
+              className="shrink-0"
+              disabled={!!step.blocked || state?.state === "sending"}
+              onClick={() => open(step)}
+            >
+              {state?.state === "sending"
+                ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                : <MessageSquare className="mr-1 h-3.5 w-3.5" />}
+              Open in Messages
+            </Button>
+          )}
+        </div>
+        {step.blocked && (
+          <p
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-2 text-xs"
+          >
+            <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
+            {step.blocked}
+          </p>
+        )}
+      </div>
     );
   }
 
+  const isDone = (step: SetupStep) => results[keyOf(step)]?.state === "opened" || stepSent(
+    step,
+    unit?.sends ?? [],
+  );
+  const nextStep = steps.findIndex(s => !isDone(s));
   const hint = sendable
-    ? "Tap a step or command to send it. Before the device is online, your Messages app opens with the SMS ready to send. Once it is online, the platform sends it and shows the reply."
+    ? "Send each step from your own phone, in order. Open in Messages fills in the device's SIM number and the command; tap send in your Messages app, then come back for the next step."
     : setup && !setup.canSend
       ? setup.reason
       : setup
@@ -323,81 +289,55 @@ export function DeviceGuideSection({
           </CollapsibleContent>
         </Collapsible>
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-semibold">Setup Sequence</p>
-            {units.length > 1 && (
-              <Select
-                value={String(unit?.index ?? "")}
-                onValueChange={v => setUnitIndex(Number(v))}
-              >
-                <SelectTrigger className="h-8 w-auto min-w-48">
-                  <SelectValue placeholder="Choose a unit" />
-                </SelectTrigger>
-                <SelectContent>
-                  {units.map(u => (
-                    <SelectItem
-                      key={u.index}
-                      value={String(u.index)}
-                    >
-                      {`Unit ${u.index} · IMEI ${u.imei}`}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </div>
+          <p className="font-semibold">Setup steps</p>
           {hint && <p className="text-muted-foreground">{hint}</p>}
-          <ol className="space-y-2">
-            {(sequence ?? DEFAULT_SEQUENCE).map((step, i) => {
-              const {
-                text, command, saved, waitSeconds,
-              } = describeStep(
-                step,
-                guide?.commands ?? [],
-              );
-              const label = `${i + 1}. ${text}`;
-              return (
-                <li
-                  // eslint-disable-next-line react/no-array-index-key -- steps may repeat
-                  key={i}
+          {steps.length
+            ? (
+                <ol
+                  className="space-y-2"
+                  data-testid="setup-steps"
                 >
-                  {saved
-                    ? commandRow(
-                        saved,
-                        label,
-                      )
-                    : waitSeconds && sequence
-                      ? (
-                          <WaitStep
-                            label={label}
-                            seconds={waitSeconds}
-                          />
-                        )
-                      : (
-                          <div className={sequence ? "rounded-xl border p-3" : "rounded-xl border border-dashed bg-muted/30 p-3"}>
-                            {label}
-                            {command && <code className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">{command}</code>}
-                          </div>
-                        )}
-                </li>
-              );
-            })}
-          </ol>
+                  {steps.map((step, i) => (
+                    <li
+                      key={`${step.purpose}|${step.name}`}
+                      aria-current={i === nextStep ? "step" : undefined}
+                    >
+                      {stepRow(
+                        step,
+                        `${i + 1}. ${step.name}`,
+                        isDone(step),
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              )
+            : <p className="rounded-xl border border-dashed bg-muted/30 p-3 text-muted-foreground">No setup steps are saved for this model.</p>}
+          {nextStep === -1 && !!steps.length && (
+            <p className="text-emerald-700">Every step has been opened in Messages. Watch below for the device to report.</p>
+          )}
         </div>
-        {!!guide?.commands.length && (
+        {!!others.length && (
           <div className="space-y-2">
-            <p className="font-semibold">Commands</p>
+            <p className="font-semibold">Other commands</p>
             <ul className="space-y-1.5">
-              {guide.commands.map(c => (
+              {others.map(c => (
                 <li key={`${c.name}|${c.command}`}>
-                  {commandRow(
+                  {stepRow(
                     c,
-                    c.description ? `${c.name} · ${c.description}` : c.name,
+                    c.name,
+                    false,
                   )}
                 </li>
               ))}
             </ul>
           </div>
+        )}
+        {unit && live && (
+          <DeviceLivePanel
+            jobId={jobId}
+            unit={unit.index}
+            active={live}
+          />
         )}
         {unit && (
           <DeviceCheckPanel
@@ -421,13 +361,10 @@ export function DeviceGuideSection({
                 >
                   <span className="text-muted-foreground">{lagosTime(s.sentAt)}</span>
                   <span className="break-all font-medium">{s.command}</span>
-                  <span className={s.status === "failed" || s.status === "no_reply" ? "text-destructive" : "text-emerald-600"}>
+                  <span className={s.status === "failed" ? "text-destructive" : "text-emerald-600"}>
                     {SEND_LABELS[s.status] ?? s.status}
                     {s.status === "failed" && s.error ? `: ${s.error}` : ""}
                   </span>
-                  {s.reply && (s.replyHidden
-                    ? <span className="text-muted-foreground">{s.reply}</span>
-                    : <code className="block w-full break-all rounded bg-muted px-1.5 py-1">{s.reply}</code>)}
                 </li>
               ))}
             </ul>
@@ -436,7 +373,7 @@ export function DeviceGuideSection({
       </div>
       <Dialog
         open={!!asking}
-        onOpenChange={open => !open && setAsking(null)}
+        onOpenChange={o => !o && setAsking(null)}
       >
         <DialogContent className="max-w-md">
           <DialogHeader>
@@ -473,7 +410,7 @@ export function DeviceGuideSection({
                 <p className="text-xs text-muted-foreground">The number of the SIM inside the device. It is saved for the next commands.</p>
               </div>
             )}
-            {(asking?.inputs ?? []).map(name => (
+            {typedInputs(asking?.inputs).map(name => (
               <div
                 key={name}
                 className="space-y-1.5"
@@ -481,6 +418,8 @@ export function DeviceGuideSection({
                 <Label htmlFor={`device-input-${name}`}>{inputLabel(name)}</Label>
                 <Input
                   id={`device-input-${name}`}
+                  placeholder={inputHint(name)}
+                  aria-describedby={`device-input-${name}-hint`}
                   value={values[name] ?? ""}
                   onChange={event => setValues(v => ({
                     ...v, [name]: event.target.value,
@@ -488,6 +427,12 @@ export function DeviceGuideSection({
                   maxLength={64}
                   required
                 />
+                <p
+                  id={`device-input-${name}-hint`}
+                  className="text-xs text-muted-foreground"
+                >
+                  {inputHint(name)}
+                </p>
               </div>
             ))}
             {askingFailed?.state === "failed" && <p className="text-sm text-destructive">{askingFailed.error}</p>}
@@ -505,7 +450,8 @@ export function DeviceGuideSection({
               form="device-command-form"
               disabled={askingFailed?.state === "sending"}
             >
-              {askingFailed?.state === "sending" ? "Sending…" : "Send"}
+              <MessageSquare className="mr-1 h-4 w-4" />
+              Open in Messages
             </Button>
           </DialogFooter>
         </DialogContent>
