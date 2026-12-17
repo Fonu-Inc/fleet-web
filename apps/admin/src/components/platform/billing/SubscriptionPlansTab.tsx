@@ -20,10 +20,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import {
-  formatNgn,
-  NO_ENDPOINT,
-} from "@/components/platform/billing/billingFormat";
+import { formatNgn } from "@/components/platform/billing/billingFormat";
 import {
   BillingCard,
   BillingCardBody,
@@ -127,7 +124,7 @@ export function SubscriptionPlansTab() {
     },
     {
       id: "status", header: "Status",
-      cell: ({ row: { original: p } }) => <PlanStatusBadge isActive={p.isActive} />,
+      cell: ({ row: { original: p } }) => <PlanStatusBadge plan={p} />,
     },
     {
       id: "actions", header: "Actions", meta: { className: "text-right" },
@@ -195,12 +192,12 @@ export function SubscriptionPlansTab() {
           tone="success"
           loading={allPlans.isLoading}
         />
-        {/* ponytail: needs a draft plan status on PlanView. */}
         <KpiTile
           label="Draft Plans"
-          value={NO_ENDPOINT}
+          value={everyPlan.filter(p => p.isDraft).length}
           icon={FilePenLine}
           tone="warning"
+          loading={allPlans.isLoading}
         />
       </div>
       <BillingCard>
@@ -248,13 +245,7 @@ export function SubscriptionPlansTab() {
                 <SelectItem value="all">All statuses</SelectItem>
                 <SelectItem value="active">Active</SelectItem>
                 <SelectItem value="inactive">Inactive</SelectItem>
-                {/* ponytail: needs a draft status on GET /billing/plans. */}
-                <SelectItem
-                  value="draft"
-                  disabled
-                >
-                  Draft
-                </SelectItem>
+                <SelectItem value="draft">Draft</SelectItem>
               </SelectContent>
             </Select>
           </div>

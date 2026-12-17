@@ -339,7 +339,7 @@ Supersedes section 14 where they differ.
   Owner-Operator Installation Price. Quotations: Total, Paid, Unpaid (filtered list totals).
   Invoices: Total, Paid, Unpaid (total − paid). Payments: Total, Payments Collected
   (`/billing/summary`), Successful, Failed.
-- [~] 🔌 Total Quoted Amount and Total Invoiced Amount show `-`: no sum endpoint.
+- [x] Total Quoted Amount and Total Invoiced Amount come from `quotedNgn` / `invoicedNgn` on `/billing/summary` (invoiced leaves out cancelled invoices).
 - [x] ~~Subscription plans are cards (`SubscriptionPlanCard.tsx`) with a Monthly / Annual toggle,
   "What's included", and View / Edit / Deactivate.~~ Superseded by §18: plans are a table again. Deactivate confirms first, in the design's words.
 - [x] Plan form (`SubscriptionPlanDialogs.tsx`): name, description, features as free text (one
@@ -351,8 +351,8 @@ Supersedes section 14 where they differ.
 - [x] Quotations and invoices read **Paid / Unpaid** (an invoice is Paid only when its status is
   `paid`). Columns follow the design: Subscription Plan, Installation, Total Amount; Amount Paid
   and Outstanding are gone; Due / Issue Date show 00:00.
-- [~] 🔌 The Installation column shows `-`: `QuotationRow` / `InvoiceRow` have no installation
-  amount. The invoices "Unpaid" filter is disabled: `GET /billing/invoices` has no unpaid status.
+- [x] The Installation column reads `installationNgn` on each row. The invoices Unpaid filter
+  sends `status=unpaid` (not paid and not cancelled, overdue included).
 - [x] Record dialogs: the summary box is Subscription plan `(Annual|Monthly) · price`, Devices
   requested, Installation (from the record's lines), and Total amount. Renewal invoices use the
   design's renewal wording. Invoice dialogs no longer show totals / paid / outstanding.
@@ -497,12 +497,12 @@ Supersedes sections 14 and 16 where they differ. Source: the design app and
   quotations list Date issued, Due date, Status, Related payment / invoice (dash while Unpaid);
   invoices show the payment method only once paid, and Download Invoice; payments keep their
   facts and the charge summary. "What makes up this plan" is gone (`PlanBreakdown.tsx` deleted).
-- [~] 🔌 Shown as `-` or disabled until the API has them: Draft status (KPI, filter, editor);
-  annual discount; included monthly data and top-up; grace period, auto-renewal and reminder
-  interval per plan; the tracking device price and its Save; feature category, description,
-  creation date and active / inactive state (Deactivate disabled, Inactive and Categories KPIs);
-  the tracking-device charge in summaries (no device line kind); quotation and invoice
+- [x] Now live: Draft status (KPI, filter, editor); annual discount; included monthly data and
+  top-up; grace period, auto-renewal and reminder interval per plan (recorded only); feature
+  category, description, creation date and active / inactive state; quotation and invoice
   Installation columns.
+- [~] 🔌 Still `-`: the tracking device price and its Save, and the tracking-device charge in
+  summaries (no device line kind). Plans are priced per device today.
 - [ ] Not checked in a browser in this pass.
 
 ### Customer billing — final decisions (17 Dec 2026)

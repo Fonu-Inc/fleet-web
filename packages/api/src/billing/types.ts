@@ -3,7 +3,7 @@ import type { ServerResponse } from '../lib/types'
 export type BillingPage<T> = { items: T[], total: number, page: number, limit: number }
 export type BillingPagedResponse<T> = ServerResponse<BillingPage<T>>
 
-export type BillingPlanStatusFilter = 'all' | 'active' | 'inactive'
+export type BillingPlanStatusFilter = 'all' | 'active' | 'inactive' | 'draft'
 export type PriceItemType = 'm2m_plan' | 'installation_fee' | 'telecom_master_sim'
 export type PriceField = 'year1' | 'renewal' | 'monthly' | 'enterprise' | 'owner_operator' | 'unit_price'
 export type QuotationStatus = 'draft' | 'pending_review' | 'sent' | 'accepted' | 'expired' | 'cancelled'
@@ -32,6 +32,14 @@ export type PlanView = {
   components: string[]
   upcomingComponents?: string[]
   isActive: boolean
+  status: 'active' | 'inactive' | 'draft'
+  isDraft: boolean
+  annualDiscountPercent: number | null
+  includedDataMb: number | null
+  allowDataTopUp: boolean
+  gracePeriodDays: number | null
+  allowAutoRenewal: boolean
+  reminderIntervalDays: number | null
   sortOrder: number
   lastPriceChangedAt: string | null
   createdAt: string
@@ -67,6 +75,15 @@ export type CreatePlanBody = {
   perDeviceMonthlyNgn?: number | null
   components?: string[]
   isActive?: boolean
+  /** Draft plans are inactive and not offered until activated. */
+  isDraft?: boolean
+  /** Recorded only; the annual price is not derived from it. Null clears it. */
+  annualDiscountPercent?: number | null
+  includedDataMb?: number | null
+  allowDataTopUp?: boolean
+  gracePeriodDays?: number | null
+  allowAutoRenewal?: boolean
+  reminderIntervalDays?: number | null
 }
 export type CreatePlanPayload = { data: CreatePlanBody }
 
@@ -81,17 +98,43 @@ export type UpdatePlanBody = {
   perDeviceMonthlyNgn?: number | null
   reason?: string
   effectiveDate?: string
+  /** Draft plans are inactive and not offered until activated. */
+  isDraft?: boolean
+  /** Recorded only; the annual price is not derived from it. Null clears it. */
+  annualDiscountPercent?: number | null
+  includedDataMb?: number | null
+  allowDataTopUp?: boolean
+  gracePeriodDays?: number | null
+  allowAutoRenewal?: boolean
+  reminderIntervalDays?: number | null
 }
 export type UpdatePlanPayload = { code: string, data: UpdatePlanBody }
 
 export type PlansResponse = BillingPagedResponse<PlanView>
 
 export type PlanFeatureStatus = 'current' | 'upcoming'
-export type PlanFeature = { id: string, name: string, status: PlanFeatureStatus, sortOrder: number }
+export type PlanFeature = {
+  id: string
+  name: string
+  description: string
+  category: string
+  status: PlanFeatureStatus
+  /** Inactive features aren't offered to new plans; plans that list one keep it. */
+  isActive: boolean
+  sortOrder: number
+  createdAt: string
+}
+export type PlanFeatureBody = {
+  name?: string
+  description?: string
+  category?: string
+  status?: PlanFeatureStatus
+  isActive?: boolean
+}
 export type PlanFeaturesResponse = ServerResponse<{ features: PlanFeature[] }>
 export type PlanFeatureResponse = ServerResponse<{ feature: PlanFeature }>
-export type CreatePlanFeaturePayload = { data: { name: string, status: PlanFeatureStatus } }
-export type UpdatePlanFeaturePayload = { id: string, data: { name?: string, status?: PlanFeatureStatus } }
+export type CreatePlanFeaturePayload = { data: PlanFeatureBody & { name: string } }
+export type UpdatePlanFeaturePayload = { id: string, data: PlanFeatureBody }
 export type PlanDetailResponse = ServerResponse<{ plan: PlanView, priceHistory: PriceChangeView[] }>
 export type PlanActionResponse = ServerResponse<{ plan: PlanView }>
 export type UpdatePlanResponse = ServerResponse<{ plan: PlanView, priceChanges: PriceChangeView[] }>
@@ -132,6 +175,9 @@ export type BillingSummary = {
   quotationsCount: number
   outstandingNgn: number
   collectedNgn: number
+  /** All invoices except cancelled ones. */
+  invoicedNgn: number
+  quotedNgn: number
 }
 export type BillingSummaryResponse = ServerResponse<BillingSummary>
 
@@ -169,6 +215,8 @@ export type QuotationRow = {
   taxNgn: number
   totalNgn: number
   paidNgn: number
+  /** Sum of the installation lines. */
+  installationNgn: number
   outstandingNgn: number
   paymentComplete: boolean
   lineCount: number
@@ -217,6 +265,8 @@ export type InvoiceRow = {
   taxNgn: number
   totalNgn: number
   amountPaidNgn: number
+  /** Sum of the installation lines. */
+  installationNgn: number
   outstandingNgn: number
   emailedAt: string | null
   isRenewal: boolean
@@ -240,7 +290,8 @@ export type InvoiceDetail = InvoiceRow & {
 }
 
 export type InvoicesQuery = {
-  params?: { q?: string, status?: InvoiceStatus, kind?: InvoiceKind, page?: number, limit?: number }
+  /** "unpaid": not paid and not cancelled, overdue included. */
+  params?: { q?: string, status?: InvoiceStatus | 'unpaid', kind?: InvoiceKind, page?: number, limit?: number }
 }
 export type InvoicesResponse = BillingPagedResponse<InvoiceRow>
 export type InvoiceResponse = ServerResponse<InvoiceDetail>

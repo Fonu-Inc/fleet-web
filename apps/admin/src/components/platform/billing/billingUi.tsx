@@ -1,6 +1,7 @@
 import type {
   InvoiceStatus,
   PaymentStatus,
+  PlanView,
 } from "@truckmoov/api/billing";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -11,6 +12,7 @@ import type {
 import { cn } from "@/lib/utils";
 import {
   ACTIVE_STATUS,
+  DRAFT_STATUS,
   INACTIVE_STATUS,
   invoiceIsPaid,
   paidMeta,
@@ -106,8 +108,8 @@ export function PaymentCompleteBadge({ complete }: { complete: boolean }) {
   return <StatusBadge meta={paidMeta(complete)} />;
 }
 
-export function PlanStatusBadge({ isActive }: { isActive: boolean }) {
-  return <StatusBadge meta={isActive ? ACTIVE_STATUS : INACTIVE_STATUS} />;
+export function PlanStatusBadge({ plan }: { plan: Pick<PlanView, "isActive" | "isDraft"> }) {
+  return <StatusBadge meta={plan.isDraft ? DRAFT_STATUS : plan.isActive ? ACTIVE_STATUS : INACTIVE_STATUS} />;
 }
 
 export function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {

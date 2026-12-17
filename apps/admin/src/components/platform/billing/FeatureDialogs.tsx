@@ -9,7 +9,9 @@ import { toast } from "sonner";
 import * as z from "zod";
 import {
   ACTIVE_STATUS,
-  NO_ENDPOINT,
+  formatIsoDate,
+  INACTIVE_STATUS,
+  NONE,
 } from "@/components/platform/billing/billingFormat";
 import {
   PlanChip,
@@ -33,7 +35,6 @@ import {
   FormMessage,
 } from "@/components/shadcn/form";
 import { Input } from "@/components/shadcn/input";
-import { Label } from "@/components/shadcn/label";
 import {
   Select,
   SelectContent,
@@ -48,9 +49,9 @@ export const FEATURE_FORM_ID = "plan-feature-form";
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 function FeatureForm({
-  feature, usedBy, catalogue, onClose,
+  feature, usedBy, catalogue, categories, onClose,
 }: {
-  feature: PlanFeature | null; usedBy: string[]; catalogue: PlanFeature[]; onClose: () => void;
+  feature: PlanFeature | null; usedBy: string[]; catalogue: PlanFeature[]; categories: string[]; onClose: () => void;
 }) {
   const create = useCreatePlanFeature();
   const update = useUpdatePlanFeature();
@@ -66,25 +67,54 @@ function FeatureForm({
       )),
       "A feature with this name is already in the catalogue.",
     ),
+    description: z.string().trim().max(
+      500,
+      "Keep the description under 500 characters.",
+    ),
+    category: z.string().trim().min(
+      1,
+      "Choose or enter a category.",
+    ).max(
+      80,
+      "Keep the category under 80 characters.",
+    ),
+    status: z.enum([
+      "active",
+      "inactive",
+    ]),
   });
   const form = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
-    defaultValues: { name: feature?.name ?? "" },
+    defaultValues: {
+      name: feature?.name ?? "",
+      description: feature?.description ?? "",
+      category: feature?.category ?? "",
+      status: feature && !feature.isActive ? "inactive" : "active",
+    },
   });
 
-  const save = async ({ name }: z.infer<typeof schema>) => {
-    const trimmed = name.trim();
+  const save = async (values: z.infer<typeof schema>) => {
+    const trimmed = values.name.trim();
+    const fields = {
+      description: values.description.trim(),
+      category: values.category.trim(),
+      isActive: values.status === "active",
+    };
     try {
       if (!feature) {
         await create.mutateAsync({
           data: {
-            name: trimmed, status: "current",
+            name: trimmed, status: "current", ...fields,
           },
         });
       }
-      else if (trimmed !== feature.name) {
+      else {
         await update.mutateAsync({
-          id: feature.id, data: { name: trimmed },
+          id: feature.id,
+          data: {
+            ...(trimmed !== feature.name && { name: trimmed }),
+            ...fields,
+          },
         });
       }
       toast.success(feature ? `${trimmed} updated` : `${trimmed} added to the feature catalogue`);
@@ -121,48 +151,74 @@ function FeatureForm({
             </FormItem>
           )}
         />
-        {/* ponytail: PlanFeature has no description or category, and its status is current / upcoming rather than active / inactive. */}
-        <div className="space-y-1.5">
-          <Label htmlFor="feature-description">Description</Label>
-          <Textarea
-            id="feature-description"
-            rows={3}
-            disabled
-            placeholder="What the customer gets with this feature"
-            className="resize-y rounded-xl"
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="feature-category">Category</Label>
-          <Select disabled>
-            <SelectTrigger
-              id="feature-category"
-              className="rounded-xl"
-            >
-              <SelectValue placeholder="Choose a category" />
-            </SelectTrigger>
-            <SelectContent />
-          </Select>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="feature-status">Status</Label>
-          <Select
-            value="active"
-            disabled
-          >
-            <SelectTrigger
-              id="feature-status"
-              className="rounded-xl"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="inactive">Inactive</SelectItem>
-            </SelectContent>
-          </Select>
-          <p className="text-xs text-muted-foreground">Inactive features are not offered when adding features to a plan.</p>
-        </div>
+        <FormField
+          control={form.control}
+          name="description"
+          render={({ field }) => (
+            <FormItem className="space-y-1.5">
+              <FormLabel>Description</FormLabel>
+              <FormControl>
+                <Textarea
+                  {...field}
+                  rows={3}
+                  placeholder="What the customer gets with this feature"
+                  className="resize-y rounded-xl"
+                />
+              </FormControl>
+              <FormMessage className="text-xs font-medium" />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
+          name="category"
+          render={({ field }) => (
+            <FormItem className="space-y-1.5">
+              <FormLabel required>Category</FormLabel>
+              <FormControl>
+                <Input
+                  {...field}
+                  list="feature-categories"
+                  placeholder="Choose or enter a category"
+                  className="rounded-xl"
+                />
+              </FormControl>
+              <datalist id="feature-categories">
+                {categories.map(c => (
+                  <option
+                    key={c}
+                    value={c}
+                  />
+                ))}
+              </datalist>
+              <FormMessage className="text-xs font-medium" />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
+          name="status"
+          render={({ field }) => (
+            <FormItem className="space-y-1.5">
+              <FormLabel>Status</FormLabel>
+              <Select
+                value={field.value}
+                onValueChange={field.onChange}
+              >
+                <FormControl>
+                  <SelectTrigger className="rounded-xl">
+                    <SelectValue />
+                  </SelectTrigger>
+                </FormControl>
+                <SelectContent>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="inactive">Inactive</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">Inactive features are not offered when adding features to a plan.</p>
+            </FormItem>
+          )}
+        />
         <DialogFooter className="gap-2">
           <Button
             type="button"
@@ -187,9 +243,9 @@ function FeatureForm({
 
 /** Add Feature / Edit Feature. */
 export function FeatureFormDialog({
-  open, feature, usedBy, catalogue, onClose,
+  open, feature, usedBy, catalogue, categories, onClose,
 }: {
-  open: boolean; feature: PlanFeature | null; usedBy: string[]; catalogue: PlanFeature[]; onClose: () => void;
+  open: boolean; feature: PlanFeature | null; usedBy: string[]; catalogue: PlanFeature[]; categories: string[]; onClose: () => void;
 }) {
   return (
     <Dialog
@@ -209,6 +265,7 @@ export function FeatureFormDialog({
             feature={feature}
             usedBy={usedBy}
             catalogue={catalogue}
+            categories={categories}
             onClose={onClose}
           />
         )}
@@ -248,21 +305,19 @@ export function FeatureDetailsDialog({
               <div className="flex flex-wrap items-start justify-between gap-3 pr-6">
                 <div className="min-w-0">
                   <DialogTitle className="text-xl">{feature.name}</DialogTitle>
-                  {/* ponytail: PlanFeature has no description. */}
-                  <DialogDescription>No description recorded.</DialogDescription>
+                  <DialogDescription>{feature.description || "No description recorded."}</DialogDescription>
                 </div>
-                <StatusBadge meta={ACTIVE_STATUS} />
+                <StatusBadge meta={feature.isActive ? ACTIVE_STATUS : INACTIVE_STATUS} />
               </div>
             </DialogHeader>
-            {/* ponytail: PlanFeature has no category or createdAt. */}
             <div className="grid gap-3 sm:grid-cols-2">
               <Fact
                 label="Category"
-                value={NO_ENDPOINT}
+                value={feature.category || NONE}
               />
               <Fact
                 label="Date created"
-                value={NO_ENDPOINT}
+                value={formatIsoDate(feature.createdAt)}
               />
             </div>
             <section

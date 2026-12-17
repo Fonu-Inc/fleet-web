@@ -7,6 +7,7 @@ import type {
 import {
   useBillingPlans,
   usePlanFeatures,
+  useUpdatePlanFeature,
 } from "@truckmoov/api/billing";
 import {
   CircleCheck,
@@ -22,9 +23,13 @@ import {
   useMemo,
   useState,
 } from "react";
+import { toast } from "sonner";
 import {
   ACTIVE_STATUS,
+  formatIsoDate,
+  INACTIVE_STATUS,
   NO_ENDPOINT,
+  NONE,
 } from "@/components/platform/billing/billingFormat";
 import {
   BillingCard,
@@ -37,7 +42,11 @@ import {
   FeatureDetailsDialog,
   FeatureFormDialog,
 } from "@/components/platform/billing/FeatureDialogs";
-import { plansWithFeature } from "@/components/platform/billing/subscriptionPlans";
+import { StatusToggleDialog } from "@/components/platform/billing/StatusToggleDialog";
+import {
+  featureCategories,
+  plansWithFeature,
+} from "@/components/platform/billing/subscriptionPlans";
 import { Button } from "@/components/shadcn/button";
 import { DataTable } from "@/components/shadcn/data-table";
 import { ExportButton } from "@/components/shadcn/export-button";
@@ -53,29 +62,31 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
+import { inDateWindow } from "@/features/tenants/utils/tenants";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
 
 const PLAN_LIMIT = 100;
 
-// ponytail: PlanFeature has no category, so the Category filter has no options.
-const FILTER_FIELDS: FilterField[] = [
-  {
-    key: "category", label: "Category", type: "select", options: [],
-  },
-  {
-    key: "createdAt", label: "Date Created", type: "date",
-  },
-];
+function filterFields(categories: string[]): FilterField[] {
+  return [
+    {
+      key: "category", label: "Category", type: "select", options: categories.map(c => ({
+        value: c, label: c,
+      })),
+    },
+    {
+      key: "createdAt", label: "Date Created", type: "date",
+    },
+  ];
+}
+
+const featureStatus = (f: PlanFeature) => (f.isActive ? ACTIVE_STATUS : INACTIVE_STATUS);
 
 type FormState = { open: false } | {
   open: true; feature: PlanFeature | null;
 };
 
-/**
- * The design's Feature Catalogue: the features a plan can include, from the plan-features endpoint.
- * Every catalogue feature can be ticked onto a plan, which is what the design calls Active; the API
- * has no inactive state, category, description or creation date yet.
- */
+/** The design's Feature Catalogue: the features a plan can include, from the plan-features endpoint. */
 export function FeatureCatalogueTab() {
   const features = usePlanFeatures();
   const plans = useBillingPlans({
@@ -94,7 +105,7 @@ export function FeatureCatalogueTab() {
   const [
     filters,
     setFilters,
-  ] = useState<FilterDraft>(() => buildEmptyDraft(FILTER_FIELDS));
+  ] = useState<FilterDraft>(() => buildEmptyDraft(filterFields([])));
   const [
     form,
     setForm,
@@ -103,11 +114,25 @@ export function FeatureCatalogueTab() {
     viewing,
     setViewing,
   ] = useState<PlanFeature | null>(null);
+  const [
+    toggling,
+    setToggling,
+  ] = useState<PlanFeature | null>(null);
+  const update = useUpdatePlanFeature();
 
   const catalogue = useMemo(
     () => [...(features.data?.data.features ?? [])].sort((a, b) => a.sortOrder - b.sortOrder),
     [features.data],
   );
+  const categories = useMemo(
+    () => featureCategories(catalogue),
+    [catalogue],
+  );
+  const fields = useMemo(
+    () => filterFields(categories),
+    [categories],
+  );
+  const activeCount = catalogue.filter(f => f.isActive).length;
   const planList = plans.data?.data.items;
   const usedBy = useMemo(
     () => new Map(catalogue.map(f => [
@@ -125,18 +150,36 @@ export function FeatureCatalogueTab() {
 
   const query = search.trim().toLowerCase();
   const rows = catalogue.filter((f) => {
-    if (query && !f.name.toLowerCase().includes(query))
+    if (query && !f.name.toLowerCase().includes(query) && !f.category.toLowerCase().includes(query))
       return false;
-    // Every catalogue feature is offered, so "Inactive" matches nothing.
-    if (status === "inactive")
+    if (status !== "all" && f.isActive !== (status === "active"))
       return false;
-    // No feature carries a category or a creation date, so either filter, once set, matches nothing.
     const category = filters.category;
-    if (category?.enabled && category.value)
+    if (category?.enabled && category.value && f.category !== category.value)
       return false;
     const created = filters.createdAt;
-    return !(created?.enabled && (created.from || created.to));
+    return !created?.enabled || inDateWindow(
+      f.createdAt,
+      created.from,
+      created.to,
+    );
   });
+
+  const confirmToggle = async () => {
+    if (!toggling)
+      return;
+    const next = !toggling.isActive;
+    try {
+      await update.mutateAsync({
+        id: toggling.id, data: { isActive: next },
+      });
+      toast.success(`${toggling.name} ${next ? "activated" : "deactivated"}`);
+      setToggling(null);
+    }
+    catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't change the feature status");
+    }
+  };
   const hasActiveFilters = !!query || status !== "all" || Object.values(filters).some(f => f.enabled);
 
   const columns: ColumnDef<PlanFeature>[] = [
@@ -149,14 +192,14 @@ export function FeatureCatalogueTab() {
           </div>
           <div className="min-w-0">
             <p className="font-medium">{f.name}</p>
+            {f.description && <p className="truncate text-xs text-muted-foreground">{f.description}</p>}
           </div>
         </div>
       ),
     },
     {
-      // ponytail: needs a category on PlanFeature.
       id: "category", header: "Category",
-      cell: () => NO_ENDPOINT,
+      cell: ({ row: { original: f } }) => f.category || NONE,
     },
     {
       id: "plans", header: "Plans",
@@ -164,12 +207,11 @@ export function FeatureCatalogueTab() {
     },
     {
       id: "status", header: "Status",
-      cell: () => <StatusBadge meta={ACTIVE_STATUS} />,
+      cell: ({ row: { original: f } }) => <StatusBadge meta={featureStatus(f)} />,
     },
     {
-      // ponytail: needs createdAt on PlanFeature.
       id: "createdAt", header: "Date Created",
-      cell: () => NO_ENDPOINT,
+      cell: ({ row: { original: f } }) => formatIsoDate(f.createdAt),
     },
     {
       id: "actions", header: "Actions", meta: { className: "text-right" },
@@ -195,16 +237,15 @@ export function FeatureCatalogueTab() {
             <Pencil className="mr-1.5 h-3.5 w-3.5" />
             Edit
           </Button>
-          {/* ponytail: needs an active / inactive feature status (PATCH /billing/plan-features/:id only takes current / upcoming). */}
           <Button
             variant="ghost"
             size="sm"
-            disabled
-            aria-label={`Deactivate ${f.name}`}
-            className="text-destructive hover:text-destructive"
+            onClick={() => setToggling(f)}
+            aria-label={`${f.isActive ? "Deactivate" : "Activate"} ${f.name}`}
+            className={f.isActive ? "text-destructive hover:text-destructive" : "text-success hover:text-success"}
           >
-            <CircleOff className="mr-1.5 h-3.5 w-3.5" />
-            Deactivate
+            {f.isActive ? <CircleOff className="mr-1.5 h-3.5 w-3.5" /> : <CircleCheck className="mr-1.5 h-3.5 w-3.5" />}
+            {f.isActive ? "Deactivate" : "Activate"}
           </Button>
         </div>
       ),
@@ -222,22 +263,23 @@ export function FeatureCatalogueTab() {
         />
         <KpiTile
           label="Active Features"
-          value={catalogue.length}
+          value={activeCount}
           icon={CircleCheck}
           tone="success"
           loading={features.isLoading}
         />
-        {/* ponytail: PlanFeature has no inactive state or category. */}
         <KpiTile
           label="Inactive Features"
-          value={NO_ENDPOINT}
+          value={catalogue.length - activeCount}
           icon={CircleOff}
           tone="warning"
+          loading={features.isLoading}
         />
         <KpiTile
           label="Categories"
-          value={NO_ENDPOINT}
+          value={categories.length}
           icon={Layers}
+          loading={features.isLoading}
         />
       </div>
       <BillingCard>
@@ -255,19 +297,19 @@ export function FeatureCatalogueTab() {
                     header: "Feature", accessor: "name",
                   },
                   {
-                    header: "Description", accessor: () => NO_ENDPOINT,
+                    header: "Description", accessor: "description",
                   },
                   {
-                    header: "Category", accessor: () => NO_ENDPOINT,
+                    header: "Category", accessor: "category",
                   },
                   {
                     header: "Plans", accessor: f => (usedBy.get(f.id) ?? []).join("; "),
                   },
                   {
-                    header: "Status", accessor: () => "Active",
+                    header: "Status", accessor: f => featureStatus(f).label,
                   },
                   {
-                    header: "Date Created", accessor: () => NO_ENDPOINT,
+                    header: "Date Created", accessor: f => formatIsoDate(f.createdAt),
                   },
                 ]}
               />
@@ -312,10 +354,10 @@ export function FeatureCatalogueTab() {
             </Select>
             <PlatformFilterPopover
               entity="features"
-              fields={FILTER_FIELDS}
+              fields={fields}
               value={filters}
               onApply={setFilters}
-              onReset={() => setFilters(buildEmptyDraft(FILTER_FIELDS))}
+              onReset={() => setFilters(buildEmptyDraft(fields))}
             />
           </div>
 
@@ -343,12 +385,23 @@ export function FeatureCatalogueTab() {
         feature={form.open ? form.feature : null}
         usedBy={form.open && form.feature ? usedBy.get(form.feature.id) ?? [] : []}
         catalogue={catalogue}
+        categories={categories}
         onClose={() => setForm({ open: false })}
       />
       <FeatureDetailsDialog
         feature={viewing}
         plans={viewing ? usedBy.get(viewing.id) ?? [] : []}
         onClose={() => setViewing(null)}
+      />
+      <StatusToggleDialog
+        target={toggling?.name ?? null}
+        deactivating={!!toggling?.isActive}
+        description={toggling?.isActive
+          ? "It won't be offered when adding features to a plan. Plans that already list it keep it."
+          : "It can be ticked onto any subscription plan again."}
+        confirmLabel={toggling?.isActive ? "Deactivate feature" : "Activate feature"}
+        onConfirm={() => void confirmToggle()}
+        onClose={() => setToggling(null)}
       />
     </div>
   );

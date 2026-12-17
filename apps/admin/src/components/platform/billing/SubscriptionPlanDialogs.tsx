@@ -31,12 +31,12 @@ import * as z from "zod";
 import {
   formatIsoDateTime,
   formatNgn,
-  NO_ENDPOINT,
 } from "@/components/platform/billing/billingFormat";
 import { PlanStatusBadge } from "@/components/platform/billing/billingUi";
 import {
   billingCyclesLabel,
   cyclePriceText,
+  featureCategories,
 } from "@/components/platform/billing/subscriptionPlans";
 import { Button } from "@/components/shadcn/button";
 import { Checkbox } from "@/components/shadcn/checkbox";
@@ -118,7 +118,17 @@ function FeatureList({ features }: { features: string[] }) {
   );
 }
 
-/** View: everything the editor saves; settings the API doesn't store yet show "-". */
+const NOT_SET = "Not set";
+
+const settingText = {
+  discount: (v: number | null) => (v == null ? NOT_SET : `${v}%`),
+  data: (v: number | null) => (v == null ? NOT_SET : `${v.toLocaleString("en-NG")} MB`),
+  days: (v: number | null) => (v == null ? NOT_SET : `${v} ${v === 1 ? "day" : "days"}`),
+  reminder: (v: number | null) => (v == null ? NOT_SET : `Every ${v} ${v === 1 ? "day" : "days"}`),
+  allowed: (v: boolean) => (v ? "Allowed" : "Not allowed"),
+};
+
+/** View: everything the editor saves. */
 export function SubscriptionPlanDetailsDialog({
   plan, onClose,
 }: {
@@ -138,7 +148,7 @@ export function SubscriptionPlanDetailsDialog({
                   <DialogTitle className="text-xl">{plan.name}</DialogTitle>
                   <DialogDescription>{plan.description || "Subscription plan details"}</DialogDescription>
                 </div>
-                <PlanStatusBadge isActive={plan.isActive} />
+                <PlanStatusBadge plan={plan} />
               </div>
             </DialogHeader>
             <div className="space-y-4">
@@ -164,21 +174,20 @@ export function SubscriptionPlanDetailsDialog({
                   label="Billing cycles"
                   value={billingCyclesLabel(plan)}
                 />
-                {/* ponytail: PlanView has no annual discount, included monthly data or data top-up setting. */}
                 <PlanFact
                   icon={Percent}
                   label="Annual discount"
-                  value={NO_ENDPOINT}
+                  value={settingText.discount(plan.annualDiscountPercent)}
                 />
                 <PlanFact
                   icon={Wifi}
                   label="Included monthly data"
-                  value={NO_ENDPOINT}
+                  value={settingText.data(plan.includedDataMb)}
                 />
                 <PlanFact
                   icon={CirclePlus}
                   label="Optional data bundle top-up"
-                  value={NO_ENDPOINT}
+                  value={settingText.allowed(plan.allowDataTopUp)}
                 />
               </div>
               <section
@@ -186,22 +195,21 @@ export function SubscriptionPlanDetailsDialog({
                 data-testid="plan-service-rules"
               >
                 <h3 className="text-sm font-medium">Service rules</h3>
-                {/* ponytail: PlanView has no grace period, auto-renewal or reminder interval. */}
                 <div className="grid gap-3 sm:grid-cols-3">
                   <PlanFact
                     icon={TimerReset}
                     label="Grace period"
-                    value={NO_ENDPOINT}
+                    value={settingText.days(plan.gracePeriodDays)}
                   />
                   <PlanFact
                     icon={RefreshCw}
                     label="Auto-renewal"
-                    value={NO_ENDPOINT}
+                    value={settingText.allowed(plan.allowAutoRenewal)}
                   />
                   <PlanFact
                     icon={BellRing}
                     label="Renewal reminders"
-                    value={NO_ENDPOINT}
+                    value={settingText.reminder(plan.reminderIntervalDays)}
                   />
                 </div>
               </section>
@@ -239,6 +247,8 @@ const STATUS_LABEL = {
 } as const;
 
 const positive = (v: string) => v.trim() !== "" && Number.isFinite(Number(v)) && Number(v) > 0;
+const wholeOrEmpty = (v: string, max: number) => v.trim() === "" || (Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= max);
+const numberOrNull = (v: string) => (v.trim() === "" ? null : Number(v));
 
 const schema = z.object({
   name: z.string().trim().min(
@@ -265,7 +275,38 @@ const schema = z.object({
     1,
     "Tick at least one feature.",
   ),
+  hasDiscount: z.boolean(),
+  discount: z.string(),
+  dataMb: z.string().refine(
+    v => wholeOrEmpty(
+      v,
+      10_000_000,
+    ),
+    "Enter whole megabytes, or leave it empty.",
+  ),
+  allowTopUp: z.boolean(),
+  graceDays: z.string().refine(
+    v => wholeOrEmpty(
+      v,
+      365,
+    ),
+    "Enter 0 to 365 days, or leave it empty.",
+  ),
+  allowAutoRenewal: z.boolean(),
+  reminderDays: z.string().refine(
+    v => wholeOrEmpty(
+      v,
+      365,
+    ) && v.trim() !== "0",
+    "Enter 1 to 365 days, or leave it empty.",
+  ),
 }).superRefine((v, ctx) => {
+  const discount = Number(v.discount);
+  if (v.hasDiscount && !(v.discount.trim() !== "" && discount > 0 && discount < 100)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom, path: ["discount"], message: "Enter a discount above 0 and below 100.",
+    });
+  }
   if (!v.hasMonthly && !v.hasAnnual) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom, path: ["hasMonthly"], message: "Enable at least one billing cycle.",
@@ -301,13 +342,18 @@ const STEPS: {
       "hasAnnual",
       "monthly",
       "annual",
+      "discount",
+      "dataMb",
     ],
   },
   {
     key: "features", label: "Features", hint: "Tick the services this plan includes.", fields: ["features"],
   },
   {
-    key: "rules", label: "Service rules", hint: "Grace period, auto-renewal and renewal reminders for this plan.", fields: [],
+    key: "rules", label: "Service rules", hint: "Grace period, auto-renewal and renewal reminders for this plan.", fields: [
+      "graceDays",
+      "reminderDays",
+    ],
   },
   {
     key: "preview", label: "Review", hint: "Check what you entered, then save.", fields: [],
@@ -318,12 +364,19 @@ function defaultsOf(plan: PlanView | null): Values {
   return {
     name: plan?.name ?? "",
     description: plan?.description ?? "",
-    status: plan && !plan.isActive ? "inactive" : "active",
+    status: plan?.isDraft ? "draft" : plan && !plan.isActive ? "inactive" : "active",
     hasMonthly: !plan || plan.perDeviceMonthlyNgn != null,
     hasAnnual: !plan || plan.perDeviceYear1Ngn != null,
     monthly: plan?.perDeviceMonthlyNgn == null ? "" : String(plan.perDeviceMonthlyNgn),
     annual: plan?.perDeviceYear1Ngn == null ? "" : String(plan.perDeviceYear1Ngn),
     features: plan?.components ?? [],
+    hasDiscount: plan?.annualDiscountPercent != null,
+    discount: plan?.annualDiscountPercent == null ? "" : String(plan.annualDiscountPercent),
+    dataMb: plan?.includedDataMb == null ? "" : String(plan.includedDataMb),
+    allowTopUp: plan?.allowDataTopUp ?? false,
+    graceDays: plan?.gracePeriodDays == null ? "" : String(plan.gracePeriodDays),
+    allowAutoRenewal: plan?.allowAutoRenewal ?? true,
+    reminderDays: plan?.reminderIntervalDays == null ? "" : String(plan.reminderIntervalDays),
   };
 }
 
@@ -336,57 +389,6 @@ export const PLAN_FORM_ID = "subscription-plan-form";
 
 const ERROR_CLASS = "text-xs font-medium";
 const BOX = "space-y-1.5 rounded-xl border border-border p-4";
-
-/** A disabled control the design shows but the API can't store yet. */
-function UnsupportedNumber({
-  id, label, help, labelClassName = "text-sm text-muted-foreground",
-}: {
-  id: string; label: string; help?: string; labelClassName?: string;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <Label
-        htmlFor={id}
-        className={labelClassName}
-      >
-        {label}
-      </Label>
-      <Input
-        id={id}
-        type="number"
-        placeholder={NO_ENDPOINT}
-        disabled
-        className="rounded-xl"
-      />
-      {help && <p className="text-xs text-muted-foreground">{help}</p>}
-    </div>
-  );
-}
-
-function UnsupportedCheckbox({
-  id, label, className = "text-sm font-medium",
-}: {
-  id: string; label: string; className?: string;
-}) {
-  return (
-    <div className="flex items-center gap-2.5">
-      <Checkbox
-        id={id}
-        checked={false}
-        disabled
-      />
-      <Label
-        htmlFor={id}
-        className={cn(
-          "cursor-pointer",
-          className,
-        )}
-      >
-        {label}
-      </Label>
-    </div>
-  );
-}
 
 function PlanEditor({
   plan, onClose,
@@ -421,15 +423,16 @@ function PlanEditor({
   const monthlyDays = plan?.monthlyValidityDays ?? 30;
   const annualDays = plan?.validityDays ?? 365;
 
-  // ponytail: PlanFeature has no category, so the catalogue is one group; features a plan lists that
-  // aren't in the catalogue sit under the design's "Additional features" heading.
-  const catalogueNames = [...(catalogue.data?.data.features ?? [])]
-    .sort((a, b) => a.sortOrder - b.sortOrder)
-    .map(f => f.name);
-  const additional = values.features.filter(f => !catalogueNames.includes(f));
+  // Active features by category, plus whatever the plan already lists so saving never drops it.
+  const catalogueFeatures = [...(catalogue.data?.data.features ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
+  const offered = catalogueFeatures.filter(f => f.isActive || values.features.includes(f.name));
+  const additional = values.features.filter(f => !catalogueFeatures.some(c => c.name === f));
   const groups = [
+    ...featureCategories(offered).map(category => ({
+      category, features: offered.filter(f => f.category === category).map(f => f.name),
+    })),
     {
-      category: "Features", features: catalogueNames,
+      category: "Other features", features: offered.filter(f => !f.category).map(f => f.name),
     },
     {
       category: "Additional features", features: additional,
@@ -475,6 +478,14 @@ function PlanEditor({
       components: v.features,
       perDeviceMonthlyNgn: monthly,
       perDeviceYear1Ngn: annual,
+      isDraft: v.status === "draft",
+      // Un-ticking the discount clears it without touching the annual price.
+      annualDiscountPercent: v.hasAnnual && v.hasDiscount ? Number(v.discount) : null,
+      includedDataMb: numberOrNull(v.dataMb),
+      allowDataTopUp: v.allowTopUp,
+      gracePeriodDays: numberOrNull(v.graceDays),
+      allowAutoRenewal: v.allowAutoRenewal,
+      reminderIntervalDays: numberOrNull(v.reminderDays),
     };
     try {
       if (plan) {
@@ -487,7 +498,7 @@ function PlanEditor({
         await update.mutateAsync({
           code: plan.code, data,
         });
-        if ((v.status === "active") !== plan.isActive)
+        if (v.status !== "draft" && (v.status === "active") !== plan.isActive)
           await (v.status === "active" ? activate : deactivate).mutateAsync({ code: plan.code });
       }
       else {
@@ -512,6 +523,71 @@ function PlanEditor({
     if (first >= 0)
       setStep(first);
   };
+
+  const numberField = ({
+    id, name, label, help, labelClassName = "text-sm text-muted-foreground", disabled = false,
+  }: {
+    id: string; name: "discount" | "dataMb" | "graceDays" | "reminderDays"; label: string; help?: string; labelClassName?: string; disabled?: boolean;
+  }) => (
+    <FormField
+      control={form.control}
+      name={name}
+      render={({ field }) => (
+        <FormItem className="space-y-1.5">
+          <FormLabel
+            htmlFor={id}
+            className={labelClassName}
+          >
+            {label}
+          </FormLabel>
+          <FormControl>
+            <Input
+              {...field}
+              id={id}
+              type="number"
+              min={0}
+              disabled={disabled}
+              className="rounded-xl"
+            />
+          </FormControl>
+          {help && <p className="text-xs text-muted-foreground">{help}</p>}
+          <FormMessage className={ERROR_CLASS} />
+        </FormItem>
+      )}
+    />
+  );
+
+  const checkField = ({
+    id, name, label, className = "text-sm font-medium", disabled = false,
+  }: {
+    id: string; name: "hasDiscount" | "allowTopUp" | "allowAutoRenewal"; label: string; className?: string; disabled?: boolean;
+  }) => (
+    <FormField
+      control={form.control}
+      name={name}
+      render={({ field }) => (
+        <FormItem className="flex items-center gap-2.5 space-y-0">
+          <FormControl>
+            <Checkbox
+              id={id}
+              checked={field.value}
+              disabled={disabled}
+              onCheckedChange={c => field.onChange(c === true)}
+            />
+          </FormControl>
+          <Label
+            htmlFor={id}
+            className={cn(
+              "cursor-pointer",
+              className,
+            )}
+          >
+            {label}
+          </Label>
+        </FormItem>
+      )}
+    />
+  );
 
   const cycleCard = ({
     id, label, priceLabel, enabled, price, note, children,
@@ -708,13 +784,7 @@ function PlanEditor({
                           <SelectContent>
                             <SelectItem value="active">Active</SelectItem>
                             <SelectItem value="inactive">Inactive</SelectItem>
-                            {/* ponytail: needs a draft plan status on PlanView / CreatePlanBody. */}
-                            <SelectItem
-                              value="draft"
-                              disabled
-                            >
-                              Draft
-                            </SelectItem>
+                            <SelectItem value="draft">Draft</SelectItem>
                           </SelectContent>
                         </Select>
                       </FormItem>
@@ -751,31 +821,35 @@ function PlanEditor({
                       ? `Valid for ${annualDays} days. Saves ${saved}% against 12 monthly payments.`
                       : `Valid for ${annualDays} days.`,
                     children: (
-                      // ponytail: needs an annual discount (enabled flag and percent) on PlanView / CreatePlanBody / UpdatePlanBody.
                       <div className="space-y-2 border-t border-border/60 pt-3">
-                        <UnsupportedCheckbox
-                          id="plan-annual-discount-on"
-                          label="Include an annual discount"
-                        />
-                        <UnsupportedNumber
-                          id="plan-annual-discount"
-                          label="Annual discount (%)"
-                          help="Turn this on to record a discount for the annual plan."
-                        />
+                        {checkField({
+                          id: "plan-annual-discount-on",
+                          name: "hasDiscount",
+                          label: "Include an annual discount",
+                          disabled: !values.hasAnnual,
+                        })}
+                        {numberField({
+                          id: "plan-annual-discount",
+                          name: "discount",
+                          label: "Annual discount (%)",
+                          help: "Turn this on to record a discount for the annual plan.",
+                          disabled: !values.hasAnnual || !values.hasDiscount,
+                        })}
                       </div>
                     ),
                   })}
-                  {/* ponytail: needs includedDataMb and allowDataTopUp on PlanView / CreatePlanBody / UpdatePlanBody. */}
                   <div className="space-y-3 rounded-xl border border-border p-4">
                     <h3 className="text-sm font-semibold text-foreground">Connectivity allocation</h3>
-                    <UnsupportedNumber
-                      id="plan-data"
-                      label="Included monthly data (MB)"
-                    />
-                    <UnsupportedCheckbox
-                      id="plan-topup"
-                      label="Allow optional data bundle top-up"
-                    />
+                    {numberField({
+                      id: "plan-data",
+                      name: "dataMb",
+                      label: "Included monthly data (MB)",
+                    })}
+                    {checkField({
+                      id: "plan-topup",
+                      name: "allowTopUp",
+                      label: "Allow optional data bundle top-up",
+                    })}
                   </div>
                 </>
               )}
@@ -854,31 +928,33 @@ function PlanEditor({
               )}
 
               {current.key === "rules" && (
-                // ponytail: needs gracePeriodDays, allowAutoRenewal and reminderIntervalDays per plan on PlanView / CreatePlanBody / UpdatePlanBody.
                 <>
                   <div className={BOX}>
-                    <UnsupportedNumber
-                      id="plan-grace"
-                      label="Grace period (days)"
-                      labelClassName="text-sm font-semibold"
-                      help="How long customers keep service after the plan expires, for example 7 or 14 days."
-                    />
+                    {numberField({
+                      id: "plan-grace",
+                      name: "graceDays",
+                      label: "Grace period (days)",
+                      labelClassName: "text-sm font-semibold",
+                      help: "How long customers keep service after the plan expires, for example 7 or 14 days.",
+                    })}
                   </div>
                   <div className={BOX}>
-                    <UnsupportedCheckbox
-                      id="plan-auto-renew"
-                      label="Allow auto-renewal"
-                      className="text-sm font-semibold"
-                    />
+                    {checkField({
+                      id: "plan-auto-renew",
+                      name: "allowAutoRenewal",
+                      label: "Allow auto-renewal",
+                      className: "text-sm font-semibold",
+                    })}
                     <p className="text-xs text-muted-foreground">Customers on this plan can choose to turn on auto-renewal from their Billing page.</p>
                   </div>
                   <div className={BOX}>
-                    <UnsupportedNumber
-                      id="plan-reminder"
-                      label="Renewal reminder interval (days)"
-                      labelClassName="text-sm font-semibold"
-                      help="How often a renewal reminder is sent, for example every 3 days."
-                    />
+                    {numberField({
+                      id: "plan-reminder",
+                      name: "reminderDays",
+                      label: "Renewal reminder interval (days)",
+                      labelClassName: "text-sm font-semibold",
+                      help: "How often a renewal reminder is sent, for example every 3 days.",
+                    })}
                   </div>
                 </>
               )}
@@ -912,17 +988,39 @@ function PlanEditor({
                         </div>
                       )}
                     </div>
-                    {/* ponytail: grace period, auto-renewal, reminders and included data aren't stored by the API yet. */}
                     <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
-                      {[
-                        "Grace period",
-                        "Auto-renewal",
-                        "Renewal reminders",
-                        "Included monthly data",
-                      ].map(label => (
+                      {([
+                        [
+                          "Grace period",
+                          settingText.days(numberOrNull(values.graceDays)),
+                        ],
+                        [
+                          "Auto-renewal",
+                          settingText.allowed(values.allowAutoRenewal),
+                        ],
+                        [
+                          "Renewal reminders",
+                          settingText.reminder(numberOrNull(values.reminderDays)),
+                        ],
+                        [
+                          "Included monthly data",
+                          settingText.data(numberOrNull(values.dataMb)),
+                        ],
+                        ...(values.hasAnnual && values.hasDiscount
+                          ? [
+                              [
+                                "Annual discount",
+                                settingText.discount(numberOrNull(values.discount)),
+                              ],
+                            ]
+                          : []),
+                      ] as [string, string][]).map(([
+                        label,
+                        value,
+                      ]) => (
                         <div key={label}>
                           <dt className="text-xs text-muted-foreground">{label}</dt>
-                          <dd className="font-medium text-foreground">{NO_ENDPOINT}</dd>
+                          <dd className="font-medium text-foreground">{value}</dd>
                         </div>
                       ))}
                     </dl>

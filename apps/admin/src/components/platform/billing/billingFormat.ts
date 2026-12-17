@@ -41,6 +41,9 @@ export const ACTIVE_STATUS: StatusMeta = {
 export const INACTIVE_STATUS: StatusMeta = {
   label: "Inactive", tone: "muted",
 };
+export const DRAFT_STATUS: StatusMeta = {
+  label: "Draft", tone: "warning",
+};
 
 export function paidMeta(paid: boolean) {
   return paid ? PAID_STATUS : UNPAID_STATUS;

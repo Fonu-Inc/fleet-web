@@ -7,6 +7,7 @@ import {
 import {
   getBillingInvoiceQueryOptions,
   getBillingInvoicesQueryOptions,
+  useBillingSummary,
 } from "@truckmoov/api/billing";
 import {
   CircleCheck, Clock, Download, Eye, FileText, ReceiptText, Search, Wallet,
@@ -17,7 +18,6 @@ import {
   formatDateOnlyTime,
   formatNgn,
   invoiceIsPaid,
-  NO_ENDPOINT,
   NONE,
 } from "@/components/platform/billing/billingFormat";
 import {
@@ -62,8 +62,7 @@ const EXPORT_COLUMNS = [
     header: "Devices Requested", accessor: "deviceCount" as const,
   },
   {
-    // ponytail: needs installationNgn on InvoiceRow.
-    header: "Installation (NGN)", accessor: () => NO_ENDPOINT,
+    header: "Installation (NGN)", accessor: "installationNgn" as const,
   },
   {
     header: "Total (NGN)", accessor: "totalNgn" as const,
@@ -81,6 +80,7 @@ const EXPORT_COLUMNS = [
 
 export function InvoicesTab() {
   const list = useBillingList<Filters>({ status: "all" });
+  const summary = useBillingSummary();
   const queryClient = useQueryClient();
   const [
     viewingId,
@@ -96,8 +96,7 @@ export function InvoicesTab() {
     getBillingInvoicesQueryOptions({
       params: {
         q: list.debouncedSearch || undefined,
-        // ponytail: "unpaid" needs an unpaid status filter on GET /billing/invoices; the option is disabled.
-        status: filters.status === "paid" ? "paid" : undefined,
+        status: filters.status === "all" ? undefined : filters.status,
         page,
         limit: PAGE_SIZE,
       },
@@ -151,9 +150,8 @@ export function InvoicesTab() {
       cell: ({ row: { original: r } }) => r.deviceCount,
     },
     {
-      // ponytail: needs installationNgn on InvoiceRow (GET /billing/invoices).
       id: "installation", header: "Installation", meta: { className: "min-w-[120px]" },
-      cell: () => NO_ENDPOINT,
+      cell: ({ row: { original: r } }) => formatNgn(r.installationNgn),
     },
     {
       id: "total", header: "Total Amount", meta: { className: "font-medium min-w-[120px]" },
@@ -221,11 +219,11 @@ export function InvoicesTab() {
           tone="warning"
           loading={allCount.isLoading || paidCount.isLoading}
         />
-        {/* ponytail: needs an invoiced-amount total from the API (e.g. GET /billing/summary). */}
         <KpiTile
           label="Total Invoiced Amount"
-          value={NO_ENDPOINT}
+          value={formatNgn(summary.data?.data.invoicedNgn ?? 0)}
           icon={Wallet}
+          loading={summary.isLoading}
         />
       </div>
       <BillingCard>
@@ -265,13 +263,7 @@ export function InvoicesTab() {
               <SelectContent>
                 <SelectItem value="all">All statuses</SelectItem>
                 <SelectItem value="paid">Paid</SelectItem>
-                {/* ponytail: needs an unpaid status filter on GET /billing/invoices. */}
-                <SelectItem
-                  value="unpaid"
-                  disabled
-                >
-                  Unpaid
-                </SelectItem>
+                <SelectItem value="unpaid">Unpaid</SelectItem>
               </SelectContent>
             </Select>
           </div>

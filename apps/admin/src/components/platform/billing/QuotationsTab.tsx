@@ -11,6 +11,7 @@ import {
 import {
   getBillingQuotationQueryOptions,
   getBillingQuotationsQueryOptions,
+  useBillingSummary,
 } from "@truckmoov/api/billing";
 import {
   CircleCheck, Clock, Download, Eye, FileText, Search, Wallet,
@@ -20,7 +21,6 @@ import { toast } from "sonner";
 import {
   formatIsoDateTime,
   formatNgn,
-  NO_ENDPOINT,
   NONE,
 } from "@/components/platform/billing/billingFormat";
 import {
@@ -65,8 +65,7 @@ const EXPORT_COLUMNS = [
     header: "Devices Requested", accessor: "deviceCount" as const,
   },
   {
-    // ponytail: needs installationNgn on QuotationRow.
-    header: "Installation (NGN)", accessor: () => NO_ENDPOINT,
+    header: "Installation (NGN)", accessor: "installationNgn" as const,
   },
   {
     header: "Total Amount (NGN)", accessor: "totalNgn" as const,
@@ -99,6 +98,7 @@ const LINE_EXPORT_COLUMNS = [
 
 export function QuotationsTab() {
   const list = useBillingList<Filters>({ paymentStatus: "all" });
+  const summary = useBillingSummary();
   const queryClient = useQueryClient();
   const [
     viewingId,
@@ -176,9 +176,8 @@ export function QuotationsTab() {
       cell: ({ row: { original: r } }) => r.deviceCount,
     },
     {
-      // ponytail: needs installationNgn on QuotationRow (GET /billing/quotations).
       id: "installation", header: "Installation", meta: { className: "min-w-[120px]" },
-      cell: () => NO_ENDPOINT,
+      cell: ({ row: { original: r } }) => formatNgn(r.installationNgn),
     },
     {
       id: "total", header: "Total Amount", meta: { className: "font-medium min-w-[120px]" },
@@ -226,11 +225,11 @@ export function QuotationsTab() {
           icon={FileText}
           loading={allCount.isLoading}
         />
-        {/* ponytail: needs a quoted-amount total from the API (e.g. GET /billing/summary). */}
         <KpiTile
           label="Total Quoted Amount"
-          value={NO_ENDPOINT}
+          value={formatNgn(summary.data?.data.quotedNgn ?? 0)}
           icon={Wallet}
+          loading={summary.isLoading}
         />
         <KpiTile
           label="Paid Quotations"

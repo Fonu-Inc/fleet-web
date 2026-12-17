@@ -1,5 +1,6 @@
 import type {
   BillingLine,
+  PlanFeature,
   PlanView,
 } from "@truckmoov/api/billing";
 import { formatNgn } from "@/components/platform/billing/billingFormat";
@@ -85,4 +86,9 @@ export function installationNgnOf(lines: BillingLine[]) {
     (sum, l) => sum + l.lineTotalNgn,
     0,
   ) : undefined;
+}
+
+/** Category names in the order they first appear in the catalogue. */
+export function featureCategories(catalogue: Pick<PlanFeature, "category">[]) {
+  return [...new Set(catalogue.map(f => f.category).filter(Boolean))];
 }
