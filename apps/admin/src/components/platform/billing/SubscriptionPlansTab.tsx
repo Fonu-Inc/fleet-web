@@ -34,6 +34,7 @@ import {
   SubscriptionPlanDetailsDialog,
   SubscriptionPlanEditorDialog,
 } from "@/components/platform/billing/SubscriptionPlanDialogs";
+import { discountedAnnualNgn } from "@/components/platform/billing/subscriptionPlans";
 import { useBillingList } from "@/components/platform/billing/useBillingList";
 import { Button } from "@/components/shadcn/button";
 import { DataTable } from "@/components/shadcn/data-table";
@@ -120,7 +121,22 @@ export function SubscriptionPlansTab() {
     },
     {
       id: "annual", header: "Annual", meta: { className: "font-medium" },
-      cell: ({ row: { original: p } }) => price(p.perDeviceYear1Ngn),
+      cell: ({ row: { original: p } }) => (p.perDeviceYear1Ngn != null && p.annualDiscountPercent
+        ? (
+            <div>
+              <span>
+                {formatNgn(discountedAnnualNgn(
+                  p.perDeviceYear1Ngn,
+                  p.annualDiscountPercent,
+                ))}
+              </span>
+              <span className="block text-xs font-normal text-muted-foreground">
+                <s>{formatNgn(p.perDeviceYear1Ngn)}</s>
+                {` · ${p.annualDiscountPercent}% off`}
+              </span>
+            </div>
+          )
+        : price(p.perDeviceYear1Ngn)),
     },
     {
       id: "status", header: "Status",

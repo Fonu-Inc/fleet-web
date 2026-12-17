@@ -24,7 +24,9 @@ import {
   TimerReset,
   Wifi,
 } from "lucide-react";
-import { useState } from "react";
+import {
+  useEffect, useState,
+} from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import * as z from "zod";
@@ -35,8 +37,10 @@ import {
 } from "@/components/platform/billing/billingFormat";
 import { PlanStatusBadge } from "@/components/platform/billing/billingUi";
 import {
+  annualFromMonthly,
   billingCyclesLabel,
   cyclePriceText,
+  discountedAnnualNgn,
   featureCategories,
 } from "@/components/platform/billing/subscriptionPlans";
 import { Button } from "@/components/shadcn/button";
@@ -387,9 +391,6 @@ function defaultsOf(plan: PlanView | null): Values {
 }
 
 /** Saving against 12 monthly payments, to one decimal place; null when either price is missing. */
-function annualSaving(monthly: number, annual: number) {
-  return monthly > 0 && annual > 0 ? Math.round((1 - annual / (monthly * 12)) * 1000) / 10 : null;
-}
 
 export const PLAN_FORM_ID = "subscription-plan-form";
 
@@ -422,9 +423,36 @@ function PlanEditor({
   const current = STEPS[step];
   const last = step === STEPS.length - 1;
   const saving = create.isPending || update.isPending || activate.isPending || deactivate.isPending;
-  const saved = annualSaving(
-    values.hasMonthly ? Number(values.monthly) : 0,
-    values.hasAnnual ? Number(values.annual) : 0,
+  const bothCycles = values.hasMonthly && values.hasAnnual;
+  const discountPercent = values.hasAnnual && values.hasDiscount ? Number(values.discount) : 0;
+  const discountValid = discountPercent > 0 && discountPercent < 100;
+  const annualNgn = Number(values.annual) || 0;
+  const payableAnnualNgn = discountedAnnualNgn(
+    annualNgn,
+    discountValid ? discountPercent : null,
+  );
+
+  // Sold on both cycles: the annual price is twelve monthly payments; the discount comes off it at payment.
+  useEffect(
+    () => {
+      if (!bothCycles || !positive(values.monthly))
+        return;
+      const next = String(annualFromMonthly(Number(values.monthly)));
+      if (form.getValues("annual") !== next) {
+        form.setValue(
+          "annual",
+          next,
+          {
+            shouldDirty: true, shouldValidate: true,
+          },
+        );
+      }
+    },
+    [
+      bothCycles,
+      values.monthly,
+      form,
+    ],
   );
   const monthlyDays = plan?.monthlyValidityDays ?? 30;
   const annualDays = plan?.validityDays ?? 365;
@@ -599,9 +627,9 @@ function PlanEditor({
   );
 
   const cycleCard = ({
-    id, label, priceLabel, enabled, price, note, children,
+    id, label, priceLabel, enabled, price, note, readOnly = false, children,
   }: {
-    id: string; label: string; priceLabel: string; enabled: "hasMonthly" | "hasAnnual"; price: "monthly" | "annual"; note: string; children?: ReactNode;
+    id: string; label: string; priceLabel: string; enabled: "hasMonthly" | "hasAnnual"; price: "monthly" | "annual"; note: string; readOnly?: boolean; children?: ReactNode;
   }) => (
     <div className="rounded-xl border border-border p-4">
       <FormField
@@ -643,8 +671,12 @@ function PlanEditor({
                 inputMode="numeric"
                 autoComplete="off"
                 disabled={!values[enabled]}
+                readOnly={readOnly}
                 placeholder="0"
-                className="rounded-xl"
+                className={cn(
+                  "rounded-xl",
+                  readOnly && "bg-muted/40",
+                )}
               />
             </FormControl>
             <p className="text-xs text-muted-foreground">{note}</p>
@@ -827,9 +859,12 @@ function PlanEditor({
                     priceLabel: "Annual price (₦)",
                     enabled: "hasAnnual",
                     price: "annual",
-                    note: saved !== null && saved > 0
-                      ? `Valid for ${annualDays} days. Saves ${saved}% against 12 monthly payments.`
-                      : `Valid for ${annualDays} days.`,
+                    readOnly: bothCycles,
+                    note: [
+                      bothCycles ? "Worked out as 12 × the monthly price." : "",
+                      `Valid for ${annualDays} days.`,
+                      discountValid && annualNgn > 0 ? `Customers pay ${formatNgn(payableAnnualNgn)} after the ${discountPercent}% discount.` : "",
+                    ].filter(Boolean).join(" "),
                     children: (
                       <div className="space-y-2 border-t border-border/60 pt-3">
                         {checkField({
@@ -993,8 +1028,17 @@ function PlanEditor({
                       {values.hasAnnual && (
                         <div className="rounded-xl border border-border p-3">
                           <p className="text-xs uppercase tracking-wide text-muted-foreground">Annual</p>
-                          <p className="mt-1 truncate text-xl font-bold text-foreground">{formatNgn(Number(values.annual) || 0)}</p>
-                          <p className="text-xs text-muted-foreground">per year</p>
+                          <p className="mt-1 truncate text-xl font-bold text-foreground">{formatNgn(payableAnnualNgn)}</p>
+                          <p className="text-xs text-muted-foreground">
+                            per year
+                            {discountValid && (
+                              <>
+                                {" · "}
+                                <s>{formatNgn(annualNgn)}</s>
+                                {` ${discountPercent}% off`}
+                              </>
+                            )}
+                          </p>
                         </div>
                       )}
                     </div>

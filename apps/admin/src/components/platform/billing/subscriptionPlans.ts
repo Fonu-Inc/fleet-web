@@ -17,6 +17,16 @@ export function cyclePriceNgn(plan: PlanView, cycle: BillingCycle) {
   return cycle === "monthly" ? plan.perDeviceMonthlyNgn : plan.perDeviceYear1Ngn;
 }
 
+/** What a customer pays a year after the annual discount, to the kobo. */
+export function discountedAnnualNgn(priceNgn: number, discountPercent: number | null | undefined) {
+  return discountPercent ? Math.round(priceNgn * (100 - discountPercent)) / 100 : priceNgn;
+}
+
+/** Twelve monthly payments: the annual price when a plan is sold on both cycles. */
+export function annualFromMonthly(monthlyNgn: number) {
+  return monthlyNgn * 12;
+}
+
 /** "Monthly and Annual" / "Annual only" / "Monthly only", in the design's words. */
 export function billingCyclesLabel(plan: PlanView) {
   const monthly = plan.perDeviceMonthlyNgn != null;
@@ -32,7 +42,15 @@ export function cyclePriceText(plan: PlanView, cycle: BillingCycle) {
     plan,
     cycle,
   );
-  return price == null ? "Not offered" : `${formatNgn(price)} per ${cycle === "monthly" ? "month" : "year"}`;
+  if (price == null)
+    return "Not offered";
+  if (cycle === "annual" && plan.annualDiscountPercent) {
+    return `${formatNgn(discountedAnnualNgn(
+      price,
+      plan.annualDiscountPercent,
+    ))} per year (${plan.annualDiscountPercent}% off ${formatNgn(price)})`;
+  }
+  return `${formatNgn(price)} per ${cycle === "monthly" ? "month" : "year"}`;
 }
 
 /** Names of the plans that list a feature, as the design's "Plans with this feature". */
