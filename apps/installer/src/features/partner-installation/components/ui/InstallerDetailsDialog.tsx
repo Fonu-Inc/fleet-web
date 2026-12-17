@@ -96,7 +96,7 @@ function Field({
   return (
     <div>
       <p className="text-xs text-muted-foreground">{k}</p>
-      <div className="font-medium break-words">{v || "-"}</div>
+      <div className="font-medium break-words">{v === 0 ? 0 : v || "-"}</div>
     </div>
   );
 }
