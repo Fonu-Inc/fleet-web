@@ -161,6 +161,17 @@
     @apply border-border;
   }
 
+  input[type='number'] {
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
   html {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     font-optical-sizing: auto;

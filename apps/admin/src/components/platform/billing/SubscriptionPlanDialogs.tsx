@@ -31,6 +31,7 @@ import * as z from "zod";
 import {
   formatIsoDateTime,
   formatNgn,
+  PRICE_CHANGE_REASON,
 } from "@/components/platform/billing/billingFormat";
 import { PlanStatusBadge } from "@/components/platform/billing/billingUi";
 import {
@@ -246,8 +247,9 @@ const STATUS_LABEL = {
   draft: "Draft",
 } as const;
 
-const positive = (v: string) => v.trim() !== "" && Number.isFinite(Number(v)) && Number(v) > 0;
-const wholeOrEmpty = (v: string, max: number) => v.trim() === "" || (Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= max);
+const AMOUNT = /^\d+(?:\.\d{1,2})?$/;
+const positive = (v: string) => /^\d+$/.test(v.trim()) && Number(v) > 0;
+const wholeOrEmpty = (v: string, max: number) => v.trim() === "" || (/^\d+$/.test(v.trim()) && Number(v) <= max);
 const numberOrNull = (v: string) => (v.trim() === "" ? null : Number(v));
 
 const schema = z.object({
@@ -302,7 +304,7 @@ const schema = z.object({
   ),
 }).superRefine((v, ctx) => {
   const discount = Number(v.discount);
-  if (v.hasDiscount && !(v.discount.trim() !== "" && discount > 0 && discount < 100)) {
+  if (v.hasDiscount && !(AMOUNT.test(v.discount.trim()) && discount > 0 && discount < 100)) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom, path: ["discount"], message: "Enter a discount above 0 and below 100.",
     });
@@ -314,12 +316,12 @@ const schema = z.object({
   }
   if (v.hasMonthly && !positive(v.monthly)) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom, path: ["monthly"], message: "Enter a monthly price greater than zero.",
+      code: z.ZodIssueCode.custom, path: ["monthly"], message: "Enter a whole-naira monthly price greater than zero.",
     });
   }
   if (v.hasAnnual && !positive(v.annual)) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom, path: ["annual"], message: "Enter an annual price greater than zero.",
+      code: z.ZodIssueCode.custom, path: ["annual"], message: "Enter a whole-naira annual price greater than zero.",
     });
   }
 });
@@ -489,7 +491,9 @@ function PlanEditor({
     };
     try {
       if (plan) {
-        const data: UpdatePlanBody = { ...base };
+        const data: UpdatePlanBody = {
+          ...base, reason: PRICE_CHANGE_REASON,
+        };
         // The design has no renewal price: turning annual off clears it, turning it on renews at the annual price.
         if (annual == null)
           data.perDeviceRenewalNgn = null;
@@ -544,8 +548,9 @@ function PlanEditor({
             <Input
               {...field}
               id={id}
-              type="number"
-              min={0}
+              type="text"
+              inputMode={name === "discount" ? "decimal" : "numeric"}
+              autoComplete="off"
               disabled={disabled}
               className="rounded-xl"
             />
@@ -630,8 +635,9 @@ function PlanEditor({
             <FormControl>
               <Input
                 {...field}
-                type="number"
-                min={0}
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
                 disabled={!values[enabled]}
                 placeholder="0"
                 className="rounded-xl"

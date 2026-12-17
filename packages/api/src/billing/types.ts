@@ -155,14 +155,18 @@ export type InstallationPrice = {
   telecomMasterSimNgn: number | null
   telecomMasterSimLastChangedAt: string | null
   telecomMasterSimPriceHistory: PriceChangeView[]
+  /** Null until an admin sets it. */
+  trackingDeviceNgn: number | null
+  trackingDeviceLastChangedAt: string | null
 }
 export type InstallationPriceResponse = ServerResponse<InstallationPrice>
 
+/** Any price left out keeps its current value; a real change needs a reason. */
 export type UpdateInstallationPriceBody = {
-  enterpriseNgn: number
-  ownerOperatorNgn: number
-  /** Omitted keeps the current SIM price. */
+  enterpriseNgn?: number
+  ownerOperatorNgn?: number
   telecomMasterSimNgn?: number
+  trackingDeviceNgn?: number
   reason?: string
   effectiveDate?: string
 }

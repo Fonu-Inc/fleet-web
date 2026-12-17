@@ -1,4 +1,7 @@
-import type { InstallationPrice } from "@truckmoov/api/billing";
+import type {
+  InstallationPrice,
+  UpdateInstallationPriceBody,
+} from "@truckmoov/api/billing";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,7 +21,7 @@ import {
   ACTIVE_STATUS,
   formatIsoDateTime,
   INACTIVE_STATUS,
-  NO_ENDPOINT,
+  PRICE_CHANGE_REASON,
 } from "@/components/platform/billing/billingFormat";
 import {
   BillingCard,
@@ -31,9 +34,9 @@ import {
   FormField,
   FormItem,
   FormLabel,
+  FormMessage,
 } from "@/components/shadcn/form";
 import { Input } from "@/components/shadcn/input";
-import { Label } from "@/components/shadcn/label";
 import { Skeleton } from "@/components/shadcn/skeleton";
 
 /** One priced item: icon, title, status, the price field, "Charge type: One-time", last updated and Save. */
@@ -79,108 +82,79 @@ function ChargeSection({
   );
 }
 
-/** Tracking device: no device-price endpoint yet, so the field and Save are disabled. */
-function TrackingDeviceSection() {
-  return (
-    <ChargeSection
-      testId="ci-device"
-      icon={Cpu}
-      title="Tracking device"
-      subtitle="GPS tracking device bought on its own"
-      // ponytail: needs a device selling price endpoint (GET/PUT /billing/device-price) with its status and last change.
-      status={(
-        <StatusBadge meta={{
-          label: NO_ENDPOINT, tone: "muted",
-        }}
-        />
-      )}
-      field={(
-        <>
-          <Label htmlFor="ci-device-price">Device selling price (₦)</Label>
-          <Input
-            id="ci-device-price"
-            type="number"
-            min={0}
-            placeholder={NO_ENDPOINT}
-            disabled
-            className="rounded-xl"
-          />
-        </>
-      )}
-      updatedAt={NO_ENDPOINT}
-      save={(
-        <Button
-          className="rounded-xl"
-          disabled
-        >
-          Save changes
-        </Button>
-      )}
-    />
-  );
-}
-
 const schema = z.object({
-  fee: z.string().trim().regex(
-    /^\d+$/,
-    "Enter a whole number of naira.",
+  price: z.string().trim().regex(
+    /^[1-9]\d*$/,
+    "Enter a whole number of naira above zero.",
   ),
 });
 type Values = z.infer<typeof schema>;
 
-function InstallationSection({ current }: { current: InstallationPrice }) {
+/** One editable one-time price; an unset price reads Inactive because nothing is charged for it. */
+function PriceSection({
+  testId, icon, title, subtitle, label, price, updatedAt, toBody, savedMessage,
+}: {
+  testId: string;
+  icon: LucideIcon;
+  title: string;
+  subtitle: string;
+  label: string;
+  price: number | null;
+  updatedAt: string | null;
+  toBody: (price: number) => UpdateInstallationPriceBody;
+  savedMessage: string;
+}) {
   const update = useUpdateInstallationPrice();
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     mode: "onChange",
-    values: { fee: current.enterpriseNgn == null ? "" : String(current.enterpriseNgn) },
+    values: { price: price == null ? "" : String(price) },
   });
-  const save = (v: Values) => {
-    const fee = Number(v.fee);
-    update.mutate(
-      {
-        data: {
-          // ponytail: the API still stores an enterprise and an owner-operator installation price; the design has one fee, so both get it.
-          enterpriseNgn: fee,
-          ownerOperatorNgn: fee,
-        },
+  const save = (v: Values) => update.mutate(
+    {
+      data: {
+        ...toBody(Number(v.price)), reason: PRICE_CHANGE_REASON,
       },
-      {
-        onSuccess: () => toast.success("Installation fee updated"),
-        onError: err => toast.error(err.message),
-      },
-    );
-  };
+    },
+    {
+      onSuccess: () => toast.success(savedMessage),
+      onError: err => toast.error(err.message),
+    },
+  );
+  const id = `${testId}-price`;
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(save)}>
         <ChargeSection
-          testId="ci-install"
-          icon={Wrench}
-          title="Device installation"
-          subtitle="Installation service"
-          // Nothing is charged on an unset price, so an unset fee reads Inactive.
-          status={<StatusBadge meta={current.enterpriseNgn == null ? INACTIVE_STATUS : ACTIVE_STATUS} />}
+          testId={testId}
+          icon={icon}
+          title={title}
+          subtitle={subtitle}
+          status={<StatusBadge meta={price == null ? INACTIVE_STATUS : ACTIVE_STATUS} />}
           field={(
             <FormField
               control={form.control}
-              name="fee"
+              name="price"
               render={({ field }) => (
                 <FormItem className="space-y-2">
-                  <FormLabel>Installation fee (₦)</FormLabel>
+                  <FormLabel htmlFor={id}>{label}</FormLabel>
                   <FormControl>
                     <Input
                       {...field}
-                      type="number"
-                      min={0}
+                      id={id}
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      placeholder="0"
                       className="rounded-xl"
                     />
                   </FormControl>
+                  <FormMessage />
                 </FormItem>
               )}
             />
           )}
-          updatedAt={formatIsoDateTime(current.lastChangedAt)}
+          updatedAt={formatIsoDateTime(updatedAt)}
           save={(
             <Button
               type="submit"
@@ -194,6 +168,38 @@ function InstallationSection({ current }: { current: InstallationPrice }) {
         />
       </form>
     </Form>
+  );
+}
+
+function PriceSections({ current }: { current: InstallationPrice }) {
+  return (
+    <>
+      <PriceSection
+        testId="ci-device"
+        icon={Cpu}
+        title="Tracking device"
+        subtitle="GPS tracking device bought on its own"
+        label="Device selling price (₦)"
+        price={current.trackingDeviceNgn}
+        updatedAt={current.trackingDeviceLastChangedAt}
+        toBody={price => ({ trackingDeviceNgn: price })}
+        savedMessage="Device price updated"
+      />
+      <PriceSection
+        testId="ci-install"
+        icon={Wrench}
+        title="Device installation"
+        subtitle="Installation service"
+        label="Installation fee (₦)"
+        price={current.enterpriseNgn}
+        updatedAt={current.lastChangedAt}
+        // The API keeps an enterprise and an owner-operator fee; the design has one, so both get it.
+        toBody={price => ({
+          enterpriseNgn: price, ownerOperatorNgn: price,
+        })}
+        savedMessage="Installation fee updated"
+      />
+    </>
   );
 }
 
@@ -213,11 +219,15 @@ export function DeviceServicePricingCard() {
         <p className="text-sm text-muted-foreground">Set the one-time prices for a device bought on its own and for installation, separately from subscription plans.</p>
       </div>
       <div className="p-6 pt-0 grid gap-4 lg:grid-cols-2">
-        <TrackingDeviceSection />
-        {isLoading && <Skeleton className="h-64 w-full rounded-2xl" />}
+        {isLoading && (
+          <>
+            <Skeleton className="h-64 w-full rounded-2xl" />
+            <Skeleton className="h-64 w-full rounded-2xl" />
+          </>
+        )}
         {isError && (
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm">
-            <p className="font-medium text-destructive">Couldn't load the installation fee</p>
+            <p className="font-medium text-destructive">Couldn't load the device and installation prices</p>
             <Button
               variant="outline"
               size="sm"
@@ -227,7 +237,7 @@ export function DeviceServicePricingCard() {
             </Button>
           </div>
         )}
-        {current && <InstallationSection current={current} />}
+        {current && <PriceSections current={current} />}
       </div>
     </BillingCard>
   );

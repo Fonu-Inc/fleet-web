@@ -7,6 +7,9 @@ import { formatCurrency } from "@/lib/currency";
 
 const TIME_ZONE = "Africa/Lagos";
 
+/** The API records a reason with every price change; the design has no reason field. */
+export const PRICE_CHANGE_REASON = "Updated in admin billing";
+
 export function formatNgn(amount: number) {
   return formatCurrency(
     amount,
