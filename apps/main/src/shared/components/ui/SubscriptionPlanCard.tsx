@@ -1,19 +1,11 @@
 import type { OnboardingM2mPlan } from "@truckmoov/api/auth";
 import type {
-  BillingCycle, PlanInclusion,
+  AnnualDiscount, BillingCycle, PlanInclusion,
 } from "@truckmoov/app-core/apply/subscriptionPlan";
 import { useQuery } from "@tanstack/react-query";
 import { getOnboardingM2mPlansQueryOptions } from "@truckmoov/api/auth";
 import {
-  BILLING_CYCLES,
-  chosenPlan,
-  FLEET_SUBSCRIPTION,
-  offeredCycleFor,
-  offeredCycles,
-  planInclusions,
-  sellablePlans,
-  singleCycleLabel,
-  subscriptionPrices,
+  annualDiscount, BILLING_CYCLES, chosenPlan, FLEET_SUBSCRIPTION, offeredCycleFor, offeredCycles, planInclusions, sellablePlans, singleCycleLabel, subscriptionPrices,
 } from "@truckmoov/app-core/apply/subscriptionPlan";
 import {
   Car,
@@ -95,11 +87,12 @@ function CycleSwitch({
 }
 
 function PlanOption({
-  name, description, prices, cycle, inclusions, icon: Icon, selectable, selected, onSelect, pending,
+  name, description, prices, discount, cycle, inclusions, icon: Icon, selectable, selected, onSelect, pending,
 }: {
   name: string;
   description: string;
   prices: Record<BillingCycle, number | null> | null;
+  discount: AnnualDiscount | null;
   cycle: BillingCycle;
   inclusions: PlanInclusion[];
   icon: typeof Car;
@@ -169,6 +162,12 @@ function PlanOption({
               ? singleCycleLabel(offered[0])
               : pending}
         </p>
+        {discount && cycle === "annual" && price != null && (
+          <p className="mt-1 text-sm text-muted-foreground">
+            <s>{`₦${discount.fullNgn.toLocaleString("en-NG")}`}</s>
+            {` · ${discount.percent}% off`}
+          </p>
+        )}
       </button>
       <div className="mt-5 border-t border-border pt-5">
         <h4 className="mb-4 text-sm font-semibold text-foreground">What’s included</h4>
@@ -269,6 +268,7 @@ export function SubscriptionPlanCard({
     onCycleChange(next);
   }
 
+  const visiblePlans = plans.filter(plan => subscriptionPrices(plan)?.[shown] != null);
   const pending = plansQuery.isError ? "Price unavailable" : "Loading price…";
   const offered = offeredCycles(selectedPrices);
 
@@ -293,8 +293,8 @@ export function SubscriptionPlanCard({
         )}
       </div>
       <div
-        role={plans.length > 1 ? "radiogroup" : undefined}
-        aria-label={plans.length > 1 ? "License plan" : undefined}
+        role={visiblePlans.length > 1 ? "radiogroup" : undefined}
+        aria-label={visiblePlans.length > 1 ? "License plan" : undefined}
         className="grid gap-4 sm:grid-cols-2"
       >
         {prices || plans.length === 0
@@ -303,6 +303,7 @@ export function SubscriptionPlanCard({
                 name={FLEET_SUBSCRIPTION.name}
                 description="Platform licence, data and SIM connectivity to track, secure and manage your vehicle."
                 prices={selectedPrices}
+                discount={null}
                 cycle={shown}
                 inclusions={planInclusions(null)}
                 icon={Car}
@@ -312,16 +313,17 @@ export function SubscriptionPlanCard({
                 pending={pending}
               />
             )
-          : plans.map((plan, index) => (
+          : visiblePlans.map(plan => (
               <PlanOption
                 key={plan.code}
                 name={plan.name}
                 description={plan.description}
                 prices={subscriptionPrices(plan)}
+                discount={annualDiscount(plan)}
                 cycle={shown}
                 inclusions={planInclusions(plan)}
-                icon={index === 0 ? Car : ChartColumn}
-                selectable={plans.length > 1}
+                icon={plans.indexOf(plan) === 0 ? Car : ChartColumn}
+                selectable={visiblePlans.length > 1}
                 selected={plan.code === selected?.code}
                 onSelect={() => onPlanChange?.(plan.code)}
                 pending={pending}

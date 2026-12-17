@@ -3,7 +3,7 @@ import {
   describe, expect, it,
 } from "vitest";
 import {
-  chosenPlan, offeredCycleFor, offeredCycles, sellablePlans, subscriptionPrices,
+  annualDiscount, chosenPlan, offeredCycleFor, offeredCycles, sellablePlans, subscriptionPrices,
 } from "./subscriptionPlan";
 
 function plan(code: string, prices: {
@@ -119,5 +119,16 @@ describe("cycles per plan", () => {
       ],
       "monthly",
     )).toBe("monthly");
+  });
+});
+
+describe("annual discount", () => {
+  it("prices the annual cycle after the admin discount and keeps the list price", () => {
+    const discounted = {
+      ...plan("std", { monthly: 7_000, annual: 60_000 }), annualDiscountPercent: 10, annualPriceNgn: 54_000,
+    };
+    expect(subscriptionPrices(discounted)).toEqual({ monthly: 7_000, annual: 54_000 });
+    expect(annualDiscount(discounted)).toEqual({ fullNgn: 60_000, percent: 10 });
+    expect(annualDiscount(plan("std", { annual: 60_000 }))).toBeNull();
   });
 });

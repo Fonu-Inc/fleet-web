@@ -68,9 +68,24 @@ export function subscriptionPrices(plan: OnboardingM2mPlan | null): Record<Billi
   return plan
     ? {
         monthly: plan.perDeviceMonthlyNgn,
-        annual: plan.perDeviceYear1Ngn,
+        annual: plan.annualPriceNgn ?? plan.perDeviceYear1Ngn,
       }
     : null;
+}
+
+export type AnnualDiscount = {
+  fullNgn: number;
+  percent: number;
+};
+
+/** The annual list price and discount, when admin set one. */
+export function annualDiscount(plan: OnboardingM2mPlan | null): AnnualDiscount | null {
+  if (!plan?.annualDiscountPercent || plan.perDeviceYear1Ngn == null)
+    return null;
+  return {
+    fullNgn: plan.perDeviceYear1Ngn,
+    percent: plan.annualDiscountPercent,
+  };
 }
 
 export function offeredCycles(prices: Record<BillingCycle, number | null> | null): BillingCycle[] {

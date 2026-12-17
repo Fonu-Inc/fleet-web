@@ -5078,6 +5078,9 @@ export type OnboardingM2mPlan = {
   perDeviceRenewalNgn: number | null
   /** Null: not sold monthly. */
   perDeviceMonthlyNgn: number | null
+  annualDiscountPercent?: number | null
+  /** First-year price after the annual discount. */
+  annualPriceNgn?: number | null
   validityDays: number
   monthlyValidityDays: number
   components?: string[]
