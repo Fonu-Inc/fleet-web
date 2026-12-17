@@ -49,3 +49,12 @@ export function useAcceptPriceChange() {
     },
   });
 }
+
+/** Whether wallet auto-renewal is on. */
+export function useAutoRenewOn() {
+  const autoRenew = useAutoRenew();
+  // The server treats a missing setting as on.
+  return {
+    on: autoRenew.data?.data.autoRenew ?? true, isLoading: autoRenew.isLoading,
+  };
+}

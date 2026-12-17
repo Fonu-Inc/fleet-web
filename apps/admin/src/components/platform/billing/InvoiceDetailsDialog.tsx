@@ -1,13 +1,24 @@
 import { useBillingInvoice } from "@truckmoov/api/billing";
+import { Download } from "lucide-react";
+import { toast } from "sonner";
 import {
-  formatDateOnlyTime, formatIsoDateTime, methodLabel, NONE,
+  formatDateOnlyTime,
+  formatIsoDateTime,
 } from "@/components/platform/billing/billingFormat";
 import {
-  BillingRecordDialog, RecordFact,
+  BillingRecordDialog,
+  RecordFact,
 } from "@/components/platform/billing/BillingRecordDialog";
 import { InvoiceStatusBadge } from "@/components/platform/billing/billingUi";
-import { PlanBreakdown } from "@/components/platform/billing/PlanBreakdown";
-import { chargeFromLines } from "@/components/platform/billing/subscriptionPlans";
+import { QuotationSummary } from "@/components/platform/billing/ChargeSummary";
+import {
+  downloadInvoicePdf,
+  paymentMethodText,
+  successfulPaymentOf,
+} from "@/components/platform/billing/invoicePdf";
+import { Button } from "@/components/shadcn/button";
+import { DialogFooter } from "@/components/shadcn/dialog";
+import { cn } from "@/lib/utils";
 
 export function InvoiceDetailsDialog({
   id, onClose,
@@ -16,6 +27,7 @@ export function InvoiceDetailsDialog({
 }) {
   const query = useBillingInvoice(id ?? "");
   const invoice = query.data?.data;
+  const payment = invoice && successfulPaymentOf(invoice);
   return (
     <BillingRecordDialog
       open={id !== null}
@@ -29,40 +41,39 @@ export function InvoiceDetailsDialog({
     >
       {invoice && (
         <>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <QuotationSummary charge={{
+            ...invoice,
+            renewal: invoice.isRenewal,
+          }}
+          />
+          <div className={cn(
+            "grid gap-3",
+            payment ? "sm:grid-cols-3" : "sm:grid-cols-2",
+          )}
+          >
             <RecordFact label="Issue date">{formatDateOnlyTime(invoice.issueDate)}</RecordFact>
             <RecordFact label="Due date">{formatDateOnlyTime(invoice.dueDate)}</RecordFact>
-            <RecordFact label="Linked quotation">{invoice.quotationNumber ?? NONE}</RecordFact>
-            <RecordFact label="Delivery">
-              {invoice.emailedAt ? `Emailed automatically ${formatIsoDateTime(invoice.emailedAt)}` : "Sends automatically when payment completes"}
-            </RecordFact>
+            {payment && (
+              <RecordFact
+                label="Payment method"
+                note={`${payment.reference} · ${formatIsoDateTime(payment.paidAt)}`}
+              >
+                {paymentMethodText(payment)}
+              </RecordFact>
+            )}
           </div>
-          <PlanBreakdown charge={chargeFromLines(
-            invoice.lines,
-            invoice,
-            invoice.isRenewal,
-          )}
-          />
-          <div>
-            <p className="mb-2 text-sm font-medium">Payment Method used</p>
-            <div className="divide-y divide-border rounded-xl border border-border/60">
-              {invoice.payments.map(payment => (
-                <div
-                  key={payment.reference}
-                  className="flex items-center justify-between px-4 py-3 text-sm"
-                >
-                  <div>
-                    <p className="font-medium">{payment.reference}</p>
-                    <p className="text-xs text-muted-foreground">{formatIsoDateTime(payment.paidAt)}</p>
-                  </div>
-                  <p className="font-medium">{methodLabel(payment.method)}</p>
-                </div>
-              ))}
-              {invoice.payments.length === 0 && (
-                <p className="px-4 py-3 text-sm text-muted-foreground">{NONE}</p>
-              )}
-            </div>
-          </div>
+          <DialogFooter>
+            <Button
+              className="rounded-xl"
+              onClick={() => {
+                downloadInvoicePdf(invoice);
+                toast.success(`Invoice ${invoice.number} downloaded`);
+              }}
+            >
+              <Download className="mr-1.5 h-4 w-4" />
+              Download Invoice
+            </Button>
+          </DialogFooter>
         </>
       )}
     </BillingRecordDialog>

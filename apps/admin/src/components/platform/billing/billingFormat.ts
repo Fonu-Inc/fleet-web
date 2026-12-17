@@ -34,6 +34,14 @@ export const UNPAID_STATUS: StatusMeta = {
   label: "Unpaid", tone: "warning",
 };
 
+// Plans and catalogue features.
+export const ACTIVE_STATUS: StatusMeta = {
+  label: "Active", tone: "success",
+};
+export const INACTIVE_STATUS: StatusMeta = {
+  label: "Inactive", tone: "muted",
+};
+
 export function paidMeta(paid: boolean) {
   return paid ? PAID_STATUS : UNPAID_STATUS;
 }

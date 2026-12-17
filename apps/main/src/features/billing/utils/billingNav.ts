@@ -10,7 +10,9 @@ export type BillingTab = {
   icon?: ElementType;
   /** Roles that may see this tab. Empty means every role reaching /subscription. */
   hasPermissions: UserRole[];
-  /** The design app's page-heading description for this tab (the tab label is the title). */
+  /** The design app's page heading for this tab; the tab label when left out. */
+  title?: string;
+  /** The design app's page-heading description for this tab. */
   description: string;
 };
 
@@ -23,7 +25,7 @@ export type BillingTab = {
  */
 export const BILLING_TABS: BillingTab[] = [
   {
-    to: "/subscription", label: "Overview", hasPermissions: [], description: "An overview of your billing, subscription plan, and related analytics.",
+    to: "/subscription", label: "Overview", title: "Subscription Overview", hasPermissions: [], description: "An overview of your billing, subscription plan, and related analytics.",
   },
   {
     to: "/subscription/quotations", label: "Quotations", hasPermissions: [], description: "View and manage your quotations.",

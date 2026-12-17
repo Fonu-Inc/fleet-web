@@ -13,28 +13,39 @@ import {
   planInclusions,
   sellablePlans,
   singleCycleLabel,
-  subscriptionAmountLabel,
   subscriptionPrices,
 } from "@truckmoov/app-core/apply/subscriptionPlan";
-import { Play } from "lucide-react";
+import {
+  Car,
+  ChartColumn,
+  Check,
+  ChevronDown,
+  Info,
+} from "lucide-react";
 import {
   useEffect, useId, useState,
 } from "react";
 import { Button } from "@/components/shadcn/button";
 import { cn } from "@/lib/utils";
 
+function priceLabel(priceNgn: number, cycle: BillingCycle) {
+  return `₦${priceNgn.toLocaleString("en-NG")}/${cycle === "annual" ? "year" : "month"}`;
+}
+
 function FeatureList({ items }: { items: PlanInclusion[] }) {
   return (
-    <ul className="grid gap-x-8 gap-y-1.5 sm:grid-cols-2">
+    <ul className="grid gap-y-3">
       {items.map(item => (
         <li
           key={item.name}
-          className="flex items-start gap-3 text-sm leading-6 text-muted-foreground"
+          className="flex items-start gap-3 text-sm leading-5 text-muted-foreground"
         >
-          <span
-            aria-hidden="true"
-            className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground"
-          />
+          <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <Check
+              className="size-3"
+              aria-hidden="true"
+            />
+          </span>
           <span>
             {item.name}
             {item.upcoming && <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-[11px] font-medium">Coming soon</span>}
@@ -70,12 +81,9 @@ function CycleSwitch({
           role="radio"
           variant="ghost"
           aria-checked={value === option.value}
-          onClick={(event) => {
-            event.stopPropagation();
-            onChange(option.value);
-          }}
+          onClick={() => onChange(option.value)}
           className={cn(
-            "relative z-10 h-7 rounded-full px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "relative z-10 h-7 rounded-full px-3 text-xs font-semibold transition-colors hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             value === option.value ? "text-foreground dark:text-primary" : "text-muted-foreground hover:text-foreground",
           )}
         >
@@ -87,14 +95,14 @@ function CycleSwitch({
 }
 
 function PlanOption({
-  name, description, prices, cycle, onCycleChange, inclusions, selectable, selected, onSelect, pending,
+  name, description, prices, cycle, inclusions, icon: Icon, selectable, selected, onSelect, pending,
 }: {
   name: string;
   description: string;
   prices: Record<BillingCycle, number | null> | null;
   cycle: BillingCycle;
-  onCycleChange: (cycle: BillingCycle) => void;
   inclusions: PlanInclusion[];
+  icon: typeof Car;
   selectable: boolean;
   selected: boolean;
   onSelect: () => void;
@@ -106,11 +114,7 @@ function PlanOption({
   ] = useState(false);
   const moreId = useId();
   const offered = offeredCycles(prices);
-  const shown = offeredCycleFor(
-    offered,
-    cycle,
-  );
-  const price = prices?.[shown] ?? null;
+  const price = prices?.[cycle] ?? null;
   const keyFeatures = inclusions.slice(
     0,
     FLEET_SUBSCRIPTION.keyFeatureCount,
@@ -119,79 +123,80 @@ function PlanOption({
 
   return (
     <div
-      role={selectable ? "radio" : undefined}
-      aria-checked={selectable ? selected : undefined}
-      tabIndex={selectable ? 0 : undefined}
-      onClick={selectable ? onSelect : undefined}
-      onKeyDown={selectable
-        ? (event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              onSelect();
-            }
-          }
-        : undefined}
       className={cn(
-        "rounded-2xl border bg-card p-5",
-        selectable && "cursor-pointer transition-colors",
-        selectable && (selected ? "border-primary ring-2 ring-primary/20" : "border-border hover:border-primary/40"),
-        !selectable && "border-border",
+        "relative self-start rounded-2xl border bg-card p-5 transition-colors",
+        selected ? "border-primary ring-1 ring-primary/30" : "border-border hover:border-primary/50",
       )}
     >
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between sm:gap-8">
-        <div className="min-w-0">
-          <h4 className="text-base font-semibold text-foreground">{name}</h4>
-          {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
-          <p className="mt-2 text-2xl font-bold text-foreground">
-            {price == null
-              ? pending
-              : subscriptionAmountLabel(
-                  price,
-                  shown,
-                )}
-          </p>
+      <button
+        type="button"
+        role={selectable ? "radio" : undefined}
+        aria-checked={selectable ? selected : undefined}
+        aria-label={name}
+        disabled={!selectable}
+        onClick={onSelect}
+        className="w-full cursor-pointer rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
+      >
+        <div className="flex items-start justify-between gap-4">
+          <span className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Icon
+              className="size-4"
+              aria-hidden="true"
+            />
+          </span>
+          <span className={cn(
+            "flex size-5 shrink-0 items-center justify-center rounded-full border",
+            selected ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40 bg-background",
+          )}
+          >
+            {selected && (
+              <Check
+                className="size-3"
+                aria-hidden="true"
+              />
+            )}
+          </span>
         </div>
-        {offered.length === 1 && (
-          <span className="w-fit shrink-0 rounded-full border border-border px-3 py-1 text-xs font-semibold text-muted-foreground">{singleCycleLabel(offered[0])}</span>
-        )}
-        {offered.length > 1 && (
-          <CycleSwitch
-            value={shown}
-            onChange={onCycleChange}
-          />
-        )}
-      </div>
-      <div className="mt-4">
-        <h5 className="mb-2 text-sm font-semibold text-foreground">What’s included</h5>
+        <h4 className="mt-4 text-base font-semibold text-foreground">{name}</h4>
+        {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+        <p className="mt-4 text-2xl font-bold tracking-tight text-foreground">
+          {price != null
+            ? priceLabel(
+                price,
+                cycle,
+              )
+            : offered.length === 1
+              ? singleCycleLabel(offered[0])
+              : pending}
+        </p>
+      </button>
+      <div className="mt-5 border-t border-border pt-5">
+        <h4 className="mb-4 text-sm font-semibold text-foreground">What’s included</h4>
         <FeatureList items={keyFeatures} />
         <div
           id={moreId}
           hidden={!expanded}
-          className="mt-1.5"
+          className="mt-3"
         >
           <FeatureList items={moreFeatures} />
         </div>
         {moreFeatures.length > 0 && (
-          <Button
+          <button
             type="button"
-            variant="ghost"
             aria-expanded={expanded}
             aria-controls={moreId}
-            className="mt-3 h-auto justify-start gap-1.5 p-0 text-sm font-semibold hover:bg-transparent"
-            onClick={(event) => {
-              event.stopPropagation();
-              setExpanded(open => !open);
-            }}
+            className="mt-4 inline-flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-foreground"
+            onClick={() => setExpanded(open => !open)}
           >
-            <Play
+            {expanded ? "View less" : "View all features"}
+            <ChevronDown
               className={cn(
-                "h-3 w-3 shrink-0 fill-current transition-transform",
-                expanded && "rotate-90",
+                "size-3.5 transition-transform",
+                expanded && "rotate-180",
               )}
               aria-hidden="true"
             />
-            {expanded ? "View less" : "View more"}
-          </Button>
+          </button>
         )}
       </div>
     </div>
@@ -199,8 +204,9 @@ function PlanOption({
 }
 
 /**
- * The Subscription Plan section: every plan an applicant can buy, each with its own
- * Monthly / Annual switch and inclusions. With `prices` it shows the one subscription the
+ * The Subscription Plan section: one Monthly / Annual switch for every plan an applicant can
+ * buy, the plans side by side, and the note that the tracking device is not part of the plan
+ * (landing page: SubscriptionPlanSection). With `prices` it shows the one subscription the
  * tenant already has at those prices instead.
  */
 export function SubscriptionPlanCard({
@@ -211,7 +217,7 @@ export function SubscriptionPlanCard({
   /** The picked plan; the first sellable plan when empty or no longer sold. */
   planCode?: string;
   onPlanChange?: (code: string) => void;
-  /** Per-device prices to show instead of the onboarding plans (null: not sold on that cycle). */
+  /** Prices to show instead of the onboarding plans (null: not sold on that cycle). */
   prices?: Record<BillingCycle, number | null>;
   className?: string;
 }) {
@@ -254,7 +260,19 @@ export function SubscriptionPlanCard({
     ],
   );
 
+  // A plan sold on one cycle only: switching to the other cycle moves to a plan sold on it.
+  function changeCycle(next: BillingCycle) {
+    if (selected && subscriptionPrices(selected)?.[next] == null) {
+      const other = plans.find(plan => subscriptionPrices(plan)?.[next] != null);
+      if (!other)
+        return;
+      onPlanChange?.(other.code);
+    }
+    onCycleChange(next);
+  }
+
   const pending = plansQuery.isError ? "Price unavailable" : "Loading price…";
+  const offered = offeredCycles(selectedPrices);
 
   return (
     <section
@@ -264,53 +282,67 @@ export function SubscriptionPlanCard({
         className,
       )}
     >
-      <div>
-        <h3 className="text-base font-semibold text-foreground">Subscription Plan</h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {plans.length > 1 ? "Choose a plan and the billing cycle you want to be billed on." : "Select the billing cycle you want to be billed on."}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h3 className="text-base font-semibold text-foreground">Subscription Plan</h3>
+          <p className="mt-1 text-sm text-muted-foreground">Choose your billing cycle and license plan.</p>
+        </div>
+        {(!prices || offered.length > 1) && (
+          <CycleSwitch
+            value={shown}
+            onChange={changeCycle}
+          />
+        )}
       </div>
-      {prices || plans.length === 0
-        ? (
-            <PlanOption
-              name={FLEET_SUBSCRIPTION.name}
-              description="Tracking device, MTN connectivity and platform access to track, secure and manage your vehicle."
-              prices={selectedPrices}
-              cycle={cycle}
-              onCycleChange={onCycleChange}
-              inclusions={planInclusions(null)}
-              selectable={false}
-              selected
-              onSelect={() => {}}
-              pending={pending}
-            />
-          )
-        : (
-            <div
-              role={plans.length > 1 ? "radiogroup" : undefined}
-              aria-label={plans.length > 1 ? "Subscription plans" : undefined}
-              className="space-y-4"
-            >
-              {plans.map(plan => (
-                <PlanOption
-                  key={plan.code}
-                  name={plan.name}
-                  description={plan.description}
-                  prices={subscriptionPrices(plan)}
-                  cycle={cycle}
-                  onCycleChange={(next) => {
-                    onPlanChange?.(plan.code);
-                    onCycleChange(next);
-                  }}
-                  inclusions={planInclusions(plan)}
-                  selectable={plans.length > 1}
-                  selected={plan.code === selected?.code}
-                  onSelect={() => onPlanChange?.(plan.code)}
-                  pending={pending}
-                />
-              ))}
-            </div>
-          )}
+      <div
+        role={plans.length > 1 ? "radiogroup" : undefined}
+        aria-label={plans.length > 1 ? "License plan" : undefined}
+        className="grid gap-4 sm:grid-cols-2"
+      >
+        {prices || plans.length === 0
+          ? (
+              <PlanOption
+                name={FLEET_SUBSCRIPTION.name}
+                description="Platform licence, data and SIM connectivity to track, secure and manage your vehicle."
+                prices={selectedPrices}
+                cycle={shown}
+                inclusions={planInclusions(null)}
+                icon={Car}
+                selectable={false}
+                selected
+                onSelect={() => {}}
+                pending={pending}
+              />
+            )
+          : plans.map((plan, index) => (
+              <PlanOption
+                key={plan.code}
+                name={plan.name}
+                description={plan.description}
+                prices={subscriptionPrices(plan)}
+                cycle={shown}
+                inclusions={planInclusions(plan)}
+                icon={index === 0 ? Car : ChartColumn}
+                selectable={plans.length > 1}
+                selected={plan.code === selected?.code}
+                onSelect={() => onPlanChange?.(plan.code)}
+                pending={pending}
+              />
+            ))}
+      </div>
+      <p className="flex items-start gap-2.5 text-sm text-muted-foreground">
+        <Info
+          className="mt-0.5 size-4 shrink-0 text-primary"
+          aria-hidden="true"
+        />
+        <span>
+          The license plan does not include the tracking device. Each device is a one-time purchase of
+          {" "}
+          {/* ponytail: GET /auth/onboarding/applications/m2m-plans has no tracking-device price (devicePriceNgn), so it shows "-". */}
+          <span className="font-semibold text-foreground">-</span>
+          .
+        </span>
+      </p>
     </section>
   );
 }

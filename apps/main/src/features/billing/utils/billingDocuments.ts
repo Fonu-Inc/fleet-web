@@ -6,7 +6,7 @@ import { getOrganizationSettingsQueryOptions } from "@truckmoov/api/auth";
 import { queryClient } from "@truckmoov/api/lib/query-client";
 import {
   formatLongDate, INVOICE_STATUS_LABEL, invoiceStatusKey, methodLabel, PAYMENT_STATUS_LABEL,
-  QUOTATION_STATUS_LABEL, taxRateLabel,
+  planRowLabel, quotationPaymentStatus, taxRateLabel,
 } from "./billingHelpers";
 
 function items(lines: BillingLine[]) {
@@ -31,7 +31,7 @@ export function invoiceDocument(i: TenantInvoiceDetail): ReceiptData {
     stamp: INVOICE_STATUS_LABEL[invoiceStatusKey(i.status)].toUpperCase(),
     invoiceNumber: i.number,
     tenantName: tenantName(),
-    plan: i.planName ?? "",
+    plan: planRowLabel(i.planName) ?? "",
     period: i.billingPeriod,
     issueDate: formatLongDate(i.issueDate),
     dueDate: formatLongDate(i.dueDate),
@@ -50,13 +50,13 @@ export function quotationDocument(q: TenantQuotationDetail): ReceiptData {
   return {
     filename: `${q.number}.pdf`,
     title: "QUOTATION",
-    stamp: QUOTATION_STATUS_LABEL[q.status].toUpperCase(),
+    stamp: quotationPaymentStatus(q.status).toUpperCase(),
     invoiceNumber: q.number,
     tenantName: tenantName(),
-    plan: q.planName,
+    plan: planRowLabel(q.planName) ?? "",
     period: q.purpose,
+    // No due date: the quotation's own validity is not its invoice's due date ("Not set").
     issueDate: formatLongDate(q.date),
-    dueDate: formatLongDate(q.validUntil),
     items: items(q.lines),
     subtotal: q.subtotalNgn,
     discount: q.discountNgn,
@@ -74,7 +74,7 @@ export function receiptDocument(p: TenantPayment): ReceiptData {
     stamp: PAYMENT_STATUS_LABEL[p.status].toUpperCase(),
     invoiceNumber: p.reference,
     tenantName: tenantName(),
-    plan: p.planName,
+    plan: planRowLabel(p.planName) ?? "",
     period: p.paidFor,
     issueDate: formatLongDate(p.date),
     paidDate: formatLongDate(p.date),

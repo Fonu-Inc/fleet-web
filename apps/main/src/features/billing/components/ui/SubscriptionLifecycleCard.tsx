@@ -12,9 +12,8 @@ import {
 } from "@/components/shadcn/dialog";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
-import { Switch } from "@/components/shadcn/switch";
 import {
-  useAcceptPriceChange, useAutoRenew, usePendingPriceChanges, useSetAutoRenew,
+  useAcceptPriceChange, usePendingPriceChanges,
 } from "@/features/billing/hooks/useSubscriptionLifecycle";
 import { formatLongDate } from "@/features/billing/utils/billingHelpers";
 import { formatCurrency } from "@/lib/currency";
@@ -144,48 +143,11 @@ function PendingPriceChanges() {
   );
 }
 
-function AutoRenewToggle() {
-  const autoRenew = useAutoRenew();
-  const save = useSetAutoRenew();
-  const enabled = autoRenew.data?.data.autoRenew ?? true;
-  return (
-    <div className="surface-sleek flex items-start justify-between gap-4 rounded-2xl border border-border p-4">
-      <div className="space-y-1">
-        <Label
-          htmlFor="auto-renew"
-          className="text-sm font-medium"
-        >
-          Auto-renew from wallet
-        </Label>
-        <p className="text-xs text-muted-foreground">
-          When your renewal invoice falls due, we pay it from your wallet if the balance covers it. If it does not, we email you how to pay.
-        </p>
-      </div>
-      <Switch
-        id="auto-renew"
-        checked={enabled}
-        disabled={autoRenew.isLoading || save.isPending}
-        onCheckedChange={checked =>
-          save.mutate(
-            { autoRenew: checked },
-            {
-              onSuccess: () => toast.success(checked ? "Auto-renew turned on" : "Auto-renew turned off"),
-              onError: err => toast.error(errorMessage(
-                err,
-                "Could not update auto-renew. Try again.",
-              )),
-            },
-          )}
-      />
-    </div>
-  );
-}
-
+/** Price changes waiting for the customer's signature. Auto-renewal lives on the plan card. */
 export function SubscriptionLifecycleCard() {
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 empty:hidden">
       <PendingPriceChanges />
-      <AutoRenewToggle />
     </div>
   );
 }

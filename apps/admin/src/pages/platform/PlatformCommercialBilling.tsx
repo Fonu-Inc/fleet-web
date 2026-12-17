@@ -1,7 +1,8 @@
 import {
-  CreditCard, FileText, Package, ReceiptText,
+  CreditCard, FileText, ListChecks, Package, ReceiptText,
 } from "lucide-react";
 import { useState } from "react";
+import { FeatureCatalogueTab } from "@/components/platform/billing/FeatureCatalogueTab";
 import { InvoicesTab } from "@/components/platform/billing/InvoicesTab";
 import { PaymentsTab } from "@/components/platform/billing/PaymentsTab";
 import { QuotationsTab } from "@/components/platform/billing/QuotationsTab";
@@ -17,6 +18,9 @@ import { PageTitle } from "@/shared/components/layout/PageTitle";
 const TABS = [
   {
     value: "items", label: "Chargeable Items", icon: Package,
+  },
+  {
+    value: "features", label: "Feature Catalogue", icon: ListChecks,
   },
   {
     value: "quotations", label: "Quotation History", icon: FileText,
@@ -35,6 +39,9 @@ const TAB_HEADINGS: Record<string, {
 }> = {
   items: {
     title: "Chargeable Items", description: "View and manage the products, services, and other items that contribute to customer charges.",
+  },
+  features: {
+    title: "Feature Catalogue", description: "Create and manage the features that subscription plans can include.",
   },
   quotations: {
     title: "Quotation History", description: "View and track quotations generated for customers, including their amounts, statuses, and associated details.",
@@ -79,6 +86,9 @@ export default function PlatformCommercialBilling() {
 
         <TabsContent value="items">
           <SubscriptionPlansTab />
+        </TabsContent>
+        <TabsContent value="features">
+          <FeatureCatalogueTab />
         </TabsContent>
         <TabsContent value="quotations">
           <QuotationsTab />

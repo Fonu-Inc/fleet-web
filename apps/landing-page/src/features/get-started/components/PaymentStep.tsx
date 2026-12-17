@@ -9,7 +9,7 @@ import {
   useVerifyOnboardingPayment,
 } from "@truckmoov/api/auth";
 import {
-  FLEET_SUBSCRIPTION, subscriptionSummary,
+  FLEET_SUBSCRIPTION, subscriptionAmountLabel,
 } from "@truckmoov/app-core/apply/subscriptionPlan";
 import {
   useEffect,
@@ -353,14 +353,9 @@ export function PaymentStep({
   }
   const waitingForWebhook = confirming && pending;
   const pollTimedOut = waitingForWebhook && windowEnded;
-  const plural = order.deviceCount === 1 ? "" : "s";
   // The server prices the order on the application's saved cycle; the draft only fills in for an older API.
   const orderCycle = order.billingCycle ?? billingCycle;
-  const cycleUnit = orderCycle === "annual" ? "year" : "month";
-  const planSummary = subscriptionSummary(
-    orderCycle,
-    order.planName,
-  );
+  const planName = order.planName || FLEET_SUBSCRIPTION.name;
 
   return (
     <StepLayout>
@@ -387,24 +382,37 @@ export function PaymentStep({
                 : <Pill tone="warning">Awaiting payment</Pill>}
           />
           <div className="rounded-[15px] bg-surface p-4">
-            <p className="text-xs text-muted-foreground">Selected Subscription Plan</p>
-            <p className="mt-1 text-lg font-semibold text-heading">{planSummary}</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {`Subscription price: ${formatCurrency(order.perDeviceNgn)} per ${cycleUnit}`}
-            </p>
+            <p className="text-[11px] tracking-wide text-muted-foreground uppercase">Selected Subscription Plan</p>
+            <div className="mt-1 flex flex-wrap items-end justify-between gap-2">
+              <p className="text-lg font-semibold text-heading">{`${planName} (${orderCycle === "annual" ? "Annual" : "Monthly"})`}</p>
+              <p className="text-sm text-muted-foreground">
+                {`License plan price: ${subscriptionAmountLabel(
+                  order.perDeviceNgn,
+                  orderCycle,
+                )}`}
+              </p>
+            </div>
             <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
-              <ShieldCheck className="mt-px size-4 shrink-0 text-brand-deep" />
-              One subscription covers your account: the tracking devices, platform licence, SIM
-              and data connectivity. Installation is quoted separately below.
+              <ShieldCheck className="mt-px size-3.5 shrink-0 text-brand-deep" />
+              {/* ponytail: the order has no tracking-device unit price (devicePriceNgn on GET /auth/onboarding/applications/:id/order), so it shows "-". */}
+              Your license plan is charged once and covers the platform licence, SIM and data connectivity. Tracking devices are a one-time purchase at - each, and installation is quoted separately below.
             </p>
           </div>
           <dl className="mt-4 space-y-2 text-sm">
+            {/* ponytail: the order prices the plan per device (devicesNgn = perDeviceNgn × devices) and has no
+                device line. The decision is plan once + devices × device price + one installation fee, so the
+                device line shows "-" until the order sends devicePriceNgn / devicesTotalNgn; Grand Total stays the server's. */}
             <Line
-              label={`${order.planName || FLEET_SUBSCRIPTION.name}, first ${cycleUnit}`}
-              value={formatCurrency(order.devicesNgn)}
+              label={`Tracking devices (${order.deviceCount} × -)`}
+              value="-"
             />
             <Line
-              label={`Installation (${order.deviceCount} device${plural})`}
+              label={`${planName} plan`}
+              value={formatCurrency(order.perDeviceNgn)}
+            />
+            {/* One installation fee per quotation, as the server prices it. */}
+            <Line
+              label="Installation"
               value={formatCurrency(order.installationNgn)}
             />
             {(order.telecomMasterSimNgn ?? 0) > 0 && (
@@ -420,24 +428,19 @@ export function PaymentStep({
                 value={formatCurrency(order.deliveryFeeNgn ?? 0)}
               />
             )}
-            {order.discountNgn !== undefined && (
-              <Line
-                label="Discount"
-                value={`- ${formatCurrency(order.discountNgn)}`}
-              />
-            )}
-            {order.subtotalNgn !== undefined && (
-              <Line
-                label="Subtotal"
-                value={formatCurrency(order.subtotalNgn)}
-              />
-            )}
-            {order.vatNgn !== undefined && (
-              <Line
-                label="VAT (7.5%)"
-                value={formatCurrency(order.vatNgn)}
-              />
-            )}
+            {/* ponytail: the order doesn't send discountNgn / subtotalNgn / vatNgn yet, so each shows "-" until it does. */}
+            <Line
+              label="Discount"
+              value={order.discountNgn === undefined ? "-" : `- ${formatCurrency(order.discountNgn)}`}
+            />
+            <Line
+              label="Subtotal"
+              value={order.subtotalNgn === undefined ? "-" : formatCurrency(order.subtotalNgn)}
+            />
+            <Line
+              label="VAT (7.5%)"
+              value={order.vatNgn === undefined ? "-" : formatCurrency(order.vatNgn)}
+            />
             <div className="flex items-center justify-between border-t border-border pt-3">
               <dt className="font-semibold text-heading">Grand Total</dt>
               <dd className="text-lg font-bold text-heading">{formatCurrency(order.totalNgn)}</dd>

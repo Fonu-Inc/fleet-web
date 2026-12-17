@@ -1,18 +1,17 @@
 import type {
-  TenantInvoice, TenantInvoiceFilter,
+  TenantInvoice, TenantInvoiceDetail, TenantInvoiceFilter,
 } from "@truckmoov/api/billing";
 import {
   getTenantInvoiceQueryOptions, useTenantInvoice, useTenantInvoices,
 } from "@truckmoov/api/billing";
 import { queryClient } from "@truckmoov/api/lib/query-client";
-import { subscriptionPlanName } from "@truckmoov/app-core/apply/subscriptionPlan";
 import {
   Download, Search,
 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/shadcn/button";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/shadcn/dialog";
 import { Input } from "@/components/shadcn/input";
 import {
@@ -25,13 +24,13 @@ import { useDebouncedValue } from "@/features/data-bundle/utils/dataBundle";
 import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager";
 import { invoiceDocument } from "../../utils/billingDocuments";
 import {
-  formatDate, formatLongDate, INVOICE_STATUS_LABEL, invoiceStatusKey, methodLabel, ngn, toneForStatus,
+  formatDate, formatLongDate, INVOICE_STATUS_LABEL, invoiceStatusKey, methodLabel, ngn, planRowLabel, toneForStatus,
 } from "../../utils/billingHelpers";
 import {
-  BILLING_CARD, BILLING_CARD_SUBTITLE, BILLING_CARD_TITLE, BILLING_PAGE_SIZE, ChargeBreakdown, DialogSkeleton, LabelValue, PlanSummary, RowActions, SectionError, StatusPill, TableStateRows,
+  BILLING_CARD, BILLING_CARD_SUBTITLE, BILLING_CARD_TITLE, BILLING_PAGE_SIZE, BILLING_TABLE, DetailTile, DialogSkeleton, PlanPill,
+  QuotationSummary, RowActions, SectionError, StatusPill, TableStateRows,
 } from "../../utils/billingShared";
 import { useBillingDownload } from "../../utils/useBillingDownload";
-import { PayInvoiceButton } from "./PayInvoiceButton";
 
 function InvoiceStatus({ invoice }: { invoice: TenantInvoice }) {
   const key = invoiceStatusKey(invoice.status);
@@ -43,6 +42,13 @@ function InvoiceStatus({ invoice }: { invoice: TenantInvoice }) {
   );
 }
 
+/** The latest recorded payment: an invoice only lists payments that went through. */
+function lastPayment(invoice: TenantInvoiceDetail) {
+  return invoice.payments
+    .filter(p => p.paidAt)
+    .sort((a, b) => b.paidAt!.localeCompare(a.paidAt!))[0];
+}
+
 function InvoiceDialog({
   id, onClose, onDownload,
 }: {
@@ -50,6 +56,7 @@ function InvoiceDialog({
 }) {
   const query = useTenantInvoice(id ?? "");
   const invoice = query.data?.data;
+  const payment = invoice ? lastPayment(invoice) : undefined;
 
   return (
     <Dialog
@@ -58,10 +65,13 @@ function InvoiceDialog({
     >
       <DialogContent
         aria-describedby={undefined}
-        className="max-w-3xl max-h-[85vh] overflow-y-auto"
+        className="max-w-2xl"
       >
         <DialogHeader>
-          <DialogTitle>{invoice ? `Invoice ${invoice.number}` : "Invoice"}</DialogTitle>
+          <DialogTitle className="flex items-center gap-3">
+            {invoice ? invoice.number : "Invoice"}
+            {invoice && <InvoiceStatus invoice={invoice} />}
+          </DialogTitle>
         </DialogHeader>
         {query.isLoading && <DialogSkeleton />}
         {query.isError && (
@@ -71,78 +81,40 @@ function InvoiceDialog({
           />
         )}
         {invoice && (
-          <div className="space-y-6">
-            <div className="grid gap-4 sm:grid-cols-3">
-              <LabelValue
-                label="Billing period"
-                value={invoice.billingPeriod}
-              />
-              <LabelValue
-                label="Invoice date"
+          <>
+            <QuotationSummary
+              lines={invoice.lines}
+              totals={invoice}
+              deviceCount={invoice.deviceCount}
+              renewal={invoice.kind === "renewal"}
+            />
+            <div className={`grid gap-3 ${payment ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+              <DetailTile
+                label="Issue date"
                 value={formatLongDate(invoice.issueDate)}
               />
-              <LabelValue
+              <DetailTile
                 label="Due date"
                 value={formatLongDate(invoice.dueDate)}
               />
-              <LabelValue
-                label="Payment status"
-                value={<InvoiceStatus invoice={invoice} />}
-              />
-              <LabelValue
-                label="From quotation"
-                value={invoice.quotationNumber ?? "Recurring service charges"}
-              />
-            </div>
-            <PlanSummary lines={invoice.lines} />
-            <div>
-              <p className="text-sm font-medium mb-2">Charge breakdown</p>
-              <ChargeBreakdown
-                lines={invoice.lines}
-                totals={invoice}
-              />
-            </div>
-            <div>
-              <p className="text-sm font-medium mb-2">Payment Method</p>
-              <div className="rounded-2xl border border-border divide-y divide-border">
-                {invoice.payments.map(p => (
-                  <div
-                    key={p.reference}
-                    className="flex items-center justify-between px-4 py-3 text-sm"
-                  >
-                    <div>
-                      <p className="font-medium">{methodLabel(p.method)}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {p.paidAt ? formatDate(p.paidAt) : "-"}
-                      </p>
-                    </div>
-                    <p className="tabular-nums font-medium">{ngn(p.amountNgn)}</p>
-                  </div>
-                ))}
-                {invoice.payments.length === 0 && (
-                  <p className="px-4 py-4 text-sm text-muted-foreground">No payments recorded yet.</p>
-                )}
-              </div>
-            </div>
-            <div className="flex justify-end gap-2">
-              {invoice.payable && (
-                <PayInvoiceButton
-                  invoice={invoice}
-                  label="Pay invoice"
-                  size="default"
-                  className="rounded-xl"
+              {payment && (
+                <DetailTile
+                  label="Payment method"
+                  value={methodLabel(payment.method)}
+                  note={`${payment.reference} · ${formatLongDate(payment.paidAt!)}`}
                 />
               )}
-              <Button
-                variant="outline"
-                className="rounded-xl"
-                onClick={() => onDownload(invoice.id)}
-              >
-                <Download className="h-4 w-4 mr-2" />
-                Download invoice
-              </Button>
             </div>
-          </div>
+            <DialogFooter>
+              <Button
+                onClick={() => onDownload(invoice.id)}
+                className="rounded-xl"
+              >
+                <Download className="mr-1.5 h-4 w-4" />
+                {" Download Invoice"}
+              </Button>
+            </DialogFooter>
+          </>
         )}
       </DialogContent>
     </Dialog>
@@ -203,7 +175,7 @@ export function BillingInvoicesTab() {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search invoice number, billing period or quotation"
+              placeholder="Search by invoice number..."
               className="pl-9 rounded-xl"
             />
           </div>
@@ -236,17 +208,17 @@ export function BillingInvoicesTab() {
       </div>
       <div className="p-6 pt-0">
         <div className="rounded-2xl border border-border overflow-x-auto">
-          <Table>
+          <Table className={BILLING_TABLE}>
             <TableHeader>
               <TableRow>
-                <TableHead>Invoice</TableHead>
-                <TableHead>Subscription plan</TableHead>
-                <TableHead className="text-right">Devices</TableHead>
-                <TableHead>Billing period</TableHead>
-                <TableHead>Invoice date</TableHead>
-                <TableHead>Due date</TableHead>
-                <TableHead className="text-right">Total</TableHead>
+                <TableHead>Invoice Number</TableHead>
+                <TableHead>Subscription Plan</TableHead>
+                <TableHead>Devices Requested</TableHead>
+                <TableHead>Installation</TableHead>
+                <TableHead>Total Amount</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Issue Date</TableHead>
+                <TableHead>Due Date</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -264,33 +236,24 @@ export function BillingInvoicesTab() {
                 <TableRow key={inv.id}>
                   <TableCell className="font-medium whitespace-nowrap">{inv.number}</TableCell>
                   <TableCell className="whitespace-nowrap">
-                    {inv.planName
-                      ? (
-                          <StatusPill
-                            label={subscriptionPlanName(inv.planName)}
-                            tone="info"
-                          />
-                        )
-                      : <span className="text-muted-foreground">-</span>}
+                    <PlanPill name={planRowLabel(inv.planName)} />
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{inv.deviceCount || "-"}</TableCell>
-                  <TableCell className="text-muted-foreground">{inv.billingPeriod}</TableCell>
-                  <TableCell className="whitespace-nowrap">{formatDate(inv.issueDate)}</TableCell>
-                  <TableCell className="whitespace-nowrap">{formatDate(inv.dueDate)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{ngn(inv.totalNgn)}</TableCell>
+                  <TableCell className="font-medium tabular-nums">{inv.deviceCount || "-"}</TableCell>
+                  {/* ponytail: the invoices list carries no installation amount (needs installationNgn on GET /auth/billing/invoices). */}
+                  <TableCell className="tabular-nums">-</TableCell>
+                  <TableCell className="font-medium tabular-nums">{ngn(inv.totalNgn)}</TableCell>
                   <TableCell>
                     <InvoiceStatus invoice={inv} />
                   </TableCell>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(inv.issueDate)}</TableCell>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(inv.dueDate)}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">
-                    {inv.payable && (
-                      <PayInvoiceButton
-                        invoice={inv}
-                        className="mr-1"
-                      />
-                    )}
                     <RowActions
                       onView={() => setSelectedId(inv.id)}
+                      viewLabel="View Invoice"
+                      viewAria={`View invoice ${inv.number}`}
                       onDownload={() => download(inv.id)}
+                      downloadAria={`Download invoice ${inv.number}`}
                       downloadDisabled={busyId === inv.id}
                     />
                   </TableCell>

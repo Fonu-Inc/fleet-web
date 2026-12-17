@@ -1,14 +1,20 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type { InvoiceRow } from "@truckmoov/api/billing";
-import { useQuery } from "@tanstack/react-query";
-import { getBillingInvoicesQueryOptions } from "@truckmoov/api/billing";
 import {
-  CircleCheck, Clock, Eye, FileText, MailCheck, ReceiptText, Search, Wallet,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import {
+  getBillingInvoiceQueryOptions,
+  getBillingInvoicesQueryOptions,
+} from "@truckmoov/api/billing";
+import {
+  CircleCheck, Clock, Download, Eye, FileText, ReceiptText, Search, Wallet,
 } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import {
   formatDateOnlyTime,
-  formatIsoDateTime,
   formatNgn,
   invoiceIsPaid,
   NO_ENDPOINT,
@@ -20,10 +26,10 @@ import {
   BillingCardHeader,
   FILTER_TRIGGER,
   InvoiceStatusBadge,
-  ProductChip,
-  RowIcon,
+  PlanChip,
 } from "@/components/platform/billing/billingUi";
 import { InvoiceDetailsDialog } from "@/components/platform/billing/InvoiceDetailsDialog";
+import { downloadInvoicePdf } from "@/components/platform/billing/invoicePdf";
 import { useBillingList } from "@/components/platform/billing/useBillingList";
 import { Button } from "@/components/shadcn/button";
 import { DataTable } from "@/components/shadcn/data-table";
@@ -42,15 +48,9 @@ const PAGE_SIZE = 10;
 
 type Filters = { status: "all" | "paid" | "unpaid" };
 
-const PENDING_EMAIL = "Sends automatically on payment";
-
-function deliveryText(row: InvoiceRow) {
-  return row.emailedAt ? `Emailed ${formatIsoDateTime(row.emailedAt)}` : PENDING_EMAIL;
-}
-
 const EXPORT_COLUMNS = [
   {
-    header: "Invoice Number", accessor: "number" as const,
+    header: "Invoice", accessor: "number" as const,
   },
   {
     header: "Customer", accessor: "customerName" as const,
@@ -59,34 +59,29 @@ const EXPORT_COLUMNS = [
     header: "Subscription Plan", accessor: (row: InvoiceRow) => row.productName || NONE,
   },
   {
-    header: "Linked Quotation", accessor: (row: InvoiceRow) => row.quotationNumber ?? NONE,
-  },
-  {
-    header: "Devices Requested", accessor: (row: InvoiceRow) => (row.deviceCount > 0 ? row.deviceCount : NONE),
+    header: "Devices Requested", accessor: "deviceCount" as const,
   },
   {
     // ponytail: needs installationNgn on InvoiceRow.
     header: "Installation (NGN)", accessor: () => NO_ENDPOINT,
   },
   {
-    header: "Total Amount (NGN)", accessor: "totalNgn" as const,
+    header: "Total (NGN)", accessor: "totalNgn" as const,
   },
   {
     header: "Status", accessor: (row: InvoiceRow) => (invoiceIsPaid(row.status) ? "Paid" : "Unpaid"),
   },
   {
-    header: "Delivery", accessor: deliveryText,
+    header: "Issue Date", accessor: (row: InvoiceRow) => formatDateOnlyTime(row.issueDate),
   },
   {
     header: "Due Date", accessor: (row: InvoiceRow) => formatDateOnlyTime(row.dueDate),
-  },
-  {
-    header: "Issue Date", accessor: (row: InvoiceRow) => formatDateOnlyTime(row.issueDate),
   },
 ];
 
 export function InvoicesTab() {
   const list = useBillingList<Filters>({ status: "all" });
+  const queryClient = useQueryClient();
   const [
     viewingId,
     setViewingId,
@@ -127,10 +122,21 @@ export function InvoicesTab() {
   const total = data?.data.total ?? 0;
 
   const hasActiveFilters = !!list.debouncedSearch || filters.status !== "all";
+  const download = async (row: InvoiceRow) => {
+    try {
+      const { data: invoice } = await queryClient.fetchQuery(getBillingInvoiceQueryOptions(row.id));
+      downloadInvoicePdf(invoice);
+      toast.success(`Invoice ${invoice.number} downloaded`);
+    }
+    catch {
+      toast.error("Download failed");
+    }
+  };
+
   const columns: ColumnDef<InvoiceRow>[] = [
     {
       id: "number", header: "Invoice Number", meta: { className: "font-medium min-w-[130px]" },
-      cell: ({ row: { original: r } }) => <RowIcon>{r.number}</RowIcon>,
+      cell: ({ row: { original: r } }) => r.number,
     },
     {
       id: "customer", header: "Customer", meta: { className: "min-w-[180px]" },
@@ -138,15 +144,11 @@ export function InvoicesTab() {
     },
     {
       id: "plan", header: "Subscription Plan", meta: { className: "min-w-[180px]" },
-      cell: ({ row: { original: r } }) => (r.productName ? <ProductChip>{r.productName}</ProductChip> : NONE),
-    },
-    {
-      id: "quotation", header: "Linked Quotation", meta: { className: "min-w-[140px]" },
-      cell: ({ row: { original: r } }) => r.quotationNumber ?? NONE,
+      cell: ({ row: { original: r } }) => <PlanChip name={r.productName} />,
     },
     {
       id: "devices", header: "Devices Requested", meta: { className: "font-medium min-w-[140px]" },
-      cell: ({ row: { original: r } }) => (r.deviceCount > 0 ? r.deviceCount : NONE),
+      cell: ({ row: { original: r } }) => r.deviceCount,
     },
     {
       // ponytail: needs installationNgn on InvoiceRow (GET /billing/invoices).
@@ -162,35 +164,34 @@ export function InvoicesTab() {
       cell: ({ row: { original: r } }) => <InvoiceStatusBadge status={r.status} />,
     },
     {
-      id: "delivery", header: "Delivery", meta: { className: "text-sm text-muted-foreground min-w-[210px]" },
-      cell: ({ row: { original: r } }) => (r.emailedAt
-        ? (
-            <span className="inline-flex items-center gap-1.5">
-              <MailCheck className="h-3.5 w-3.5 text-success" />
-              {deliveryText(r)}
-            </span>
-          )
-        : PENDING_EMAIL),
+      id: "issued", header: "Issue Date", meta: { className: "text-sm text-muted-foreground min-w-[150px]" },
+      cell: ({ row: { original: r } }) => formatDateOnlyTime(r.issueDate),
     },
     {
       id: "due", header: "Due Date", meta: { className: "text-sm text-muted-foreground min-w-[150px]" },
       cell: ({ row: { original: r } }) => formatDateOnlyTime(r.dueDate),
     },
     {
-      id: "issued", header: "Issue Date", meta: { className: "text-sm text-muted-foreground min-w-[150px]" },
-      cell: ({ row: { original: r } }) => formatDateOnlyTime(r.issueDate),
-    },
-    {
-      id: "actions", header: "Actions", meta: { className: "text-right min-w-[120px]" },
+      id: "actions", header: "Actions", meta: { className: "text-right min-w-[220px]" },
       cell: ({ row: { original: r } }) => (
         <div className="flex justify-end">
           <Button
             variant="ghost"
             size="sm"
             onClick={() => setViewingId(r.id)}
+            aria-label={`View invoice ${r.number}`}
           >
             <Eye className="mr-1.5 h-3.5 w-3.5" />
-            View Detail
+            View Invoice
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => void download(r)}
+            aria-label={`Download invoice ${r.number}`}
+          >
+            <Download className="mr-1.5 h-3.5 w-3.5" />
+            Download
           </Button>
         </div>
       ),
@@ -231,7 +232,6 @@ export function InvoicesTab() {
         <BillingCardHeader
           icon={FileText}
           title="Invoices"
-          subtitle="Account charges, billing records, and payment information."
           description="Invoices are generated and emailed to the customer automatically once their payment completes. This register is for reference only."
           action={(
             <ExportButton
@@ -248,7 +248,7 @@ export function InvoicesTab() {
               <Input
                 value={list.search}
                 onChange={e => list.setSearch(e.target.value)}
-                placeholder="Search by invoice, customer or quotation..."
+                placeholder="Search by invoice or customer..."
                 className="rounded-xl pl-9"
               />
             </div>

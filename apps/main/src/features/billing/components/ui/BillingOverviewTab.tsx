@@ -1,9 +1,7 @@
 import {
-  useTenantBillingActivity, useTenantInvoices, useTenantLicence,
+  useTenantBillingActivity, useTenantInvoice, useTenantInvoices, useTenantLicence,
 } from "@truckmoov/api/billing";
-import {
-  cycleOfValidity, FLEET_SUBSCRIPTION,
-} from "@truckmoov/app-core/apply/subscriptionPlan";
+import { cycleOfValidity } from "@truckmoov/app-core/apply/subscriptionPlan";
 import { Search } from "lucide-react";
 import { useState } from "react";
 import {
@@ -23,10 +21,10 @@ import { useDebouncedValue } from "@/features/data-bundle/utils/dataBundle";
 import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager";
 import { cn } from "@/lib/utils";
 import {
-  formatDate, ngn,
+  formatDate, formatDay, ngn, planBaseName, planLineOf,
 } from "../../utils/billingHelpers";
 import {
-  BILLING_CARD, BILLING_CARD_SUBTITLE, BILLING_CARD_TITLE, BILLING_PAGE_SIZE, TableStateRows,
+  BILLING_CARD, BILLING_CARD_TITLE, BILLING_PAGE_SIZE, BILLING_TABLE, TableStateRows,
 } from "../../utils/billingShared";
 
 const thousands = (v: number) => `${Math.round(v / 1000)}k`;
@@ -53,9 +51,9 @@ function InsightCard({
 }
 
 /**
- * The design's current-subscription insights (change log #15): the current plan's invoice at
- * full price, and how much of the paid period is left. Validity shows only once that invoice
- * is paid in full; there are no instalments (#16).
+ * The design's current-subscription insights: the current plan's charge at full price (the
+ * plan line and its VAT, never the devices or installation on the same invoice), and how much
+ * of the paid period is left. Validity shows only once that invoice is paid in full.
  */
 function CurrentSubscriptionInsights() {
   const licence = useTenantLicence();
@@ -68,11 +66,17 @@ function CurrentSubscriptionInsights() {
   const invoice = plan?.invoiceNumber
     ? invoices.data?.data.items.find(inv => inv.number === plan.invoiceNumber)
     : undefined;
+  const detail = useTenantInvoice(invoice?.id ?? "").data?.data;
 
   if (licence.isLoading || (plan?.invoiceNumber && invoices.isLoading))
     return <Skeleton className="h-[380px] w-full rounded-2xl" />;
   if (!plan)
     return null;
+
+  const planLine = detail ? planLineOf(detail.lines) : undefined;
+  const planCharge = planLine
+    ? planLine.lineTotalNgn + Math.round(planLine.lineTotalNgn * detail!.taxRateBp / 10_000)
+    : undefined;
 
   const cycle = cycleOfValidity(plan.validityDays) === "annual" ? "Annual" : "Monthly";
   const fullyPaid = invoice?.status === "paid";
@@ -87,9 +91,9 @@ function CurrentSubscriptionInsights() {
       plan.daysLeft,
     ),
   );
-  const billed = invoice ? [
+  const billed = invoice && planCharge != null ? [
     {
-      period: `${cycle} subscription`, billed: invoice.totalNgn,
+      period: `${cycle} subscription`, billed: planCharge,
     },
   ] : [];
   const days = fullyPaid
@@ -108,11 +112,11 @@ function CurrentSubscriptionInsights() {
       <InsightCard
         title="Current Subscription Payment"
         description={invoice
-          ? `${FLEET_SUBSCRIPTION.name} · ${cycle} · ${invoice.number}. Full price for the selected billing cycle. Payment status: ${fullyPaid ? "Paid in full" : "Awaiting full payment"}.`
+          ? `${planBaseName(plan.planName)} · ${cycle} · ${invoice.number}. Full price for the selected billing cycle. Payment status: ${fullyPaid ? "Paid in full" : "Awaiting full payment"}.`
           : "No current subscription invoice is available."}
         className="lg:col-span-2"
       >
-        {invoice
+        {billed.length
           ? (
               <ResponsiveContainer
                 width="100%"
@@ -158,7 +162,9 @@ function CurrentSubscriptionInsights() {
 
       <InsightCard
         title="Current Subscription Validity"
-        description={`${cycle} period: ${formatDate(plan.periodStart)} to ${formatDate(plan.periodEnd)}. ${remaining} of ${duration} days remaining.`}
+        description={invoice
+          ? `${cycle} period: ${formatDay(plan.periodStart)} to ${formatDay(plan.periodEnd)}. ${remaining} of ${duration} days remaining.`
+          : "No current subscription period is available."}
       >
         {days.length
           ? (
@@ -206,7 +212,7 @@ function Impact({ value }: { value: number | null }) {
     : <span>{`+${ngn(value)}`}</span>;
 }
 
-function BillingActivity() {
+function SubscriptionActivity() {
   const [
     search,
     setSearch,
@@ -232,8 +238,8 @@ function BillingActivity() {
   return (
     <div className={BILLING_CARD}>
       <div className="flex flex-col p-6 pb-4 space-y-4">
-        <h3 className={BILLING_CARD_TITLE}>Billing Activity</h3>
-        <p className="text-sm text-muted-foreground mt-1.5">{BILLING_CARD_SUBTITLE}</p>
+        <h3 className={BILLING_CARD_TITLE}>Subscription Activity</h3>
+        <p className="text-sm text-muted-foreground">Renewals, billing cycle changes and payments on your subscription.</p>
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -243,7 +249,7 @@ function BillingActivity() {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search activity, invoice or resource"
+              placeholder="Search activity, billing cycle or invoice"
               className="pl-9 rounded-xl"
             />
           </div>
@@ -273,18 +279,19 @@ function BillingActivity() {
       </div>
       <div className="p-6 pt-0">
         <div className="rounded-2xl border border-border overflow-x-auto">
-          <Table>
+          <Table className={BILLING_TABLE}>
             <TableHeader>
               <TableRow>
                 <TableHead>Date</TableHead>
                 <TableHead>Event</TableHead>
+                <TableHead>Billing cycle</TableHead>
                 <TableHead>Related resource</TableHead>
                 <TableHead className="text-right">Financial impact</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               <TableStateRows
-                colSpan={4}
+                colSpan={5}
                 isLoading={activity.isLoading}
                 isError={activity.isError}
                 errorMessage="Could not load your billing activity."
@@ -296,6 +303,8 @@ function BillingActivity() {
                 <TableRow key={a.id}>
                   <TableCell className="whitespace-nowrap">{formatDate(a.date)}</TableCell>
                   <TableCell className="font-medium">{a.event}</TableCell>
+                  {/* ponytail: activity rows carry no billing cycle (needs cycle on GET /auth/billing/activity). */}
+                  <TableCell>-</TableCell>
                   <TableCell className="text-muted-foreground">{a.resource}</TableCell>
                   <TableCell className="text-right tabular-nums">
                     <Impact value={a.impactNgn} />
@@ -324,7 +333,7 @@ export function BillingOverviewTab() {
       <CurrentPlanCard />
       <SubscriptionLifecycleCard />
       <CurrentSubscriptionInsights />
-      <BillingActivity />
+      <SubscriptionActivity />
     </div>
   );
 }

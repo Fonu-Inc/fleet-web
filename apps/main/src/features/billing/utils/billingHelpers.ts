@@ -2,6 +2,7 @@ import type {
   BillingLine, TenantInvoiceStatus, TenantPaymentMethod, TenantPaymentStatus, TenantQuotationStatus,
 } from "@truckmoov/api/billing";
 import type { ReceiptData } from "@/lib/receiptPdf";
+import { cycleOfValidity } from "@truckmoov/app-core/apply/subscriptionPlan";
 import { formatWithPattern } from "@truckmoov/app-core/utils/time-utils";
 import { formatCurrency } from "@/lib/currency";
 
@@ -13,17 +14,13 @@ export const TONE: Record<string, string> = {
   info: "bg-primary/12 text-primary border-primary/25",
 };
 
-export type InvoiceStatusKey = "paid" | "pending" | "overdue";
+/** What one subscription covers (decision record §1): never the tracking device. */
+export const SUBSCRIPTION_COVERS = [
+  "Platform licence",
+  "Data and SIM connectivity",
+] as const;
 
-export const QUOTATION_STATUS_LABEL: Record<TenantQuotationStatus, string> = {
-  draft: "Draft",
-  sent: "Sent",
-  awaiting_decision: "Awaiting Decision",
-  accepted: "Accepted",
-  paid: "Paid",
-  expired: "Expired",
-  cancelled: "Cancelled",
-};
+export type InvoiceStatusKey = "paid" | "pending" | "overdue";
 
 export const INVOICE_STATUS_LABEL: Record<InvoiceStatusKey, string> = {
   paid: "Paid",
@@ -50,7 +47,14 @@ export function methodLabel(method: TenantPaymentMethod | null) {
   return method ? METHOD_LABEL[method] : "-";
 }
 
-/** Full payment only (change log #16): an invoice with part of it paid still reads as Pending. */
+/** A quotation's payment status is Paid or Unpaid only (decision record §3, §5). */
+export type QuotationPaymentStatus = "Paid" | "Unpaid";
+
+export function quotationPaymentStatus(status: TenantQuotationStatus): QuotationPaymentStatus {
+  return status === "paid" ? "Paid" : "Unpaid";
+}
+
+/** Full payment only: an invoice with part of it paid still reads as Pending. */
 export function invoiceStatusKey(status: TenantInvoiceStatus): InvoiceStatusKey {
   return status === "issued" || status === "partially_paid" ? "pending" : status;
 }
@@ -59,11 +63,8 @@ export function toneForStatus(status: string): keyof typeof TONE {
   switch (status) {
     case "paid":
     case "successful":
-    case "accepted":
       return "positive";
     case "pending":
-    case "awaiting_decision":
-    case "sent":
       return "warning";
     case "overdue":
     case "failed":
@@ -82,29 +83,69 @@ export function ngn(amount: number) {
   );
 }
 
+/** Table dates: the design shows the time with the date. */
 export function formatDate(iso: string) {
   return formatWithPattern(
     iso,
-    "d MMM yyyy",
+    "d MMM yyyy, HH:mm",
   );
 }
 
+/** Detail-window dates, with the time. */
 export function formatLongDate(iso: string) {
+  return formatWithPattern(
+    iso,
+    "d MMMM yyyy, HH:mm",
+  );
+}
+
+/** Plan card period dates, as the design shows them: "16 November 2026 at 00:00". */
+export function formatPeriodDate(iso: string) {
+  return formatWithPattern(
+    iso,
+    "d MMMM yyyy 'at' HH:mm",
+  );
+}
+
+/** Day-only long date, for subscription period boundaries. */
+export function formatDay(iso: string) {
   return formatWithPattern(
     iso,
     "d MMMM yyyy",
   );
 }
 
-export function monthLabel(iso: string) {
-  return formatWithPattern(
-    iso,
-    "MMM yy",
-  );
+/** "M2M Standard License (Annual)" → "M2M Standard". */
+export function planBaseName(name: string) {
+  return name
+    .replace(
+      /\s*\((Monthly|Annual|Annually)\)/gi,
+      "",
+    )
+    .replace(
+      /\s+licen[cs]e$/i,
+      "",
+    )
+    .trim();
 }
 
-export function chargeCategory(line: BillingLine) {
-  return line.kind === "plan" ? "Licensing" : "Installation";
+export function cycleLabel(validityDays: number | null | undefined) {
+  return cycleOfValidity(validityDays) === "annual" ? "Annual" : "Monthly";
+}
+
+/** The plan line as the design names it: "M2M Standard (Annual)". */
+export function planLineLabel(line: BillingLine) {
+  return line.validityDays == null
+    ? planBaseName(line.name)
+    : `${planBaseName(line.name)} (${cycleLabel(line.validityDays)})`;
+}
+
+/** A list row's plan name: the API's name without the legacy "License" suffix. */
+export function planRowLabel(name: string | null | undefined) {
+  return name ? name.replace(
+    /\s+licen[cs]e(?=\s*\(|$)/i,
+    "",
+  ).trim() : null;
 }
 
 export function planLineOf(lines: BillingLine[]) {

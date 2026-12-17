@@ -340,8 +340,8 @@ Supersedes section 14 where they differ.
   Invoices: Total, Paid, Unpaid (total − paid). Payments: Total, Payments Collected
   (`/billing/summary`), Successful, Failed.
 - [~] 🔌 Total Quoted Amount and Total Invoiced Amount show `-`: no sum endpoint.
-- [x] Subscription plans are cards (`SubscriptionPlanCard.tsx`) with a Monthly / Annual toggle,
-  "What's included", and View / Edit / Deactivate. Deactivate confirms first, in the design's words.
+- [x] ~~Subscription plans are cards (`SubscriptionPlanCard.tsx`) with a Monthly / Annual toggle,
+  "What's included", and View / Edit / Deactivate.~~ Superseded by §18: plans are a table again. Deactivate confirms first, in the design's words.
 - [x] Plan form (`SubscriptionPlanDialogs.tsx`): name, description, features as free text (one
   per line), billing cycles (locked on edit), monthly and annual price, status. The feature
   picker, the renewal price and the price-change reason are gone. A new plan renews at its
@@ -421,6 +421,7 @@ From `FleetPro_Change_Log_11_Dec_2026.pdf`. Numbers are the change log's entry n
   enable / disable dialog (it needs a code). The design shows no audit-logging option.
 
 ### Customer app (apps/main) — billing
+_Superseded by "Customer billing — final decisions (17 Dec 2026)" below where they differ._
 - [x] #8 The design no longer has an "Enable Auto-Renewal" button: the "Auto-renew from wallet"
   switch (already live) is the control, and the plan card's Renewal tile became an Auto-Renewal
   tile (Enabled / Disabled). 🔌 Card or bank auto-renewal waits on MPG.
@@ -466,3 +467,87 @@ From `FleetPro_Change_Log_11_Dec_2026.pdf`. Numbers are the change log's entry n
 - [x] #30 / #31 Vehicle cells show make and model over the registration; Device attached and
   Device to fit show manufacturer and model over the IMEI, never the device ID or name.
 - [ ] Not checked in a browser: both local installer accounts are unverified, so no job opens.
+
+## 18. Billing final decisions — design app `/platform/billing` (17 Dec 2026)
+
+Supersedes sections 14 and 16 where they differ. Source: the design app and
+`Fleet_Pro_Final_Billing_Decisions_16_Dec_2026.pdf` sections 2, 3, 4 and 6.
+
+- [x] Five tabs: Chargeable Items, **Feature Catalogue** (new), Quotation History, Invoices,
+  Payments History. Card headers carry one description line.
+- [x] Chargeable Items: KPIs Total / Active / Draft Plans. Subscription Plans is a `DataTable`
+  (Plan Name · Monthly · Annual · Status · Actions), no Export, with View · Edit ·
+  Activate (green) / Deactivate (red), each confirmed. `SubscriptionPlanCard` is deleted.
+- [x] One five-step editor for Add and Edit (`SubscriptionPlanDialogs.tsx`): General ·
+  Pricing & billing · Features · Service rules · Review, numbered stepper, Discard changes /
+  Back / Next / save. Monthly and annual checkboxes map to a null or set price; features are
+  ticked from `GET /billing/plan-features` and saved as the plan's `components`.
+- [x] **Device & Service Pricing** (`DeviceServicePricingCard.tsx`) replaces the Installation
+  and Delivery price cards: Tracking device and Device installation (one fee, saved as both the
+  enterprise and owner-operator installation price).
+- [x] Feature Catalogue (`FeatureCatalogueTab.tsx`, `FeatureDialogs.tsx`): KPIs, table, Export,
+  Add / Edit Feature (name, duplicate check, name locked while a plan lists it), View with the
+  plans that list it. Plan counts come from each plan's `components`.
+- [x] Quotation History: plain number cell, Devices Requested as a number, row Export downloads
+  the quotation's line items. Invoices: Delivery and Linked Quotation columns removed, Issue Date
+  before Due Date, row View Invoice + Download (PDF, `invoicePdf.ts`). Payments: Payment Date is
+  the paid time only.
+- [x] Detail windows (`ChargeSummary.tsx`): quotations and invoices use the onboarding quotation
+  summary (plan "(Annual)/(Monthly)", charge lines, discount, subtotal, VAT, grand total);
+  quotations list Date issued, Due date, Status, Related payment / invoice (dash while Unpaid);
+  invoices show the payment method only once paid, and Download Invoice; payments keep their
+  facts and the charge summary. "What makes up this plan" is gone (`PlanBreakdown.tsx` deleted).
+- [~] 🔌 Shown as `-` or disabled until the API has them: Draft status (KPI, filter, editor);
+  annual discount; included monthly data and top-up; grace period, auto-renewal and reminder
+  interval per plan; the tracking device price and its Save; feature category, description,
+  creation date and active / inactive state (Deactivate disabled, Inactive and Categories KPIs);
+  the tracking-device charge in summaries (no device line kind); quotation and invoice
+  Installation columns.
+- [ ] Not checked in a browser in this pass.
+
+### Customer billing — final decisions (17 Dec 2026)
+
+From `Fleet_Pro_Final_Billing_Decisions_16_Dec_2026.pdf` §1, §4–6 and the design app's `/admin/subscription`.
+Files: `apps/main/src/features/billing/**`.
+- [x] Overview heading "Subscription Overview". The plan card shows the plan's own name, an
+  Active / Expired badge only, the plan price for the cycle, the design's renewal notice (inside the
+  7-day window or after expiry), and Billing cycle / Started on / Expires on / Subscription covers
+  ("Platform licence, Data and SIM connectivity") / Auto-Renewal. Devices covered and the
+  per-device captions are gone.
+- [x] Billing Cycle, Renew Subscription (hidden while auto-renewal is on) and Auto-Renewal rows sit
+  inside the plan card. Renew pays the server's renewal invoice (`renewalInvoiceId`), plan only.
+- [x] Enable / Manage Auto-Renewal is a button backed by the live wallet auto-renew setting
+  (`/auth/billing/auto-renew`), with a confirm dialog; the old switch is gone. The card copy says
+  wallet, not saved payment details. 🔌 Card or bank auto-renewal waits on MPG.
+- [~] 🔌 Change billing cycle is disabled: no endpoint schedules a cycle change.
+- [x] Subscription Activity (was Billing Activity) adds a Billing cycle column. 🔌 It shows `-`:
+  activity rows carry no cycle. The API's events are broader than the design's subscription events.
+- [x] Every full-payment notice is gone (layout, plan summaries, payment detail).
+- [x] Tables, no customer column: Quotations (Quotation Number … Payment Status Paid/Unpaid … Date,
+  Export Data, Paid/Unpaid status and a Date Created filter), Invoices (… Status, Issue Date, Due
+  Date; View Invoice + Download), Payments (… Linked Quotation, Devices Requested … Payment Date;
+  View + Receipt for successful payments). Dates show the time.
+- [~] 🔌 Installation shows `-` in the quotation and invoice tables: list rows carry no
+  installation amount. Unpaid and Date Created narrow the loaded page only (the server filters one
+  exact status and no dates).
+- [x] Pay buttons left the invoices table and invoice window (the design has none); unpaid
+  quotations get Make Payment, which pays the linked invoice, disabled when there is none.
+- [x] Detail windows: onboarding-style quotation summary (plan "(Monthly/Annual)", "<plan> plan"
+  charge line, devices, installation, discount, subtotal, VAT, grand total); quotation fields Date
+  issued, Due date (linked invoice, else "Not set"), Status, Related payment / invoice (dash while
+  Unpaid); invoice summary, Issue / Due date, Payment method only after a recorded payment,
+  Download Invoice; payment Amount / Payment date / Method / Linked quotation, charge summary,
+  Download Receipt. "What makes up this plan" and the charge breakdown table are gone.
+- [~] 🔌 The tracking-device charge reads `-` in the summaries: `BillingLine` has no device kind.
+
+### Onboarding plan picker — final decisions (17 Dec 2026)
+
+- [x] Landing `SubscriptionPlanSection.tsx` and main `shared/components/ui/SubscriptionPlanCard.tsx`
+  (`/apply`, subscription onboarding): one Monthly / Annual switch for all plans, plans side by side,
+  and the note that the tracking device is not part of the plan.
+- [x] The fallback inclusions (`FLEET_SUBSCRIPTION.features` in app-core) no longer list the
+  tracking device; the unused `SUBSCRIPTION_COVERS` moved into main billing.
+- [~] 🔌 Device price in that note reads `-`: no `devicePriceNgn` on
+  `GET /auth/onboarding/applications/m2m-plans`.
+- [ ] Data: the live plans still list "GPS tracking device" and "Driving behaviour monitoring" as
+  features. Remove them from the plans in admin Feature Catalogue / plan editor (data, not code).

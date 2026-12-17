@@ -1,12 +1,16 @@
 import { useBillingPayment } from "@truckmoov/api/billing";
 import {
-  formatIsoDateTime, formatNgn, methodLabel, NONE,
+  formatIsoDateTime,
+  formatNgn,
+  methodLabel,
+  NONE,
 } from "@/components/platform/billing/billingFormat";
 import {
-  BillingRecordDialog, RecordFact,
+  BillingRecordDialog,
+  RecordFact,
 } from "@/components/platform/billing/BillingRecordDialog";
 import { PaymentStatusBadge } from "@/components/platform/billing/billingUi";
-import { PlanBreakdown } from "@/components/platform/billing/PlanBreakdown";
+import { PaymentChargeSummary } from "@/components/platform/billing/ChargeSummary";
 
 export function PaymentDetailsDialog({
   paymentId, onClose,
@@ -15,7 +19,6 @@ export function PaymentDetailsDialog({
 }) {
   const query = useBillingPayment(paymentId ?? "");
   const payment = query.data?.data;
-  const breakdown = payment?.breakdown;
   return (
     <BillingRecordDialog
       open={paymentId !== null}
@@ -39,7 +42,7 @@ export function PaymentDetailsDialog({
               small
               label="Payment date"
             >
-              {formatIsoDateTime(payment.paidAt ?? payment.createdAt)}
+              {formatIsoDateTime(payment.paidAt)}
             </RecordFact>
             <RecordFact
               small
@@ -54,18 +57,12 @@ export function PaymentDetailsDialog({
               {payment.quotationNumber ?? NONE}
             </RecordFact>
           </div>
-          <PlanBreakdown charge={{
-            planName: payment.productName || breakdown?.planName || null,
-            cycle: breakdown?.billingCycle ?? null,
-            planPriceNgn: breakdown?.devicesNgn ?? null,
-            deviceCount: breakdown?.deviceCount ?? payment.deviceCount,
-            installationNgn: breakdown?.installationNgn ? breakdown.installationNgn : null,
-            totalNgn: breakdown?.totalNgn ?? payment.amountNgn,
-            validityDays: breakdown?.validityDays ?? null,
-            // ponytail: needs a renewal flag on the payment to show the renewal wording.
-            renewal: false,
-          }}
-          />
+          {payment.breakdown && (
+            <PaymentChargeSummary
+              breakdown={payment.breakdown}
+              totalNgn={payment.amountNgn}
+            />
+          )}
         </>
       )}
     </BillingRecordDialog>

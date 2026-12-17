@@ -1,5 +1,7 @@
 import type { TenantInvoice } from "@truckmoov/api/billing";
-import type { ComponentProps } from "react";
+import type {
+  ComponentProps, ElementType,
+} from "react";
 import { Wallet } from "lucide-react";
 import { useState } from "react";
 import { PayDialog } from "@/components/billing/SubscriptionInvoicesCard";
@@ -10,9 +12,9 @@ import { useInstallationPending } from "@/features/get-started/hooks/useInstalla
 
 /** Opens the wallet-or-card payment dialog for one payable invoice. */
 export function PayInvoiceButton({
-  invoice, label = "Pay", ...button
+  invoice, label = "Pay", icon: Icon = Wallet, ...button
 }: {
-  invoice: TenantInvoice; label?: string;
+  invoice: TenantInvoice; label?: string; icon?: ElementType;
 } & Omit<ComponentProps<typeof Button>, "onClick">) {
   const [
     open,
@@ -30,7 +32,7 @@ export function PayInvoiceButton({
           disabled={installationPending || button.disabled}
           onClick={() => setOpen(true)}
         >
-          <Wallet className="h-4 w-4 mr-1.5" />
+          <Icon className="h-4 w-4 mr-2" />
           {label}
         </Button>
       </InstallationGate>

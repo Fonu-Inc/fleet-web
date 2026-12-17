@@ -154,7 +154,7 @@ import paths.
 It runs the onboarding-applications API calls (`@truckmoov/api/auth`). The steps are:
 
 1. customer type
-2. details and subscription billing cycle (one Fleet Management Subscription from `@truckmoov/app-core/apply/subscriptionPlan`; every application sends `m2m_standard`, and the cycle stays in the draft store)
+2. details and subscription plan (the plans from the onboarding m2m-plans endpoint side by side under one Monthly / Annual switch, as the design's license-plan picker; the plan is saved on the application and the cycle stays in the draft store)
 3. email code
 4. phone code
 5. fleet (vehicles and device requests)
@@ -284,8 +284,11 @@ field.
 **Built UI-only until the endpoint exists**, each marked `TODO(api)` or `ponytail:`:
 
 - the installation LGA, held on screen and not sent
-- the quotation lines Delivery fee / Discount / Subtotal / VAT, shown only when the order
-  returns them
+- the quotation on Payment follows the 16 Dec 2026 billing decisions: plan once, tracking
+  devices × the device price, one installation fee per quotation. The order has no device unit
+  price or device line yet, so the plan section's device note and the quotation's "Tracking
+  devices" line show `-`; Discount / Subtotal / VAT show `-` until the order sends them, and
+  the Delivery fee shows only when it is above zero. Grand Total is always the server's
 - device-request edit, done as delete + add
 
 **Left out on purpose:** the design's payment-method and billing-email dialogs on Payment.

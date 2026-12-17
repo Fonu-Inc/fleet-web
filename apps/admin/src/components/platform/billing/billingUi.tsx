@@ -8,9 +8,10 @@ import type {
   StatusMeta,
   Tone,
 } from "./billingFormat";
-import { CreditCard } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
+  ACTIVE_STATUS,
+  INACTIVE_STATUS,
   invoiceIsPaid,
   paidMeta,
   PAYMENT_STATUS,
@@ -26,24 +27,21 @@ export function BillingCard({ children }: { children: ReactNode }) {
 export function BillingCardHeader({
   icon: Icon,
   title,
-  subtitle,
   description,
   action,
 }: {
   icon: LucideIcon;
   title: string;
-  subtitle: string;
   description: ReactNode;
   action?: ReactNode;
 }) {
   return (
     <div className="p-6 pb-4 flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
-      <div>
+      <div className="min-w-0">
         <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
           <Icon className="h-4 w-4 text-primary" />
           {title}
         </h3>
-        <p className="text-sm text-muted-foreground mt-1.5">{subtitle}</p>
         <p className="mt-1 text-sm text-muted-foreground">{description}</p>
       </div>
       {action}
@@ -55,43 +53,7 @@ export function BillingCardBody({ children }: { children: ReactNode }) {
   return <div className="p-6 pt-0 space-y-4">{children}</div>;
 }
 
-/** Installation / Delivery price card: title, two muted lines, then the form. */
-export function PriceCardFrame({
-  icon: Icon, title, subtitle, description, children,
-}: {
-  icon: LucideIcon; title: string; subtitle: string; description: ReactNode; children: ReactNode;
-}) {
-  return (
-    <BillingCard>
-      <div className="flex flex-col p-6 pb-4 space-y-1">
-        <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
-          <Icon className="h-4 w-4 text-primary" />
-          {title}
-        </h3>
-        <p className="text-sm text-muted-foreground mt-1.5">{subtitle}</p>
-        <p className="text-sm text-muted-foreground">{description}</p>
-      </div>
-      <BillingCardBody>{children}</BillingCardBody>
-    </BillingCard>
-  );
-}
-
 /** Select trigger classes the design app uses (shared trigger is h-9 px-3). */
-/** The design's first-column cell: a credit-card icon tile before the row's name. */
-export function RowIcon({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex items-center gap-3">
-      <span
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
-        aria-hidden="true"
-      >
-        <CreditCard className="h-5 w-5" />
-      </span>
-      {children}
-    </div>
-  );
-}
-
 export const FILTER_TRIGGER = "h-10 px-3.5 rounded-xl";
 
 const BADGE_BASE = "inline-flex items-center border transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 rounded-full px-2.5 py-0.5 text-xs font-medium";
@@ -105,7 +67,7 @@ const TONE_CLASS: Record<Tone, string> = {
   primary: "bg-primary/10 text-primary border-primary/20",
 };
 
-function StatusBadge({
+export function StatusBadge({
   meta, className,
 }: {
   meta: StatusMeta; className?: string;
@@ -122,7 +84,10 @@ function StatusBadge({
   );
 }
 
-export function ProductChip({ children }: { children: ReactNode }) {
+/** The design's plan chip in the billing tables; a muted "-" when there is no plan. */
+export function PlanChip({ name }: { name: string | null | undefined }) {
+  if (!name)
+    return <span className="text-muted-foreground">-</span>;
   return (
     // whitespace-nowrap: the design app's chips hold short plan codes; ours get
     // the plan's full name from the API, which would otherwise wrap.
@@ -132,7 +97,7 @@ export function ProductChip({ children }: { children: ReactNode }) {
       "whitespace-nowrap",
     )}
     >
-      {children}
+      {name}
     </div>
   );
 }
@@ -141,17 +106,8 @@ export function PaymentCompleteBadge({ complete }: { complete: boolean }) {
   return <StatusBadge meta={paidMeta(complete)} />;
 }
 
-const PLAN_STATUS: Record<"active" | "inactive", StatusMeta> = {
-  active: {
-    label: "Active", tone: "success",
-  },
-  inactive: {
-    label: "Inactive", tone: "muted",
-  },
-};
-
 export function PlanStatusBadge({ isActive }: { isActive: boolean }) {
-  return <StatusBadge meta={PLAN_STATUS[isActive ? "active" : "inactive"]} />;
+  return <StatusBadge meta={isActive ? ACTIVE_STATUS : INACTIVE_STATUS} />;
 }
 
 export function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {

@@ -1,4 +1,7 @@
-import type { PlanView } from "@truckmoov/api/billing";
+import type {
+  BillingLine,
+  PlanView,
+} from "@truckmoov/api/billing";
 import { formatNgn } from "@/components/platform/billing/billingFormat";
 
 export type BillingCycle = "monthly" | "annual";
@@ -8,51 +11,35 @@ export const CYCLE_LABEL: Record<BillingCycle, string> = {
   annual: "Annual",
 };
 
-export function offeredCycles(plan: PlanView): BillingCycle[] {
-  const cycles: BillingCycle[] = [];
-  if (plan.perDeviceMonthlyNgn != null)
-    cycles.push("monthly");
-  if (plan.perDeviceYear1Ngn != null)
-    cycles.push("annual");
-  return cycles;
-}
-
+/** Null price: the plan isn't sold on that cycle. */
 export function cyclePriceNgn(plan: PlanView, cycle: BillingCycle) {
   return cycle === "monthly" ? plan.perDeviceMonthlyNgn : plan.perDeviceYear1Ngn;
 }
 
-/** "₦77,000 per month" / "₦77,000 per year"; "-" when the plan isn't sold on the cycle. */
-export function cyclePriceLabel(plan: PlanView, cycle: BillingCycle) {
+/** "Monthly and Annual" / "Annual only" / "Monthly only", in the design's words. */
+export function billingCyclesLabel(plan: PlanView) {
+  const monthly = plan.perDeviceMonthlyNgn != null;
+  const annual = plan.perDeviceYear1Ngn != null;
+  if (monthly && annual)
+    return "Monthly and Annual";
+  return annual ? "Annual only" : "Monthly only";
+}
+
+/** "₦5,000 per month" / "₦54,000 per year", or "Not offered". */
+export function cyclePriceText(plan: PlanView, cycle: BillingCycle) {
   const price = cyclePriceNgn(
     plan,
     cycle,
   );
-  return price == null ? "-" : `${formatNgn(price)} per ${cycle === "monthly" ? "month" : "year"}`;
+  return price == null ? "Not offered" : `${formatNgn(price)} per ${cycle === "monthly" ? "month" : "year"}`;
 }
 
-/** "Monthly and Annual" / "Monthly only" / "Annual only". */
-export function cyclesLabel(plan: PlanView) {
-  const cycles = offeredCycles(plan);
-  if (cycles.length === 2)
-    return "Monthly and Annual";
-  return cycles.length === 1 ? `${CYCLE_LABEL[cycles[0]]} only` : "Not priced";
+/** Names of the plans that list a feature, as the design's "Plans with this feature". */
+export function plansWithFeature(name: string, plans: PlanView[]) {
+  return plans
+    .filter(p => p.components.includes(name) || (p.upcomingComponents ?? []).includes(name))
+    .map(p => p.name);
 }
-
-/** What the design's charge summary shows for a quotation, invoice or payment. */
-export type PlanCharge = {
-  planName: string | null;
-  cycle: BillingCycle | null;
-  planPriceNgn: number | null;
-  deviceCount: number;
-  installationNgn: number | null;
-  totalNgn: number;
-  validityDays: number | null;
-  renewal: boolean;
-};
-
-type ChargeLine = {
-  kind: string; name: string; lineTotalNgn: number; validityDays: number | null;
-};
 
 /** A plan of 365 days or more is billed annually; anything shorter, monthly. */
 export function cycleOfDays(days: number | null): BillingCycle | null {
@@ -61,27 +48,41 @@ export function cycleOfDays(days: number | null): BillingCycle | null {
   return days >= 365 ? "annual" : "monthly";
 }
 
-/** A record's charge from its lines (quotations and invoices carry their lines). */
-export function chargeFromLines(
-  lines: ChargeLine[],
-  record: {
-    deviceCount: number; productName: string | null; totalNgn: number;
-  },
-  renewal = false,
-): PlanCharge {
-  const plan = lines.find(l => l.kind === "plan");
-  const installation = lines.filter(l => l.kind === "installation");
+/** "M2M Standard (Annual)" without the cycle, for the "M2M Standard plan" charge line. */
+export function withoutCycle(name: string) {
+  return name.replace(
+    /\s*\((Monthly|Annual|Annually)\)/gi,
+    "",
+  );
+}
+
+/** "M2M Standard (Annual)": the plan wording the decision record asks for. */
+export function planWithCycle(name: string, cycle: BillingCycle | null) {
+  const base = withoutCycle(name);
+  return cycle ? `${base} (${CYCLE_LABEL[cycle]})` : base;
+}
+
+/** A record's plan line, named with its cycle; undefined when the plan isn't charged. */
+export function planLineOf(lines: BillingLine[], productName: string | null) {
+  const plan = lines.filter(l => l.kind === "plan");
+  if (plan.length === 0)
+    return undefined;
   return {
-    planName: record.productName ?? plan?.name ?? null,
-    cycle: cycleOfDays(plan?.validityDays ?? null),
-    planPriceNgn: plan?.lineTotalNgn ?? null,
-    deviceCount: record.deviceCount,
-    installationNgn: installation.length > 0 ? installation.reduce(
+    name: planWithCycle(
+      productName ?? plan[0].name,
+      cycleOfDays(plan[0].validityDays),
+    ),
+    amountNgn: plan.reduce(
       (sum, l) => sum + l.lineTotalNgn,
       0,
-    ) : null,
-    totalNgn: record.totalNgn,
-    validityDays: plan?.validityDays ?? null,
-    renewal,
+    ),
   };
+}
+
+export function installationNgnOf(lines: BillingLine[]) {
+  const installation = lines.filter(l => l.kind === "installation");
+  return installation.length > 0 ? installation.reduce(
+    (sum, l) => sum + l.lineTotalNgn,
+    0,
+  ) : undefined;
 }

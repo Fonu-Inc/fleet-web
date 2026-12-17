@@ -12,9 +12,9 @@ import { cn } from "@/lib/utils";
 
 /** A labelled box from the design's record dialogs. */
 export function RecordFact({
-  label, children, small,
+  label, children, small, note,
 }: {
-  label: string; children: ReactNode; small?: boolean;
+  label: string; children: ReactNode; small?: boolean; note?: string;
 }) {
   return (
     <div className="rounded-xl border border-border/60 p-3">
@@ -32,6 +32,21 @@ export function RecordFact({
       >
         {children}
       </p>
+      {note && <p className="mt-0.5 text-xs text-muted-foreground">{note}</p>}
+    </div>
+  );
+}
+
+/** A quotation detail field: label over value, no box. */
+export function QuotationFact({
+  label, children,
+}: {
+  label: string; children: ReactNode;
+}) {
+  return (
+    <div className="space-y-1">
+      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+      <div className="text-sm font-medium">{children}</div>
     </div>
   );
 }
@@ -45,8 +60,9 @@ export function BillingRecordDialog({
   width: "max-w-2xl" | "max-w-3xl";
   maxHeight?: "max-h-[85vh]" | "max-h-[88vh]";
   title: string | undefined;
-  badge: ReactNode;
-  description: string | undefined;
+  badge?: ReactNode;
+  /** Omitted: the dialog has no description line (View Quotation). */
+  description?: string;
   query: {
     isLoading: boolean; isError: boolean; error: { message?: string } | null; refetch: () => unknown;
   };
@@ -58,7 +74,7 @@ export function BillingRecordDialog({
       onOpenChange={o => !o && onClose()}
     >
       <DialogContent className={cn(
-        "overflow-y-auto rounded-2xl",
+        "overflow-y-auto",
         maxHeight,
         width,
       )}
@@ -68,7 +84,9 @@ export function BillingRecordDialog({
             {title ?? "-"}
             {badge}
           </DialogTitle>
-          <DialogDescription>{description ?? "-"}</DialogDescription>
+          {description === undefined
+            ? <DialogDescription className="sr-only">{title ?? "-"}</DialogDescription>
+            : <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         {query.isLoading && <DetailSkeleton items={6} />}
         {query.isError && (

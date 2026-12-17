@@ -23,8 +23,7 @@ import {
   BillingCardHeader,
   FILTER_TRIGGER,
   PaymentStatusBadge,
-  ProductChip,
-  RowIcon,
+  PlanChip,
 } from "@/components/platform/billing/billingUi";
 import { PaymentDetailsDialog } from "@/components/platform/billing/PaymentDetailsDialog";
 import { useBillingList } from "@/components/platform/billing/useBillingList";
@@ -56,16 +55,13 @@ const METHOD_FILTERS: PaymentMethod[] = [
 
 const EXPORT_COLUMNS = [
   {
-    header: "Payment Reference", accessor: "reference" as const,
+    header: "Reference", accessor: "reference" as const,
   },
   {
     header: "Customer", accessor: "customerName" as const,
   },
   {
-    header: "Subscription Plan", accessor: (p: PaymentRow) => p.productName || NONE,
-  },
-  {
-    header: "Linked Quotation", accessor: (p: PaymentRow) => p.quotationNumber ?? NONE,
+    header: "Quotation", accessor: (p: PaymentRow) => p.quotationNumber ?? NONE,
   },
   {
     header: "Devices Requested", accessor: (p: PaymentRow) => (p.deviceCount > 0 ? p.deviceCount : NONE),
@@ -80,7 +76,7 @@ const EXPORT_COLUMNS = [
     header: "Status", accessor: (p: PaymentRow) => PAYMENT_STATUS_LABEL[p.status],
   },
   {
-    header: "Payment Date", accessor: (p: PaymentRow) => formatIsoDateTime(p.paidAt ?? p.createdAt),
+    header: "Payment Date", accessor: (p: PaymentRow) => formatIsoDateTime(p.paidAt),
   },
 ];
 
@@ -133,7 +129,7 @@ export function PaymentsTab() {
   const columns: ColumnDef<PaymentRow>[] = [
     {
       id: "reference", header: "Payment Reference", meta: { className: "font-medium min-w-[150px]" },
-      cell: ({ row: { original: r } }) => <RowIcon>{r.reference}</RowIcon>,
+      cell: ({ row: { original: r } }) => r.reference,
     },
     {
       id: "customer", header: "Customer", meta: { className: "min-w-[180px]" },
@@ -141,7 +137,7 @@ export function PaymentsTab() {
     },
     {
       id: "plan", header: "Subscription Plan", meta: { className: "min-w-[180px]" },
-      cell: ({ row: { original: r } }) => (r.productName ? <ProductChip>{r.productName}</ProductChip> : NONE),
+      cell: ({ row: { original: r } }) => <PlanChip name={r.productName} />,
     },
     {
       id: "quotation", header: "Linked Quotation", meta: { className: "min-w-[140px]" },
@@ -165,7 +161,7 @@ export function PaymentsTab() {
     },
     {
       id: "date", header: "Payment Date", meta: { className: "text-sm text-muted-foreground min-w-[170px]" },
-      cell: ({ row: { original: r } }) => formatIsoDateTime(r.paidAt ?? r.createdAt),
+      cell: ({ row: { original: r } }) => formatIsoDateTime(r.paidAt),
     },
     {
       id: "actions", header: "Actions", meta: { className: "text-right min-w-[120px]" },
@@ -211,7 +207,7 @@ export function PaymentsTab() {
           label="Failed Payments"
           value={failedCount.data?.data.total ?? 0}
           icon={CircleX}
-          tone="warning"
+          tone="destructive"
           loading={failedCount.isLoading}
         />
       </div>
@@ -219,7 +215,6 @@ export function PaymentsTab() {
         <BillingCardHeader
           icon={CreditCard}
           title="Payments History"
-          subtitle="Account charges, billing records, and payment information."
           description="Every payment the system recorded, and the quotation it settled."
           action={(
             <ExportButton

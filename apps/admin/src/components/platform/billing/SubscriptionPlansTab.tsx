@@ -1,48 +1,46 @@
+import type { ColumnDef } from "@tanstack/react-table";
 import type {
-  BillingPlanStatusFilter, PlanView,
+  BillingPlanStatusFilter,
+  PlanView,
 } from "@truckmoov/api/billing";
 import {
-  useActivateBillingPlan, useBillingPlans, useDeactivateBillingPlan, useInstallationPrice,
+  useActivateBillingPlan,
+  useBillingPlans,
+  useDeactivateBillingPlan,
 } from "@truckmoov/api/billing";
 import {
-  CircleCheck, Package, Plus, Search, Wrench,
+  CircleCheck,
+  CircleOff,
+  Eye,
+  FilePenLine,
+  Package,
+  Pencil,
+  Plus,
+  Search,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
-  formatIsoDate, formatNgn, NO_ENDPOINT,
+  formatNgn,
+  NO_ENDPOINT,
 } from "@/components/platform/billing/billingFormat";
 import {
   BillingCard,
   BillingCardBody,
   BillingCardHeader,
   FILTER_TRIGGER,
+  PlanStatusBadge,
 } from "@/components/platform/billing/billingUi";
-import { InstallationPriceCard } from "@/components/platform/billing/InstallationPriceCard";
-import { SubscriptionPlanCard } from "@/components/platform/billing/SubscriptionPlanCard";
+import { DeviceServicePricingCard } from "@/components/platform/billing/DeviceServicePricingCard";
+import { StatusToggleDialog } from "@/components/platform/billing/StatusToggleDialog";
 import {
-  SubscriptionPlanDetailsDialog, SubscriptionPlanFormDialog,
+  SubscriptionPlanDetailsDialog,
+  SubscriptionPlanEditorDialog,
 } from "@/components/platform/billing/SubscriptionPlanDialogs";
-import {
-  cyclePriceLabel,
-  cyclesLabel,
-  offeredCycles,
-} from "@/components/platform/billing/subscriptionPlans";
 import { useBillingList } from "@/components/platform/billing/useBillingList";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/shadcn/alert-dialog";
 import { Button } from "@/components/shadcn/button";
-import { ExportButton } from "@/components/shadcn/export-button";
+import { DataTable } from "@/components/shadcn/data-table";
 import { Input } from "@/components/shadcn/input";
-import { Label } from "@/components/shadcn/label";
 import {
   Select,
   SelectContent,
@@ -50,41 +48,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
-import { Skeleton } from "@/components/shadcn/skeleton";
 import { KpiTile } from "@/shared/components/ui/KpiTile";
 
 const PLAN_LIMIT = 100;
 
-const EXPORT_COLUMNS = [
-  {
-    header: "Subscription Plan", accessor: "name" as const,
-  },
-  {
-    header: "Billing Cycles", accessor: (p: PlanView) => cyclesLabel(p),
-  },
-  {
-    header: "Monthly Price", accessor: (p: PlanView) => cyclePriceLabel(
-      p,
-      "monthly",
-    ),
-  },
-  {
-    header: "Annual Price", accessor: (p: PlanView) => cyclePriceLabel(
-      p,
-      "annual",
-    ),
-  },
-  {
-    header: "Status", accessor: (p: PlanView) => (p.isActive ? "Active" : "Inactive"),
-  },
-  {
-    header: "Last Updated", accessor: (p: PlanView) => formatIsoDate(p.updatedAt),
-  },
-];
-
-type FormState = { open: false } | {
+type EditorState = { open: false } | {
   open: true; plan: PlanView | null;
 };
+
+const price = (ngn: number | null) => (ngn == null ? "-" : formatNgn(ngn));
 
 export function SubscriptionPlansTab() {
   const list = useBillingList<{ status: BillingPlanStatusFilter }>({ status: "all" });
@@ -98,6 +70,12 @@ export function SubscriptionPlansTab() {
       limit: PLAN_LIMIT,
     },
   });
+  // KPIs and "of N" count every plan, whatever the search and status filter.
+  const allPlans = useBillingPlans({
+    params: {
+      status: "all", page: 1, limit: PLAN_LIMIT,
+    },
+  });
   const activate = useActivateBillingPlan();
   const deactivate = useDeactivateBillingPlan();
   const [
@@ -105,30 +83,18 @@ export function SubscriptionPlansTab() {
     setViewing,
   ] = useState<PlanView | null>(null);
   const [
-    form,
-    setForm,
-  ] = useState<FormState>({ open: false });
+    editor,
+    setEditor,
+  ] = useState<EditorState>({ open: false });
   const [
     toggling,
     setToggling,
   ] = useState<PlanView | null>(null);
 
-  // KPIs count every plan, whatever the search and status filter.
-  const allPlans = useBillingPlans({
-    params: {
-      status: "all", page: 1, limit: PLAN_LIMIT,
-    },
-  });
-  const installation = useInstallationPrice();
-  const everyPlan = allPlans.data?.data.items ?? [];
-  const cycleCount = (list: PlanView[]) => list.reduce(
-    (n, p) => n + offeredCycles(p).length,
-    0,
-  );
-  const priceTile = (ngn: number | null | undefined) => (ngn == null ? NO_ENDPOINT : formatNgn(ngn));
-
   const plans = data?.data.items ?? [];
-  const total = data?.data.total ?? plans.length;
+  const everyPlan = allPlans.data?.data.items ?? [];
+  const totalPlans = allPlans.data?.data.total ?? everyPlan.length;
+  const hasActiveFilters = !!list.debouncedSearch || list.filters.status !== "all";
 
   const toggle = (plan: PlanView) =>
     (plan.isActive ? deactivate : activate).mutate(
@@ -139,58 +105,119 @@ export function SubscriptionPlansTab() {
       },
     );
 
+  const columns: ColumnDef<PlanView>[] = [
+    {
+      id: "name", header: "Plan Name", meta: { className: "min-w-[220px]" },
+      cell: ({ row: { original: p } }) => (
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+            <Package className="h-4 w-4" />
+          </div>
+          <span className="font-medium">{p.name}</span>
+        </div>
+      ),
+    },
+    {
+      id: "monthly", header: "Monthly", meta: { className: "font-medium" },
+      cell: ({ row: { original: p } }) => price(p.perDeviceMonthlyNgn),
+    },
+    {
+      id: "annual", header: "Annual", meta: { className: "font-medium" },
+      cell: ({ row: { original: p } }) => price(p.perDeviceYear1Ngn),
+    },
+    {
+      id: "status", header: "Status",
+      cell: ({ row: { original: p } }) => <PlanStatusBadge isActive={p.isActive} />,
+    },
+    {
+      id: "actions", header: "Actions", meta: { className: "text-right" },
+      cell: ({ row: { original: p } }) => (
+        <div className="flex justify-end gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setViewing(p)}
+            aria-label={`View ${p.name}`}
+          >
+            <Eye className="mr-1.5 h-3.5 w-3.5" />
+            View
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setEditor({
+              open: true, plan: p,
+            })}
+            aria-label={`Edit ${p.name}`}
+          >
+            <Pencil className="mr-1.5 h-3.5 w-3.5" />
+            Edit
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setToggling(p)}
+            aria-label={`${p.isActive ? "Deactivate" : "Activate"} ${p.name}`}
+            className={p.isActive ? "text-destructive hover:text-destructive" : "text-success hover:text-success"}
+          >
+            {p.isActive
+              ? (
+                  <>
+                    <CircleOff className="mr-1.5 h-3.5 w-3.5" />
+                    Deactivate
+                  </>
+                )
+              : (
+                  <>
+                    <CircleCheck className="mr-1.5 h-3.5 w-3.5" />
+                    Activate
+                  </>
+                )}
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <KpiTile
-          label="Subscription Billing Options"
-          value={cycleCount(everyPlan)}
+          label="Total Plans"
+          value={totalPlans}
           icon={Package}
           loading={allPlans.isLoading}
         />
         <KpiTile
-          label="Active Billing Options"
-          value={cycleCount(everyPlan.filter(p => p.isActive))}
+          label="Active Plans"
+          value={everyPlan.filter(p => p.isActive).length}
           icon={CircleCheck}
           tone="success"
           loading={allPlans.isLoading}
         />
+        {/* ponytail: needs a draft plan status on PlanView. */}
         <KpiTile
-          label="Enterprise Installation Price"
-          value={priceTile(installation.data?.data.enterpriseNgn)}
-          icon={Wrench}
-          loading={installation.isLoading}
-        />
-        <KpiTile
-          label="Owner-Operator Installation Price"
-          value={priceTile(installation.data?.data.ownerOperatorNgn)}
-          icon={Wrench}
-          loading={installation.isLoading}
+          label="Draft Plans"
+          value={NO_ENDPOINT}
+          icon={FilePenLine}
+          tone="warning"
         />
       </div>
       <BillingCard>
         <BillingCardHeader
           icon={Package}
           title="Subscription Plans"
-          subtitle="Details and current information for subscription plans."
-          description="Each card is one plan. Switch between Monthly and Annual to see its price for each billing cycle."
+          description="The plans customers can subscribe to, with the monthly and annual price of each."
           action={(
-            <div className="flex flex-wrap items-center gap-2">
-              <ExportButton
-                rows={plans}
-                filename="subscription-plans"
-                columns={EXPORT_COLUMNS}
-              />
-              <Button
-                className="rounded-xl"
-                onClick={() => setForm({
-                  open: true, plan: null,
-                })}
-              >
-                <Plus className="mr-1.5 h-4 w-4" />
-                Add Subscription Plan
-              </Button>
-            </div>
+            <Button
+              className="shrink-0 rounded-xl"
+              onClick={() => setEditor({
+                open: true, plan: null,
+              })}
+            >
+              <Plus className="mr-1.5 h-4 w-4" />
+              Add Subscription Plan
+            </Button>
           )}
         />
         <BillingCardBody>
@@ -211,103 +238,67 @@ export function SubscriptionPlansTab() {
                 v as BillingPlanStatusFilter,
               )}
             >
-              <SelectTrigger className={`${FILTER_TRIGGER} w-[160px]`}>
+              <SelectTrigger
+                aria-label="Status"
+                className={`${FILTER_TRIGGER} w-[160px] shrink-0`}
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All statuses</SelectItem>
                 <SelectItem value="active">Active</SelectItem>
                 <SelectItem value="inactive">Inactive</SelectItem>
+                {/* ponytail: needs a draft status on GET /billing/plans. */}
+                <SelectItem
+                  value="draft"
+                  disabled
+                >
+                  Draft
+                </SelectItem>
               </SelectContent>
             </Select>
           </div>
 
-          {isLoading && <Skeleton className="h-64 w-full rounded-2xl" />}
-          {isError && (
-            <div className="flex flex-col items-center gap-3 py-10 text-center text-sm text-muted-foreground">
-              <p>{error?.message ?? "Couldn't load subscription plans."}</p>
-              <Button
-                variant="outline"
-                className="rounded-xl"
-                onClick={() => void refetch()}
-              >
-                Try again
-              </Button>
-            </div>
-          )}
-          {!isLoading && !isError && (plans.length > 0
-            ? (
-                <div
-                  className="grid gap-4"
-                  data-testid="subscription-plan-cards"
-                >
-                  {plans.map(plan => (
-                    <SubscriptionPlanCard
-                      key={plan.code}
-                      plan={plan}
-                      onView={() => setViewing(plan)}
-                      onEdit={() => setForm({
-                        open: true, plan,
-                      })}
-                      onToggle={() => setToggling(plan)}
-                    />
-                  ))}
-                </div>
-              )
-            : (
-                <div className="rounded-2xl border border-border py-10 text-center text-sm text-muted-foreground">
-                  {list.debouncedSearch || list.filters.status !== "all" ? "No subscription plans match your search." : "No subscription plans yet."}
-                </div>
-              ))}
-          {!isLoading && plans.length > 0 && (
-            <Label className="text-xs text-muted-foreground">
-              {`Showing ${plans.length} of ${total} subscription plans`}
-            </Label>
-          )}
+          <div className="overflow-x-auto rounded-xl border border-border/60">
+            <DataTable
+              columns={columns}
+              data={plans}
+              className="min-w-[860px]"
+              isLoading={isLoading}
+              isError={isError}
+              errorMessage={error?.message ?? "Couldn't load subscription plans."}
+              onRetry={() => void refetch()}
+              hasActiveFilters={hasActiveFilters}
+              emptyState="No subscription plans yet."
+              filteredEmptyState="No subscription plans match your search."
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {`Showing ${plans.length} of ${totalPlans} subscription plans`}
+          </p>
         </BillingCardBody>
       </BillingCard>
 
-      <InstallationPriceCard />
+      <DeviceServicePricingCard />
 
-      <AlertDialog
-        open={!!toggling}
-        onOpenChange={o => !o && setToggling(null)}
-      >
-        <AlertDialogContent className="rounded-2xl">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{toggling?.isActive ? "Deactivate this plan?" : "Activate this plan?"}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {toggling?.isActive
-                ? `Are you sure you want to deactivate ${toggling.name}? Customers will no longer be able to select it until it is activated again.`
-                : `Are you sure you want to activate ${toggling?.name ?? "this plan"}? Customers will be able to select it again.`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="rounded-xl">Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className={toggling?.isActive ? "rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90" : "rounded-xl"}
-              onClick={() => toggling && toggle(toggling)}
-            >
-              {toggling?.isActive ? "Yes, deactivate" : "Yes, activate"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
+      <StatusToggleDialog
+        target={toggling?.name ?? null}
+        deactivating={!!toggling?.isActive}
+        description={toggling?.isActive
+          ? "This plan will be marked Inactive. You can activate it again at any time."
+          : "This plan will be marked Active."}
+        confirmLabel={toggling?.isActive ? "Deactivate plan" : "Activate plan"}
+        onConfirm={() => toggling && toggle(toggling)}
+        onClose={() => setToggling(null)}
+      />
       <SubscriptionPlanDetailsDialog
         plan={viewing}
         onClose={() => setViewing(null)}
-        onEdit={(plan) => {
-          setViewing(null);
-          setForm({
-            open: true, plan,
-          });
-        }}
       />
-      <SubscriptionPlanFormDialog
-        open={form.open}
-        plan={form.open ? form.plan : null}
-        onClose={() => setForm({ open: false })}
+      <SubscriptionPlanEditorDialog
+        open={editor.open}
+        plan={editor.open ? editor.plan : null}
+        onClose={() => setEditor({ open: false })}
       />
     </div>
   );

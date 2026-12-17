@@ -1,27 +1,31 @@
 import type { TenantLicence } from "@truckmoov/api/billing";
-import { useTenantLicence } from "@truckmoov/api/billing";
 import {
-  cycleOfValidity, FLEET_SUBSCRIPTION, SUBSCRIPTION_COVERS, subscriptionAmountLabel,
+  useTenantInvoice, useTenantLicence,
+} from "@truckmoov/api/billing";
+import {
+  cycleOfValidity, subscriptionAmountLabel,
 } from "@truckmoov/app-core/apply/subscriptionPlan";
 import { subscriptionPeriodState } from "@truckmoov/app-core/utils/time-utils";
 import {
-  BadgeCheck, CalendarCheck, CalendarClock, Cpu, Package, RefreshCw, Repeat,
+  BadgeCheck, BadgeX, CalendarCheck, CalendarClock, Package, RefreshCw, Repeat,
 } from "lucide-react";
 import { Skeleton } from "@/components/shadcn/skeleton";
-import { useAutoRenew } from "@/features/billing/hooks/useSubscriptionLifecycle";
-import { formatLongDate } from "@/features/billing/utils/billingHelpers";
+import { useAutoRenewOn } from "@/features/billing/hooks/useSubscriptionLifecycle";
+import {
+  formatPeriodDate, planBaseName, SUBSCRIPTION_COVERS,
+} from "@/features/billing/utils/billingHelpers";
 import { SectionError } from "@/features/billing/utils/billingShared";
-
-const STATUS_LABEL = {
-  active: "Active",
-  renewal_open: "Due for renewal",
-  expired: "Expired",
-} as const;
+import {
+  RENEWAL_WINDOW_DAYS, renewalNotice,
+} from "@/features/billing/utils/renewalNotice";
+import {
+  AutoRenewalCard, BillingCycleCard, RenewalNotice, RenewSubscriptionCard,
+} from "./SubscriptionPlanActions";
 
 function Fact({
-  icon: Icon, label, value, hint, warn,
+  icon: Icon, label, value, hint,
 }: {
-  icon: typeof Cpu; label: string; value: React.ReactNode; hint?: string; warn?: boolean;
+  icon: typeof Package; label: string; value: React.ReactNode; hint?: string;
 }) {
   return (
     <div className="rounded-xl border border-border bg-background/60 p-3">
@@ -31,7 +35,7 @@ function Fact({
         {label}
       </p>
       <p className="mt-1 text-sm font-medium tabular-nums truncate">{value}</p>
-      {hint && <p className={`text-xs mt-0.5 ${warn ? "text-warning" : "text-muted-foreground"}`}>{hint}</p>}
+      {hint && <p className="text-xs text-muted-foreground mt-0.5">{hint}</p>}
     </div>
   );
 }
@@ -41,26 +45,31 @@ function plural(count: number, word: string) {
 }
 
 /**
- * The Billing page's current subscription (the design app's `K5s`): SUBSCRIPTION PLAN, the
- * one plan's name, status and amount, then billing cycle, devices, dates, renewal and what
- * it covers. No inclusions block, no cycle badge, no per-device caption (4 December report).
- * Renewal invoices are paid from the Invoices tab.
+ * The Billing page's current subscription (the design app's `u6r`): SUBSCRIPTION PLAN, the
+ * plan's name, Active / Expired badge and price, the renewal notice, five facts, then the
+ * Billing Cycle, Renew Subscription and Auto-Renewal rows.
  */
 function PlanBody({ plan }: { plan: TenantLicence }) {
-  const autoRenew = useAutoRenew();
-  // Matches the switch in SubscriptionLifecycleCard, which treats a missing setting as on.
-  const autoRenewOn = autoRenew.data?.data.autoRenew ?? true;
-  const cycle = cycleOfValidity(plan.validityDays);
-  const annual = cycle === "annual";
-  const period = subscriptionPeriodState(
+  const autoRenew = useAutoRenewOn();
+  // Server-issued renewal invoice: plan only, payable inside the renewal window.
+  const renewal = useTenantInvoice(plan.renewalInvoiceId ?? "").data?.data;
+  const annual = cycleOfValidity(plan.validityDays) === "annual";
+  const cycle = annual ? "Annual" : "Monthly";
+  const daysLeft = subscriptionPeriodState(
     plan.periodEnd,
-    annual ? 30 : 7,
-  );
-  const daysLeft = period?.daysRemaining ?? plan.daysLeft;
-  // Both prices come from the server: what was invoiced, and the admin-set price the next period renews at.
-  const renewal = plan.renewalPricePerDeviceNgn;
-  const paid = plan.pricePerDeviceNgn;
-  const uncovered = plan.devicesInUse != null && plan.devicesInUse > plan.deviceCount ? plan.devicesInUse - plan.deviceCount : 0;
+    RENEWAL_WINDOW_DAYS,
+  )?.daysRemaining ?? plan.daysLeft;
+  const tier = planBaseName(plan.planName);
+  // ponytail: the licence names these prices per device; under the final model they are the
+  // plan's price for the cycle (renewal price first, else what was invoiced).
+  const price = plan.renewalPricePerDeviceNgn ?? plan.pricePerDeviceNgn;
+  const notice = renewalNotice({
+    daysLeft,
+    periodEnd: plan.periodEnd,
+    autoRenewOn: autoRenew.on,
+    graceEndsOn: renewal?.graceEndsOn ?? null,
+  });
+
   return (
     <div
       className="surface-sleek text-card-foreground rounded-2xl border-primary/40 bg-primary/5 overflow-hidden"
@@ -75,69 +84,43 @@ function PlanBody({ plan }: { plan: TenantLicence }) {
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
                 <Package className="h-5 w-5" />
               </span>
-              <h3 className="text-2xl font-semibold leading-tight">{FLEET_SUBSCRIPTION.name}</h3>
-              {period && (
-                <div className="inline-flex items-center rounded-full border border-transparent bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground shadow-sm transition-colors">
-                  <BadgeCheck className="mr-1 h-3.5 w-3.5" />
-                  {STATUS_LABEL[period.status]}
-                </div>
-              )}
+              <h3 className="text-2xl font-semibold leading-tight">{tier}</h3>
+              <div className="inline-flex items-center rounded-full border border-transparent bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground shadow-sm transition-colors">
+                {daysLeft < 0
+                  ? <BadgeX className="mr-1 h-3.5 w-3.5" />
+                  : <BadgeCheck className="mr-1 h-3.5 w-3.5" />}
+                {daysLeft < 0 ? "Expired" : "Active"}
+              </div>
             </div>
           </div>
-          {(renewal ?? paid) != null && (
-            <div className="text-right shrink-0 space-y-0.5">
-              <p className="text-lg font-semibold tabular-nums tracking-tight text-primary truncate">
-                {`${renewal != null ? "Renews at " : ""}${subscriptionAmountLabel(
-                  (renewal ?? paid)!,
-                  cycle,
-                )}`}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {renewal != null && plan.deviceCount > 1 ? `per device · ${subscriptionAmountLabel(
-                  renewal * plan.deviceCount,
-                  cycle,
-                )} for ${plural(
-                  plan.deviceCount,
-                  "device",
-                )}` : "per device"}
-              </p>
-              {paid != null && renewal != null && paid !== renewal && (
-                <p className="text-xs text-muted-foreground">
-                  {`First period paid at ₦${paid.toLocaleString("en-NG")} per device${plan.invoiceNumber ? ` (${plan.invoiceNumber})` : ""}`}
-                </p>
-              )}
-            </div>
-          )}
+          <div className="text-right shrink-0">
+            <p className="text-lg font-semibold tabular-nums tracking-tight text-primary truncate">
+              {price != null ? subscriptionAmountLabel(
+                price,
+                annual ? "annual" : "monthly",
+              ) : "-"}
+            </p>
+          </div>
         </div>
+
+        {notice && <RenewalNotice notice={notice} />}
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Fact
             icon={Repeat}
             label="Billing cycle"
-            value={annual ? "Annual" : "Monthly"}
+            value={cycle}
             hint={annual ? "Billed once a year" : "Billed every month"}
-          />
-          <Fact
-            icon={Cpu}
-            label="Devices covered"
-            value={plural(
-              plan.deviceCount,
-              "device",
-            )}
-            hint={uncovered > 0
-              ? `${plan.devicesInUse!.toLocaleString()} on your account · ${uncovered.toLocaleString()} not covered`
-              : plan.devicesInUse != null ? `${plan.devicesInUse.toLocaleString()} on your account` : undefined}
-            warn={uncovered > 0}
           />
           <Fact
             icon={CalendarCheck}
             label="Started on"
-            value={formatLongDate(plan.periodStart)}
+            value={formatPeriodDate(plan.periodStart)}
           />
           <Fact
             icon={CalendarClock}
             label={daysLeft < 0 ? "Expired on" : "Expires on"}
-            value={formatLongDate(plan.periodEnd)}
+            value={formatPeriodDate(plan.periodEnd)}
             hint={daysLeft < 0
               ? `${plural(
                 Math.abs(daysLeft),
@@ -157,10 +140,20 @@ function PlanBody({ plan }: { plan: TenantLicence }) {
           <Fact
             icon={RefreshCw}
             label="Auto-Renewal"
-            value={autoRenewOn ? "Enabled" : "Disabled"}
-            hint={autoRenewOn ? "Paid from your wallet when the renewal invoice falls due" : "Automatically renew subscription to keep your devices connected"}
+            value={autoRenew.on ? "Enabled" : "Disabled"}
+            hint="Automatically renew subscription to keep your devices connected"
           />
         </div>
+
+        {daysLeft >= 0 && <BillingCycleCard cycle={cycle} />}
+        {!autoRenew.on && (
+          <RenewSubscriptionCard
+            invoice={renewal}
+            planLabel={`${tier} (${cycle})`}
+            periodEnd={plan.periodEnd}
+          />
+        )}
+        <AutoRenewalCard />
       </div>
     </div>
   );

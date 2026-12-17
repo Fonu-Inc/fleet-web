@@ -29,29 +29,23 @@ export const FLEET_SUBSCRIPTION = {
   description: "Everything you need to track, secure and manage your vehicle.",
   /** How many inclusions show before "View more". */
   keyFeatureCount: 5,
+  /**
+   * Shown when a plan lists no components. The tracking device is not part of the plan
+   * (Billing final decisions, 16 Dec 2026): it is a one-time purchase.
+   */
   features: [
-    "GPS tracking device",
-    "MTN SIM and data connectivity",
     "Platform licence",
-    "Mobile app and web portal access",
+    "MTN SIM and data connectivity",
+    "Mobile app and web access",
     "Real-time vehicle tracking",
     "Trip history and route playback",
     "Geofencing and location alerts",
     "Vehicle security and theft alerts",
-    "Driving behaviour monitoring",
     "Vehicle maintenance reminders",
-    "Vehicle usage reports and analytics",
+    "Reports and analytics",
     "Customer support",
   ],
 } as const;
-
-/** What one subscription covers, on the Billing card. */
-export const SUBSCRIPTION_COVERS = [
-  "Tracking device",
-  "Platform licence",
-  "SIM",
-  "Data connectivity",
-] as const;
 
 /** The subscription's plan in the onboarding plans list. */
 export function subscriptionPlanOf(plans: OnboardingM2mPlan[] | undefined) {

@@ -1,9 +1,17 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type {
-  QuotationPaymentStatusFilter, QuotationRow,
+  BillingLine,
+  QuotationPaymentStatusFilter,
+  QuotationRow,
 } from "@truckmoov/api/billing";
-import { useQuery } from "@tanstack/react-query";
-import { getBillingQuotationsQueryOptions } from "@truckmoov/api/billing";
+import {
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import {
+  getBillingQuotationQueryOptions,
+  getBillingQuotationsQueryOptions,
+} from "@truckmoov/api/billing";
 import {
   CircleCheck, Clock, Download, Eye, FileText, Search, Wallet,
 } from "lucide-react";
@@ -21,8 +29,7 @@ import {
   BillingCardHeader,
   FILTER_TRIGGER,
   PaymentCompleteBadge,
-  ProductChip,
-  RowIcon,
+  PlanChip,
 } from "@/components/platform/billing/billingUi";
 import { QuotationDetailsDialog } from "@/components/platform/billing/QuotationDetailsDialog";
 import { useBillingList } from "@/components/platform/billing/useBillingList";
@@ -46,16 +53,16 @@ type Filters = { paymentStatus: "all" | QuotationPaymentStatusFilter };
 
 const EXPORT_COLUMNS = [
   {
-    header: "Quotation Number", accessor: "number" as const,
+    header: "Quotation", accessor: "number" as const,
   },
   {
-    header: "Customer / Organization", accessor: "customerName" as const,
+    header: "Customer", accessor: "customerName" as const,
   },
   {
     header: "Subscription Plan", accessor: (row: QuotationRow) => row.productName || NONE,
   },
   {
-    header: "Devices Requested", accessor: (row: QuotationRow) => (row.deviceCount > 0 ? row.deviceCount : NONE),
+    header: "Devices Requested", accessor: "deviceCount" as const,
   },
   {
     // ponytail: needs installationNgn on QuotationRow.
@@ -72,22 +79,27 @@ const EXPORT_COLUMNS = [
   },
 ];
 
-function exportQuotation(row: QuotationRow) {
-  try {
-    exportToCSV(
-      [row],
-      EXPORT_COLUMNS,
-      `quotation-${row.number}`,
-    );
-    toast.success(`Exported ${row.number}`);
-  }
-  catch {
-    toast.error("Export failed");
-  }
-}
+const LINE_EXPORT_COLUMNS = [
+  {
+    header: "Item", accessor: "name" as const,
+  },
+  {
+    header: "Description", accessor: (line: BillingLine) => line.description ?? "",
+  },
+  {
+    header: "Quantity", accessor: "quantity" as const,
+  },
+  {
+    header: "Unit Price (NGN)", accessor: "unitPriceNgn" as const,
+  },
+  {
+    header: "Total (NGN)", accessor: "lineTotalNgn" as const,
+  },
+];
 
 export function QuotationsTab() {
   const list = useBillingList<Filters>({ paymentStatus: "all" });
+  const queryClient = useQueryClient();
   const [
     viewingId,
     setViewingId,
@@ -129,11 +141,27 @@ export function QuotationsTab() {
   const rows = data?.data.items ?? [];
   const total = data?.data.total ?? 0;
 
+  // The design's row Export downloads the quotation's line items.
+  const exportQuotation = async (row: QuotationRow) => {
+    try {
+      const { data: quotation } = await queryClient.fetchQuery(getBillingQuotationQueryOptions(row.id));
+      exportToCSV(
+        quotation.lines,
+        LINE_EXPORT_COLUMNS,
+        quotation.number,
+      );
+      toast.success(`${quotation.number} exported`);
+    }
+    catch {
+      toast.error("Export failed");
+    }
+  };
+
   const hasActiveFilters = !!list.debouncedSearch || filters.paymentStatus !== "all";
   const columns: ColumnDef<QuotationRow>[] = [
     {
       id: "number", header: "Quotation Number", meta: { className: "font-medium min-w-[140px]" },
-      cell: ({ row: { original: r } }) => <RowIcon>{r.number}</RowIcon>,
+      cell: ({ row: { original: r } }) => r.number,
     },
     {
       id: "customer", header: "Customer / Organization", meta: { className: "min-w-[190px]" },
@@ -141,11 +169,11 @@ export function QuotationsTab() {
     },
     {
       id: "plan", header: "Subscription Plan", meta: { className: "min-w-[190px]" },
-      cell: ({ row: { original: r } }) => (r.productName ? <ProductChip>{r.productName}</ProductChip> : NONE),
+      cell: ({ row: { original: r } }) => <PlanChip name={r.productName} />,
     },
     {
       id: "devices", header: "Devices Requested", meta: { className: "font-medium min-w-[140px]" },
-      cell: ({ row: { original: r } }) => (r.deviceCount > 0 ? r.deviceCount : NONE),
+      cell: ({ row: { original: r } }) => r.deviceCount,
     },
     {
       // ponytail: needs installationNgn on QuotationRow (GET /billing/quotations).
@@ -179,7 +207,7 @@ export function QuotationsTab() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => exportQuotation(r)}
+            onClick={() => void exportQuotation(r)}
           >
             <Download className="mr-1.5 h-3.5 w-3.5" />
             Export
@@ -223,12 +251,11 @@ export function QuotationsTab() {
         <BillingCardHeader
           icon={FileText}
           title="Quotation History"
-          subtitle="Account charges, billing records, and payment information."
           description="Quotations the system generated for each customer, and whether each has been paid in full."
           action={(
             <ExportButton
               rows={rows}
-              filename="quotations"
+              filename="quotation-history"
               columns={EXPORT_COLUMNS}
             />
           )}

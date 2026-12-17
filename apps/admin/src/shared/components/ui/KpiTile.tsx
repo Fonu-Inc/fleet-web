@@ -2,12 +2,13 @@ import type { LucideIcon } from "lucide-react";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { cn } from "@/lib/utils";
 
-export type KpiTone = "default" | "success" | "warning";
+export type KpiTone = "default" | "success" | "warning" | "destructive";
 
 const TONE_ICON: Record<KpiTone, string> = {
   default: "text-primary",
   success: "text-success",
   warning: "text-warning",
+  destructive: "text-destructive",
 };
 
 /**

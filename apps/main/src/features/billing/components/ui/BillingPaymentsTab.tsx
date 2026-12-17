@@ -4,7 +4,6 @@ import type {
 import {
   useTenantPayment, useTenantPayments,
 } from "@truckmoov/api/billing";
-import { subscriptionPlanName } from "@truckmoov/app-core/apply/subscriptionPlan";
 import {
   Download, Search,
 } from "lucide-react";
@@ -12,7 +11,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/shadcn/dialog";
 import { Input } from "@/components/shadcn/input";
 import {
@@ -25,10 +24,11 @@ import { useDebouncedValue } from "@/features/data-bundle/utils/dataBundle";
 import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager";
 import { receiptDocument } from "../../utils/billingDocuments";
 import {
-  downloadDocument, formatDate, formatLongDate, methodLabel, ngn, PAYMENT_STATUS_LABEL, toneForStatus,
+  downloadDocument, formatDate, formatLongDate, methodLabel, ngn, PAYMENT_STATUS_LABEL, planRowLabel, toneForStatus,
 } from "../../utils/billingHelpers";
 import {
-  BILLING_CARD, BILLING_CARD_SUBTITLE, BILLING_CARD_TITLE, BILLING_PAGE_SIZE, DialogSkeleton, LabelValue, PlanSummary, RowActions, SectionError, StatusPill, TableStateRows,
+  BILLING_CARD, BILLING_CARD_SUBTITLE, BILLING_CARD_TITLE, BILLING_PAGE_SIZE, BILLING_TABLE, ChargeSummary, DetailTile, DialogSkeleton, PlanPill,
+  RowActions, SectionError, StatusPill, TableStateRows,
 } from "../../utils/billingShared";
 
 function PaymentStatus({ status }: { status: TenantPaymentStatus }) {
@@ -51,8 +51,7 @@ function PaymentDialog({
 }) {
   const query = useTenantPayment(payment?.id ?? "");
   const detail = query.data?.data;
-  const invoice = detail?.relatedInvoice;
-  const quotation = detail?.relatedQuotation;
+  const lines = detail?.relatedQuotation?.lines ?? detail?.relatedInvoice?.lines ?? [];
 
   return (
     <Dialog
@@ -61,80 +60,64 @@ function PaymentDialog({
     >
       <DialogContent
         aria-describedby={undefined}
-        className="max-w-2xl max-h-[85vh] overflow-y-auto"
+        className="max-w-2xl"
       >
         {payment && (
           <>
             <DialogHeader>
-              <DialogTitle>{`Payment ${payment.reference}`}</DialogTitle>
+              <DialogTitle className="flex items-center gap-3">
+                {payment.reference}
+                <PaymentStatus status={payment.status} />
+              </DialogTitle>
             </DialogHeader>
-            <div className="space-y-6">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <LabelValue
-                  label="Amount paid"
-                  value={ngn(payment.amountNgn)}
-                />
-                <LabelValue
-                  label="Payment date"
-                  value={formatLongDate(payment.date)}
-                />
-                <LabelValue
-                  label="Method"
-                  value={methodLabel(payment.method)}
-                />
-                <LabelValue
-                  label="Status"
-                  value={<PaymentStatus status={payment.status} />}
-                />
-                <LabelValue
-                  label="What this payment was for"
-                  value={payment.paidFor}
-                />
-              </div>
-
-              {query.isLoading && <DialogSkeleton />}
-              {query.isError && (
-                <SectionError
-                  message="Could not load the related documents."
-                  onRetry={() => query.refetch()}
-                />
-              )}
-
-              {invoice && (
-                <div className="rounded-2xl border border-border p-4 space-y-1">
-                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Related invoice</p>
-                  <p className="text-sm font-medium">{`${invoice.number} · ${invoice.billingPeriod}`}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {`Invoice total ${ngn(invoice.totalNgn)}. Full payment is required before subscription access.`}
-                  </p>
-                </div>
-              )}
-
-              {quotation && (
-                <div className="rounded-2xl border border-border p-4 space-y-1">
-                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Related quotation</p>
-                  <p className="text-sm font-medium">{`${quotation.number} · ${quotation.purpose}`}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {`Quoted ${ngn(quotation.totalNgn)} · ${quotation.operationalOutcome}`}
-                  </p>
-                </div>
-              )}
-
-              <PlanSummary lines={invoice?.lines ?? quotation?.lines ?? []} />
-
-              {payment.status === "successful" && (
-                <div className="flex justify-end">
-                  <Button
-                    variant="outline"
-                    className="rounded-xl"
-                    onClick={() => receipt(payment)}
-                  >
-                    <Download className="h-4 w-4 mr-2" />
-                    Download receipt
-                  </Button>
-                </div>
-              )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <DetailTile
+                compact
+                label="Amount"
+                value={ngn(payment.amountNgn)}
+              />
+              <DetailTile
+                compact
+                label="Payment date"
+                value={formatLongDate(payment.date)}
+              />
+              <DetailTile
+                compact
+                label="Method"
+                value={methodLabel(payment.method)}
+              />
+              <DetailTile
+                compact
+                label="Linked quotation"
+                value={payment.quotationNumber ?? "-"}
+              />
             </div>
+            {query.isLoading && <DialogSkeleton />}
+            {query.isError && (
+              <SectionError
+                message="Could not load the charge summary."
+                onRetry={() => query.refetch()}
+              />
+            )}
+            {lines.length > 0 && (
+              <ChargeSummary
+                lines={lines}
+                deviceCount={payment.deviceCount}
+                totalNgn={payment.amountNgn}
+                paid={payment.status === "successful"}
+              />
+            )}
+            {payment.status === "successful" && (
+              <DialogFooter>
+                <Button
+                  onClick={() => receipt(payment)}
+                  className="rounded-xl"
+                >
+                  <Download className="mr-1.5 h-4 w-4" />
+                  {" Download Receipt"}
+                </Button>
+              </DialogFooter>
+            )}
           </>
         )}
       </DialogContent>
@@ -224,17 +207,17 @@ export function BillingPaymentsTab() {
       </div>
       <div className="p-6 pt-0">
         <div className="rounded-2xl border border-border overflow-x-auto">
-          <Table>
+          <Table className={BILLING_TABLE}>
             <TableHeader>
               <TableRow>
-                <TableHead>Reference</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead>Subscription plan</TableHead>
-                <TableHead className="text-right">Devices</TableHead>
-                <TableHead className="text-right">Amount paid</TableHead>
+                <TableHead>Payment Reference</TableHead>
+                <TableHead>Subscription Plan</TableHead>
+                <TableHead>Linked Quotation</TableHead>
+                <TableHead>Devices Requested</TableHead>
+                <TableHead>Amount</TableHead>
                 <TableHead>Method</TableHead>
-                <TableHead>Related invoice / quotation</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Payment Date</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -251,33 +234,24 @@ export function BillingPaymentsTab() {
               {!payments.isLoading && !payments.isError && rows.map(p => (
                 <TableRow key={p.id}>
                   <TableCell className="font-medium whitespace-nowrap">{p.reference}</TableCell>
-                  <TableCell className="whitespace-nowrap">{formatDate(p.date)}</TableCell>
                   <TableCell className="whitespace-nowrap">
-                    {p.planName
-                      ? (
-                          <StatusPill
-                            label={subscriptionPlanName(p.planName)}
-                            tone="info"
-                          />
-                        )
-                      : <span className="text-muted-foreground">-</span>}
+                    <PlanPill name={planRowLabel(p.planName)} />
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{p.deviceCount || "-"}</TableCell>
-                  <TableCell className="text-right tabular-nums">{ngn(p.amountNgn)}</TableCell>
+                  <TableCell className="text-muted-foreground">{p.quotationNumber ?? "-"}</TableCell>
+                  <TableCell className="font-medium tabular-nums">{p.deviceCount || "-"}</TableCell>
+                  <TableCell className="font-medium tabular-nums">{ngn(p.amountNgn)}</TableCell>
                   <TableCell>{methodLabel(p.method)}</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {[
-                      p.invoiceNumber,
-                      p.quotationNumber,
-                    ].filter(Boolean).join(" · ") || "-"}
-                  </TableCell>
                   <TableCell>
                     <PaymentStatus status={p.status} />
                   </TableCell>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(p.date)}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">
                     <RowActions
                       onView={() => setSelected(p)}
+                      viewAria={`View payment ${p.reference}`}
                       onDownload={p.status === "successful" ? () => receipt(p) : undefined}
+                      downloadLabel="Receipt"
+                      downloadAria={`Download receipt ${p.reference}`}
                     />
                   </TableCell>
                 </TableRow>
