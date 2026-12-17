@@ -20,6 +20,16 @@ vi.mock(
     useTenantLicence: () => ({
       isLoading: false, isError: false, data: { data: licence.current },
     }),
+    useTenantInvoice: () => ({ data: undefined }),
+  }),
+);
+vi.mock(
+  "./SubscriptionPlanActions",
+  () => ({
+    AutoRenewalCard: () => null,
+    BillingCycleCard: () => null,
+    RenewalNotice: () => null,
+    RenewSubscriptionCard: () => null,
   }),
 );
 vi.mock(
@@ -33,7 +43,12 @@ vi.mock(
 );
 vi.mock(
   "@/features/billing/hooks/useSubscriptionLifecycle",
-  () => ({ useAutoRenew: () => ({ data: { data: { autoRenew: true } } }) }),
+  () => ({
+    useAutoRenew: () => ({ data: { data: { autoRenew: true } } }),
+    useAutoRenewOn: () => ({
+      on: true, isLoading: false,
+    }),
+  }),
 );
 
 function plan(paidAt: string | null): TenantLicence {
