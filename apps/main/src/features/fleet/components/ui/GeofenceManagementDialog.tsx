@@ -779,6 +779,18 @@ export function GeofenceManagementDialog({
                         </div>
 
                         <div className="space-y-2">
+                          {editForm.geofence_type === "CIRCLE" && (
+                            <Card className="bg-muted/30">
+                              <CardContent className="p-3">
+                                <div className="flex items-center gap-2 text-sm">
+                                  <MapPin className="h-4 w-4 text-muted-foreground" />
+                                  <span className="text-muted-foreground">
+                                    Tip: Click on the map to set the zone center point
+                                  </span>
+                                </div>
+                              </CardContent>
+                            </Card>
+                          )}
                           <GeofenceDrawMap
                             shape={editForm.geofence_type}
                             center={editForm.center}
@@ -901,17 +913,6 @@ export function GeofenceManagementDialog({
                                 />
                               </div>
                             </div>
-
-                            <Card className="bg-muted/30">
-                              <CardContent className="p-3">
-                                <div className="flex items-center gap-2 text-sm">
-                                  <MapPin className="h-4 w-4 text-muted-foreground" />
-                                  <span className="text-muted-foreground">
-                                    Tip: Click on the map to set the zone center point
-                                  </span>
-                                </div>
-                              </CardContent>
-                            </Card>
                           </>
                         )}
                       </TabsContent>
