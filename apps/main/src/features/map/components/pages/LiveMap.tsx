@@ -407,8 +407,10 @@ export default function LiveMap() {
   ]));
   const routes: MapRoute[] = showRoutes
     ? routeVehicles.map((v) => {
+        const markerAt = Date.parse(v.position?.fixedAt ?? "");
         const history = [...(trailsByVehicle.get(v.vehicleId) ?? [])]
           .filter(p => p.latitude != null && p.longitude != null)
+          .filter(p => !(Date.parse(p.fix_time ?? p.observed_at ?? "") > markerAt))
           .sort((a, b) => Date.parse(a.observed_at ?? a.fix_time ?? "") - Date.parse(b.observed_at ?? b.fix_time ?? ""))
           .map(p => [
             p.latitude!,

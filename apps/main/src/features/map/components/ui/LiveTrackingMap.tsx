@@ -298,6 +298,8 @@ export function LiveTrackingMap({
   const animatorRef = useRef<MarkerAnimator | null>(null);
   const geofenceLayerRef = useRef<L.LayerGroup | null>(null);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
+  const routeLinesRef = useRef(new Map<string, L.Polyline>());
+  const routesRef = useRef(routes);
   const alertLayerRef = useRef<L.LayerGroup | null>(null);
   const traceLayerRef = useRef<L.LayerGroup | null>(null);
   const fittedTraceRef = useRef<string | null>(null);
@@ -307,6 +309,7 @@ export function LiveTrackingMap({
   const selectRef = useRef(onVehicleSelect);
   useEffect(() => {
     selectRef.current = onVehicleSelect;
+    routesRef.current = routes;
   });
 
   // Create / destroy the map exactly once.
@@ -329,6 +332,19 @@ export function LiveTrackingMap({
       mapRef.current = map;
       const animator = createMarkerAnimator();
       animator.start();
+      const routeLines = routeLinesRef.current;
+      // The trail's last point rides on the marker, so the line always ends under it.
+      animator.onMove((id, at) => {
+        const line = routeLines.get(id);
+        if (!line)
+          return;
+        const points = line.getLatLngs() as L.LatLng[];
+        points[points.length - 1] = L.latLng(
+          at.lat,
+          at.lng,
+        );
+        line.setLatLngs(points);
+      });
       animatorRef.current = animator;
       onMapReady?.(map);
       const markers = markersRef.current;
@@ -338,6 +354,7 @@ export function LiveTrackingMap({
         animatorRef.current = null;
         markers.clear();
         iconKeys.clear();
+        routeLines.clear();
         geofenceLayerRef.current = null;
         routeLayerRef.current = null;
         alertLayerRef.current = null;
@@ -442,11 +459,16 @@ export function LiveTrackingMap({
             iconKey,
           );
         }
+        const trail = routesRef.current.find(r => r.vehicleId === v.vehicleId)?.points;
+        const before = trail && trail.length > 1 ? trail[trail.length - 2] : null;
         animator.update(
           v.vehicleId,
           marker,
           v.position,
           v.status === "offline" || v.status === "idle",
+          before && {
+            lat: before[0], lng: before[1],
+          },
         );
         if (iconKeys.get(v.vehicleId) !== iconKey) {
           iconKeys.set(
@@ -530,20 +552,38 @@ export function LiveTrackingMap({
   useEffect(
     () => {
       const layer = routeLayerRef.current;
+      const lines = routeLinesRef.current;
       if (!layer)
         return;
       layer.clearLayers();
+      lines.clear();
       if (hideLive)
         return;
       for (const r of routes) {
         if (r.points.length < 2)
           continue;
-        L.polyline(
-          r.points,
-          {
-            color: r.moving ? "#3b82f6" : "#94a3b8", weight: 3, opacity: 0.7, dashArray: "10, 5",
-          },
-        ).addTo(layer);
+        const drawn = animatorRef.current?.position(r.vehicleId);
+        const points = drawn
+          ? [
+              ...r.points.slice(
+                0,
+                -1,
+              ),
+              [
+                drawn.lat,
+                drawn.lng,
+              ] as [number, number],
+            ]
+          : r.points;
+        lines.set(
+          r.vehicleId,
+          L.polyline(
+            points,
+            {
+              color: r.moving ? "#3b82f6" : "#94a3b8", weight: 3, opacity: 0.7, dashArray: "10, 5",
+            },
+          ).addTo(layer),
+        );
       }
     },
     [

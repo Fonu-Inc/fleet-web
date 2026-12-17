@@ -1,5 +1,7 @@
 import type L from "leaflet";
-import { distanceM } from "./playback";
+import {
+  bearing, distanceM,
+} from "./playback";
 
 export type LatLng = {
   lat: number; lng: number;
@@ -11,27 +13,12 @@ export type Fix = LatLng & {
   fixedAt: string | null;
 };
 
-export const MIN_INTERVAL_MS = 5_000;
-export const MAX_INTERVAL_MS = 60_000;
-export const DEFAULT_INTERVAL_MS = 30_000;
 export const SNAP_DISTANCE_M = 2_000;
-export const RECKON_MIN_KPH = 5;
-export const RECKON_MAX_M = 300;
 export const GLIDE_MS = 1_000;
+/** Below this the gap between two fixes is GPS jitter, too short to give a direction. */
+export const BEARING_MIN_M = 10;
+const HEADING_MIN_KPH = 2;
 const FOLLOW_EVERY_MS = 1_000;
-
-export function fixInterval(prevFixedAt: string | null | undefined, fixedAt: string | null | undefined) {
-  const gap = Date.parse(fixedAt ?? "") - Date.parse(prevFixedAt ?? "");
-  if (!Number.isFinite(gap) || gap <= 0)
-    return DEFAULT_INTERVAL_MS;
-  return Math.min(
-    MAX_INTERVAL_MS,
-    Math.max(
-      MIN_INTERVAL_MS,
-      gap,
-    ),
-  );
-}
 
 export function lerp(a: LatLng, b: LatLng, f: number): LatLng {
   const t = Math.min(
@@ -47,24 +34,20 @@ export function lerp(a: LatLng, b: LatLng, f: number): LatLng {
   };
 }
 
-export function offset(from: LatLng, headingDeg: number, meters: number): LatLng {
-  const rad = headingDeg * Math.PI / 180;
-  return {
-    lat: from.lat + (meters * Math.cos(rad)) / 111_320,
-    lng: from.lng + (meters * Math.sin(rad)) / (111_320 * Math.cos(from.lat * Math.PI / 180)),
-  };
-}
-
-/** Metres to project past the last fix, capped at RECKON_MAX_M and one interval's travel. */
-export function reckonDistance(speedKph: number | null, heading: number | null, elapsedMs: number, intervalMs: number) {
-  if (speedKph == null || heading == null || speedKph <= RECKON_MIN_KPH || elapsedMs <= 0)
-    return 0;
-  const perMs = speedKph / 3600;
-  return Math.min(
-    perMs * elapsedMs,
-    perMs * intervalMs,
-    RECKON_MAX_M,
-  );
+/** Direction of travel: the bearing from the previous fix, else the tracker's course while moving, else null (keep the last one). */
+export function travelHeading(prev: LatLng | null | undefined, fix: Fix): number | null {
+  if (prev && distanceM(
+    prev,
+    fix,
+  ) >= BEARING_MIN_M) {
+    return bearing(
+      prev,
+      fix,
+    );
+  }
+  if (fix.heading != null && (fix.speedKph == null || fix.speedKph > HEADING_MIN_KPH))
+    return fix.heading;
+  return null;
 }
 
 export function shouldSnap(from: LatLng | null, to: LatLng, opts: {
@@ -87,38 +70,24 @@ export type Track = {
   to: LatLng;
   startMs: number;
   durationMs: number;
-  intervalMs?: number;
-  heading: number | null;
-  speedKph: number | null;
 };
 
+/** Never past the last fix, so the marker stays on the trail. */
 export function trackPosition(track: Track, nowMs: number): LatLng {
   const elapsed = nowMs - track.startMs;
-  const ahead = reckonDistance(
-    track.speedKph,
-    track.heading,
-    elapsed,
-    track.intervalMs ?? track.durationMs,
-  );
-  const projected = ahead > 0 ? offset(
-    track.to,
-    track.heading!,
-    ahead,
-  ) : track.to;
   return elapsed < track.durationMs
     ? lerp(
         track.from,
-        projected,
+        track.to,
         elapsed / track.durationMs,
       )
-    : projected;
+    : track.to;
 }
 
 type Entry = {
   marker: L.Marker;
   track: Track;
   key: string;
-  fixedAt: string | null;
   rotation: number;
   drawn: LatLng;
   epoch: number;
@@ -133,6 +102,7 @@ export function createMarkerAnimator() {
   let followId: string | null = null;
   let followed: ((at: LatLng) => void) | null = null;
   let lastFollow = 0;
+  let moved: ((id: string, at: LatLng) => void) | null = null;
   const reducedMotion = () => typeof window !== "undefined" && (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
 
   const draw = (id: string, entry: Entry, now: number) => {
@@ -147,6 +117,10 @@ export function createMarkerAnimator() {
       at.lat,
       at.lng,
     ]);
+    moved?.(
+      id,
+      at,
+    );
     if (id === followId && followed && now - lastFollow >= FOLLOW_EVERY_MS) {
       lastFollow = now;
       followed(at);
@@ -201,7 +175,8 @@ export function createMarkerAnimator() {
         return heading ?? 0;
       return entry.rotation;
     },
-    update(id: string, marker: L.Marker, fix: Fix, stationary: boolean) {
+    /** `before` is the point ahead of this fix on the trail, for a heading on a marker's first fix. */
+    update(id: string, marker: L.Marker, fix: Fix, stationary: boolean, before?: LatLng | null) {
       const now = performance.now();
       const to = {
         lat: fix.lat, lng: fix.lng,
@@ -221,16 +196,20 @@ export function createMarkerAnimator() {
           stationary, hidden: document.hidden || entry?.epoch !== hiddenEpoch, reducedMotion: reducedMotion(),
         },
       );
-      const rotation = fix.heading == null
+      const same = entry && entry.marker === marker ? entry : undefined;
+      const heading = travelHeading(
+        same ? same.track.to : before,
+        fix,
+      );
+      const rotation = heading == null
         ? entry?.rotation ?? 0
         : entry ? shortestRotation(
           entry.rotation,
-          fix.heading,
-        ) : fix.heading;
+          heading,
+        ) : heading;
       const next: Entry = {
         marker,
         key,
-        fixedAt: fix.fixedAt,
         rotation,
         drawn: from ?? to,
         epoch: hiddenEpoch,
@@ -239,12 +218,6 @@ export function createMarkerAnimator() {
           to,
           startMs: now,
           durationMs: snap ? 0 : GLIDE_MS,
-          intervalMs: fixInterval(
-            entry?.fixedAt,
-            fix.fixedAt,
-          ),
-          heading: fix.heading,
-          speedKph: stationary ? 0 : fix.speedKph,
         },
       };
       entries.set(
@@ -257,6 +230,10 @@ export function createMarkerAnimator() {
           to.lat,
           to.lng,
         ]);
+        moved?.(
+          id,
+          to,
+        );
         if (id === followId && followed) {
           lastFollow = now;
           followed(to);
@@ -278,6 +255,10 @@ export function createMarkerAnimator() {
     },
     position(id: string): LatLng | null {
       return entries.get(id)?.drawn ?? null;
+    },
+    /** Called with every position the marker is drawn at, so the trail can end on it. */
+    onMove(listener: ((id: string, at: LatLng) => void) | null) {
+      moved = listener;
     },
     follow(id: string | null, pan: ((at: LatLng) => void) | null) {
       followId = id;

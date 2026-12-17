@@ -56,7 +56,7 @@ export function distanceM(a: {
   return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
 }
 
-function bearing(a: {
+export function bearing(a: {
   lat: number; lng: number;
 }, b: {
   lat: number; lng: number;
