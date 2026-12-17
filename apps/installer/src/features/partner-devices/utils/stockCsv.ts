@@ -29,7 +29,7 @@ export function parseStockCsv(text: string): {
     const [
       imei = "",
       model = "",
-    ] = line.split(",").map(cell => cell.trim().replace(
+    ] = line.split(/[,;\t]/).map(cell => cell.trim().replace(
       /^"|"$/g,
       "",
     ));
@@ -50,17 +50,30 @@ export function imeiCheckDigitOk(imei: string): boolean {
   return sum % 10 === 0;
 }
 
+/** Case, spaces, dashes and dots don't matter: "CNCOTE CTV-3A" matches "cncote ctv3a". */
+function modelKey(name: string): string {
+  return name.toLowerCase().replace(
+    /[^a-z0-9]/g,
+    "",
+  );
+}
+
 /** Check each row: a unique 15-digit IMEI that passes its check digit, and a registered, approved model. */
 export function checkStockRows(rows: {
   imei: string;
   model: string;
 }[], models: DeviceModel[], existingImeis: string[]): CheckedStockRow[] {
   const seen = new Set(existingImeis);
+  const known = models.map(m => `${m.manufacturer} ${m.model}`).join(", ");
   return rows.map((row, i) => {
     const errors: string[] = [];
     const imei = row.imei.trim();
-    const name = row.model.trim().toLowerCase();
-    const model = models.find(m => `${m.manufacturer} ${m.model}`.toLowerCase() === name || m.model.toLowerCase() === name);
+    const name = modelKey(row.model);
+    const model = models.find(m => [
+      `${m.manufacturer} ${m.model}`,
+      `${m.brand} ${m.model}`,
+      m.model,
+    ].some(n => modelKey(n) === name));
     if (!imei)
       errors.push("Missing IMEI");
     else if (!/^\d{15}$/.test(imei) || !imeiCheckDigitOk(imei))
@@ -72,7 +85,7 @@ export function checkStockRows(rows: {
     if (!name)
       errors.push("Missing Device Model");
     else if (!model)
-      errors.push("Unknown Model");
+      errors.push(known ? `Unknown Model (yours: ${known})` : "Unknown Model");
     else if (model.status !== "Approved")
       errors.push("Model Not Approved");
     return {
@@ -85,15 +98,12 @@ export function checkStockRows(rows: {
   });
 }
 
-/** The template: headings plus up to two example rows for approved models. */
+/** The template: headings plus one example row per approved model. */
 export function stockTemplate(approved: DeviceModel[]): string {
   const names = approved.length ? approved.map(m => `${m.manufacturer} ${m.model}`) : ["Teltonika FMB920"];
   return `${[
     STOCK_CSV_COLUMNS.join(","),
-    ...names.slice(
-      0,
-      2,
-    ).map((n, i) => `35800000000900${i + 1},${n}`),
+    ...names.map((n, i) => `${358000000009000 + i + 1},${n}`),
   ].join("\n")}\n`;
 }
 
