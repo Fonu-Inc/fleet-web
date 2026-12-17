@@ -9,7 +9,6 @@ import {
   useSavePartnerKyc,
   useSubmitPartnerKyc,
   useUploadPartnerKycDocument,
-  useUploadPartnerLogo,
 } from "@truckmoov/api/auth/device-partner";
 import {
   formatDayMonthYear, nowIso,
@@ -18,13 +17,11 @@ import {
   AlertCircle, CheckCircle2, FileText, Upload,
 } from "lucide-react";
 import {
-  useEffect, useRef, useState,
+  useEffect, useState,
 } from "react";
 import { toast } from "sonner";
 import { QueryState } from "@/components/QueryState";
-import {
-  Avatar, AvatarFallback, AvatarImage,
-} from "@/components/shadcn/avatar";
+
 import { Button } from "@/components/shadcn/button";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
@@ -36,7 +33,6 @@ import {
   DOCUMENT_TYPES,
   isKycDone,
   MAX_DOCUMENT_BYTES,
-  MAX_LOGO_BYTES,
   validateVerification,
   VERIFICATION_DOCUMENTS,
   verificationProgress,
@@ -137,7 +133,6 @@ export function VerificationForm({ onSubmitted }: { onSubmitted: () => void }) {
       {kyc.data && (
         <VerificationFormBody
           kyc={kyc.data}
-          initialLogo={profile.data?.logoUrl ?? null}
           seed={draftFromKyc(
             kyc.data,
             profile.data,
@@ -151,11 +146,10 @@ export function VerificationForm({ onSubmitted }: { onSubmitted: () => void }) {
 
 /** The Device Partner Verification form, inside Get Started (`?screen=verification`). */
 function VerificationFormBody({
-  kyc, seed, initialLogo, onSubmitted,
+  kyc, seed, onSubmitted,
 }: {
   kyc: KycView;
   seed: VerificationDraft;
-  initialLogo: string | null;
   onSubmitted: () => void;
 }) {
   // Typing is kept as a browser draft; the server validates and stores fields on submit.
@@ -164,7 +158,6 @@ function VerificationFormBody({
   const saveKyc = useSavePartnerKyc();
   const submitKyc = useSubmitPartnerKyc();
   const uploadDocument = useUploadPartnerKycDocument();
-  const uploadLogo = useUploadPartnerLogo();
   const submittedAt = kyc.submittedAt;
   const submitted = isKycDone(kyc.status);
 
@@ -190,11 +183,6 @@ function VerificationFormBody({
     showErrors,
     setShowErrors,
   ] = useState(false);
-  const [
-    logoUrl,
-    setLogoUrl,
-  ] = useState<string | null>(initialLogo);
-  const logoInputRef = useRef<HTMLInputElement>(null);
 
   const progress = verificationProgress(form);
   const errors = showErrors ? validateVerification(form) : {};
@@ -249,29 +237,6 @@ function VerificationFormBody({
         },
       },
     }));
-  };
-
-  const changeLogo = (file: File | undefined) => {
-    if (!file)
-      return;
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please choose an image file.");
-      return;
-    }
-    if (file.size > MAX_LOGO_BYTES) {
-      toast.error("The image is larger than 2MB. Please choose a smaller one.");
-      return;
-    }
-    uploadLogo.mutate(
-      file,
-      {
-        onSuccess: (profile) => {
-          setLogoUrl(profile.logoUrl);
-          toast.success("Company logo updated.");
-        },
-        onError: error => toast.error(error.message),
-      },
-    );
   };
 
   const submit = async () => {
@@ -394,60 +359,11 @@ function VerificationFormBody({
 
       <Card className="rounded-2xl">
         <CardHeader>
-          <CardTitle className="text-base">Company Profile</CardTitle>
-          <CardDescription>Your company and the person FleetPro should contact.</CardDescription>
+          <CardTitle className="text-base">Contact Person Details</CardTitle>
+          <CardDescription>Enter the details of the person FleetPro should contact.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-5">
-          <div className="flex items-center gap-4">
-            <Avatar className="h-16 w-16">
-              <AvatarImage
-                src={logoUrl ?? undefined}
-                alt="Company logo"
-              />
-              <AvatarFallback>
-                {(form.company || "?").slice(
-                  0,
-                  2,
-                ).toUpperCase()}
-              </AvatarFallback>
-            </Avatar>
-            <div>
-              <p className="text-sm font-medium">Company Logo</p>
-              <p className="mb-2 text-xs text-muted-foreground">PNG or JPG, up to 2MB.</p>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!editing || uploadLogo.isPending}
-                onClick={() => logoInputRef.current?.click()}
-              >
-                <Upload className="mr-1 h-4 w-4" />
-                {logoUrl ? "Change Logo" : "Upload Logo"}
-              </Button>
-              <input
-                ref={logoInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  changeLogo(e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-              />
-            </div>
-          </div>
+        <CardContent>
           <div className="grid gap-4 sm:grid-cols-2">
-            {field(
-              "company",
-              "Company Name",
-            )}
-            {field(
-              "email",
-              "Company Email Address",
-            )}
-            {field(
-              "phone",
-              "Company Phone Number",
-            )}
             {field(
               "contactFirstName",
               "Contact Person's First Name",
@@ -494,6 +410,30 @@ function VerificationFormBody({
               "contactIdNumber",
               "Contact Person's ID Number",
             )}
+            {field(
+              "email",
+              "Email Address",
+            )}
+            {field(
+              "phone",
+              "Phone Number",
+            )}
+          </div>
+        </CardContent>
+      </Card>
+      <Card className="rounded-2xl">
+        <CardHeader>
+          <CardTitle className="text-base">Business Details</CardTitle>
+          <CardDescription>Enter your company's name and address.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              {field(
+                "company",
+                "Company Name",
+              )}
+            </div>
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="kyc-address">Company Address (Required)</Label>
               <Input
@@ -527,7 +467,6 @@ function VerificationFormBody({
           </div>
         </CardContent>
       </Card>
-
       <Card className="rounded-2xl">
         <CardHeader>
           <CardTitle className="text-base">Company Verification</CardTitle>

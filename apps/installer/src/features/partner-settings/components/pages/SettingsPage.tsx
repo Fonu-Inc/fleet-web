@@ -1,26 +1,22 @@
 import {
-  Bell, Palette, ShieldCheck, User,
+  Bell, ShieldCheck, User,
 } from "lucide-react";
 import { useSearchParams } from "react-router";
 import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/shadcn/tabs";
 import { AccountSecurityCard } from "@/features/partner-settings/components/ui/AccountSecurityCard";
-import { BrandingSettings } from "@/features/partner-settings/components/ui/BrandingSettings";
 import { CompanyProfileCard } from "@/features/partner-settings/components/ui/CompanyProfileCard";
+import { DisplayPreferencesCard } from "@/features/partner-settings/components/ui/DisplayPreferencesCard";
 import { NotificationSettings } from "@/features/partner-settings/components/ui/NotificationSettings";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 
-type Tab = "profile" | "security" | "notifications" | "branding";
+type Tab = "profile" | "security" | "notifications";
 
 const TITLES: Record<Tab, [string, string]> = {
   profile: [
     "Profile",
     "Manage your company details and support contacts.",
-  ],
-  branding: [
-    "Branding",
-    "Set your profile picture and portal colours.",
   ],
   security: [
     "Account & Security",
@@ -34,14 +30,14 @@ const TITLES: Record<Tab, [string, string]> = {
 
 const TRIGGER = "gap-2 rounded-lg px-3.5";
 
-/** Settings (`/settings?tab=`): Profile, Account & Security, Notifications and Branding. */
+/** Settings (`/settings?tab=`): Profile, Account & Security and Notifications. */
 export default function SettingsPage() {
   const [
     params,
     setParams,
   ] = useSearchParams();
   const raw = params.get("tab");
-  const tab: Tab = raw === "security" || raw === "notifications" || raw === "branding" ? raw : "profile";
+  const tab: Tab = raw === "security" || raw === "notifications" ? raw : "profile";
   const [
     title,
     description,
@@ -85,13 +81,6 @@ export default function SettingsPage() {
           <Bell className="h-4 w-4" />
           Notifications
         </TabsTrigger>
-        <TabsTrigger
-          value="branding"
-          className={TRIGGER}
-        >
-          <Palette className="h-4 w-4" />
-          Branding
-        </TabsTrigger>
       </TabsList>
       <PageTitle
         title={title}
@@ -102,10 +91,10 @@ export default function SettingsPage() {
         className="space-y-6"
       >
         <CompanyProfileCard />
+        <DisplayPreferencesCard />
       </TabsContent>
       <TabsContent value="security"><AccountSecurityCard /></TabsContent>
       <TabsContent value="notifications"><NotificationSettings /></TabsContent>
-      <TabsContent value="branding"><BrandingSettings /></TabsContent>
     </Tabs>
   );
 }

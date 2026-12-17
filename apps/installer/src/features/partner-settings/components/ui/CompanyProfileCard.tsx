@@ -1,7 +1,10 @@
 import type { PartnerProfile } from "@/shared/stores/partnerProfileStore";
-import { Upload } from "lucide-react";
+import { NIGERIAN_STATES } from "@truckmoov/api/auth";
 import {
-  useRef, useState,
+  Save, Upload,
+} from "lucide-react";
+import {
+  useEffect, useRef, useState,
 } from "react";
 import { toast } from "sonner";
 import {
@@ -10,32 +13,85 @@ import {
 import { Button } from "@/components/shadcn/button";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/shadcn/select";
 import { useImageUpload } from "@/features/partner-settings/hooks/useImageUpload";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/shared/components/ui/Card";
 import { usePartnerProfileStore } from "@/shared/stores/partnerProfileStore";
+import {
+  citiesOf, lgasOf,
+} from "@/shared/utils/locations";
 
-const FIELDS: [keyof PartnerProfile, string][] = [
-  [
-    "organizationName",
-    "Company Name",
-  ],
-  [
-    "contactName",
-    "Contact Person",
-  ],
-  [
-    "email",
-    "Support Email",
-  ],
-  [
-    "phone",
-    "Support Phone Number",
-  ],
+type Key = keyof PartnerProfile;
+
+const EDITABLE: Key[] = [
+  "email",
+  "phone",
+  "address",
+  "state",
+  "city",
+  "lga",
 ];
 
-/** Settings → Profile: the company details customers see, and the company logo. */
+/** A saved value the list doesn't have stays an option. */
+function withSaved(options: string[], saved: string) {
+  return saved && !options.includes(saved) ? [
+    saved,
+    ...options,
+  ] : options;
+}
+
+function Field({
+  id, label, value, onChange, disabled,
+}: {
+  id: string; label: string; value: string; onChange?: (v: string) => void; disabled?: boolean;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        value={value}
+        disabled={disabled}
+        onChange={e => onChange?.(e.target.value)}
+      />
+    </div>
+  );
+}
+
+function Choice({
+  id, label, value, options, placeholder, onChange,
+}: {
+  id: string; label: string; value: string; options: string[]; placeholder: string; onChange: (v: string) => void;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Select
+        value={value || undefined}
+        onValueChange={onChange}
+        disabled={!options.length}
+      >
+        <SelectTrigger id={id}><SelectValue placeholder={placeholder} /></SelectTrigger>
+        <SelectContent>
+          {options.map(o => (
+            <SelectItem
+              key={o}
+              value={o}
+            >
+              {o}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+/** Settings → Profile: the company details customers see, and the company logo. Name and contact person come from verification. */
 export function CompanyProfileCard() {
   const profile = usePartnerProfileStore(s => s.profile);
   const companyLogo = usePartnerProfileStore(s => s.companyLogo);
@@ -47,49 +103,56 @@ export function CompanyProfileCard() {
   );
   const fileRef = useRef<HTMLInputElement>(null);
   const [
-    editing,
-    setEditing,
-  ] = useState(false);
-  const [
     draft,
     setDraft,
   ] = useState(profile);
-  const values = editing ? draft : profile;
+  const [
+    saving,
+    setSaving,
+  ] = useState(false);
+  const savedKey = JSON.stringify(profile);
+
+  useEffect(
+    () => {
+      setDraft(JSON.parse(savedKey) as PartnerProfile);
+    },
+    [savedKey],
+  );
+
+  const dirty = EDITABLE.some(k => draft[k] !== profile[k]);
+  const set = (patch: Partial<PartnerProfile>) => setDraft(d => ({
+    ...d,
+    ...patch,
+  }));
+  const cities = withSaved(
+    citiesOf(draft.state),
+    draft.state === profile.state ? profile.city : "",
+  );
+  const lgas = withSaved(
+    lgasOf(
+      draft.state,
+      draft.city,
+    ),
+    draft.city === profile.city ? profile.lga : "",
+  );
 
   const save = () => {
-    if (!draft.organizationName.trim() || !draft.contactName.trim() || !/^\S[^\s@]*@\S[^\s.]*\.\S+$/.test(draft.email) || !draft.phone.trim()) {
-      toast.error("Company name, contact person, a valid support email and a support phone number are required.");
+    if (!/^\S[^\s@]*@\S[^\s.]*\.\S+$/.test(draft.email) || !draft.phone.trim()) {
+      toast.error("A valid company email and a company phone number are required.");
       return;
     }
-    if (draft.organizationName !== profile.organizationName || draft.contactName !== profile.contactName)
-      toast.info("Company name and contact person are changed through verification; only the support details were saved.");
+    setSaving(true);
     updateProfile(draft).then(
-      () => {
-        setEditing(false);
-        toast.success("Profile saved.");
-      },
+      () => toast.success("Profile saved."),
       (error: Error) => toast.error(error.message),
-    );
+    ).finally(() => setSaving(false));
   };
 
   return (
     <Card className="rounded-2xl">
-      <CardHeader className="flex-row items-start justify-between space-y-0">
-        <div>
-          <CardTitle>Company Profile</CardTitle>
-          <CardDescription>Your company details on FleetPro. Customers see your company name and support contacts on their installations.</CardDescription>
-        </div>
-        {!editing && (
-          <Button
-            variant="outline"
-            onClick={() => {
-              setDraft(profile);
-              setEditing(true);
-            }}
-          >
-            Edit Profile
-          </Button>
-        )}
+      <CardHeader>
+        <CardTitle>Company Profile</CardTitle>
+        <CardDescription>Your company details on FleetPro. Customers see your company name and support contacts on their installations.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="flex items-center gap-4">
@@ -126,50 +189,92 @@ export function CompanyProfileCard() {
           />
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          {FIELDS.map(([
-            key,
-            label,
-          ]) => (
-            <div
-              key={key}
-              className="space-y-1.5"
-            >
-              <Label htmlFor={`dps-${key}`}>{label}</Label>
-              <Input
-                id={`dps-${key}`}
-                disabled={!editing}
-                value={values[key]}
-                onChange={e => setDraft({
-                  ...draft,
-                  [key]: e.target.value,
-                })}
-              />
-            </div>
-          ))}
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="dps-address">Company Address</Label>
-            <Input
-              id="dps-address"
-              disabled={!editing}
-              value={values.address}
-              onChange={e => setDraft({
-                ...draft,
-                address: e.target.value,
-              })}
+          <div className="sm:col-span-2">
+            <Field
+              id="dps-company"
+              label="Company Name"
+              value={profile.organizationName}
+              disabled
             />
           </div>
+          <Field
+            id="dps-email"
+            label="Company Email Address"
+            value={draft.email}
+            onChange={email => set({ email })}
+          />
+          <Field
+            id="dps-phone"
+            label="Company Phone Number"
+            value={draft.phone}
+            onChange={phone => set({ phone })}
+          />
         </div>
-        {editing && (
-          <div className="flex gap-2">
-            <Button onClick={save}>Save Changes</Button>
-            <Button
-              variant="outline"
-              onClick={() => setEditing(false)}
-            >
-              Cancel
-            </Button>
-          </div>
-        )}
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field
+            id="dps-first"
+            label="Contact Person's First Name"
+            value={profile.contactFirstName}
+            disabled
+          />
+          <Field
+            id="dps-middle"
+            label="Contact Person's Middle Name"
+            value={profile.contactMiddleName}
+            disabled
+          />
+          <Field
+            id="dps-last"
+            label="Contact Person's Last Name"
+            value={profile.contactLastName}
+            disabled
+          />
+        </div>
+        <p className="text-xs text-muted-foreground">Company name and contact person are set during verification.</p>
+        <Field
+          id="dps-address"
+          label="Company Address"
+          value={draft.address}
+          onChange={address => set({ address })}
+        />
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Choice
+            id="dps-state"
+            label="State"
+            value={draft.state}
+            options={[...NIGERIAN_STATES]}
+            placeholder="Select state"
+            onChange={state => set({
+              state, city: "", lga: "",
+            })}
+          />
+          <Choice
+            id="dps-city"
+            label="City"
+            value={draft.city}
+            options={cities}
+            placeholder="Select city"
+            onChange={city => set({
+              city, lga: "",
+            })}
+          />
+          <Choice
+            id="dps-lga"
+            label="Local Government Area"
+            value={draft.lga}
+            options={lgas}
+            placeholder="Select LGA"
+            onChange={lga => set({ lga })}
+          />
+        </div>
+        <Button
+          onClick={save}
+          disabled={!dirty || saving}
+          className="gap-2"
+        >
+          <Save className="h-4 w-4" />
+          Save changes
+        </Button>
       </CardContent>
     </Card>
   );

@@ -1,15 +1,20 @@
 import type { FilterValues } from "@/components/shadcn/table-toolbar";
 import type { Installer } from "@/shared/utils/partnerDemoSeed";
+import { useQuery } from "@tanstack/react-query";
+import { partnerInstallerReportsQueryOptions } from "@truckmoov/api/auth/device-partner";
 import { formatDayMonthYear } from "@truckmoov/app-core/utils/time-utils";
 import {
-  Ban, CircleCheck, CirclePause, Clock, Ellipsis, Eye, HardHat, RotateCcw,
+  Ban, CircleCheck, CirclePause, Clock, Ellipsis, Eye, Flag, HardHat, RotateCcw,
 } from "lucide-react";
-import { useState } from "react";
+import {
+  useEffect, useState,
+} from "react";
 import { toast } from "sonner";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/shadcn/alert-dialog";
+import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -23,7 +28,7 @@ import { AddInstallerDialog } from "@/features/partner-installation/components/u
 import { InstallerAvatar } from "@/features/partner-installation/components/ui/InstallerAvatar";
 import { InstallerDetailsDialog } from "@/features/partner-installation/components/ui/InstallerDetailsDialog";
 import {
-  coverageLabel, currentJobCount, INSTALLER_COLUMNS, kycDone, kycStatus, ratingLabel,
+  ACKNOWLEDGED_TAG_MS, coverageLabel, currentJobCount, INSTALLER_COLUMNS, installerReportState, kycDone, kycStatus, ratingLabel,
 } from "@/features/partner-installation/utils/installers";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
@@ -53,6 +58,25 @@ export function InstallersTab({
   const jobs = usePartnerStore(s => s.installations);
   const setInstallerStatus = usePartnerStore(s => s.setInstallerStatus);
   const installers = all.filter(i => i.status !== "Removed");
+  const reports = useQuery(partnerInstallerReportsQueryOptions({ limit: 100 })).data?.items ?? [];
+  const [
+    now,
+    setNow,
+  ] = useState(Date.now);
+  // Re-check the time while an Acknowledged tag shows, so it goes away five minutes after acknowledgement.
+  const tagShowing = reports.some(r => r.acknowledgedAt && now - new Date(r.acknowledgedAt).getTime() < ACKNOWLEDGED_TAG_MS);
+  useEffect(
+    () => {
+      if (!tagShowing)
+        return;
+      const t = setInterval(
+        () => setNow(Date.now()),
+        10_000,
+      );
+      return () => clearInterval(t);
+    },
+    [tagShowing],
+  );
   const [
     search,
     setSearch,
@@ -300,7 +324,35 @@ export function InstallersTab({
                         {done && !!i.serviceAreas.length && <div className="text-xs text-muted-foreground">{i.serviceAreas.join(", ")}</div>}
                       </TableCell>
                       <TableCell><StatusBadge value={kycStatus(i)} /></TableCell>
-                      <TableCell><StatusBadge value={i.status} /></TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2 whitespace-nowrap">
+                          <StatusBadge value={i.status} />
+                          {(() => {
+                            const state = installerReportState(
+                              reports,
+                              i.id,
+                              now,
+                            );
+                            return state && (
+                              <button
+                                type="button"
+                                onClick={() => setViewingId(i.id)}
+                                aria-label={`View report about ${i.name}`}
+                              >
+                                <Badge
+                                  variant="outline"
+                                  className={state === "Reported"
+                                    ? "rounded-full border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20"
+                                    : "rounded-full border-success/40 bg-success/10 text-success hover:bg-success/20"}
+                                >
+                                  <Flag className="mr-1 h-3 w-3" />
+                                  {state}
+                                </Badge>
+                              </button>
+                            );
+                          })()}
+                        </div>
+                      </TableCell>
                       <TableCell className="tabular-nums">
                         {done ? currentJobCount(
                           i.id,

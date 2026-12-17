@@ -149,7 +149,7 @@ export default function DevicesPage() {
           value="stock"
           className="mt-4"
         >
-          <AvailableStock onEditModel={setEditing} />
+          <AvailableStock />
         </TabsContent>
         <TabsContent
           value="waitlist"

@@ -2,7 +2,6 @@ import type { VerificationDraft } from "@/shared/stores/partnerOnboardingStore";
 
 export { isKycDone } from "@/shared/utils/kyc";
 
-export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 
 /** The verification documents, in the design app's order. */
 export const VERIFICATION_DOCUMENTS = [

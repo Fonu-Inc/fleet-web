@@ -6,8 +6,10 @@ import type { ServerResponse } from "../lib/types";
 import type { StockOffer, StockWaitlistRow } from "./device-stock";
 import type {
   AuthSession, InstallerJobStatus, SessionTimeoutMinutes, SupportTicketPriority, SystemInstallationJob, SystemInstallationJobDetail,
-  SystemInstallationJobsQuery, SystemInstaller, SystemInstallerKycStatus, SystemInstallerStatus, TicketFile, TicketHistoryEvent, TicketMessage,
+  InstallerCapability, SystemInstallationJobsQuery, SystemInstaller, SystemInstallerKycStatus, SystemInstallerReport, SystemInstallerStatus,
+  TicketFile, TicketHistoryEvent, TicketMessage,
 } from "./types";
+import type { INSTALLER_KYC_TIME_SLOTS, INSTALLER_KYC_WORKING_DAYS } from "./installer-kyc";
 
 /*
  * Device partners (services-ts e394cb24). A partner signs in through the installer portal
@@ -215,6 +217,12 @@ export type PartnerProfile = DevicePartner & {
   supportEmail: string | null;
   supportPhone: string | null;
   address: string | null;
+  contactFirstName: string | null;
+  contactMiddleName: string | null;
+  contactLastName: string | null;
+  state: string | null;
+  city: string | null;
+  lga: string | null;
   logoUrl: string | null;
   branding: { primaryColor?: string; secondaryColor?: string; accentColor?: string } | null;
 };
@@ -453,6 +461,22 @@ export type PartnerInstallersPage = Paged<PartnerInstaller> & {
 
 /** `search`: IMEI, brand, manufacturer or model; `deviceType`: exact, ignoring case. */
 export type PartnerUnitsQuery = { state?: PartnerUnitState; modelId?: string; deviceType?: string; search?: string; page?: number; limit?: number };
+/** `POST .../installers`. Capabilities, working days and hours are required and use the installer KYC lists. */
+export type PartnerInstallerInvite = {
+  firstName: string;
+  middleName?: string;
+  lastName: string;
+  email: string;
+  phoneNumber: string;
+  capabilities: InstallerCapability[];
+  workingDays: (typeof INSTALLER_KYC_WORKING_DAYS)[number][];
+  timeSlots: (typeof INSTALLER_KYC_TIME_SLOTS)[number][];
+};
+
+/** A report Platform Admin sent about one of the partner's installers. */
+export type PartnerInstallerReport = SystemInstallerReport;
+export type PartnerInstallerReportsQuery = { installerId?: string; page?: number; limit?: number };
+
 export type PartnerInstallersQuery = { search?: string; status?: SystemInstallerStatus; page?: number; limit?: number };
 /** `status`: one or more, comma-separated. Dates are inclusive Lagos days. */
 export type PartnerInstallationsQuery = Omit<SystemInstallationJobsQuery, "installerId" | "assignment">;
@@ -463,6 +487,7 @@ export const PARTNER_NOTIFICATION_PREFERENCES = [
   "installationsCompleted", "installerVerification", "offerResponses", "support", "email", "inPlatform",
 ] as const;
 export type PartnerNotificationPreferences = Record<(typeof PARTNER_NOTIFICATION_PREFERENCES)[number], boolean>;
+export type PartnerDisplayPreferences = { timezone: string; language: "en" | "ha" | "yo" | "ig" | "pcm" };
 
 export type PartnerNotification = { id: string; type: string; title: string; message: string; href: string; createdAt: string; read: boolean };
 export type PartnerNotificationsPage = Paged<PartnerNotification> & { unread: number };
@@ -561,7 +586,7 @@ async function upload<T>(url: string, file: File) {
 export const partnerRequests = {
   getStarted: () => get<PartnerGetStarted>(`${P}/get-started`),
   profile: () => get<PartnerProfile>(`${P}/profile`),
-  updateProfile: (body: Partial<Pick<PartnerProfile, "supportEmail" | "supportPhone" | "address" | "branding">>) => patch<PartnerProfile>(`${P}/profile`, body),
+  updateProfile: (body: Partial<Pick<PartnerProfile, "supportEmail" | "supportPhone" | "address" | "state" | "city" | "lga" | "branding">>) => patch<PartnerProfile>(`${P}/profile`, body),
   uploadLogo: (file: File) => upload<PartnerProfile>(`${P}/profile/logo`, file),
   kyc: () => get<KycView>(`${P}/kyc`),
   saveKyc: (fields: Record<string, unknown>) => patch<KycView>(`${P}/kyc`, fields),
@@ -571,7 +596,9 @@ export const partnerRequests = {
   dashboard: () => get<PartnerDashboard>(`${P}/dashboard`),
   installers: (q?: PartnerInstallersQuery) => get<PartnerInstallersPage>(`${P}/installers`, q),
   installer: (installerId: string) => get<SystemInstaller & { kyc: KycView }>(`${P}/installers/${id(installerId)}`),
-  inviteInstaller: (body: { firstName: string; lastName: string; email: string; phoneNumber: string }) => post<SystemInstaller>(`${P}/installers`, body),
+  inviteInstaller: (body: PartnerInstallerInvite) => post<SystemInstaller>(`${P}/installers`, body),
+  installerReports: (q?: PartnerInstallerReportsQuery) => get<Paged<PartnerInstallerReport>>(`${P}/installer-reports`, q),
+  acknowledgeInstallerReport: (reportId: string) => post<PartnerInstallerReport>(`${P}/installer-reports/${id(reportId)}/acknowledge`),
   suspendInstaller: (installerId: string) => post<SystemInstaller>(`${P}/installers/${id(installerId)}/suspend`),
   reactivateInstaller: (installerId: string) => post<SystemInstaller>(`${P}/installers/${id(installerId)}/reactivate`),
   resendInstallerInvite: (installerId: string) => post<SystemInstaller>(`${P}/installers/${id(installerId)}/resend-invite`),
@@ -612,6 +639,9 @@ export const partnerRequests = {
   security: () => get<{ sessionTimeoutMinutes: SessionTimeoutMinutes }>(`${P}/preferences/security`),
   updateSecurity: (body: { sessionTimeoutMinutes: SessionTimeoutMinutes }) =>
     patch<{ sessionTimeoutMinutes: SessionTimeoutMinutes }>(`${P}/preferences/security`, body),
+  displayPreferences: () => get<PartnerDisplayPreferences>(`${P}/preferences/display`),
+  updateDisplayPreferences: (body: Partial<PartnerDisplayPreferences>) =>
+    patch<PartnerDisplayPreferences>(`${P}/preferences/display`, body),
   notificationPreferences: () => get<PartnerNotificationPreferences>(`${P}/preferences/notifications`),
   updateNotificationPreferences: (body: Partial<PartnerNotificationPreferences>) =>
     patch<PartnerNotificationPreferences>(`${P}/preferences/notifications`, body),
@@ -671,6 +701,7 @@ export const DEVICE_PARTNER_QUERY_KEY = {
   dashboard: ["devicePartner", "dashboard"],
   installers: (q?: PartnerInstallersQuery) => ["devicePartner", "installers", q],
   installer: (installerId: string) => ["devicePartner", "installer", installerId],
+  installerReports: (q?: PartnerInstallerReportsQuery) => ["devicePartner", "installerReports", q],
   models: (status?: PartnerModelStatus) => ["devicePartner", "models", status],
   model: (modelId: string) => ["devicePartner", "model", modelId],
   stock: ["devicePartner", "stock"],
@@ -680,6 +711,7 @@ export const DEVICE_PARTNER_QUERY_KEY = {
   waitlist: ["devicePartner", "waitlist"],
   waitlistRequest: (requestId: string) => ["devicePartner", "waitlist", requestId],
   security: ["devicePartner", "security"],
+  displayPreferences: ["devicePartner", "displayPreferences"],
   notificationPreferences: ["devicePartner", "notificationPreferences"],
   notifications: (q?: object) => ["devicePartner", "notifications", q],
   tickets: (q?: PartnerTicketsQuery) => ["devicePartner", "tickets", q],
@@ -706,6 +738,8 @@ export const partnerInstallersQueryOptions = (q?: PartnerInstallersQuery) =>
   queryOptions({ queryKey: K.installers(q), queryFn: () => partnerRequests.installers(q) });
 export const partnerInstallerQueryOptions = (installerId: string) =>
   queryOptions({ queryKey: K.installer(installerId), queryFn: () => partnerRequests.installer(installerId), enabled: !!installerId });
+export const partnerInstallerReportsQueryOptions = (q?: PartnerInstallerReportsQuery) =>
+  queryOptions({ queryKey: K.installerReports(q), queryFn: () => partnerRequests.installerReports(q) });
 export const partnerModelsQueryOptions = (status?: PartnerModelStatus) =>
   queryOptions({ queryKey: K.models(status), queryFn: () => partnerRequests.models(status) });
 export const partnerModelQueryOptions = (modelId: string) =>
@@ -718,6 +752,8 @@ export const partnerDevicesQueryOptions = (q?: PartnerDevicesQuery) =>
 export const partnerWaitlistRequestQueryOptions = (requestId: string) =>
   queryOptions({ queryKey: K.waitlistRequest(requestId), queryFn: () => partnerRequests.waitlistRequest(requestId), enabled: !!requestId });
 export const partnerSecurityQueryOptions = () => queryOptions({ queryKey: K.security, queryFn: partnerRequests.security });
+export const partnerDisplayPreferencesQueryOptions = () =>
+  queryOptions({ queryKey: K.displayPreferences, queryFn: partnerRequests.displayPreferences });
 export const partnerNotificationPreferencesQueryOptions = () =>
   queryOptions({ queryKey: K.notificationPreferences, queryFn: partnerRequests.notificationPreferences });
 export const partnerNotificationsQueryOptions = (q?: { unread?: boolean; page?: number; limit?: number }) =>
@@ -766,6 +802,7 @@ export const useInvitePartnerInstaller = partnerMutation(partnerRequests.inviteI
 export const useSuspendPartnerInstaller = partnerMutation(partnerRequests.suspendInstaller);
 export const useReactivatePartnerInstaller = partnerMutation(partnerRequests.reactivateInstaller);
 export const useResendPartnerInstallerInvite = partnerMutation(partnerRequests.resendInstallerInvite);
+export const useAcknowledgePartnerInstallerReport = partnerMutation(partnerRequests.acknowledgeInstallerReport);
 export const useCreatePartnerModel = partnerMutation(partnerRequests.createModel);
 export const useUpdatePartnerModel = partnerMutation(partnerRequests.updateModel);
 export const useAddPartnerModelPhoto = partnerMutation(partnerRequests.addModelPhoto);
@@ -784,6 +821,7 @@ export const useAssignPartnerWaitlistRequest = partnerMutation(partnerRequests.a
 export const useApprovePartnerDeviceRequest = partnerMutation(partnerRequests.approveDeviceRequest);
 export const useAssignPartnerInstallation = partnerMutation(partnerRequests.assignInstallation);
 export const useUpdatePartnerSecurity = partnerMutation(partnerRequests.updateSecurity);
+export const useUpdatePartnerDisplayPreferences = partnerMutation(partnerRequests.updateDisplayPreferences);
 export const useUpdatePartnerNotificationPreferences = partnerMutation(partnerRequests.updateNotificationPreferences);
 export const useReadPartnerNotification = partnerMutation(partnerRequests.readNotification);
 export const useReadAllPartnerNotifications = partnerMutation(partnerRequests.readAllNotifications);

@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
 import type { InstallerStatus } from "@/shared/utils/partnerDemoSeed";
+import { useQuery } from "@tanstack/react-query";
 import { CITIES_BY_STATE } from "@truckmoov/api/auth";
+import {
+  partnerInstallerReportsQueryOptions, useAcknowledgePartnerInstallerReport,
+} from "@truckmoov/api/auth/device-partner";
+import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
 import {
   AlertTriangle, Pencil,
 } from "lucide-react";
@@ -17,7 +22,7 @@ import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
 import { InstallerAvatar } from "@/features/partner-installation/components/ui/InstallerAvatar";
 import {
-  INSTALLER_CAPABILITIES, kycDone, kycStatus,
+  INSTALLER_CAPABILITIES, kycDone, kycStatus, REPORT_REASON_LABEL, TIME_SLOTS, WORKING_DAYS,
 } from "@/features/partner-installation/utils/installers";
 import {
   CitySelect, StateSelect,
@@ -38,6 +43,8 @@ type EditForm = {
   lga: string;
   serviceAreas: string[];
   capabilities: string[];
+  workingDays: string[];
+  timeSlots: string[];
 };
 
 function validate(f: EditForm) {
@@ -131,6 +138,13 @@ export function InstallerDetailsDialog({
     confirmRemove,
     setConfirmRemove,
   ] = useState(false);
+  const reports = useQuery({
+    ...partnerInstallerReportsQueryOptions({
+      installerId: installerId ?? "", limit: 100,
+    }),
+    enabled: !!installerId,
+  }).data?.items ?? [];
+  const acknowledge = useAcknowledgePartnerInstallerReport();
 
   const p = installers.find(i => i.id === installerId);
   if (!p)
@@ -161,6 +175,8 @@ export function InstallerDetailsDialog({
       lga: p.lga ?? "",
       serviceAreas: [...p.serviceAreas],
       capabilities: [...p.capabilities],
+      workingDays: [...p.workingDays],
+      timeSlots: [...p.timeSlots],
     });
   };
 
@@ -187,9 +203,8 @@ export function InstallerDetailsDialog({
         lga: form.lga,
         serviceAreas: form.serviceAreas,
         capabilities: form.capabilities,
-        // The design no longer edits the working schedule; the stored one is kept.
-        workingDays: p.workingDays,
-        timeSlots: p.timeSlots,
+        workingDays: form.workingDays,
+        timeSlots: form.timeSlots,
         maxJobs: p.maxJobs,
       },
     );
@@ -199,6 +214,17 @@ export function InstallerDetailsDialog({
     }
     toast.success("Installer details updated.");
     setForm(null);
+  };
+
+  const pending = reports.filter(r => !r.acknowledgedAt);
+  const acknowledgeAll = async () => {
+    try {
+      await Promise.all(pending.map(r => acknowledge.mutateAsync(r.id)));
+      toast.success("Report acknowledged.");
+    }
+    catch (error) {
+      toast.error((error as { message?: string })?.message ?? "Something went wrong.");
+    }
   };
 
   const changeStatus = async (status: InstallerStatus, message: string) => {
@@ -250,6 +276,40 @@ export function InstallerDetailsDialog({
             )}
           </div>
         </DialogHeader>
+
+        {!form && !!reports.length && (
+          <section className="space-y-2 rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm">
+            <h3 className="flex items-center gap-2 font-semibold text-destructive">
+              <AlertTriangle className="h-4 w-4" />
+              {" "}
+              Report Issue
+            </h3>
+            {reports.map(r => (
+              <div key={r.id}>
+                <p className="text-xs text-muted-foreground">
+                  {`Reported ${formatDayMonthYearTime(r.createdAt)} by ${r.reportedBy.email}`}
+                </p>
+                <p>
+                  <span className="text-muted-foreground">Reason: </span>
+                  {REPORT_REASON_LABEL[r.reason] ?? r.reason}
+                  {r.details && `: ${r.details}`}
+                </p>
+                {r.acknowledgedAt && <p className="text-xs text-muted-foreground">{`Acknowledged ${formatDayMonthYearTime(r.acknowledgedAt)}`}</p>}
+              </div>
+            ))}
+            {!!pending.length && (
+              <div className="flex justify-end">
+                <Button
+                  size="sm"
+                  disabled={acknowledge.isPending}
+                  onClick={acknowledgeAll}
+                >
+                  Acknowledge Report
+                </Button>
+              </div>
+            )}
+          </section>
+        )}
 
         {form
           ? (
@@ -346,7 +406,7 @@ export function InstallerDetailsDialog({
                     {err("serviceAreas")}
                   </div>
                 </Section>
-                <Section title="Installer Capabilities">
+                <Section title="Installer Capabilities and Work Schedule">
                   <div className="space-y-1.5 sm:col-span-2">
                     <Label>Installer Capabilities</Label>
                     <MultiSelect
@@ -357,6 +417,26 @@ export function InstallerDetailsDialog({
                       placeholder="Select capabilities"
                     />
                     {err("capabilities")}
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Working Days</Label>
+                    <MultiSelect
+                      className="h-auto min-h-10 py-1.5"
+                      options={WORKING_DAYS}
+                      value={form.workingDays}
+                      onChange={days => patch({ workingDays: WORKING_DAYS.filter(d => days.includes(d)) })}
+                      placeholder="Select working days"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Working Hours</Label>
+                    <MultiSelect
+                      className="h-auto min-h-10 py-1.5"
+                      options={TIME_SLOTS}
+                      value={form.timeSlots}
+                      onChange={slots => patch({ timeSlots: TIME_SLOTS.filter(t => slots.includes(t)) })}
+                      placeholder="Select working hours"
+                    />
                   </div>
                 </Section>
               </>
@@ -412,13 +492,21 @@ export function InstallerDetailsDialog({
                     v={done && p.serviceAreas.join(", ")}
                   />
                 </Section>
-                <Section title="Installer Capabilities">
+                <Section title="Installer Capabilities and Work Schedule">
                   <div className="sm:col-span-2">
                     <Field
                       k="Installer Capabilities"
-                      v={done && p.capabilities.join(", ")}
+                      v={p.capabilities.join(", ")}
                     />
                   </div>
+                  <Field
+                    k="Working Days"
+                    v={p.workingDays.join(", ")}
+                  />
+                  <Field
+                    k="Working Hours"
+                    v={p.timeSlots.join(", ")}
+                  />
                 </Section>
               </>
             )}

@@ -16,6 +16,12 @@ export type PartnerProfile = {
   /** Support phone customers see; the sign-in phone until one is set. */
   phone: string;
   address: string;
+  contactFirstName: string;
+  contactMiddleName: string;
+  contactLastName: string;
+  state: string;
+  city: string;
+  lga: string;
 };
 
 type ProfileState = {
@@ -25,7 +31,7 @@ type ProfileState = {
   /** Profile picture (data URL) for the header. */
   profileImage: string | null;
   colors: BrandColors;
-  /** Saves the support email, support phone and address. Name and contact change through verification. */
+  /** Saves the support email, support phone, address and location. Name and contact change through verification. */
   updateProfile: (profile: PartnerProfile) => Promise<void>;
   setCompanyLogo: (logo: string | null, file?: File) => Promise<void>;
   setProfileImage: (image: string | null) => void;
@@ -82,6 +88,12 @@ export function usePartnerProfileStore<T>(selector: (state: ProfileState) => T):
       email: data?.supportEmail ?? data?.email ?? "",
       phone: data?.supportPhone ?? data?.phoneNumber ?? "",
       address: data?.address ?? "",
+      contactFirstName: data?.contactFirstName ?? "",
+      contactMiddleName: data?.contactMiddleName ?? "",
+      contactLastName: data?.contactLastName ?? "",
+      state: data?.state ?? "",
+      city: data?.city ?? "",
+      lga: data?.lga ?? "",
     },
     companyLogo: data?.logoUrl ?? null,
     profileImage: local.profileImage,
@@ -91,6 +103,7 @@ export function usePartnerProfileStore<T>(selector: (state: ProfileState) => T):
     updateProfile: async (p) => {
       await update.mutateAsync({
         supportEmail: p.email || null, supportPhone: p.phone || null, address: p.address || null,
+        state: p.state || null, city: p.city || null, lga: p.lga || null,
       });
     },
     setCompanyLogo: async (_logo, file) => {

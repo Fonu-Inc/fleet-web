@@ -53,6 +53,8 @@ import {
   placeholderNote,
   sequenceProblems,
   stepProblems,
+  templateCommand,
+  withPurpose,
   withSampleValues,
 } from "@/features/partner-devices/utils/deviceModels";
 import { cn } from "@/lib/utils";
@@ -724,9 +726,12 @@ export function DeviceModelDialog({
                     />
                     <Select
                       value={c.purpose}
-                      onValueChange={purpose => updateCommand(
-                        c.id,
-                        { purpose: purpose as PartnerCommandPurpose },
+                      onValueChange={purpose => set(
+                        "commands",
+                        draft.commands.map(x => (x.id === c.id ? withPurpose(
+                          x,
+                          purpose as PartnerCommandPurpose,
+                        ) : x)),
                       )}
                     >
                       <SelectTrigger aria-label="Purpose"><SelectValue placeholder="Purpose" /></SelectTrigger>
@@ -874,13 +879,7 @@ export function DeviceModelDialog({
                   "commands",
                   [
                     ...draft.commands,
-                    {
-                      id: newId("c"),
-                      label: "",
-                      text: "",
-                      purpose: missingPurposes[0] ?? "other",
-                      description: "",
-                    },
+                    templateCommand(missingPurposes[0] ?? "other"),
                   ],
                 )}
               >

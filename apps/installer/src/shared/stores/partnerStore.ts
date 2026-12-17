@@ -43,6 +43,9 @@ import {
   useUpdatePartnerModel,
 } from "@truckmoov/api/auth/device-partner";
 import { formatTimeInTimezone } from "@truckmoov/app-core/utils/time-utils";
+import {
+  capabilityLabel, capabilityValue, dayLabel, dayValue, slotLabel, slotValue,
+} from "@/features/partner-installation/utils/installers";
 
 export type ActionResult = {
   ok: true; error?: undefined;
@@ -56,6 +59,17 @@ export type InstallerResult = ActionResult;
 export type NewStockRow = {
   imei: string;
   modelId: string;
+};
+
+export type NewInstaller = {
+  firstName: string;
+  middleName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  capabilities: string[];
+  workingDays: string[];
+  timeSlots: string[];
 };
 
 type PartnerState = {
@@ -76,7 +90,8 @@ type PartnerState = {
   }>;
   deleteModel: (id: string) => Promise<ActionResult>;
   markFaulty: (imei: string, reason: string) => Promise<ActionResult>;
-  inviteInstaller: (invite: Pick<Installer, "name" | "email" | "phone">) => Promise<ActionResult>;
+  /** Capabilities, working days and hours as the form shows them. */
+  inviteInstaller: (invite: NewInstaller) => Promise<ActionResult>;
   updateInstaller: (id: string, patch: Partial<Installer>) => Promise<ActionResult>;
   setInstallerStatus: (id: string, status: InstallerStatus) => Promise<ActionResult>;
 };
@@ -260,7 +275,7 @@ export function toStockDevice(u: PartnerUnit): StockDevice {
 function toInstaller(i: PartnerInstaller): Installer {
   return {
     id: i.id,
-    name: i.fullName,
+    name: i.middleName ? `${i.firstName} ${i.middleName} ${i.lastName}` : i.fullName,
     photoUrl: i.photoUrl ?? undefined,
     email: i.email,
     phone: i.phoneNumber,
@@ -274,9 +289,9 @@ function toInstaller(i: PartnerInstaller): Installer {
     addedAt: i.createdAt,
     lga: "",
     serviceAreas: i.serviceAreas,
-    capabilities: i.capabilities,
-    workingDays: [],
-    timeSlots: [],
+    capabilities: i.capabilities.map(capabilityLabel),
+    workingDays: i.workingDays.map(dayLabel),
+    timeSlots: i.timeSlots.map(slotLabel),
     maxJobs: i.maxActiveJobs,
     lastActivity: i.lastActivityAt ?? undefined,
     kycCompleted: i.kycStatus === "verified",
@@ -466,16 +481,17 @@ export function usePartnerStore<T>(selector: (state: PartnerState) => T): T {
         };
       }
     },
-    inviteInstaller: async ({
-      name, email, phone,
-    }) => {
-      const [
-        firstName,
-        ...rest
-      ] = name.trim().split(/\s+/);
+    inviteInstaller: async (n) => {
       try {
         await invite.mutateAsync({
-          firstName, lastName: rest.join(" "), email, phoneNumber: phone,
+          firstName: n.firstName,
+          ...(n.middleName ? { middleName: n.middleName } : {}),
+          lastName: n.lastName,
+          email: n.email,
+          phoneNumber: n.phone,
+          capabilities: n.capabilities.map(capabilityValue),
+          workingDays: n.workingDays.map(dayValue),
+          timeSlots: n.timeSlots.map(slotValue),
         });
         return ok();
       }

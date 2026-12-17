@@ -1,4 +1,6 @@
-import type { PlatformValue } from "@truckmoov/api/auth/device-partner";
+import type {
+  PartnerCommandPurpose, PlatformValue,
+} from "@truckmoov/api/auth/device-partner";
 import type {
   DeviceModel, ModelCommand, ModelDraft, ModelSequenceStep, ModelStatus, ModelVariable,
 } from "@/shared/utils/partnerDemoSeed";
@@ -77,11 +79,89 @@ export const EMPTY_MODEL_DRAFT: ModelDraft = {
   variables: [],
 };
 
+/** The usual GT06-style command for each purpose; the partner edits what differs for their model. */
+export const COMMAND_TEMPLATES: Record<PartnerCommandPurpose, {
+  label: string; text: string;
+}> = {
+  server_setup: {
+    label: "Set server", text: "SERVER,0,{server_address},{server_port},0#",
+  },
+  reporting_interval: {
+    label: "Set reporting interval", text: "TIMER,{interval_moving},{interval_parked}#",
+  },
+  heartbeat: {
+    label: "Set heartbeat", text: "HBT,{heartbeat_minutes}#",
+  },
+  apn: {
+    label: "Set APN", text: "APN,{apn}#",
+  },
+  settings_read: {
+    label: "Read settings", text: "PARAM#",
+  },
+  restart: {
+    label: "Restart device", text: "RESET#",
+  },
+  engine_cut: {
+    label: "Cut engine", text: "RELAY,1#",
+  },
+  engine_restore: {
+    label: "Restore engine", text: "RELAY,0#",
+  },
+  other: {
+    label: "", text: "",
+  },
+};
+
+/** The installer's setup order, filled in for a new model. */
+const STARTER_PURPOSES: PartnerCommandPurpose[] = [
+  "heartbeat",
+  "reporting_interval",
+  "apn",
+  "server_setup",
+];
+
+function shortId(prefix: string) {
+  return `${prefix}-${Math.random().toString(36).slice(
+    2,
+    8,
+  )}`;
+}
+
+export function templateCommand(purpose: PartnerCommandPurpose): ModelCommand {
+  return {
+    id: shortId("c"), purpose, description: "", ...COMMAND_TEMPLATES[purpose],
+  };
+}
+
+/** A new model starts with the required commands and the setup sequence already in place. */
+export function starterDraft(): ModelDraft {
+  const commands = STARTER_PURPOSES.map(templateCommand);
+  return {
+    ...EMPTY_MODEL_DRAFT,
+    commands,
+    sequence: commands.map(c => ({
+      id: shortId("s"), kind: "command" as const, commandId: c.id,
+    })),
+  };
+}
+
+/** Picking a purpose swaps in its template unless the partner already typed their own text. */
+export function withPurpose(command: ModelCommand, purpose: PartnerCommandPurpose): ModelCommand {
+  const old = COMMAND_TEMPLATES[command.purpose];
+  const next = COMMAND_TEMPLATES[purpose];
+  return {
+    ...command,
+    purpose,
+    label: !command.label.trim() || command.label === old.label ? next.label : command.label,
+    text: !command.text.trim() || command.text === old.text ? next.text : command.text,
+  };
+}
+
 /** The draft to edit: a pending revision wins over the live model. */
 export function draftFromModel(model: DeviceModel | null): ModelDraft {
   const source = model?.pendingRevision ?? model;
   if (!source)
-    return EMPTY_MODEL_DRAFT;
+    return starterDraft();
   return {
     brand: source.brand,
     manufacturer: source.manufacturer,

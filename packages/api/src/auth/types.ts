@@ -662,6 +662,8 @@ export type SystemInstaller = {
   partner: { id: string, companyName: string } | null
   kycStatus: SystemInstallerKycStatus
   lga: string | null
+  /** From KYC; firstName and lastName stay the installer's record. */
+  middleName?: string | null
   /** mon..sun */
   workingDays: string[]
   /** e.g. '08:00-10:00' */
@@ -694,6 +696,10 @@ export type SystemInstallerReport = {
   installerName: string
   installerCode: string
   partnerName: string
+  /** When the device partner acknowledged it; null until then. */
+  acknowledgedAt: string | null
+  /** The partner user who acknowledged it. */
+  acknowledgedBy: string | null
 }
 
 export type SystemInstallerReportsQuery = {
