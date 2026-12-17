@@ -67,6 +67,10 @@ export function AddStockDialog({
     setView,
   ] = useState<View>("all");
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [
+    dragging,
+    setDragging,
+  ] = useState(false);
 
   const clear = () => {
     setRows(null);
@@ -346,13 +350,25 @@ export function AddStockDialog({
                     variant="outline"
                     disabled={checking}
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex h-auto w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed p-8 text-sm hover:bg-muted/40"
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (!checking)
+                        setDragging(true);
+                    }}
+                    onDragLeave={() => setDragging(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDragging(false);
+                      if (!checking)
+                        void readFile(e.dataTransfer.files[0]);
+                    }}
+                    className={`flex h-auto w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed p-8 text-sm hover:bg-muted/40 ${dragging ? "border-primary bg-primary/5" : ""}`}
                   >
                     {checking
                       ? <LoaderCircle className="h-6 w-6 animate-spin text-primary" />
                       : <Upload className="h-6 w-6 text-primary" />}
-                    <span className="font-medium">{checking ? "Checking your file..." : "Upload CSV File"}</span>
-                    <span className="whitespace-normal text-muted-foreground">One device per row, with its 15-digit IMEI and device model</span>
+                    <span className="font-medium">{checking ? "Checking your file..." : dragging ? "Drop the file to upload" : "Upload CSV File"}</span>
+                    <span className="whitespace-normal text-muted-foreground">Click or drag a CSV file here. One device per row, with its 15-digit IMEI and device model</span>
                   </Button>
                   <input
                     ref={fileInputRef}
