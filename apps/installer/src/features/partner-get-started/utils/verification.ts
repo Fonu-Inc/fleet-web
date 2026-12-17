@@ -2,7 +2,6 @@ import type { VerificationDraft } from "@/shared/stores/partnerOnboardingStore";
 
 export { isKycDone } from "@/shared/utils/kyc";
 
-
 /** The verification documents, in the design app's order. */
 export const VERIFICATION_DOCUMENTS = [
   {
