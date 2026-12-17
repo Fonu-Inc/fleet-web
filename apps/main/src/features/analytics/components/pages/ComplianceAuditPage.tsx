@@ -96,7 +96,7 @@ function ComplianceAuditReport({
   const complianceRate = report.summary.total > 0 ? report.summary.complianceRatePercent : null;
   const tone = rateTone(complianceRate);
 
-  // Expired documents and missing driver-licence expiries are shown apart, so
+  // Expired documents and missing papers or licence expiries are shown apart, so
   // the slices read the same way as the vehicle count beside them.
   const pieData = [
     {
@@ -109,7 +109,7 @@ function ComplianceAuditReport({
       name: "Expired", value: report.summary.expired, color: "hsl(var(--destructive))",
     },
     {
-      name: "Missing Licence Expiry", value: report.summary.missing, color: "hsl(var(--muted-foreground))",
+      name: "Missing", value: report.summary.missing, color: "hsl(var(--muted-foreground))",
     },
   ].filter(d => d.value > 0);
 

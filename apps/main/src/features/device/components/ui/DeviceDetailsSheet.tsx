@@ -37,7 +37,6 @@ import {
   YAxis,
 } from "recharts";
 import { Badge } from "@/components/shadcn/badge";
-import { Button } from "@/components/shadcn/button";
 import {
   Card, CardContent, CardHeader, CardTitle,
 } from "@/components/shadcn/card";
@@ -76,8 +75,6 @@ type DeviceDetailsSheetProps = {
     simType?: string | null; simStatus?: string | null;
   }) | null;
   provisioning?: Pick<FleetDevice, "provisionStatus" | "provisionAttempts" | "provisionNextAttemptAt" | "provisionError"> | null;
-  /** Opens the shared firmware-version dialog from the page. */
-  onUpdateFirmware?: () => void;
 };
 
 const healthTone: Record<DeviceHealth, string> = {
@@ -115,7 +112,6 @@ export function DeviceDetailsSheet({
   vehicle,
   sim,
   provisioning,
-  onUpdateFirmware,
 }: DeviceDetailsSheetProps) {
   const individual = useIsOwnerOperatorAccount();
   const deviceId = device?.id ?? "";
@@ -628,15 +624,6 @@ export function DeviceDetailsSheet({
                     <Settings className="h-4 w-4 text-primary" />
                     Current Configuration
                   </CardTitle>
-                  {onUpdateFirmware && (
-                    <Button
-                      size="sm"
-                      onClick={onUpdateFirmware}
-                    >
-                      <RefreshCw className="mr-2 h-4 w-4" />
-                      Update Firmware
-                    </Button>
-                  )}
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <div className="flex justify-between text-sm">

@@ -1,4 +1,6 @@
-import { useComplianceDocs } from "@truckmoov/api/fleet";
+import {
+  useComplianceDocs, useMissingVehiclePapers,
+} from "@truckmoov/api/fleet";
 import {
   differenceInCalendarDays, format,
 } from "date-fns";
@@ -11,9 +13,10 @@ import {
 
 const ROW_LIMIT = 5;
 
-/** Vehicle documents that have expired or expire soon, expired first. */
+/** Vehicle documents that have expired or expire soon, expired first, then required papers not on file. */
 export function ComplianceAlertsCard() {
   const docs = useComplianceDocs();
+  const missing = useMissingVehiclePapers().data?.data ?? [];
   const alerts = (docs.data?.data ?? [])
     .filter(d => d.status !== "valid")
     .sort((a, b) => (a.expiryDate ?? "").localeCompare(b.expiryDate ?? ""));
@@ -22,15 +25,15 @@ export function ComplianceAlertsCard() {
       icon={ShieldAlert}
       tint="bg-destructive/10 text-destructive"
       title="Compliance Alerts"
-      count={docs.isLoading || docs.isError ? undefined : alerts.length}
-      description="Vehicle documents expired or expiring soon"
+      count={docs.isLoading || docs.isError ? undefined : alerts.length + missing.length}
+      description="Vehicle documents expired, expiring soon or not on file"
       actionLabel="View Compliance"
       actionHref="/fleet/compliance"
       status={{
         isLoading: docs.isLoading,
         isError: docs.isError,
         onRetry: () => void docs.refetch(),
-        isEmpty: alerts.length === 0,
+        isEmpty: alerts.length + missing.length === 0,
         emptyText: "All documents are valid.",
       }}
     >
@@ -69,6 +72,21 @@ export function ComplianceAlertsCard() {
           />
         );
       })}
+      {missing.slice(
+        0,
+        Math.max(
+          0,
+          ROW_LIMIT - alerts.length,
+        ),
+      ).map(paper => (
+        <DashboardListRow
+          key={`${paper.vehicleId}-${paper.documentType}`}
+          visual={<RowIcon icon={FileWarning} />}
+          title={paper.documentName}
+          subtitle={paper.vehicleRegistrationNumber || paper.vehiclePlateNumber || undefined}
+          right={<RowPill className="border-warning/30 text-warning">Not on file</RowPill>}
+        />
+      ))}
     </DashboardListCard>
   );
 }

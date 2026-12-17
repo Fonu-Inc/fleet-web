@@ -20,7 +20,6 @@ import {
   useReinstateDevice,
   useSuspendDevice,
   useUpdateDevice,
-  useUpdateDeviceFirmware,
 } from "@truckmoov/api/fleet";
 import {
   formatRelative, formatWithPattern,
@@ -34,7 +33,6 @@ import {
   Eye,
   Loader2,
   MoreHorizontal,
-  RefreshCw,
   RotateCcw,
   Search,
   ShieldAlert,
@@ -60,14 +58,7 @@ import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import { Checkbox } from "@/components/shadcn/checkbox";
 import { DataTable } from "@/components/shadcn/data-table";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/shadcn/dialog";
+
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -76,7 +67,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/shadcn/dropdown-menu";
 import { Input } from "@/components/shadcn/input";
-import { Label } from "@/components/shadcn/label";
 import {
   Popover, PopoverContent, PopoverTrigger,
 } from "@/components/shadcn/popover";
@@ -219,14 +209,6 @@ export default function DeviceManagement() {
     setIsExporting,
   ] = useState(false);
   const [
-    firmwareDevice,
-    setFirmwareDevice,
-  ] = useState<FleetDevice | null>(null);
-  const [
-    firmwareVersion,
-    setFirmwareVersion,
-  ] = useState("");
-  const [
     devicePendingSuspend,
     setDevicePendingSuspend,
   ] = useState<FleetDevice | null>(null);
@@ -296,7 +278,6 @@ export default function DeviceManagement() {
   const suspendDevice = useSuspendDevice();
   const reinstateDevice = useReinstateDevice();
   const isSuspendPending = suspendDevice.isPending || reinstateDevice.isPending;
-  const updateFirmware = useUpdateDeviceFirmware();
 
   const devices = useMemo(
     () => devicesQuery.data?.data ?? [],
@@ -359,7 +340,6 @@ export default function DeviceManagement() {
           name: (updatedDevice as IoTDevice & { deviceName?: string }).deviceName?.trim() || undefined,
           manufacturer: updatedDevice.manufacturer,
           model: updatedDevice.model,
-          firmwareVersion: updatedDevice.firmwareVersion || undefined,
         },
       });
       toast.success("Device updated");
@@ -383,28 +363,6 @@ export default function DeviceManagement() {
         onError: error => toast.error(error.message),
       },
     );
-  };
-
-  const handleUpdateFirmware = async () => {
-    if (!firmwareDevice)
-      return;
-    const nextVersion = firmwareVersion.trim();
-    if (!nextVersion) {
-      toast.error("Firmware version is required");
-      return;
-    }
-    try {
-      await updateFirmware.mutateAsync({
-        id: firmwareDevice.id,
-        data: { firmwareVersion: nextVersion },
-      });
-      toast.success("Firmware updated");
-      setFirmwareDevice(null);
-      setFirmwareVersion("");
-    }
-    catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update firmware");
-    }
   };
 
   const handleExportDevices = async () => {
@@ -626,15 +584,6 @@ export default function DeviceManagement() {
               >
                 <Edit className="mr-2 h-4 w-4" />
                 Edit
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => {
-                setFirmwareDevice(device);
-                setFirmwareVersion(device.firmwareVersion || "");
-              }}
-              >
-                <RefreshCw className="mr-2 h-4 w-4" />
-                Update Firmware
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               {suspended
@@ -966,64 +915,6 @@ export default function DeviceManagement() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <Dialog
-        open={!!firmwareDevice}
-        onOpenChange={(open) => {
-          if (!open) {
-            setFirmwareDevice(null);
-            setFirmwareVersion("");
-          }
-        }}
-      >
-        <DialogContent className="sm:max-w-[420px]">
-          <DialogHeader>
-            <DialogTitle>Update Firmware</DialogTitle>
-            <DialogDescription>
-              Set the firmware version for
-              {" "}
-              {firmwareDevice?.manufacturer}
-              {" "}
-              {firmwareDevice?.model}
-              .
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2">
-            <Label
-              htmlFor="firmware-version"
-              required
-            >
-              Firmware Version
-            </Label>
-            <Input
-              id="firmware-version"
-              value={firmwareVersion}
-              onChange={event => setFirmwareVersion(event.target.value)}
-              placeholder="e.g. 3.28.07"
-            />
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setFirmwareDevice(null);
-                setFirmwareVersion("");
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              onClick={handleUpdateFirmware}
-              disabled={updateFirmware.isPending}
-            >
-              {updateFirmware.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
-              Update Firmware
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
       {detailDevice && (
         <DeviceDetailsSheet
           open={isDetailsOpen}
@@ -1059,10 +950,6 @@ export default function DeviceManagement() {
                 simStatus: detailSim.status,
               }
             : null}
-          onUpdateFirmware={() => {
-            setFirmwareDevice(detailDevice);
-            setFirmwareVersion(detailDevice.firmwareVersion || "");
-          }}
         />
       )}
     </>

@@ -192,7 +192,6 @@ import type {
   SimDataBundleListResponse,
   UpdateDeviceLifecyclePayload,
   UpdateDeviceSetupRequestStatusPayload,
-  UpdateDeviceFirmwarePayload,
   UpdateDevicePayload,
   UpdateDriverContactChannelsPayload,
   UpdateDriverPayload,
@@ -234,6 +233,8 @@ import type {
   ShareVehicleLocationPayload,
   TrackingAlertsQuery,
   TrackingAlertsResponse,
+  DeviceInsightsDigestResponse,
+  MissingVehiclePapersResponse,
   DeviceInsightsDigestsResponse,
   TrackingSnapshotResponse,
   TrackingVehiclesQuery,
@@ -563,11 +564,6 @@ export async function getDevice({ id }: { id: string }) {
 
 export async function updateDevice({ id, data }: UpdateDevicePayload) {
   const { data: res } = await axiosInstance.patch<FleetDeviceResponse>(`/fleet/devices/${id}`, data)
-  return res
-}
-
-export async function updateDeviceFirmware({ id, data }: UpdateDeviceFirmwarePayload) {
-  const { data: res } = await axiosInstance.patch<FleetDeviceResponse>(`/fleet/devices/${id}/firmware`, data)
   return res
 }
 
@@ -1375,6 +1371,11 @@ export async function getComplianceSummary() {
   return data
 }
 
+export async function getMissingVehiclePapers() {
+  const { data } = await axiosInstance.get<MissingVehiclePapersResponse>('/fleet/compliance/documents/missing-papers')
+  return data
+}
+
 export async function createComplianceDoc(payload: CreateComplianceDocumentPayload) {
   const { data } = await axiosInstance.post<ComplianceDocumentResponse>('/fleet/compliance/documents', payload)
   return data
@@ -1472,6 +1473,11 @@ export async function getTrackingAlerts(payload?: TrackingAlertsQuery) {
 
 export async function getDeviceInsightDigests(days = 7) {
   const { data } = await axiosInstance.get<DeviceInsightsDigestsResponse>('/fleet/device-insights/digests', { params: { days } })
+  return data
+}
+
+export async function getDeviceInsightDigest(day: string) {
+  const { data } = await axiosInstance.get<DeviceInsightsDigestResponse>(`/fleet/device-insights/digests/${encodeURIComponent(day)}`)
   return data
 }
 

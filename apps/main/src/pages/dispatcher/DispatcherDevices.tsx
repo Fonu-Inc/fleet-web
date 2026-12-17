@@ -14,7 +14,6 @@ import {
   Link,
   MoreHorizontal,
   Plus,
-  RefreshCw,
   Search,
   Settings,
   ShieldAlert,
@@ -454,10 +453,6 @@ export default function DispatcherDevices() {
                       Unassign Vehicle
                     </DropdownMenuItem>
                   )}
-                  <DropdownMenuItem>
-                    <RefreshCw className="mr-2 h-4 w-4" />
-                    Update Firmware
-                  </DropdownMenuItem>
                 </>
               )}
               {canDelete && (

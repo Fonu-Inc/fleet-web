@@ -591,6 +591,11 @@ export const router = createBrowserRouter([
             ],
           },
           {
+            // Device Insights is now a tab on Driver Insights; links in sent emails and pushes land there.
+            path: "/device-insights",
+            lazy: async () => ({ Component: (await import("@/features/drivers/components/pages/DeviceInsightsRedirect")).default }),
+          },
+          {
             path: "/driver-insights",
             lazy: guarded(
               "/driver-insights",

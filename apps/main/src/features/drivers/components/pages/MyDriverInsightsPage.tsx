@@ -3,6 +3,7 @@ import { useFleetInsights } from "@truckmoov/api/fleet";
 import { useMemo } from "react";
 import { InsightsView } from "@/shared/components/ui/insights/InsightsView";
 import { mergeHistories } from "@/shared/utils/insights";
+import { InsightsTabs } from "../ui/InsightsTabs";
 
 /** `/driver-insights` — the owner-operator's own Driver Insights (design: `/owner-operator/driver-insights`). */
 export default function MyDriverInsightsPage() {
@@ -21,12 +22,17 @@ export default function MyDriverInsightsPage() {
     [insights.data?.data],
   );
   return (
-    <InsightsView
-      kind="driver"
+    <InsightsTabs
       title="Driver Insights"
-      description="Your performance score, safety tips and daily, weekly or monthly summaries across your vehicles."
-      subjects={subjects}
-      individual
+      driving={(
+        <InsightsView
+          kind="driver"
+          title="Driver Insights"
+          description="Your performance score, safety tips and daily, weekly or monthly summaries across your vehicles."
+          subjects={subjects}
+          individual
+        />
+      )}
     />
   );
 }

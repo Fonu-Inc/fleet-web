@@ -1247,7 +1247,7 @@ export default function LiveMap() {
                       key: string; icon: typeof Gauge; label: string; onClick: () => void; disabled?: boolean; className?: string; spin?: boolean;
                     }[] = [
                       {
-                        key: "history", icon: History, label: "History", className: "text-primary", onClick: () => {
+                        key: "history", icon: History, label: "History", className: historyFor === vehicle.vehicleId ? "text-primary" : undefined, onClick: () => {
                           setTrackedVehicle(null);
                           setHistoryFor(vehicle.vehicleId);
                         },
@@ -1436,7 +1436,7 @@ export default function LiveMap() {
                           </div>
                         )}
 
-                        <div className="grid grid-cols-4 border-t border-border">
+                        <div className="grid grid-cols-3 border-t border-border">
                           {actions.map(({
                             key, icon: Icon, label, onClick, disabled, className, spin,
                           }, i) => (

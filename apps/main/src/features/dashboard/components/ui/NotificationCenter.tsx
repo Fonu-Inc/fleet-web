@@ -8,6 +8,7 @@ import { formatRelative } from "@truckmoov/app-core/utils/time-utils";
 import {
   Activity, Bell,
 } from "lucide-react";
+import { useState } from "react";
 import {
   Link, useNavigate,
 } from "react-router";
@@ -57,6 +58,10 @@ export function NotificationCenter() {
   const flagged = (digest?.issues.length ?? 0) > 0;
 
   const navigate = useNavigate();
+  const [
+    open,
+    setOpen,
+  ] = useState(false);
   useRealtimeEvent<DeviceLive>(
     "device.live",
     (live) => {
@@ -91,7 +96,10 @@ export function NotificationCenter() {
   };
 
   return (
-    <Popover>
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+    >
       <TooltipWrapper content="Notifications">
         <PopoverTrigger asChild>
           <Button
@@ -145,10 +153,11 @@ export function NotificationCenter() {
               </ul>
             )}
             <Link
-              to="/devices"
+              to={`/device-insights?day=${digest.day}`}
+              onClick={() => setOpen(false)}
               className="mt-2 inline-block text-xs font-medium text-primary hover:underline"
             >
-              View devices
+              View full summary
             </Link>
           </div>
         )}

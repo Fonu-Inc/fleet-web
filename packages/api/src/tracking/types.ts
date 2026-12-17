@@ -323,13 +323,16 @@ export type VehiclePlayback = { vehicle_id: string, from: string, to: string, po
 
 export type VehicleTripsQuery = { vehicleIds: string[], from: string, to: string }
 
+/** place is the nearest named street and state, absent until it has been looked up. */
+export type TripPlace = { lat: number, lng: number, place?: string | null }
+
 export type VehicleTrip = {
   vehicle_id: string
   status: 'active' | 'completed'
   started_at: string
   ended_at: string
-  start: { lat: number, lng: number }
-  end: { lat: number, lng: number }
+  start: TripPlace
+  end: TripPlace
   distance_km: number
   duration_minutes: number
   max_speed_kph?: number

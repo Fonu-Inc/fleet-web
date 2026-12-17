@@ -120,7 +120,7 @@ const TOPICS: Topic[] = [
       {
         question: "How do I update firmware?",
         answer:
-          "Open **My Devices → View Details → Firmware**. If a newer version exists you'll see an **Update Firmware** button; otherwise it confirms the device is up to date. The update runs over the air and the device reboots on the new version.",
+          "Firmware is looked after by your device partner. You can see the version on record under **My Devices → View Details → Firmware**; if a tracker needs an update, raise a ticket and your device partner will arrange it.",
       },
     ],
   },

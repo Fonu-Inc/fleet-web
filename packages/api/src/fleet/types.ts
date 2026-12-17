@@ -353,13 +353,6 @@ export type CreateDeviceSetupRequestPayload = {
   }
 }
 
-export type UpdateDeviceFirmwarePayload = {
-  id: string
-  data: {
-    firmwareVersion: string
-  }
-}
-
 export type ImportDevicesPayload = {
   data: {
     items: Array<Omit<DeviceInput, 'firmwareVersion'> & { firmwareVersion?: string }>
@@ -2378,8 +2371,20 @@ export type ComplianceDocumentSummary = {
   valid: number
   expiringSoon: number
   expired: number
+  /** Required vehicle papers with no document on file. */
+  missing?: number
   complianceRatePercent: number
 }
+
+export type MissingVehiclePaper = {
+  vehicleId: string
+  documentType: 'vehicle_license' | 'roadworthiness_certificate'
+  documentName: string
+  vehicleRegistrationNumber: string | null
+  vehiclePlateNumber: string | null
+}
+
+export type MissingVehiclePapersResponse = ServerResponse<MissingVehiclePaper[]>
 
 export type ComplianceDocumentStatus = 'valid' | 'expiring' | 'expired'
 
@@ -2678,7 +2683,7 @@ export type TrackingAlert = {
 /** total counts every matching alert, not just this page. */
 export type TrackingAlertsResponse = ServerResponse<{ total: number, items: TrackingAlert[] }>
 
-export type DeviceIssueKind = 'offline' | 'never_reported' | 'carrier_blocked' | 'power_lost' | 'low_battery' | 'device_check_failed'
+export type DeviceIssueKind = 'offline' | 'never_reported' | 'carrier_blocked' | 'power_lost' | 'low_battery' | 'no_gps' | 'device_check_failed'
 
 export type DeviceTrackerStatus = 'online' | 'offline' | 'never_reported'
 
@@ -2698,6 +2703,10 @@ export type DeviceInsightsDigest = {
     distanceKm: number
     drivingMinutes: number
     trips: number
+    /** Absent on digests stored before these were counted. */
+    idleMinutes?: number
+    violations?: number
+    alarms?: number
   }
   issues: Array<{ kind: DeviceIssueKind, vehicleId: string, vehicleLabel: string, deviceId: string, detail: string }>
   vehicles: Array<{
@@ -2708,10 +2717,21 @@ export type DeviceInsightsDigest = {
     drivingMinutes: number
     idleMinutes: number
     trips: number
+    imei?: string
+    lastSeen?: string | null
+    batteryLevel?: number | null
+    externalPower?: boolean | null
+    gpsFix?: boolean | null
+    violations?: number
+    violationsByType?: Record<string, number>
+    alarms?: number
+    alarmsByType?: Record<string, number>
   }>
 }
 
 export type DeviceInsightsDigestsResponse = ServerResponse<DeviceInsightsDigest[]>
+
+export type DeviceInsightsDigestResponse = ServerResponse<DeviceInsightsDigest>
 
 /** Socket "tracking.vehicle_jobs": a vehicle started, changed or finished its active job. */
 export type TrackingVehicleJobEvent = {

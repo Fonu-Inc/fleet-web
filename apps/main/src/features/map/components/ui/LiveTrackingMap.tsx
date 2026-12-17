@@ -90,17 +90,17 @@ function healthRows(v: TrackingVehicle, detail?: VehicleDetail) {
   const power = vehiclePowerOf(detail);
   const rows: string[] = [];
   if (network) {
-    rows.push(`<div style="color:#94a3b8;">Network</div><div style="font-weight:500;color:${NETWORK_COLOR[network.tone]};">${network.label}${network.percent != null ? ` · ${Math.round(network.percent)}%` : ""}</div>`);
+    rows.push(`<div style="color:#94a3b8;">Network</div><div style="font-weight:500;color:${NETWORK_COLOR[network.tone]};">${network.tone === "offline" ? "📵" : "📶"} ${network.label}${network.percent != null ? ` · ${Math.round(network.percent)}%` : ""}</div>`);
   }
   if (battery) {
     const parts = [
       battery.volts != null ? `${battery.volts.toFixed(1)} V` : null,
       battery.percent != null ? `${Math.round(battery.percent)}%` : null,
     ].filter(Boolean).join(" · ");
-    rows.push(`<div style="color:#94a3b8;">Tracker battery</div><div style="font-weight:500;">${esc(parts)}</div>`);
+    rows.push(`<div style="color:#94a3b8;">Tracker battery</div><div style="font-weight:500;">🔋 ${esc(parts)}</div>`);
   }
   if (power != null) {
-    rows.push(`<div style="color:#94a3b8;">Vehicle power</div><div style="font-weight:500;">${power.toFixed(1)} V</div>`);
+    rows.push(`<div style="color:#94a3b8;">Vehicle power</div><div style="font-weight:500;">🔋 ${power.toFixed(1)} V</div>`);
   }
   return rows.length
     ? `<div style="display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:12px;color:#475569;margin-top:10px;">${rows.join("")}</div>`

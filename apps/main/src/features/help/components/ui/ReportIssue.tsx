@@ -127,7 +127,7 @@ const CATEGORIES: IssueCategory[] = [
     issues: [
       "My device is offline",
       "Vehicle location is not updating",
-      "A firmware update failed",
+      "A tracker needs a firmware update",
       "Device readings look wrong",
     ],
   },

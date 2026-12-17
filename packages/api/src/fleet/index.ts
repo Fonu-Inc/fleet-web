@@ -151,7 +151,6 @@ import {
   unassignDevice,
   unassignDriverFromVehicle,
   updateDevice,
-  updateDeviceFirmware,
   updateDeviceLifecycle,
   updateDriver,
   updateDriverContactChannels,
@@ -182,6 +181,8 @@ import {
   getFleetOverview,
   getPublicTrack,
   getTrackingAlerts,
+  getDeviceInsightDigest,
+  getMissingVehiclePapers,
   getDeviceInsightDigests,
   getTrackingLive,
   getTrackingVehicles,
@@ -263,6 +264,7 @@ export const FLEET_QUERY_KEY = {
   trackingVehicles: (payload?: TrackingVehiclesQuery) => ['fleet', 'tracking', 'vehicles', payload],
   trackingAlerts: (payload?: TrackingAlertsQuery) => ['fleet', 'tracking', 'alerts', payload],
   deviceInsightDigests: (days: number) => ['fleet', 'device-insights', 'digests', days],
+  deviceInsightDigest: (day: string) => ['fleet', 'device-insights', 'digest', day],
   publicTrack: (token: string) => ['track', token],
   overview: ['fleet', 'overview'] as const,
   vehiclesRoot: ['fleet', 'vehicles'],
@@ -1606,16 +1608,6 @@ export function useUpdateDevice() {
   })
 }
 
-export function useUpdateDeviceFirmware() {
-  return useMutation({
-    mutationFn: updateDeviceFirmware,
-    onSuccess: (_, { id }) => {
-      invalidateDevices()
-      queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.device(id) })
-    },
-  })
-}
-
 export function useDeleteDevice() {
   return useMutation({
     mutationFn: deleteDevice,
@@ -1996,6 +1988,14 @@ export function useComplianceDocumentTypes() {
   })
 }
 
+// Under complianceDocs so every document change refreshes it.
+export function useMissingVehiclePapers() {
+  return useQuery({
+    queryKey: ['fleet', 'complianceDocs', 'missingPapers'],
+    queryFn: () => getMissingVehiclePapers(),
+  })
+}
+
 export function useComplianceSummary() {
   return useQuery({
     queryKey: FLEET_QUERY_KEY.complianceSummary,
@@ -2168,6 +2168,16 @@ export function useDeviceInsightDigests(days = 7, enabled = true) {
     staleTime: 15 * 60 * 1000,
     refetchInterval: 30 * 60 * 1000,
     enabled,
+  })
+}
+
+export function useDeviceInsightDigest(day: string | undefined) {
+  return useQuery({
+    queryKey: FLEET_QUERY_KEY.deviceInsightDigest(day ?? ''),
+    queryFn: () => getDeviceInsightDigest(day!),
+    staleTime: 15 * 60 * 1000,
+    enabled: !!day,
+    retry: false,
   })
 }
 

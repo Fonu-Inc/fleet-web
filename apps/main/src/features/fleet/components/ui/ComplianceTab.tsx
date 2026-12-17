@@ -9,6 +9,7 @@ import {
   useComplianceDocumentTypes,
   useComplianceSummary,
   useDeleteComplianceDoc,
+  useMissingVehiclePapers,
   useRenewComplianceDoc,
   useSetComplianceDocReminder,
   useUpdateComplianceDoc,
@@ -22,6 +23,7 @@ import {
 import {
   useEffect, useRef, useState,
 } from "react";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -147,6 +149,7 @@ export function ComplianceTab() {
   const hasDateFilter = !!(issueFrom || issueTo || expiryFrom || expiryTo);
   const docsQuery = useComplianceDocs(docsParams);
   const summaryQuery = useComplianceSummary();
+  const missingPapers = useMissingVehiclePapers().data?.data ?? [];
   const documents = docsQuery.data?.data ?? [];
   const isLoading = docsQuery.isLoading && !docsQuery.data;
   const summary = summaryQuery.data?.data;
@@ -293,6 +296,7 @@ export function ComplianceTab() {
     valid: summary?.valid ?? 0,
     expiring: summary?.expiringSoon ?? 0,
     expired: summary?.expired ?? 0,
+    missing: summary?.missing ?? missingPapers.length,
     complianceRate: summary?.complianceRatePercent ?? 0,
   };
 
@@ -497,7 +501,7 @@ export function ComplianceTab() {
                 <Shield className="h-5 w-5 text-primary" />
                 <div>
                   <p className="text-xs text-muted-foreground">Compliance Rate</p>
-                  <p className="text-2xl font-bold">{isSummaryLoading || stats.total === 0 ? "-" : `${stats.complianceRate}%`}</p>
+                  <p className="text-2xl font-bold">{isSummaryLoading || stats.total + stats.missing === 0 ? "-" : `${stats.complianceRate}%`}</p>
                 </div>
               </div>
             </div>
@@ -514,6 +518,49 @@ export function ComplianceTab() {
                     <p className="text-sm text-muted-foreground">Immediate action required to maintain compliance</p>
                   </div>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {missingPapers.length > 0 && (
+            <div className={kpiCardClass}>
+              <div className="p-6 pb-4 flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
+                    <AlertTriangle className="h-5 w-5 text-warning" />
+                    {`Missing Papers (${missingPapers.length})`}
+                  </h3>
+                  <p className="text-sm text-muted-foreground mt-1">Required vehicle papers with no document on file. Add them from the vehicle's details.</p>
+                </div>
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                >
+                  <Link to="/fleet">
+                    <Truck className="h-4 w-4 mr-2" />
+                    Go to Vehicles
+                  </Link>
+                </Button>
+              </div>
+              <div className="px-6 pb-6 divide-y divide-border/50">
+                {missingPapers.map(paper => (
+                  <div
+                    key={`${paper.vehicleId}-${paper.documentType}`}
+                    className="flex items-center justify-between gap-3 py-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate">{paper.documentName}</p>
+                      <p className="text-xs text-muted-foreground truncate">{paper.vehicleRegistrationNumber || paper.vehiclePlateNumber || "Vehicle"}</p>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className="border-warning/30 text-warning shrink-0"
+                    >
+                      Not on file
+                    </Badge>
+                  </div>
+                ))}
               </div>
             </div>
           )}

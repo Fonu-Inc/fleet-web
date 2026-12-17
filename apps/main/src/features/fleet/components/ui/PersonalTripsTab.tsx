@@ -1,4 +1,3 @@
-import type { VehicleTrip } from "@truckmoov/api/tracking";
 import { useQuery } from "@tanstack/react-query";
 import { useVehicles } from "@truckmoov/api/fleet";
 import { getVehicleTripsQueryOptions } from "@truckmoov/api/tracking";
@@ -15,6 +14,9 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
 import { Skeleton } from "@/components/shadcn/skeleton";
+import {
+  tripCoordinates, tripPlaceName,
+} from "@/features/fleet/utils/tripPlace";
 import { IN_PROGRESS_SPEED } from "@/features/fleet/utils/tripSpeed";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
 
@@ -30,10 +32,6 @@ const RANGES = [
     key: "30", label: "Last 30 days", days: 30,
   },
 ] as const;
-
-function place(p: VehicleTrip["start"]) {
-  return `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;
-}
 
 function duration(minutes: number) {
   const h = Math.floor(minutes / 60);
@@ -144,7 +142,9 @@ export function PersonalTripsTab() {
       [
         "Vehicle",
         "Start point",
+        "Start coordinates",
         "Destination",
+        "Destination coordinates",
         "Distance (km)",
         "Average speed (km/h)",
         "Max speed (km/h)",
@@ -155,8 +155,10 @@ export function PersonalTripsTab() {
       ],
       ...filtered.map(t => [
         label(t.vehicle_id),
-        place(t.start),
-        place(t.end),
+        tripPlaceName(t.start),
+        tripCoordinates(t.start),
+        tripPlaceName(t.end),
+        tripCoordinates(t.end),
         t.distance_km,
         t.status === "active" ? IN_PROGRESS_SPEED : t.avg_speed_kph ?? "-",
         t.max_speed_kph ?? "-",
@@ -311,9 +313,15 @@ export function PersonalTripsTab() {
                       key={i === 0 ? "start" : "end"}
                       className={TD_CLASS}
                     >
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
-                        {place(p)}
+                      <span
+                        className="inline-flex items-start gap-1"
+                        title={tripCoordinates(p)}
+                      >
+                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        <span className="flex flex-col">
+                          <span>{tripPlaceName(p)}</span>
+                          {p.place?.trim() && <span className="text-xs text-muted-foreground">{tripCoordinates(p)}</span>}
+                        </span>
                       </span>
                     </td>
                   ))}
