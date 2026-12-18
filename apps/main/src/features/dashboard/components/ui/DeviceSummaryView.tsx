@@ -24,7 +24,7 @@ import { Skeleton } from "@/components/shadcn/skeleton";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
 import {
-  habitScores, mergeHistories, ratingOf, SCORE_HABITS, tally,
+  habitScores, habitsFromBehaviorTypes, mergeHistories, ratingOf, SCORE_HABITS, tally,
 } from "@/shared/utils/insights";
 import {
   formatMinutes, humanizeType, ISSUE_LABEL, issueClearedNow,
@@ -151,6 +151,7 @@ function useDayScores(day: string) {
         d + 1,
       );
       const subjects = insights.data?.data ?? [];
+      const habits = habitsFromBehaviorTypes(insights.data?.behaviorTypes);
       const scoreOf = (history: InsightDay[]) => {
         const t = tally(
           history,
@@ -158,11 +159,16 @@ function useDayScores(day: string) {
           to,
         );
         return {
-          scores: habitScores(t), events: t.events,
+          scores: habitScores(
+            t,
+            habits,
+          ),
+          events: t.events,
         };
       };
       const histories = subjects.flatMap(s => (s.history ? [s.history] : []));
       return {
+        noHabits: insights.data != null && habits.length === 0,
         overall: histories.length > 0 ? scoreOf(mergeHistories(histories)) : null,
         byVehicle: new Map(subjects.map(s => [
           s.id,
@@ -171,7 +177,7 @@ function useDayScores(day: string) {
       };
     },
     [
-      insights.data?.data,
+      insights.data,
       day,
     ],
   );
@@ -291,6 +297,7 @@ function DigestView({ digest }: { digest: DeviceInsightsDigest }) {
       <DrivingCard
         scores={scores.overall?.scores ?? null}
         events={scores.overall?.events ?? 0}
+        noHabits={scores.noHabits}
       />
 
       <div className={CARD}>
@@ -386,9 +393,9 @@ function yesNo(value: boolean | null | undefined, yes: string, no: string): stri
 }
 
 function DrivingCard({
-  scores, events,
+  scores, events, noHabits,
 }: {
-  scores: Scores | null; events: number;
+  scores: Scores | null; events: number; noHabits: boolean;
 }) {
   return (
     <div className={CARD}>
@@ -417,7 +424,7 @@ function DrivingCard({
                     {events}
                   </p>
                 </div>
-                {SCORE_HABITS.map(habit => (
+                {SCORE_HABITS.filter(habit => scores.habits.includes(habit.key)).map(habit => (
                   <div key={habit.key}>
                     <p className="text-xs text-muted-foreground">{habit.label}</p>
                     <p className="text-2xl font-semibold">{scores[habit.key]}</p>
@@ -425,7 +432,13 @@ function DrivingCard({
                 ))}
               </div>
             )
-          : <p className="text-sm text-muted-foreground">No driving recorded this day, so there is no score.</p>}
+          : (
+              <p className="text-sm text-muted-foreground">
+                {noHabits
+                  ? "Scores appear once a driving violation rule is switched on."
+                  : "No driving recorded this day, so there is no score."}
+              </p>
+            )}
       </div>
     </div>
   );

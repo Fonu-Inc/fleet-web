@@ -33,7 +33,11 @@ export type InsightTotals = Omit<InsightDay, "date" | "activeUnits"> & {
 };
 
 export type Habit = "braking" | "acceleration" | "cornering" | "speeding";
-export type HabitScores = Record<Habit, number> & { overall: number };
+export type HabitScores = Record<Habit, number> & {
+  overall: number;
+  /** The habits behind overall: those whose violation type is switched on. */
+  habits: Habit[];
+};
 export type InsightTrend = "improving" | "stable" | "declining" | "unknown";
 
 export type InsightSummary = {
@@ -42,6 +46,8 @@ export type InsightSummary = {
   previous: InsightTotals;
   scores: HabitScores | null;
   previousScores: HabitScores | null;
+  /** The habits scored: those whose violation type is switched on. */
+  habits: Habit[];
   /** Overall score change on the previous period. */
   scoreChange: number | null;
   distanceChangePct: number | null;
@@ -144,6 +150,23 @@ const HABIT_TIP: Record<InsightKind, Record<Habit, string>> = {
   },
 };
 const HABITS = Object.keys(HABIT_EVENT) as Habit[];
+/** Each habit's share of the overall score before switched-off habits are dropped. */
+const HABIT_OVERALL_WEIGHT: Record<Habit, number> = {
+  braking: 30, acceleration: 20, cornering: 20, speeding: 30,
+};
+const HABIT_BY_BEHAVIOR_TYPE: Record<string, Habit> = {
+  harsh_braking: "braking",
+  harsh_acceleration: "acceleration",
+  harsh_cornering: "cornering",
+  overspeeding: "speeding",
+};
+
+/** The habits an account scores, from the server's switched-on behaviour types; every habit when it sent none. */
+export function habitsFromBehaviorTypes(types?: readonly string[] | null): Habit[] {
+  if (!types)
+    return [...HABITS];
+  return HABITS.filter(h => types.some(t => HABIT_BY_BEHAVIOR_TYPE[t] === h));
+}
 
 /** The Score Breakdown rows, in the design's order. */
 export const SCORE_HABITS: {
@@ -295,12 +318,35 @@ export function tally(history: InsightDay[], from: Date, to: Date) {
   return t;
 }
 
-/** How the Score Breakdown is worked out, shown under its title. */
-export const SCORE_METHOD = "Each habit starts at 100 and loses points for its events per 100 km, weighted. Overall: braking 30%, acceleration 20%, cornering 20%, speed 30%.";
+/** Each counted habit's share of the overall, in whole percent. */
+function overallWeights(habits: readonly Habit[]) {
+  const total = habits.reduce(
+    (sum, h) => sum + HABIT_OVERALL_WEIGHT[h],
+    0,
+  );
+  return habits.map(h => [
+    h,
+    Math.round(HABIT_OVERALL_WEIGHT[h] / total * 100),
+  ] as const);
+}
 
-/** Habit scores out of 100: events per 100 km, weighted per habit. Null without distance or behaviour data. */
-export function habitScores(t: InsightTotals): HabitScores | null {
-  if (t.distanceKm <= 0 || t.behaviourMissing)
+/** How the Score Breakdown is worked out, shown under its title, naming only the habits that count. */
+export function scoreMethod(habits: readonly Habit[] = HABITS) {
+  const ordered = SCORE_HABITS.filter(h => habits.includes(h.key)).map(h => h.key);
+  const weights = overallWeights(ordered)
+    .map(([
+      h,
+      pct,
+    ]) => `${SCORE_HABITS.find(x => x.key === h)!.label.toLowerCase()} ${pct}%`)
+    .join(", ");
+  return `Each habit starts at 100 and loses points for its events per 100 km, weighted. Overall: ${weights}.`;
+}
+
+export const SCORE_METHOD = scoreMethod();
+
+/** Habit scores out of 100: events per 100 km, weighted per habit. Null without distance, behaviour data or a switched-on habit. */
+export function habitScores(t: InsightTotals, habits: readonly Habit[] = HABITS): HabitScores | null {
+  if (t.distanceKm <= 0 || t.behaviourMissing || habits.length === 0)
     return null;
   const per100 = 100 / t.distanceKm;
   const score = (h: Habit) => Math.max(
@@ -310,16 +356,20 @@ export function habitScores(t: InsightTotals): HabitScores | null {
       Math.round(100 - t[HABIT_EVENT[h]] * per100 * HABIT_WEIGHT[h]),
     ),
   );
-  const braking = score("braking");
-  const acceleration = score("acceleration");
-  const cornering = score("cornering");
-  const speeding = score("speeding");
+  const total = habits.reduce(
+    (sum, h) => sum + HABIT_OVERALL_WEIGHT[h],
+    0,
+  );
   return {
-    braking,
-    acceleration,
-    cornering,
-    speeding,
-    overall: Math.round(braking * 0.3 + acceleration * 0.2 + cornering * 0.2 + speeding * 0.3),
+    braking: score("braking"),
+    acceleration: score("acceleration"),
+    cornering: score("cornering"),
+    speeding: score("speeding"),
+    overall: Math.round(habits.reduce(
+      (sum, h) => sum + score(h) * HABIT_OVERALL_WEIGHT[h],
+      0,
+    ) / total),
+    habits: [...habits],
   };
 }
 
@@ -415,8 +465,8 @@ function rollingWindow(period: InsightPeriod, now: Date) {
   };
 }
 
-/** This period (ending today) against the one before it; `calendar` uses `periodWindow`. */
-export function summarize(history: InsightDay[], period: InsightPeriod, now = new Date(), calendar = false): InsightSummary {
+/** This period (ending today) against the one before it; `calendar` uses `periodWindow`. `habits` are the ones scored. */
+export function summarize(history: InsightDay[], period: InsightPeriod, now = new Date(), calendar = false, habits: readonly Habit[] = HABITS): InsightSummary {
   const {
     start, end, previousStart, previousEnd, spanDays,
   } = calendar
@@ -438,8 +488,14 @@ export function summarize(history: InsightDay[], period: InsightPeriod, now = ne
     previousStart,
     previousEnd,
   );
-  const scores = habitScores(current);
-  const previousScores = habitScores(previous);
+  const scores = habitScores(
+    current,
+    habits,
+  );
+  const previousScores = habitScores(
+    previous,
+    habits,
+  );
   const scoreChange = scores && previousScores ? scores.overall - previousScores.overall : null;
   let trend: InsightTrend = "unknown";
   if (scoreChange != null)
@@ -450,6 +506,7 @@ export function summarize(history: InsightDay[], period: InsightPeriod, now = ne
     previous,
     scores,
     previousScores,
+    habits: [...habits],
     scoreChange,
     distanceChangePct: previous.distanceKm > 0
       ? Math.round((current.distanceKm - previous.distanceKm) / previous.distanceKm * 100)
@@ -463,7 +520,7 @@ export function summarize(history: InsightDay[], period: InsightPeriod, now = ne
 }
 
 /** One point per period for the trend chart, oldest first. */
-export function trendSeries(history: InsightDay[], period: InsightPeriod, now = new Date()): InsightTrendPoint[] {
+export function trendSeries(history: InsightDay[], period: InsightPeriod, now = new Date(), habits: readonly Habit[] = HABITS): InsightTrendPoint[] {
   const count = period === "day" ? 14 : period === "week" ? 8 : 6;
   const n = PERIOD_DAYS[period];
   const end = addDays(
@@ -493,7 +550,10 @@ export function trendSeries(history: InsightDay[], period: InsightPeriod, now = 
         },
       ),
       start: isoDay(from),
-      score: habitScores(t)?.overall ?? null,
+      score: habitScores(
+        t,
+        habits,
+      )?.overall ?? null,
       distanceKm: Math.round(t.distanceKm),
       events: t.events,
       drivingMinutes: Math.round(t.drivingMinutes),
@@ -622,7 +682,7 @@ export function highlights(s: InsightSummary, kind: InsightKind = "vehicle"): In
       id: "excellent", tone: "positive", title: "Excellent driving", detail: `A score of ${scores.overall} puts ${phrase} in the Excellent band.`,
     });
   }
-  for (const habit of HABITS) {
+  for (const habit of scores.habits) {
     const now = c[HABIT_EVENT[habit]];
     const before = p[HABIT_EVENT[habit]];
     if (now === 0 && before > 0) {
@@ -638,12 +698,12 @@ export function highlights(s: InsightSummary, kind: InsightKind = "vehicle"): In
   }
   if (driver && previousScores && scoreChange != null && scoreChange <= -3) {
     const drop = (h: Habit) => scores[h] - previousScores[h];
-    const worst = [...HABITS].sort((a, b) => drop(a) - drop(b))[0];
+    const worst = [...scores.habits].sort((a, b) => drop(a) - drop(b))[0];
     items.push({
       id: "score-down", tone: "improve", title: `Score down ${Math.abs(scoreChange)} points`, detail: `The ${SCORE_NAME.toLowerCase()} fell from ${previousScores.overall} to ${scores.overall}. Most points were lost on ${HABIT_LABEL[worst].toLowerCase()}.`,
     });
   }
-  HABITS
+  scores.habits
     .filter(h => scores[h] < 85 && c[HABIT_EVENT[h]] > 0)
     .sort((a, b) => scores[a] - scores[b])
     .slice(

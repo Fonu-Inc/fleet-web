@@ -2,7 +2,7 @@ import {
   describe, expect, it,
 } from "vitest";
 import {
-  alertContext, alertFromFrame, alertHeadline, alertPosition,
+  alertContext, alertFromFrame, alertHeadline, alertPosition, shownAlertStatus,
 } from "./alertText";
 
 describe(
@@ -136,6 +136,29 @@ describe(
         expect(alertPosition({
           id: "a", type: "x", severity: "low", details: { lat: 6.5 },
         })).toBeNull();
+      },
+    );
+  },
+);
+
+describe(
+  "alert status shown to owner operators",
+  () => {
+    it(
+      "reads an escalated alert as open for an owner operator only",
+      () => {
+        expect(shownAlertStatus(
+          "escalated",
+          true,
+        )).toBe("open");
+        expect(shownAlertStatus(
+          "escalated",
+          false,
+        )).toBe("escalated");
+        expect(shownAlertStatus(
+          "acknowledged",
+          true,
+        )).toBe("acknowledged");
       },
     );
   },

@@ -1235,10 +1235,22 @@ export type AuditEventsQuery = { params?: AuditEventsFilters & { page?: number, 
 
 export type AuditReportQuery = { params?: AuditEventsFilters & { timezone?: string } }
 
+export type AuditRecordReference = {
+  type: "vehicle" | "driver" | "user"
+  id: string
+  label: string | null
+}
+
 export type AuditEvent = ActivityLog & {
   verb: AuditVerb | null
   /** A readable name for the record from the event's metadata, or null. */
   entityLabel?: string | null
+  /** The record's current name (vehicle make, model and plate; a person's name; an alert by its vehicle), else entityLabel. */
+  recordLabel?: string | null
+  /** Metadata keys that hold another record's id, with that record's current name. */
+  references?: Record<string, AuditRecordReference>
+  /** True when the platform recorded it with no person behind it. */
+  systemActor?: boolean
   /** Null when the event was recorded without one. */
   ipAddress?: string | null
   /** "Chrome on Windows", from the recorded user agent; null when none was recorded. */

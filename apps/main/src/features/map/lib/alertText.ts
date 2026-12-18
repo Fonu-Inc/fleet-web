@@ -176,3 +176,8 @@ const KIND_LABELS: Record<string, string> = {
 export function alertKindLabel(type: string): string {
   return KIND_LABELS[type] ?? humanise(type);
 }
+
+/** Owner operators work alone, so nothing escalates to a team: an escalated alert reads as open. */
+export function shownAlertStatus<T extends string | undefined>(status: T, individual: boolean): T | "open" {
+  return individual && status === "escalated" ? "open" : status;
+}

@@ -4,9 +4,12 @@ import {
 } from "vitest";
 import {
   formatMinutes,
+  habitScores,
+  habitsFromBehaviorTypes,
   highlights,
   mergeHistories,
   personalInsights,
+  scoreMethod,
   summarize,
   summaryLines,
   trendSeries,
@@ -460,6 +463,66 @@ describe(
           NOW,
           true,
         ).scores).toBeNull();
+      },
+    );
+  },
+);
+
+describe(
+  "switched-on habits",
+  () => {
+    const day: InsightDay = {
+      date: "2026-12-07",
+      distanceKm: 100,
+      drivingMinutes: 120,
+      idleMinutes: 10,
+      trips: 2,
+      nightTrips: 0,
+      harshBraking: 0,
+      harshAcceleration: 0,
+      harshCornering: 0,
+      overspeeding: 10,
+    };
+    const totals = {
+      ...day,
+      events: 10,
+      activeDays: 1,
+      activeUnitDays: 1,
+      behaviourMissing: false,
+    };
+
+    it(
+      "scores the overall over the switched-on habits only",
+      () => {
+        const speedOnly = habitScores(
+          totals,
+          habitsFromBehaviorTypes(["overspeeding"]),
+        );
+        expect(speedOnly).toMatchObject({
+          speeding: 0, overall: 0, habits: ["speeding"],
+        });
+        expect(habitScores(totals)?.overall).toBe(70);
+      },
+    );
+
+    it(
+      "has no score when no habit is switched on",
+      () => {
+        expect(habitScores(
+          totals,
+          habitsFromBehaviorTypes([]),
+        )).toBeNull();
+      },
+    );
+
+    it(
+      "lists only the counted habits' weights",
+      () => {
+        expect(scoreMethod(["speeding"])).toContain("Overall: speed 100%.");
+        expect(scoreMethod([
+          "braking",
+          "speeding",
+        ])).toContain("Overall: braking 50%, speed 50%.");
       },
     );
   },

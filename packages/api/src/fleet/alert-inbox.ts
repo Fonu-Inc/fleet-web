@@ -26,9 +26,14 @@ export type AlertDetail = {
   occurredAt: string
   acknowledgedAt: string | null
   resolvedAt: string | null
+  escalatedAt?: string | null
   read: boolean
   latitude: number | null
   longitude: number | null
+  /** Nearest city hub to the position; absent on older backends. */
+  placeName?: string | null
+  /** Minutes an open alert waits before it escalates. */
+  escalateAfterMinutes?: number
   /** Why it fired, from the rule or zone settings. Null when nothing explains it. */
   reason: string | null
   vehicle: { id: string, label: string, plateNumber: string, make: string | null, model: string | null } | null

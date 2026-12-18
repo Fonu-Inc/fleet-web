@@ -21,12 +21,12 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/shadcn/dialog";
+import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import {
-  alertHeadline, alertKindLabel,
+  alertHeadline, alertKindLabel, shownAlertStatus,
 } from "@/features/map/lib/alertText";
 
 const SEVERITY_BADGE: Record<string, string> = {
@@ -65,25 +65,53 @@ function Row({
   label: string; children: ReactNode;
 }) {
   return (
-    <div className="grid grid-cols-[6.5rem_1fr] gap-2 py-2 text-sm sm:grid-cols-[8rem_1fr]">
+    <div className="grid grid-cols-[4.5rem_1fr] gap-3 py-1.5 text-sm sm:grid-cols-[5.5rem_1fr]">
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="min-w-0 break-words text-foreground">{children}</dd>
     </div>
   );
 }
 
-function DetailBody({ alert }: { alert: AlertDetail }) {
+function escalationHint(alert: AlertDetail): string {
+  return alert.escalateAfterMinutes
+    ? `Not acknowledged within ${alert.escalateAfterMinutes} minutes`
+    : "Not acknowledged in time";
+}
+
+function DetailBody({
+  alert, individual,
+}: {
+  alert: AlertDetail; individual: boolean;
+}) {
+  const status = shownAlertStatus(
+    alert.status,
+    individual,
+  );
   const position = alert.latitude != null && alert.longitude != null
     ? `${alert.latitude.toFixed(5)}, ${alert.longitude.toFixed(5)}`
     : null;
   const speed = speedVsLimit(alert);
   const zone = alert.zone;
   const zoneName = zone?.name ?? (typeof alert.details.zoneName === "string" ? alert.details.zoneName : null);
+  const place = alert.placeName ?? null;
   const violation = alert.violation;
+  const ruleLine = violation
+    ? [
+        `Set to ${violation.threshold}`,
+        speed ? null : `recorded ${violation.recordedValue}`,
+        violation.ruleDescription,
+      ].filter(Boolean).join(" · ")
+    : null;
+  const statusTime = status === "acknowledged"
+    ? alert.acknowledgedAt
+    : status === "resolved"
+      ? alert.resolvedAt
+      : status === "escalated"
+        ? alert.escalatedAt
+        : null;
 
   return (
     <dl className="divide-y divide-border">
-      <Row label="What">{violation ? `${alertKindLabel(alert.type)} · ${violation.ruleTypeLabel}` : alertKindLabel(alert.type)}</Row>
       <Row label="When">
         {formatDateTime(alert.occurredAt)}
         <span className="text-muted-foreground">{` · ${formatRelative(alert.occurredAt)}`}</span>
@@ -94,7 +122,7 @@ function DetailBody({ alert }: { alert: AlertDetail }) {
           {alert.driver && <span className="block text-xs text-muted-foreground">{`Driver: ${alert.driver.name}`}</span>}
         </Row>
       )}
-      {(zoneName || position) && (
+      {(zoneName || place || position) && (
         <Row label="Where">
           {zoneName && (
             <span className="block">
@@ -102,17 +130,19 @@ function DetailBody({ alert }: { alert: AlertDetail }) {
               {zone?.category && <span className="text-muted-foreground">{` · ${zone.category}`}</span>}
             </span>
           )}
-          {position && <span className="block text-xs text-muted-foreground">{position}</span>}
+          {place && !zoneName && <span className="block">{place}</span>}
+          {position && (
+            <span className="block text-xs text-muted-foreground">
+              {place && zoneName ? `${place} · ${position}` : position}
+            </span>
+          )}
         </Row>
       )}
       {speed && <Row label="Speed">{speed}</Row>}
       {violation && (
         <Row label="Rule">
-          <span className="block font-medium">{violation.ruleName}</span>
-          <span className="block text-xs text-muted-foreground">
-            {`${violation.ruleTypeLabel} · set to ${violation.threshold} · recorded ${violation.recordedValue}`}
-          </span>
-          {violation.ruleDescription && <span className="mt-1 block text-xs text-muted-foreground">{violation.ruleDescription}</span>}
+          <span className="block">{violation.ruleName}</span>
+          {ruleLine && <span className="block text-xs text-muted-foreground">{ruleLine}</span>}
         </Row>
       )}
       {zone && !violation && (
@@ -126,13 +156,9 @@ function DetailBody({ alert }: { alert: AlertDetail }) {
         </Row>
       )}
       <Row label="Status">
-        {STATUS_LABEL[alert.status] ?? alert.status}
-        {alert.acknowledgedAt && alert.status === "acknowledged" && (
-          <span className="text-muted-foreground">{` · ${formatRelative(alert.acknowledgedAt)}`}</span>
-        )}
-        {alert.resolvedAt && alert.status === "resolved" && (
-          <span className="text-muted-foreground">{` · ${formatRelative(alert.resolvedAt)}`}</span>
-        )}
+        {STATUS_LABEL[status] ?? status}
+        {statusTime && <span className="text-muted-foreground">{` · ${formatRelative(statusTime)}`}</span>}
+        {status === "escalated" && <span className="block text-xs text-muted-foreground">{escalationHint(alert)}</span>}
       </Row>
     </dl>
   );
@@ -148,6 +174,7 @@ export function AlertDetailsDialog({
   alertId, onClose,
 }: Props) {
   const queryClient = useQueryClient();
+  const individual = useIsOwnerOperatorAccount();
   const detailQuery = useAlertDetail(alertId);
   const alert = detailQuery.data?.data;
   const acknowledge = useAcknowledgeAlert();
@@ -199,7 +226,7 @@ export function AlertDetailsDialog({
       open={!!alertId}
       onOpenChange={next => !next && onClose()}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="gap-3 sm:max-w-xl">
         <DialogHeader>
           {alert && (
             <div className="flex flex-wrap items-center gap-2">
@@ -209,7 +236,9 @@ export function AlertDetailsDialog({
               >
                 {alert.severity}
               </Badge>
-              <span className="text-xs text-muted-foreground">{alertKindLabel(alert.type)}</span>
+              <span className="text-xs text-muted-foreground">
+                {alert.violation ? `${alertKindLabel(alert.type)} · ${alert.violation.ruleTypeLabel}` : alertKindLabel(alert.type)}
+              </span>
             </div>
           )}
           <DialogTitle className="pr-6 leading-snug">{headline}</DialogTitle>
@@ -220,16 +249,22 @@ export function AlertDetailsDialog({
 
         {detailQuery.isLoading && <Loader2 className="mx-auto my-6 h-5 w-5 animate-spin text-muted-foreground" />}
         {detailQuery.isError && <p className="py-4 text-center text-sm text-destructive">Unable to load this alert.</p>}
-        {alert && <DetailBody alert={alert} />}
+        {alert && (
+          <DetailBody
+            alert={alert}
+            individual={individual}
+          />
+        )}
 
         {alert && (
-          <DialogFooter className="gap-2 sm:justify-between">
+          <div className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-col gap-2 sm:flex-row">
               {alert.vehicleId && (
                 <Button
                   asChild
                   variant="outline"
                   size="sm"
+                  className="w-full sm:w-auto"
                 >
                   <Link
                     to={`/map?vehicle=${encodeURIComponent(alert.vehicleId)}`}
@@ -245,6 +280,7 @@ export function AlertDetailsDialog({
                   asChild
                   variant="outline"
                   size="sm"
+                  className="w-full sm:w-auto"
                 >
                   <Link
                     to={`/fleet/violations?tab=events&vehicle=${encodeURIComponent(alert.vehicleId)}&type=${encodeURIComponent(alert.violation.ruleType)}`}
@@ -256,28 +292,30 @@ export function AlertDetailsDialog({
                 </Button>
               )}
             </div>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              {(alert.status === "open" || alert.status === "escalated") && (
+            {alert.status !== "resolved" && (
+              <div className="flex flex-col gap-2 sm:flex-row">
+                {!individual && (alert.status === "open" || alert.status === "escalated") && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full sm:w-auto"
+                    disabled={busy}
+                    onClick={() => act("acknowledge")}
+                  >
+                    Acknowledge
+                  </Button>
+                )}
                 <Button
-                  variant="outline"
                   size="sm"
-                  disabled={busy}
-                  onClick={() => act("acknowledge")}
-                >
-                  Acknowledge
-                </Button>
-              )}
-              {alert.status !== "resolved" && (
-                <Button
-                  size="sm"
+                  className="w-full sm:w-auto"
                   disabled={busy}
                   onClick={() => act("resolve")}
                 >
                   Resolve
                 </Button>
-              )}
-            </div>
-          </DialogFooter>
+              </div>
+            )}
+          </div>
         )}
       </DialogContent>
     </Dialog>

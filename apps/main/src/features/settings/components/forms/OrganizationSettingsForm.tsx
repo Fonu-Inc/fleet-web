@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import {
   getOrganizationSettingsQueryOptions,
+  getProfileQueryOptions,
   useUpdateOrganizationSettings,
   useUpdateProfile,
   useUploadMedia,
@@ -142,6 +143,13 @@ export function OrganizationSettingsForm({
   const photoInputRef = useRef<HTMLInputElement>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
   const settingsQuery = useQuery(getOrganizationSettingsQueryOptions());
+  const profileQuery = useQuery({
+    ...getProfileQueryOptions(),
+    enabled: individual,
+  });
+  const personName = individual
+    ? (profileQuery.data?.data?.profile as { fullName?: string | null } | undefined)?.fullName ?? null
+    : null;
   const photoUploadMutation = useUploadMedia();
   const logoUploadMutation = useUploadMedia();
   const updateMutation = useUpdateOrganizationSettings();
@@ -156,13 +164,17 @@ export function OrganizationSettingsForm({
   useEffect(
     () => {
       if (settingsQuery.data?.data && !form.formState.isDirty) {
-        form.reset(organizationSettingsToFormValues(settingsQuery.data.data));
+        form.reset(organizationSettingsToFormValues(
+          settingsQuery.data.data,
+          personName,
+        ));
       }
     },
     [
       form,
       form.formState.isDirty,
       settingsQuery.data,
+      personName,
     ],
   );
 
@@ -266,7 +278,10 @@ export function OrganizationSettingsForm({
         // An owner operator's Full Name is their own name too: the team list, audit log and tickets show it.
         individual ? updateProfileMutation.mutateAsync({ data: { fullName: values.organizationName } }) : null,
       ]);
-      form.reset(organizationSettingsToFormValues(response.data));
+      form.reset(organizationSettingsToFormValues(
+        response.data,
+        individual ? values.organizationName : null,
+      ));
       toast.success(individual ? "Profile saved successfully." : "Organization settings saved successfully.");
     }
     catch (error) {

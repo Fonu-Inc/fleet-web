@@ -6,6 +6,7 @@ import {
   CarFront, ShieldAlert, Truck,
 } from "lucide-react";
 import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
+import { severeCount } from "@/features/fleet/components/ui/violations/violationsUi";
 import { DriverAvatar } from "@/shared/components/ui/DriverAvatar";
 import {
   DashboardListCard, DashboardListRow, NO_ENDPOINT, RowIcon, RowPill,
@@ -75,13 +76,22 @@ export function ViolationsCard({
     RECENT_LIMIT,
   ) ?? [];
 
-  const tiles = [
+  const bySeverity = summary?.bySeverity;
+  const tiles: Array<{
+    label: string; value: number | undefined; hint?: string;
+  }> = [
     {
       label: "Total Violations", value: summary?.total,
     },
-    {
-      label: "Critical Violations", value: summary?.criticalCount,
-    },
+    bySeverity
+      ? {
+          label: "High & Critical",
+          value: severeCount(bySeverity),
+          hint: `${bySeverity.critical} critical · ${bySeverity.high} high · ${bySeverity.medium + bySeverity.low} lower`,
+        }
+      : {
+          label: "Critical Violations", value: summary?.criticalCount,
+        },
     {
       label: isDriver ? "Drivers with violations" : "Vehicles with violations", value: summary?.subjectsWithViolations,
     },
@@ -115,6 +125,7 @@ export function ViolationsCard({
           >
             <p className="text-xs text-muted-foreground truncate">{t.label}</p>
             <p className="text-xl font-bold truncate">{t.value ?? NO_ENDPOINT}</p>
+            {t.hint && <p className="text-[11px] text-muted-foreground truncate">{t.hint}</p>}
           </div>
         ))}
       </div>

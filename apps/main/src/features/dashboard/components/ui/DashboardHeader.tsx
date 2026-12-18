@@ -170,7 +170,7 @@ export function DashboardHeader({ title }: DashboardHeaderProps) {
 
         <ShortcutTooltip
           content="Keyboard shortcuts"
-          shortcut="Shift + ?"
+          shortcut="?"
         >
           <Button
             variant="ghost"

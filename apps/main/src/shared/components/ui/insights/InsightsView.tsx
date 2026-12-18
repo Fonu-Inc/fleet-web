@@ -1,9 +1,9 @@
 import type { InsightRow } from "@/shared/components/ui/insights/InsightsTable";
 import type {
-  InsightDay, InsightKind,
+  Habit, InsightDay, InsightKind,
 } from "@/shared/utils/insights";
 import {
-  Activity, CalendarRange, Truck,
+  Activity, CalendarRange, ShieldAlert, Truck,
 } from "lucide-react";
 import {
   useEffect, useMemo, useState,
@@ -87,7 +87,7 @@ export type InsightSubject = {
  * owner-operator's own view: no picker and no table, labelled "Your driving".
  */
 export function InsightsView({
-  kind, title, description, subjects, individual = false, loading = false,
+  kind, title, description, subjects, individual = false, loading = false, habits,
 }: {
   kind: InsightKind;
   title: string;
@@ -96,6 +96,8 @@ export function InsightsView({
   individual?: boolean;
   /** True until the first fetch settles, so the empty state does not flash. */
   loading?: boolean;
+  /** The habits scored: those whose violation rule is switched on. Every habit when not given. */
+  habits?: Habit[];
 }) {
   const vehicle = kind === "vehicle";
   const plural = vehicle ? "vehicles" : "drivers";
@@ -134,6 +136,7 @@ export function InsightsView({
             period,
             now,
             vehicle,
+            habits,
           )
         : null;
       return {
@@ -161,6 +164,7 @@ export function InsightsView({
       now,
       kind,
       vehicle,
+      habits,
     ],
   );
 
@@ -183,6 +187,7 @@ export function InsightsView({
           period,
           now,
           vehicle,
+          habits,
         )
       : null),
     [
@@ -190,6 +195,7 @@ export function InsightsView({
       period,
       now,
       vehicle,
+      habits,
     ],
   );
   const trend = useMemo(
@@ -198,12 +204,14 @@ export function InsightsView({
           history,
           period,
           now,
+          habits,
         )
       : []),
     [
       history,
       period,
       now,
+      habits,
     ],
   );
   // Vehicles export the days behind the figures shown: this window and the one it is compared with.
@@ -356,6 +364,27 @@ export function InsightsView({
         >
           <Skeleton className="h-64 w-full rounded-2xl" />
           <Skeleton className="h-40 w-full rounded-2xl" />
+        </div>
+      </>
+    );
+  }
+
+  if (!vehicle && habits?.length === 0) {
+    return (
+      <>
+        {header}
+        <div className="space-y-6">
+          <div className={CARD_CLASS}>
+            <div className="p-6">
+              <EmptyState
+                icon={ShieldAlert}
+                title="No driving rules switched on"
+                description="Scores and safety tips appear here once a driving violation rule, such as speeding or harsh braking, is switched on."
+                actionLabel="Go to Violation Rules"
+                actionHref={individual ? "/fleet/violations" : "/drivers/violations"}
+              />
+            </div>
+          </div>
         </div>
       </>
     );

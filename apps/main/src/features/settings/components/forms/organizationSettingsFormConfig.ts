@@ -85,11 +85,22 @@ export function joinPersonName(values: Pick<OrganizationSettingsFormValues, "fir
   ].map(part => part.trim()).filter(Boolean).join(" ");
 }
 
-export function organizationSettingsToFormValues(settings?: OrgSettingsData): OrganizationSettingsFormValues {
+const PLACEHOLDER_NAMES = new Set(["owner operator"]);
+
+/** The first real name: the placeholder "Owner Operator" is not a person's name. */
+export function realPersonName(...names: Array<string | null | undefined>) {
+  return names.map(name => name?.trim() ?? "").find(name => name && !PLACEHOLDER_NAMES.has(name.toLowerCase())) ?? "";
+}
+
+/** `personName` is the signed-in owner operator's own full name, which wins over the account name. */
+export function organizationSettingsToFormValues(settings?: OrgSettingsData, personName?: string | null): OrganizationSettingsFormValues {
   const organizationName = settings?.branding?.organizationName ?? "";
   return {
     organizationName,
-    ...splitPersonName(organizationName),
+    ...splitPersonName(realPersonName(
+      personName,
+      organizationName,
+    )),
     contactEmail: settings?.branding?.contactEmail ?? "",
     billingEmail: settings?.branding?.billingEmail ?? "",
     phoneNumber: settings?.branding?.phoneNumber ?? "",

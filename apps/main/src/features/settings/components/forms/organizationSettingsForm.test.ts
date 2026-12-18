@@ -181,5 +181,29 @@ describe(
         })).toBe("Ada Okafor");
       },
     );
+
+    it(
+      "fills an owner operator's name from their own full name, never the placeholder",
+      () => {
+        expect(organizationSettingsToFormValues(
+          {
+            tenantId: "tenant-1",
+            branding: { organizationName: "Owner Operator" },
+          } as never,
+          "Ada Chioma Okafor",
+        )).toMatchObject({
+          firstName: "Ada", middleName: "Chioma", lastName: "Okafor",
+        });
+        expect(organizationSettingsToFormValues(
+          {
+            tenantId: "tenant-1",
+            branding: { organizationName: "Owner Operator" },
+          } as never,
+          null,
+        )).toMatchObject({
+          firstName: "", lastName: "",
+        });
+      },
+    );
   },
 );

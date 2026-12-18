@@ -187,6 +187,7 @@ export default function LiveMap() {
   const queryClient = useQueryClient();
   // Owner-operators are individuals: no driver or job details on their vehicles.
   const individual = useIsOwnerOperatorAccount();
+  const shownStatuses = (Object.keys(STATUS_META) as TrackingStatus[]).filter(key => !individual || key !== "in_progress");
   const liveQuery = useTrackingLive();
   const snapshot = liveQuery.data?.data;
   const vehicles = useMemo(
@@ -1686,11 +1687,12 @@ export default function LiveMap() {
 
       {counts && !focused && (
         <div className={cn(
-          "absolute top-14 left-3 right-3 z-[1000] grid grid-cols-2 items-center gap-2 rounded-2xl border border-border bg-card/95 backdrop-blur-md px-3 py-2 shadow-lg sm:top-4 sm:right-auto sm:-translate-x-1/2 sm:flex",
+          "absolute top-14 left-3 right-3 z-[1000] grid items-center gap-2 rounded-2xl border border-border bg-card/95 backdrop-blur-md px-3 py-2 shadow-lg sm:top-4 sm:right-auto sm:-translate-x-1/2 sm:flex",
+          individual ? "grid-cols-3" : "grid-cols-2",
           panel ? "max-sm:hidden sm:left-[calc(50%+160px)]" : "sm:left-1/2",
         )}
         >
-          {(Object.keys(STATUS_META) as TrackingStatus[]).map(key => (
+          {shownStatuses.map(key => (
             <div
               key={key}
               className="flex items-center gap-2 px-2.5 py-1 rounded-xl bg-muted/40"
@@ -1712,7 +1714,7 @@ export default function LiveMap() {
         >
           <p className="text-xs font-medium mb-2">Legend</p>
           <div className="space-y-1.5">
-            {(Object.keys(STATUS_META) as TrackingStatus[]).map(key => (
+            {shownStatuses.map(key => (
               <div
                 key={key}
                 className="flex items-center gap-2"

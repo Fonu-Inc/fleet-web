@@ -611,17 +611,41 @@ export type OverviewActivity = {
   title: string;
   description?: string;
   time: string;
+  /** Opens the alert details dialog. */
+  alertId?: string;
+  /** The record the row is about. */
+  href?: string;
 };
+
+const ACTIVITY_ROW = "flex items-start gap-3 rounded-lg border border-border p-3";
+const ACTIVITY_LINK = `${ACTIVITY_ROW} w-full text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`;
+
+function ActivityRowBody({ item }: { item: OverviewActivity }) {
+  return (
+    <>
+      <div className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 ${item.alertId ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}`}>
+        {item.alertId ? <ShieldAlert className="h-4 w-4" /> : <Clock className="h-4 w-4" />}
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm truncate">{item.title}</p>
+        {item.description && <p className="text-xs text-muted-foreground line-clamp-2">{item.description}</p>}
+      </div>
+      <span className="text-xs text-muted-foreground shrink-0">{item.time}</span>
+    </>
+  );
+}
 
 export function RecentActivityCard({
   items,
   description = "Latest events across jobs, vehicles and drivers",
   onRetry,
+  onOpenAlert,
 }: {
   items: OverviewActivity[];
   description?: string;
   /** Set when the feed could not be loaded. */
   onRetry?: () => void;
+  onOpenAlert?: (alertId: string) => void;
 }) {
   return (
     <SleekCard>
@@ -653,21 +677,40 @@ export function RecentActivityCard({
               )
             : (
                 <div className="space-y-3">
-                  {items.map(a => (
-                    <div
-                      key={a.id}
-                      className="flex items-start gap-3 rounded-lg border border-border p-3"
-                    >
-                      <div className="h-8 w-8 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                        <Clock className="h-4 w-4" />
+                  {items.map((a) => {
+                    if (a.alertId && onOpenAlert) {
+                      const alertId = a.alertId;
+                      return (
+                        <button
+                          key={a.id}
+                          type="button"
+                          className={ACTIVITY_LINK}
+                          onClick={() => onOpenAlert(alertId)}
+                        >
+                          <ActivityRowBody item={a} />
+                        </button>
+                      );
+                    }
+                    if (a.href) {
+                      return (
+                        <Link
+                          key={a.id}
+                          to={a.href}
+                          className={ACTIVITY_LINK}
+                        >
+                          <ActivityRowBody item={a} />
+                        </Link>
+                      );
+                    }
+                    return (
+                      <div
+                        key={a.id}
+                        className={ACTIVITY_ROW}
+                      >
+                        <ActivityRowBody item={a} />
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm truncate">{a.title}</p>
-                        {a.description && <p className="text-xs text-muted-foreground line-clamp-2">{a.description}</p>}
-                      </div>
-                      <span className="text-xs text-muted-foreground shrink-0">{a.time}</span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
       </div>

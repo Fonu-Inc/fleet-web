@@ -669,8 +669,12 @@ export type DriverBehaviorCounts = {
   total: number
   critical: number
 }
+/** The behaviour types that can be scored; an account scores only those with an active violation rule. */
+export type BehaviorEventTypeApi = 'harsh_braking' | 'harsh_acceleration' | 'harsh_cornering' | 'overspeeding'
 export type DriverBehaviorScores = {
   overall: number | null
+  /** Habits counted in overall: those whose violation type is switched on. */
+  dimensions?: Array<'braking' | 'speed' | 'acceleration' | 'cornering'>
   braking: number
   acceleration: number
   cornering: number
@@ -2576,6 +2580,18 @@ export type FleetOverviewActivityItem = {
   title?: string
   /** Display-ready supporting line, e.g. the job route or vehicle model. */
   description?: string | null
+  /** Alert rows: the alert itself, for wording and the details dialog. */
+  alert?: {
+    id: string
+    type: string
+    severity: string
+    status: string
+    vehicleId: string | null
+    details: Record<string, unknown>
+    triggeredAt: string
+  }
+  /** The vehicle the row is about. */
+  vehicle?: { id: string, label: string, plateNumber: string }
 }
 
 export type FleetOverviewChatItem = {

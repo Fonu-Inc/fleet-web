@@ -47,9 +47,9 @@ import {
   personalInsights,
   ratingOf,
   SCORE_HABITS,
-  SCORE_METHOD,
   SCORE_NAME,
   SCORE_TITLE,
+  scoreMethod,
   summaryLines,
   usageOf,
   usagePatterns,
@@ -410,7 +410,7 @@ export function InsightsOverview({
           title={vehicle ? "Wear Indicators" : "Score Breakdown"}
           description={vehicle
             ? `Recorded events that wear ${single ? "this vehicle" : "your vehicles"} faster ${phrase}, against the previous ${noun}.`
-            : `How each habit scored ${phrase}, against the previous ${noun}. ${SCORE_METHOD}`}
+            : `How each habit scored ${phrase}, against the previous ${noun}. ${scoreMethod(summary.habits)}`}
           contentClassName="space-y-4"
         >
           {vehicle && WEAR_INDICATORS.map(({
@@ -433,7 +433,7 @@ export function InsightsOverview({
               </span>
             </div>
           ))}
-          {!vehicle && scores && SCORE_HABITS.map(({
+          {!vehicle && scores && SCORE_HABITS.filter(h => scores.habits.includes(h.key)).map(({
             key, label,
           }) => (
             <div

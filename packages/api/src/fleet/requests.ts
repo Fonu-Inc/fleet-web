@@ -4,6 +4,7 @@ import type { ServerResponse } from '../lib/types'
 
 import type {
   InstallerDeviceVerificationResponse,
+  BehaviorEventTypeApi,
   AccessLogListResponse,
   AlertActionPayload,
   AlertStatsResponse,
@@ -819,7 +820,7 @@ export type InsightDayApi = {
 export type InsightSubjectApi = { id: string, name: string, history: InsightDayApi[] | null }
 
 export async function getFleetInsights(kind: 'drivers' | 'vehicles', days = 92) {
-  const { data } = await axiosInstance.get<{ status: boolean, data: InsightSubjectApi[] }>(`/fleet/${kind}/insights`, { params: { days } })
+  const { data } = await axiosInstance.get<{ status: boolean, data: InsightSubjectApi[], behaviorTypes?: BehaviorEventTypeApi[] }>(`/fleet/${kind}/insights`, { params: { days } })
   return data
 }
 

@@ -1,5 +1,5 @@
 import type {
-  AuditEvent, AuditEventsFilters, AuditVerb,
+  AuditEvent, AuditEventsFilters, AuditRecordReference, AuditVerb,
 } from "@truckmoov/api/auth";
 import type {
   FilterField, FilterValues,
@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   getAuditEventsQueryOptions, getOrganizationUsersQueryOptions,
 } from "@truckmoov/api/auth";
+import { useVehicle } from "@truckmoov/api/fleet";
 import { queryClient } from "@truckmoov/api/lib/query-client";
 import {
   endOfDay, formatDateInTimezone, startOfDay,
@@ -32,7 +33,9 @@ import { TableToolbar } from "@/components/shadcn/table-toolbar";
 import { usePreferences } from "@/contexts/PreferencesContext";
 import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { getRoleLabel } from "@/features/auth/utils/role-label";
+import { AlertDetailsDialog } from "@/features/dashboard/components/ui/AlertDetailsDialog";
 import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager";
+import { VehicleDetailsDialog } from "@/features/fleet/components/ui/vehicle-details/VehicleDetailsDialog";
 import { useDebouncedValue } from "@/features/fleet/utils/fleetFinancials";
 import { cn } from "@/lib/utils";
 
@@ -55,7 +58,16 @@ type AuditLogEntry = {
   ipAddress: string | null;
   device: string | null;
   metadata: Record<string, unknown>;
+  references: Record<string, AuditRecordReference>;
+  /** The record's own screen, when the app has one. */
+  link: RecordLink | null;
 };
+
+type RecordLink = {
+  kind: "alert" | "vehicle"; id: string;
+};
+
+const SYSTEM_ACTOR = "FleetPro (automatic)";
 
 type FieldChange = {
   from: unknown; to: unknown;
@@ -107,25 +119,59 @@ const CARD = "rounded-2xl surface-sleek text-card-foreground bg-card/50 border-b
 const PAGE_SIZE = 10;
 const EXPORT_BATCH = 100;
 
-function toEntry(log: AuditEvent, names: Map<string, string>): AuditLogEntry {
+function isSystemEvent(log: AuditEvent) {
+  return log.systemActor ?? (!log.actorId || log.actorId === "system" || log.actorRole === "system");
+}
+
+function personOf(log: AuditEvent, names: Map<string, string>, individual: boolean) {
+  if (isSystemEvent(log))
+    return SYSTEM_ACTOR;
+  if (individual)
+    return "You";
+  return names.get(log.actorId) || log.actorName || log.actorEmail || "Unknown user";
+}
+
+function linkOf(log: AuditEvent): RecordLink | null {
+  if (log.entityType === "alert" && log.entityId) {
+    return {
+      kind: "alert", id: log.entityId,
+    };
+  }
+  if (log.entityType === "vehicle" && log.entityId) {
+    return {
+      kind: "vehicle", id: log.entityId,
+    };
+  }
+  return null;
+}
+
+function toEntry(log: AuditEvent, names: Map<string, string>, individual: boolean): AuditLogEntry {
+  const label = log.recordLabel || log.entityLabel;
+  const person = !isSystemEvent(log) && !individual;
   return {
     id: log.id,
-    user: names.get(log.actorId) || log.actorName || log.actorEmail || (log.actorId ? "Unknown user" : "System"),
-    email: log.actorEmail ?? "",
-    role: log.actorRole ? getRoleLabel(log.actorRole) : "-",
+    user: personOf(
+      log,
+      names,
+      individual,
+    ),
+    email: person ? log.actorEmail ?? "" : "",
+    role: person && log.actorRole ? getRoleLabel(log.actorRole) : "-",
     roleKey: log.actorRole,
     verb: log.verb,
     action: log.action,
     activity: titleCase(log.action),
     category: log.entityType ? titleCase(log.entityType) : "-",
-    entity: log.entityLabel || log.entityId || "-",
-    entityId: log.entityLabel ? log.entityId : "",
+    entity: label || log.entityId || "-",
+    entityId: label ? log.entityId : "",
     rawEntityId: log.entityId,
     details: log.summary || "-",
     timestamp: log.occurredAt,
     ipAddress: log.ipAddress ?? null,
     device: log.device ?? null,
     metadata: log.metadata ?? {},
+    references: log.references ?? {},
+    link: linkOf(log),
   };
 }
 
@@ -179,6 +225,10 @@ export function AuditLogPanel() {
     selected,
     setSelected,
   ] = useState<AuditLogEntry | null>(null);
+  const [
+    opened,
+    setOpened,
+  ] = useState<RecordLink | null>(null);
 
   const [
     search,
@@ -244,10 +294,12 @@ export function AuditLogPanel() {
     () => (result?.items ?? []).map(log => toEntry(
       log,
       names,
+      individual,
     )),
     [
       result,
       names,
+      individual,
     ],
   );
 
@@ -267,6 +319,7 @@ export function AuditLogPanel() {
     return all.map(log => toEntry(
       log,
       names,
+      individual,
     ));
   };
 
@@ -548,7 +601,19 @@ export function AuditLogPanel() {
       <AuditEventDialog
         entry={selected}
         onClose={() => setSelected(null)}
+        onOpen={(link) => {
+          setSelected(null);
+          setOpened(link);
+        }}
         when={selected ? `${formatTimestamp(selected.timestamp)} (${timezone})` : ""}
+      />
+      <AlertDetailsDialog
+        alertId={opened?.kind === "alert" ? opened.id : null}
+        onClose={() => setOpened(null)}
+      />
+      <VehicleRecordDialog
+        vehicleId={opened?.kind === "vehicle" ? opened.id : null}
+        onClose={() => setOpened(null)}
       />
     </div>
   );
@@ -567,10 +632,43 @@ function DetailRow({
   );
 }
 
-function AuditEventDialog({
-  entry, onClose, when,
+/** The vehicle's details dialog, loaded by id for an audit event that names it. */
+function VehicleRecordDialog({
+  vehicleId, onClose,
 }: {
-  entry: AuditLogEntry | null; onClose: () => void; when: string;
+  vehicleId: string | null; onClose: () => void;
+}) {
+  const vehicleQuery = useVehicle(vehicleId ?? "");
+  return (
+    <VehicleDetailsDialog
+      open={!!vehicleId && !!vehicleQuery.data?.data}
+      onOpenChange={open => !open && onClose()}
+      vehicle={vehicleId ? vehicleQuery.data?.data ?? null : null}
+    />
+  );
+}
+
+function OpenRecordButton({
+  link, onOpen,
+}: {
+  link: RecordLink; onOpen: (link: RecordLink) => void;
+}) {
+  return (
+    <Button
+      variant="link"
+      size="sm"
+      className="h-auto p-0 text-xs"
+      onClick={() => onOpen(link)}
+    >
+      {link.kind === "alert" ? "Open alert" : "Open vehicle"}
+    </Button>
+  );
+}
+
+function AuditEventDialog({
+  entry, onClose, onOpen, when,
+}: {
+  entry: AuditLogEntry | null; onClose: () => void; onOpen: (link: RecordLink) => void; when: string;
 }) {
   const changes = entry ? changesOf(entry.metadata) : [];
   const values = entry && changes.length === 0 ? recordedValues(entry.metadata) : [];
@@ -602,10 +700,18 @@ function AuditEventDialog({
               <DetailRow label="Record">
                 {entry.entity}
                 <span className="block text-xs font-normal text-muted-foreground">{entry.category}</span>
+                {entry.link && (
+                  <OpenRecordButton
+                    link={entry.link}
+                    onOpen={onOpen}
+                  />
+                )}
               </DetailRow>
-              <DetailRow label="Record ID">
-                <span className="font-mono text-xs">{entry.rawEntityId || "-"}</span>
-              </DetailRow>
+              {!entry.entityId && (
+                <DetailRow label="Record ID">
+                  <span className="font-mono text-xs">{entry.rawEntityId || "-"}</span>
+                </DetailRow>
+              )}
               <DetailRow label="IP address">{entry.ipAddress ?? "Not recorded"}</DetailRow>
               <DetailRow label="Device">{entry.device ?? "Not recorded"}</DetailRow>
             </dl>
@@ -647,14 +753,38 @@ function AuditEventDialog({
                   {values.map(([
                     k,
                     v,
-                  ]) => (
-                    <DetailRow
-                      key={k}
-                      label={titleCase(k)}
-                    >
-                      {formatValue(v)}
-                    </DetailRow>
-                  ))}
+                  ]) => {
+                    const reference = entry.references[k];
+                    if (!reference) {
+                      return (
+                        <DetailRow
+                          key={k}
+                          label={titleCase(k)}
+                        >
+                          {formatValue(v)}
+                        </DetailRow>
+                      );
+                    }
+                    return (
+                      <DetailRow
+                        key={k}
+                        label={titleCase(k.replace(
+                          /Id$/,
+                          "",
+                        ))}
+                      >
+                        {reference.label ?? formatValue(v)}
+                        {reference.type === "vehicle" && reference.label && (
+                          <OpenRecordButton
+                            link={{
+                              kind: "vehicle", id: reference.id,
+                            }}
+                            onOpen={onOpen}
+                          />
+                        )}
+                      </DetailRow>
+                    );
+                  })}
                 </dl>
               </div>
             )}

@@ -2,7 +2,9 @@ import type { InsightSubject } from "@/shared/components/ui/insights/InsightsVie
 import { useFleetInsights } from "@truckmoov/api/fleet";
 import { useMemo } from "react";
 import { InsightsView } from "@/shared/components/ui/insights/InsightsView";
-import { mergeHistories } from "@/shared/utils/insights";
+import {
+  habitsFromBehaviorTypes, mergeHistories,
+} from "@/shared/utils/insights";
 import { InsightsTabs } from "../ui/InsightsTabs";
 
 /** `/driver-insights` — the owner-operator's own Driver Insights (design: `/owner-operator/driver-insights`). */
@@ -21,6 +23,11 @@ export default function MyDriverInsightsPage() {
     },
     [insights.data?.data],
   );
+  const behaviorTypes = insights.data?.behaviorTypes;
+  const habits = useMemo(
+    () => habitsFromBehaviorTypes(behaviorTypes),
+    [behaviorTypes],
+  );
   return (
     <InsightsTabs
       title="Driver Insights"
@@ -31,6 +38,7 @@ export default function MyDriverInsightsPage() {
           description="Your performance score, safety tips and daily, weekly or monthly summaries across your vehicles."
           subjects={subjects}
           loading={insights.isPending}
+          habits={habits}
           individual
         />
       )}

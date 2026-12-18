@@ -36,10 +36,14 @@ import {
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { useAuthStore } from "@/features/auth/stores/authStore";
 import { ReadyToBookBanner } from "@/features/device/components/ui/ReadyToBookBanner";
+import {
+  alertContext, alertHeadline,
+} from "@/features/map/lib/alertText";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
 import {
   clearSectionError, reportSectionError,
 } from "../../lib/sectionErrors";
+import { AlertDetailsDialog } from "../ui/AlertDetailsDialog";
 import { ComplianceAlertsCard } from "../ui/ComplianceAlertsCard";
 import { MaintenanceListCard } from "../ui/MaintenanceListCard";
 import {
@@ -54,6 +58,23 @@ import {
   VehiclesInMaintenanceCard, VehiclesInOperationCard,
 } from "../ui/VehicleStatusListCard";
 import { ViolationsCard } from "../ui/ViolationsCard";
+
+const ALERT_ACTION_PREFIX: Record<string, string> = {
+  "alert.acknowledged": "Acknowledged",
+  "alert.resolved": "Resolved",
+};
+
+function activityHref(entityType: string, id: string, individual: boolean): string | undefined {
+  if (entityType === "vehicle")
+    return `/map?vehicle=${encodeURIComponent(id)}`;
+  if (individual)
+    return undefined;
+  if (entityType === "job")
+    return "/jobs";
+  if (entityType === "driver")
+    return "/drivers";
+  return undefined;
+}
 
 /** One shared feed size: the endpoint is the same for every role. */
 const ACTIVITY_LIMIT = 8;
@@ -113,6 +134,10 @@ export default function EnterpriseLogisticsDashboard() {
     period,
     setPeriod,
   ] = useState<ReportPeriod>("overall");
+  const [
+    openAlertId,
+    setOpenAlertId,
+  ] = useState<string | null>(null);
   const bounds = useMemo(
     () => reportPeriodBounds(period),
     [period],
@@ -309,15 +334,38 @@ export default function EnterpriseLogisticsDashboard() {
       if (!overview)
         return [];
       // Owner-operators have no jobs or drivers pages, so only vehicle and alert events apply.
-      return overview.recentActivity.filter(a => !isOwnerOperator || a.entityType === "vehicle" || a.entityType === "alert").map(a => ({
-        id: a.id,
-        title: a.title || a.summary || a.action,
-        description: a.description || activityDescription(
-          a.entityType,
-          a.action,
-        ),
-        time: timeAgo(a.occurredAt),
-      }));
+      return overview.recentActivity.filter(a => !isOwnerOperator || a.entityType === "vehicle" || a.entityType === "alert").map((a) => {
+        const base = {
+          id: a.id,
+          title: a.title || a.summary || a.action,
+          description: a.description || activityDescription(
+            a.entityType,
+            a.action,
+          ),
+          time: timeAgo(a.occurredAt),
+        };
+        if (a.alert) {
+          const headline = alertHeadline(
+            a.alert,
+            a.vehicle?.label,
+          );
+          const prefix = ALERT_ACTION_PREFIX[a.action];
+          return {
+            ...base,
+            title: prefix ? `${prefix}: ${headline}` : headline,
+            description: alertContext(a.alert) ?? a.description ?? undefined,
+            alertId: a.alert.id,
+          };
+        }
+        return {
+          ...base,
+          href: activityHref(
+            a.entityType,
+            a.vehicle?.id ?? a.entityId,
+            isOwnerOperator,
+          ),
+        };
+      });
     },
     [
       overview,
@@ -409,6 +457,7 @@ export default function EnterpriseLogisticsDashboard() {
                 )}
                 description={isOwnerOperator ? "Latest updates on your vehicles" : undefined}
                 onRetry={overview ? undefined : () => void refetch()}
+                onOpenAlert={setOpenAlertId}
               />
             ))}
 
@@ -526,6 +575,10 @@ export default function EnterpriseLogisticsDashboard() {
           </>
         )}
       </div>
+      <AlertDetailsDialog
+        alertId={openAlertId}
+        onClose={() => setOpenAlertId(null)}
+      />
     </>
   );
 }
