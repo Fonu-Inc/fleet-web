@@ -26,7 +26,9 @@ describe(
             contactEmail: "ops@truckmoov.test",
             billingEmail: "billing@truckmoov.test",
             phoneNumber: "+2348000000000",
-            address: "Lagos",
+            address: "12 Marina Road",
+            state: "Lagos",
+            city: "Lagos Island",
             logoUrl: "https://cdn.test/logo.png",
             profilePictureUrl: "https://cdn.test/profile.png",
           },
@@ -38,7 +40,9 @@ describe(
           contactEmail: "ops@truckmoov.test",
           billingEmail: "billing@truckmoov.test",
           phoneNumber: "+2348000000000",
-          address: "Lagos",
+          address: "12 Marina Road",
+          state: "Lagos",
+          city: "Lagos Island",
           firstName: "Truckmoov",
           middleName: "",
           lastName: "Logistics",
@@ -134,6 +138,8 @@ describe(
           billingEmail: "",
           phoneNumber: "+2348000000000",
           address: "Lagos",
+          state: "Lagos",
+          city: "",
           firstName: "",
           middleName: "",
           lastName: "",
@@ -203,6 +209,26 @@ describe(
         )).toMatchObject({
           firstName: "", lastName: "",
         });
+      },
+    );
+
+    it(
+      "sends state and city only from the owner operator profile",
+      () => {
+        const values = {
+          ...organizationSettingsToFormValues(),
+          organizationName: "Ada Obi",
+          contactEmail: "ada@x.test",
+          state: "Lagos",
+          city: "",
+        };
+        expect(organizationSettingsToPayload(
+          values,
+          true,
+        ).data.branding).toMatchObject({
+          state: "Lagos", city: null,
+        });
+        expect(organizationSettingsToPayload(values).data.branding).not.toHaveProperty("state");
       },
     );
   },

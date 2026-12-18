@@ -31,6 +31,9 @@ export const organizationSettingsSchema = z.object({
   billingEmail: z.string().trim().email("Enter a valid email address.").or(z.literal("")),
   phoneNumber: z.string().trim(),
   address: z.string().trim(),
+  /** An owner operator's state and city, shown in their own fields. */
+  state: z.string(),
+  city: z.string(),
   /** An owner-operator's name, edited in parts and saved joined as `organizationName`. */
   firstName: z.string().trim().max(60),
   middleName: z.string().trim().max(60),
@@ -55,6 +58,8 @@ export const EMPTY_ORGANIZATION_SETTINGS: OrganizationSettingsFormValues = {
   billingEmail: "",
   phoneNumber: "",
   address: "",
+  state: "",
+  city: "",
   firstName: "",
   middleName: "",
   lastName: "",
@@ -105,6 +110,8 @@ export function organizationSettingsToFormValues(settings?: OrgSettingsData, per
     billingEmail: settings?.branding?.billingEmail ?? "",
     phoneNumber: settings?.branding?.phoneNumber ?? "",
     address: settings?.branding?.address ?? "",
+    state: settings?.branding?.state ?? "",
+    city: settings?.branding?.city ?? "",
     logoUrl: settings?.branding?.logoUrl ?? "",
     profilePictureUrl: settings?.branding?.profilePictureUrl ?? "",
     timezone: settings?.defaults?.timezone ?? "Africa/Lagos",
@@ -112,7 +119,8 @@ export function organizationSettingsToFormValues(settings?: OrgSettingsData, per
   };
 }
 
-export function organizationSettingsToPayload(values: OrganizationSettingsFormValues): UpdateOrgSettingsPayload {
+/** `withPlace` only on the owner operator profile: the organization form has no state or city fields to send. */
+export function organizationSettingsToPayload(values: OrganizationSettingsFormValues, withPlace = false): UpdateOrgSettingsPayload {
   return {
     data: {
       branding: {
@@ -121,6 +129,9 @@ export function organizationSettingsToPayload(values: OrganizationSettingsFormVa
         billingEmail: values.billingEmail || null,
         phoneNumber: values.phoneNumber,
         address: values.address,
+        ...(withPlace ? {
+          state: values.state || null, city: values.city || null,
+        } : {}),
         logoUrl: values.logoUrl,
         profilePictureUrl: values.profilePictureUrl,
       },

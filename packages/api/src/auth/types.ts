@@ -1163,6 +1163,8 @@ export type OrganizationBrandingSettings = {
   billingEmail?: string | null
   phoneNumber?: string
   address?: string
+  state?: string | null
+  city?: string | null
   logoUrl?: string
   profilePictureUrl?: string
   primaryColor?: string

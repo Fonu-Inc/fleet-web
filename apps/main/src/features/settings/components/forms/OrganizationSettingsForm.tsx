@@ -3,8 +3,10 @@ import type { OrganizationSettingsFormValues } from "./organizationSettingsFormC
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import {
+  CITIES_BY_STATE,
   getOrganizationSettingsQueryOptions,
   getProfileQueryOptions,
+  NIGERIAN_STATES,
   useUpdateOrganizationSettings,
   useUpdateProfile,
   useUploadMedia,
@@ -274,7 +276,10 @@ export function OrganizationSettingsForm({
     }
     try {
       const [response] = await Promise.all([
-        updateMutation.mutateAsync(organizationSettingsToPayload(values)),
+        updateMutation.mutateAsync(organizationSettingsToPayload(
+          values,
+          individual,
+        )),
         // An owner operator's Full Name is their own name too: the team list, audit log and tickets show it.
         individual ? updateProfileMutation.mutateAsync({ data: { fullName: values.organizationName } }) : null,
       ]);
@@ -319,6 +324,14 @@ export function OrganizationSettingsForm({
   const organizationName = form.watch("organizationName");
   const logoUrl = form.watch("logoUrl");
   const profilePictureUrl = form.watch("profilePictureUrl");
+  const selectedState = form.watch("state");
+  const savedCity = form.watch("city");
+  // The city typed at onboarding may not be one of the state's LGAs; keep it pickable.
+  const stateCities = CITIES_BY_STATE[selectedState] ?? [];
+  const cityOptions = savedCity && !stateCities.includes(savedCity) ? [
+    savedCity,
+    ...stateCities,
+  ] : stateCities;
   const timezone = form.watch("timezone");
   const language = form.watch("language");
 
@@ -504,33 +517,74 @@ export function OrganizationSettingsForm({
                         </FormItem>
                       )}
                     />
-                    {/* ponytail: organization settings have no state or city yet, so both stay disabled. */}
-                    <FormItem>
-                      <FormLabel htmlFor="owner-profile-state">State</FormLabel>
-                      <Select disabled>
-                        <SelectTrigger
-                          id="owner-profile-state"
-                          className="h-10"
-                          aria-label="State"
-                        >
-                          <SelectValue placeholder="Select state" />
-                        </SelectTrigger>
-                        <SelectContent />
-                      </Select>
-                    </FormItem>
-                    <FormItem>
-                      <FormLabel htmlFor="owner-profile-city">City</FormLabel>
-                      <Select disabled>
-                        <SelectTrigger
-                          id="owner-profile-city"
-                          className="h-10"
-                          aria-label="City"
-                        >
-                          <SelectValue placeholder="Select state first" />
-                        </SelectTrigger>
-                        <SelectContent />
-                      </Select>
-                    </FormItem>
+                    <FormField
+                      control={form.control}
+                      name="state"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>State</FormLabel>
+                          <Select
+                            value={field.value}
+                            onValueChange={(state) => {
+                              field.onChange(state);
+                              form.setValue(
+                                "city",
+                                "",
+                                { shouldDirty: true },
+                              );
+                            }}
+                          >
+                            <FormControl>
+                              <SelectTrigger className="h-10">
+                                <SelectValue placeholder="Select state" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {NIGERIAN_STATES.map(state => (
+                                <SelectItem
+                                  key={state}
+                                  value={state}
+                                >
+                                  {state}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="city"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>City</FormLabel>
+                          <Select
+                            value={field.value}
+                            onValueChange={field.onChange}
+                            disabled={!selectedState}
+                          >
+                            <FormControl>
+                              <SelectTrigger className="h-10">
+                                <SelectValue placeholder={selectedState ? "Select city" : "Select state first"} />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {cityOptions.map(city => (
+                                <SelectItem
+                                  key={city}
+                                  value={city}
+                                >
+                                  {city}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
                   </div>
                 )
               : (
