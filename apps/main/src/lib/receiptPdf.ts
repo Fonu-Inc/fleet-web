@@ -3,6 +3,9 @@ import { FALLBACK_SUPPORT_EMAIL } from "@truckmoov/api/auth/support-contacts";
 import JsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { CURRENCIES } from "@/lib/currency";
+import { shortReference } from "./shortReference";
+
+export { shortReference };
 
 type Rgb = [number, number, number];
 
@@ -194,14 +197,6 @@ export function formatDocumentDate(value: string | Date, withTime = true) {
       timeZone: dayOnly ? "UTC" : DOCUMENT_TIME_ZONE,
     },
   ).format(date);
-}
-
-/** "LIC-22f06d51-…" → "LIC-22F06D51": each UUID inside a reference cut to its first block. */
-export function shortReference(reference: string) {
-  return reference.replace(
-    /([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
-    (_, head: string) => head.toUpperCase(),
-  );
 }
 
 export function generateReceiptPDF(data: ReceiptData): JsPDF {

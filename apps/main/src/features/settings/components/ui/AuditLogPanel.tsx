@@ -625,11 +625,16 @@ function DetailRow({
   label: string; children: React.ReactNode;
 }) {
   return (
-    <div className="min-w-0">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-1 font-medium break-words">{children}</dd>
+    <div className="grid grid-cols-[7rem_1fr] gap-3 py-2.5">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 font-medium break-words">{children}</dd>
     </div>
   );
+}
+
+function shownValue(value: unknown): string {
+  const text = formatValue(value);
+  return /^[a-z][a-z_]*$/.test(text) ? titleCase(text) : text;
 }
 
 /** The vehicle's details dialog, loaded by id for an audit event that names it. */
@@ -655,9 +660,9 @@ function OpenRecordButton({
 }) {
   return (
     <Button
-      variant="link"
+      variant="outline"
       size="sm"
-      className="h-auto p-0 text-xs"
+      className="w-full sm:w-auto"
       onClick={() => onOpen(link)}
     >
       {link.kind === "alert" ? "Open alert" : "Open vehicle"}
@@ -671,124 +676,115 @@ function AuditEventDialog({
   entry: AuditLogEntry | null; onClose: () => void; onOpen: (link: RecordLink) => void; when: string;
 }) {
   const changes = entry ? changesOf(entry.metadata) : [];
-  const values = entry && changes.length === 0 ? recordedValues(entry.metadata) : [];
+  const values = entry && changes.length === 0
+    ? recordedValues(entry.metadata).filter(([k]) => entry.references[k]?.label !== entry.entity)
+    : [];
+  const links: RecordLink[] = [];
+  if (entry?.link)
+    links.push(entry.link);
+  for (const reference of Object.values(entry?.references ?? {})) {
+    if (reference.type === "vehicle" && reference.label && !links.some(l => l.kind === "vehicle" && l.id === reference.id)) {
+      links.push({
+        kind: "vehicle", id: reference.id,
+      });
+    }
+  }
   return (
     <Dialog
       open={!!entry}
       onOpenChange={open => !open && onClose()}
     >
-      <DialogContent className="sm:max-w-[640px] max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Activity details</DialogTitle>
-          <DialogDescription>{entry?.details}</DialogDescription>
-        </DialogHeader>
+      <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
         {entry && (
-          <div className="space-y-5 text-sm min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${entry.verb ? actionColors[entry.verb] : DEFAULT_ACTION_COLOR}`}>
-                {verbLabel(entry)}
-              </div>
-              <span className="text-muted-foreground">{entry.activity}</span>
-            </div>
-            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3">
-              <DetailRow label="When">{when}</DetailRow>
-              <DetailRow label="Who">
-                {entry.user}
-                {entry.email && entry.email !== entry.user && <span className="block text-xs font-normal text-muted-foreground">{entry.email}</span>}
-                {entry.role !== "-" && <span className="block text-xs font-normal text-muted-foreground">{entry.role}</span>}
-              </DetailRow>
-              <DetailRow label="Record">
-                {entry.entity}
-                <span className="block text-xs font-normal text-muted-foreground">{entry.category}</span>
-                {entry.link && (
-                  <OpenRecordButton
-                    link={entry.link}
-                    onOpen={onOpen}
-                  />
+          <>
+            <DialogHeader className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {entry.verb && (
+                  <span className={`inline-flex items-center rounded-full border px-2 py-0.5 font-semibold ${actionColors[entry.verb]}`}>
+                    {verbLabel(entry)}
+                  </span>
                 )}
-              </DetailRow>
-              {!entry.entityId && (
-                <DetailRow label="Record ID">
-                  <span className="font-mono text-xs">{entry.rawEntityId || "-"}</span>
-                </DetailRow>
-              )}
-              <DetailRow label="IP address">{entry.ipAddress ?? "Not recorded"}</DetailRow>
-              <DetailRow label="Device">{entry.device ?? "Not recorded"}</DetailRow>
-            </dl>
-            {changes.length > 0 && (
-              <div className="space-y-2">
-                <h4 className="text-sm font-semibold">What changed</h4>
-                <div className="rounded-lg border border-border/50 overflow-hidden">
-                  <Table className="table-fixed">
-                    <TableHeader>
-                      <TableRow className="border-border/50">
-                        <TableHead className="w-1/3">Field</TableHead>
-                        <TableHead>Before</TableHead>
-                        <TableHead>After</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {changes.map(([
-                        field,
-                        c,
-                      ]) => (
-                        <TableRow
-                          key={field}
-                          className="border-border/50"
-                        >
-                          <TableCell className="font-medium break-words">{titleCase(field)}</TableCell>
-                          <TableCell className="text-muted-foreground break-words">{formatValue(c.from)}</TableCell>
-                          <TableCell className="break-words">{formatValue(c.to)}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
+                {entry.category !== "-" && <span className="text-muted-foreground">{entry.category}</span>}
               </div>
-            )}
-            {values.length > 0 && (
-              <div className="space-y-2">
-                <h4 className="text-sm font-semibold">Recorded values</h4>
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3 rounded-lg border border-border/50 p-3">
-                  {values.map(([
-                    k,
-                    v,
-                  ]) => {
-                    const reference = entry.references[k];
-                    if (!reference) {
-                      return (
-                        <DetailRow
-                          key={k}
-                          label={titleCase(k)}
-                        >
-                          {formatValue(v)}
-                        </DetailRow>
-                      );
-                    }
-                    return (
-                      <DetailRow
-                        key={k}
-                        label={titleCase(k.replace(
+              <DialogTitle className="text-lg leading-snug">{entry.details}</DialogTitle>
+              {entry.entity !== "-" && <DialogDescription>{entry.entity}</DialogDescription>}
+            </DialogHeader>
+            <div className="space-y-5 text-sm min-w-0">
+              <dl className="divide-y divide-border/50 border-y border-border/50">
+                <DetailRow label="When">{when}</DetailRow>
+                <DetailRow label="Who">
+                  {entry.user}
+                  {entry.email && entry.email !== entry.user && <span className="block text-xs font-normal text-muted-foreground">{entry.email}</span>}
+                  {entry.role !== "-" && <span className="block text-xs font-normal text-muted-foreground">{entry.role}</span>}
+                </DetailRow>
+                {!entry.entityId && entry.rawEntityId && (
+                  <DetailRow label="Record ID">
+                    <span className="font-mono text-xs">{entry.rawEntityId}</span>
+                  </DetailRow>
+                )}
+                {entry.ipAddress && <DetailRow label="IP address">{entry.ipAddress}</DetailRow>}
+                {entry.device && <DetailRow label="Device">{entry.device}</DetailRow>}
+                {values.map(([
+                  k,
+                  v,
+                ]) => (
+                  <DetailRow
+                    key={k}
+                    label={titleCase(entry.references[k]
+                      ? k.replace(
                           /Id$/,
                           "",
+                        )
+                      : k)}
+                  >
+                    {entry.references[k]?.label ?? shownValue(v)}
+                  </DetailRow>
+                ))}
+              </dl>
+              {changes.length > 0 && (
+                <div className="space-y-2">
+                  <h4 className="text-sm font-semibold">What changed</h4>
+                  <div className="rounded-lg border border-border/50 overflow-hidden">
+                    <Table className="table-fixed">
+                      <TableHeader>
+                        <TableRow className="border-border/50">
+                          <TableHead className="w-1/3">Field</TableHead>
+                          <TableHead>Before</TableHead>
+                          <TableHead>After</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {changes.map(([
+                          field,
+                          c,
+                        ]) => (
+                          <TableRow
+                            key={field}
+                            className="border-border/50"
+                          >
+                            <TableCell className="font-medium break-words">{titleCase(field)}</TableCell>
+                            <TableCell className="text-muted-foreground break-words">{formatValue(c.from)}</TableCell>
+                            <TableCell className="break-words">{formatValue(c.to)}</TableCell>
+                          </TableRow>
                         ))}
-                      >
-                        {reference.label ?? formatValue(v)}
-                        {reference.type === "vehicle" && reference.label && (
-                          <OpenRecordButton
-                            link={{
-                              kind: "vehicle", id: reference.id,
-                            }}
-                            onOpen={onOpen}
-                          />
-                        )}
-                      </DetailRow>
-                    );
-                  })}
-                </dl>
-              </div>
-            )}
-          </div>
+                      </TableBody>
+                    </Table>
+                  </div>
+                </div>
+              )}
+              {links.length > 0 && (
+                <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                  {links.map(link => (
+                    <OpenRecordButton
+                      key={`${link.kind}-${link.id}`}
+                      link={link}
+                      onOpen={onOpen}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
         )}
       </DialogContent>
     </Dialog>

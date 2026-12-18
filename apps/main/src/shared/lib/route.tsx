@@ -956,14 +956,6 @@ export const router = createBrowserRouter([
                   "OrgDocumentsPanel",
                 ),
               },
-              {
-                path: "storage",
-                lazy: guardedByNamed(
-                  settingsTabRoles("/settings/storage") ?? [],
-                  () => import("@/features/settings/components/ui/StoragePanel"),
-                  "StoragePanel",
-                ),
-              },
               // Hidden until the feature is enabled.
               // {
               //   path: "invoicing",

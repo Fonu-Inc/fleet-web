@@ -19,6 +19,7 @@ import { CurrentPlanCard } from "@/features/billing/components/ui/CurrentPlanCar
 import { SubscriptionLifecycleCard } from "@/features/billing/components/ui/SubscriptionLifecycleCard";
 import { useDebouncedValue } from "@/features/data-bundle/utils/dataBundle";
 import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager";
+import { shortReference } from "@/lib/shortReference";
 import { cn } from "@/lib/utils";
 import {
   formatDate, formatDay, ngn, planBaseName, planLineOf,
@@ -305,7 +306,7 @@ function SubscriptionActivity() {
                   <TableCell className="font-medium">{a.event}</TableCell>
                   {/* ponytail: activity rows carry no billing cycle (needs cycle on GET /auth/billing/activity). */}
                   <TableCell>-</TableCell>
-                  <TableCell className="text-muted-foreground">{a.resource}</TableCell>
+                  <TableCell className="text-muted-foreground">{shortReference(a.resource)}</TableCell>
                   <TableCell className="text-right tabular-nums">
                     <Impact value={a.impactNgn} />
                   </TableCell>

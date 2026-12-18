@@ -5,7 +5,6 @@ import {
   Bell,
   Building2,
   FileText,
-  HardDrive,
   Palette,
   Radio,
   ScrollText,
@@ -63,9 +62,10 @@ export const SETTINGS_TABS: SettingsTab[] = [
       label: "Profile", description: "Manage your personal details.",
     },
   },
-  {
-    to: "/settings/storage", label: "Storage", icon: HardDrive, hasPermissions: ORG_SETTINGS_ROLES, description: "Review storage usage and manage your stored files.",
-  },
+  // Storage is off: no commercial use for a customer-facing meter.
+  // {
+  //   to: "/settings/storage", label: "Storage", icon: HardDrive, hasPermissions: ORG_SETTINGS_ROLES, description: "Review storage usage and manage your stored files.",
+  // },
   // Hidden until the feature is enabled.
   // {
   //   to: "/settings/invoicing", label: "Invoicing", icon: Receipt, hasPermissions: ORG_SETTINGS_ROLES, description: "Configure invoice details, payment terms and billing preferences.", hidden: true,
