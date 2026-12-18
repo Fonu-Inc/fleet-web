@@ -1,4 +1,5 @@
 import type {
+  TrackerHeartbeatEvent,
   TrackingAlert,
   TrackingAlertFrame,
   TrackingCounts,
@@ -80,7 +81,7 @@ import {
   alertFromFrame, alertHeadline, alertPosition, alertTime, ZONE_ALERT_TYPES, zoneNameOf,
 } from "../../lib/alertText";
 import {
-  compass, formatMinutes, liveEta, networkOf, trackerBatteryOf, vehiclePowerOf, viewerTimeZone, viewerToday, zonesAt,
+  compass, fixLabel, formatMinutes, liveEta, networkOf, trackerBatteryOf, vehiclePowerOf, viewerTimeZone, viewerToday, zonesAt,
 } from "../../lib/vehicleDetails";
 
 type PanelKey = "settings" | "vehicles" | "alerts" | null;
@@ -167,18 +168,25 @@ function isNewer(next: string, current?: string | null) {
 
 // ponytail: frames carry no status, so this mirrors the server's rules (ticket §2, in order) to keep
 // markers honest between snapshots. Swap for a server field if frames ever carry status.
-function resolveStatus(
+// A tracker that checks in without a GPS lock is connected: held where it was last fixed, never moving.
+function withLiveState(
   v: TrackingVehicle,
   activeJobStatuses: string[],
   offlineAfterMinutes: number,
   now = Date.now(),
-): TrackingStatus {
-  const fixedAt = v.position?.fixedAt;
-  if (!fixedAt || now - Date.parse(fixedAt) > offlineAfterMinutes * 60_000)
-    return "offline";
-  if (v.job && activeJobStatuses.includes(v.job.status))
-    return "in_progress";
-  return (v.position?.speedKph ?? 0) > 5 ? "active" : "idle";
+): TrackingVehicle {
+  const fresh = (at?: string | null) => Boolean(at) && now - Date.parse(at!) <= offlineAfterMinutes * 60_000;
+  const gpsFix = fresh(v.position?.fixedAt);
+  const status: TrackingStatus = !gpsFix && !fresh(v.lastSeenAt)
+    ? "offline"
+    : v.job && activeJobStatuses.includes(v.job.status)
+      ? "in_progress"
+      : gpsFix && (v.position?.speedKph ?? 0) > 5 ? "active" : "idle";
+  return status === v.status && gpsFix === v.gpsFix
+    ? v
+    : {
+        ...v, status, gpsFix,
+      };
 }
 
 const OFFLINE_SWEEP_MS = 30_000;
@@ -612,17 +620,13 @@ export default function LiveMap() {
           const {
             vehicleId: _id, ...position
           } = p;
-          const next = {
-            ...v, position,
-          };
-          return {
-            ...next,
-            status: resolveStatus(
-              next,
-              s.activeJobStatuses,
-              s.offlineAfterMinutes,
-            ),
-          };
+          return withLiveState(
+            {
+              ...v, position,
+            },
+            s.activeJobStatuses,
+            s.offlineAfterMinutes,
+          );
         }),
       }));
       setLastFrameAt(new Date().toISOString());
@@ -650,15 +654,11 @@ export default function LiveMap() {
             const s = old?.data;
             if (!old || !s)
               return old;
-            const aged = s.vehicles.map(v => (v.status !== "offline" && resolveStatus(
+            const aged = s.vehicles.map(v => withLiveState(
               v,
               s.activeJobStatuses,
               s.offlineAfterMinutes,
-            ) === "offline"
-              ? {
-                  ...v, status: "offline" as const,
-                }
-              : v));
+            ));
             return aged.some((v, i) => v !== s.vehicles[i])
               ? {
                   ...old,
@@ -694,18 +694,33 @@ export default function LiveMap() {
         vehicles: s.vehicles.map((v) => {
           if (v.vehicleId !== event.vehicle_id)
             return v;
-          const next = {
-            ...v, job: event.job,
-          };
-          return {
-            ...next,
-            status: resolveStatus(
-              next,
+          return withLiveState(
+            {
+              ...v, job: event.job,
+            },
+            s.activeJobStatuses,
+            s.offlineAfterMinutes,
+          );
+        }),
+      }));
+    },
+  );
+
+  // A tracker checking in without a GPS fix is still connected.
+  useRealtimeEvent<TrackerHeartbeatEvent>(
+    "device.heartbeat.received",
+    (event) => {
+      patchSnapshot(s => ({
+        ...s,
+        vehicles: s.vehicles.map(v => (v.vehicleId === event.vehicle_id
+          ? withLiveState(
+              {
+                ...v, lastSeenAt: new Date().toISOString(),
+              },
               s.activeJobStatuses,
               s.offlineAfterMinutes,
-            ),
-          };
-        }),
+            )
+          : v)),
       }));
     },
   );
@@ -1205,7 +1220,7 @@ export default function LiveMap() {
                     const heading = compass(vehicle.position?.heading);
                     const fuel = vehicle.fuelLevelPercent ?? vehicle.fuelLevel ?? state?.fuel_level;
                     const speed = vehicle.position?.speedKph;
-                    const lastSeen = vehicle.position ? formatRelative(vehicle.position.fixedAt) : "Never reported";
+                    const lastSeen = fixLabel(vehicle);
                     const pill = (
                       <Badge
                         variant="outline"
@@ -1338,7 +1353,7 @@ export default function LiveMap() {
                               <span className="truncate text-sm font-semibold">{vehicleLabel(vehicle)}</span>
                               {pill}
                             </div>
-                            <p className="truncate text-[11px] text-muted-foreground">{`${vehicleName(vehicle)} · updated ${lastSeen}`}</p>
+                            <p className="truncate text-[11px] text-muted-foreground">{`${vehicleName(vehicle)} · ${lastSeen}`}</p>
                           </div>
                           <button
                             type="button"

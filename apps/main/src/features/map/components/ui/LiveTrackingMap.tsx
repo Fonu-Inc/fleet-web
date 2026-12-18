@@ -6,7 +6,6 @@ import type { PlaybackChannel } from "../../lib/playback";
 import type { VehicleDetail } from "../../lib/vehicleDetails";
 import type { TraceOverlay } from "./VehicleHistoryPanel";
 import { escapeHtml as esc } from "@truckmoov/app-core/utils/general-utils";
-import { formatRelative } from "@truckmoov/app-core/utils/time-utils";
 import {
   MAP_ATTRIBUTION, MAP_TILES_LIGHT,
 } from "@truckmoov/reusables/lib/map";
@@ -20,7 +19,7 @@ import {
 import { createMarkerAnimator } from "../../lib/markerAnimator";
 import { nearestSample } from "../../lib/playback";
 import {
-  liveEta, networkOf, trackerBatteryOf, vehiclePowerOf,
+  fixLabel, liveEta, networkOf, trackerBatteryOf, vehiclePowerOf,
 } from "../../lib/vehicleDetails";
 import "leaflet/dist/leaflet.css";
 
@@ -163,7 +162,7 @@ function vehiclePopup(v: TrackingVehicle, individual: boolean, detail?: VehicleD
       <div style="display:flex;gap:10px;margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;flex-wrap:wrap;">
         <div>🚗 ${v.position?.speedKph != null ? `${Math.round(v.position.speedKph)} km/h` : "-"}</div>
         ${fuel != null ? `<div>⛽ ${esc(fuel)}%</div>` : ""}
-        <div>⏱ ${v.position ? esc(formatRelative(v.position.fixedAt)) : "Never reported"}</div>
+        <div>⏱ ${esc(fixLabel(v))}</div>
       </div>
     </div>`;
 }

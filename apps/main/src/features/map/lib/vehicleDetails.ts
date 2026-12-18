@@ -2,6 +2,7 @@ import type {
   Geofence, TrackingStatus, TrackingVehicle,
 } from "@truckmoov/api/fleet";
 import type { VehicleState } from "@truckmoov/api/tracking";
+import { formatRelative } from "@truckmoov/app-core/utils/time-utils";
 
 /** What the live map knows about a vehicle beyond its position: from its tracker's newest report and its device record. */
 export type VehicleDetail = {
@@ -51,6 +52,14 @@ export function networkOf(status: TrackingStatus, detail?: VehicleDetail) {
     : {
         label: "Online", percent, tone: "online" as const,
       };
+}
+
+/** How old the location is; a connected tracker without a GPS lock says so instead of reading offline. */
+export function fixLabel(v: TrackingVehicle) {
+  if (!v.position)
+    return "Never reported";
+  const ago = formatRelative(v.position.fixedAt);
+  return v.gpsFix === false && v.status !== "offline" ? `No GPS fix · location from ${ago}` : ago;
 }
 
 /** The tracker's own backup battery: a level (GT06 reports 0–6, scaled to %) and, when sent, its voltage. */

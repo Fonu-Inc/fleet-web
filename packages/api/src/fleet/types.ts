@@ -2654,6 +2654,10 @@ export type TrackingVehicle = {
   // The live payload sends `fuelLevel`; `fuelLevelPercent` is kept for older rows.
   fuelLevel?: number | null
   status: TrackingStatus
+  /** Last contact from the tracker, with or without a GPS fix. */
+  lastSeenAt?: string | null
+  /** False while the tracker checks in without a GPS lock; the position is where it was last fixed. */
+  gpsFix?: boolean
   /** Null until the vehicle has ever reported. */
   position: TrackingPosition | null
   /** Null when it isn't carrying an active job. */
@@ -2765,6 +2769,11 @@ export type DeviceInsightsDigestResponse = ServerResponse<DeviceInsightsDigest>
 export type TrackingVehicleJobEvent = {
   vehicle_id: string
   job: TrackingVehicle['job']
+}
+
+/** Socket "device.heartbeat.received": a tracker checked in without a GPS fix. */
+export type TrackerHeartbeatEvent = {
+  vehicle_id?: string
 }
 
 export type ShareVehicleLocationPayload = { id: string }
