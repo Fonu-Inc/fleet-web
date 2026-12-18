@@ -119,18 +119,36 @@ export function alertHeadline(alert: TrackingAlert, vehicleName?: string | null)
 /** The rule, zone or road behind an alert, for the line under its headline. */
 export function alertContext(alert: TrackingAlert): string | null {
   const d = alert.details;
+  const trip = tripSpeedingCount(d);
   if (alert.type === "violation") {
     const rule = text(d?.rule_name);
     const limit = text(d?.threshold);
-    return rule ? `Rule "${rule}"${limit ? ` · limit ${limit}` : ""}` : null;
+    return joinContext(
+      rule ? `Rule "${rule}"${limit ? ` · limit ${limit}` : ""}` : null,
+      trip,
+    );
   }
   if (alert.type === "geofence_speeding" || alert.type === "road_speeding") {
     const limit = speed(d?.limitKph);
-    return limit ? `Limit ${limit}` : null;
+    return joinContext(
+      limit ? `Limit ${limit}` : null,
+      trip,
+    );
   }
   if (ZONE_SENTENCES[alert.type])
     return zoneNameOf(d) ? `Zone ${zoneNameOf(d)}` : null;
   return null;
+}
+
+/** Only the first speeding alert of a trip is sent; it counts the ones after it. */
+function tripSpeedingCount(details: Record<string, unknown> | null | undefined): string | null {
+  const count = details?.trip_speeding_count;
+  return typeof count === "number" && count > 1 ? `Speeding ${count} times this trip` : null;
+}
+
+function joinContext(...parts: Array<string | null>): string | null {
+  const shown = parts.filter((part): part is string => part !== null);
+  return shown.length ? shown.join(" · ") : null;
 }
 
 export function alertTime(alert: TrackingAlert): string | undefined {

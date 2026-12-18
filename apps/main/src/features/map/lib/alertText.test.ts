@@ -96,6 +96,19 @@ describe(
     );
 
     it(
+      "counts the speeding alerts held back on the same trip",
+      () => {
+        const alert = alertFromFrame({
+          alert_type: "road_speeding", vehicle_id: "v1", limitKph: 50, trip_speeding_count: 7,
+        });
+        expect(alertContext(alert)).toBe("Limit 50 km/h · Speeding 7 times this trip");
+        expect(alertContext(alertFromFrame({
+          alert_type: "road_speeding", vehicle_id: "v1", trip_speeding_count: 1,
+        }))).toBeNull();
+      },
+    );
+
+    it(
       "never shows a raw type code for an unknown alert",
       () => {
         expect(alertHeadline(
