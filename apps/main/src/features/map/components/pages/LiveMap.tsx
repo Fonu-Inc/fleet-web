@@ -81,7 +81,7 @@ import {
   alertFromFrame, alertHeadline, alertPosition, alertTime, ZONE_ALERT_TYPES, zoneNameOf,
 } from "../../lib/alertText";
 import {
-  compass, fixLabel, formatMinutes, liveEta, networkOf, trackerBatteryOf, vehiclePowerOf, viewerTimeZone, viewerToday, zonesAt,
+  compass, fixLabel, formatMinutes, heldPosition, liveEta, networkOf, trackerBatteryOf, vehiclePowerOf, viewerTimeZone, viewerToday, zonesAt,
 } from "../../lib/vehicleDetails";
 
 type PanelKey = "settings" | "vehicles" | "alerts" | null;
@@ -1220,7 +1220,10 @@ export default function LiveMap() {
                     const heading = compass(vehicle.position?.heading);
                     const fuel = vehicle.fuelLevelPercent ?? vehicle.fuelLevel ?? state?.fuel_level;
                     const speed = vehicle.position?.speedKph;
-                    const lastSeen = fixLabel(vehicle);
+                    const lastSeen = fixLabel(
+                      vehicle,
+                      detail,
+                    );
                     const pill = (
                       <Badge
                         variant="outline"
@@ -1300,11 +1303,17 @@ export default function LiveMap() {
                         icon: BatteryMedium, value: battery?.percent != null ? `${Math.round(battery.percent)}%` : "—", label: "tracker", tone: battery?.percent != null ? levelTone(battery.percent) : undefined,
                       },
                     ];
+                    const held = heldPosition(
+                      vehicle,
+                      detail,
+                    );
                     const gpsLine = !position
                       ? null
-                      : state && !state.gps_valid
-                        ? `No GPS fix · last at ${formatDateTime(position.fixedAt)}`
-                        : `GPS fix${state?.satellites != null ? ` · ${state.satellites} satellites` : ""} · ${formatDateTime(position.fixedAt)}`;
+                      : held === "parked"
+                        ? `Parked · position from ${formatDateTime(position.fixedAt)}`
+                        : held === "weak_gps"
+                          ? `Weak GPS signal · last fix ${formatDateTime(position.fixedAt)}`
+                          : `GPS fix${state?.satellites != null ? ` · ${state.satellites} satellites` : ""} · ${formatDateTime(position.fixedAt)}`;
                     const deviceName = detail?.device
                       ? `${[
                         detail.device.manufacturer,
@@ -1436,7 +1445,7 @@ export default function LiveMap() {
                                       <Copy className="h-3.5 w-3.5" />
                                     </button>
                                   </div>
-                                  <p className={`mt-0.5 text-[11px] ${state && !state.gps_valid ? "text-warning" : "text-muted-foreground"}`}>
+                                  <p className={`mt-0.5 text-[11px] ${held === "weak_gps" ? "text-warning" : "text-muted-foreground"}`}>
                                     {`${gpsLine}${detail?.zones.length ? ` · in ${detail.zones.join(", ")}` : ""}`}
                                   </p>
                                   {lastZoneEvent && lastZoneEvent.vehicleId === vehicle.vehicleId && (

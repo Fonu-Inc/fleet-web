@@ -54,12 +54,30 @@ export function networkOf(status: TrackingStatus, detail?: VehicleDetail) {
       };
 }
 
-/** How old the location is; a connected tracker without a GPS lock says so instead of reading offline. */
-export function fixLabel(v: TrackingVehicle) {
+/**
+ * A connected tracker reporting without a GPS fix. Standing still, the vehicle is parked where it was
+ * last fixed, which is normal; only a vehicle that is moving or has its engine on has a GPS problem.
+ */
+export function heldPosition(v: TrackingVehicle, detail?: VehicleDetail) {
+  const noFix = detail?.state ? !detail.state.gps_valid : v.gpsFix === false;
+  if (!v.position || !noFix || v.status === "offline")
+    return null;
+  const moving = detail?.state?.engine_on === true || (v.position.speedKph ?? 0) > 5;
+  return moving ? "weak_gps" as const : "parked" as const;
+}
+
+/** How old the location is, and why it is not newer. */
+export function fixLabel(v: TrackingVehicle, detail?: VehicleDetail) {
   if (!v.position)
     return "Never reported";
   const ago = formatRelative(v.position.fixedAt);
-  return v.gpsFix === false && v.status !== "offline" ? `No GPS fix · location from ${ago}` : ago;
+  const held = heldPosition(
+    v,
+    detail,
+  );
+  if (held === "parked")
+    return `Parked · located ${ago}`;
+  return held === "weak_gps" ? `Weak GPS signal · last located ${ago}` : ago;
 }
 
 /** The tracker's own backup battery: a level (GT06 reports 0–6, scaled to %) and, when sent, its voltage. */

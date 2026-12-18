@@ -162,7 +162,10 @@ function vehiclePopup(v: TrackingVehicle, individual: boolean, detail?: VehicleD
       <div style="display:flex;gap:10px;margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;flex-wrap:wrap;">
         <div>🚗 ${v.position?.speedKph != null ? `${Math.round(v.position.speedKph)} km/h` : "-"}</div>
         ${fuel != null ? `<div>⛽ ${esc(fuel)}%</div>` : ""}
-        <div>⏱ ${esc(fixLabel(v))}</div>
+        <div>⏱ ${esc(fixLabel(
+          v,
+          detail,
+        ))}</div>
       </div>
     </div>`;
 }

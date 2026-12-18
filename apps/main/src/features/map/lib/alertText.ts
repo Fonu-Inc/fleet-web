@@ -14,6 +14,7 @@ const ZONE_SENTENCES: Record<string, (vehicle: string, zone: string) => string> 
 const PLAIN_SENTENCES: Record<string, (vehicle: string) => string> = {
   route_deviation: vehicle => `${vehicle} is off its route`,
   unauthorized_usage: vehicle => `${vehicle} is being used without permission`,
+  tracker_offline: vehicle => `${vehicle} stopped reporting`,
 };
 
 const TYPE_LABELS: Record<string, string> = { vehicle_document_expired: "Vehicle document expired" };
@@ -168,6 +169,7 @@ const KIND_LABELS: Record<string, string> = {
   road_speeding: "Speeding",
   route_deviation: "Off route",
   fuel_drop: "Fuel drop",
+  tracker_offline: "Tracker offline",
   violation: "Violation",
   vehicle_document_expired: "Vehicle document expired",
 };
