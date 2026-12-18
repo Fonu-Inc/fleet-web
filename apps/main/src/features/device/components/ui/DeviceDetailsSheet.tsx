@@ -188,7 +188,7 @@ export function DeviceDetailsSheet({
             defaultValue="overview"
             className="w-full"
           >
-            <TabsList className="grid w-full grid-cols-4">
+            <TabsList className="grid h-auto w-full grid-cols-2 sm:grid-cols-4">
               <TabsTrigger value="overview">Overview</TabsTrigger>
               <TabsTrigger value="connectivity">Connectivity &amp; Telemetry</TabsTrigger>
               <TabsTrigger value="telemetry">Signal &amp; Data</TabsTrigger>

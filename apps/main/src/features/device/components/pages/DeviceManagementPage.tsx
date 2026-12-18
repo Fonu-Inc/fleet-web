@@ -444,7 +444,7 @@ export default function DeviceManagement() {
     {
       accessorKey: "imei",
       header: "IMEI",
-      cell: ({ row }) => <span className="rounded bg-secondary px-2 py-1 font-mono text-sm">{row.original.imei}</span>,
+      cell: ({ row }) => <span className="font-mono text-sm">{row.original.imei}</span>,
     },
     {
       id: "vehicle",
@@ -683,8 +683,8 @@ export default function DeviceManagement() {
 
         <div className="rounded-2xl surface-sleek text-card-foreground">
           <div className="flex flex-col p-6 pb-4 space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
                 <h3 className="text-base font-semibold leading-none tracking-tight text-foreground font-display flex items-center gap-2">
                   <Cpu className="h-5 w-5 text-primary" />
                   Devices
@@ -695,6 +695,7 @@ export default function DeviceManagement() {
               <Button
                 variant="outline"
                 size="sm"
+                className="shrink-0 self-start"
                 onClick={handleExportDevices}
                 disabled={isExporting}
               >

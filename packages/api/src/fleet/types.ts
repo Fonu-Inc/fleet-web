@@ -2524,6 +2524,8 @@ export type FleetOverviewOperationalVehicle = {
   source: 'job' | 'tracking'
   /** The active job's dispatch status, null when source is tracking. */
   jobStatus: string | null
+  /** Live tracking state: driving above walking pace, idle when parked but reporting. Older backends omit it. */
+  motion?: 'driving' | 'idle' | null
   vehicleId: string
   plateNumber: string
   driverId: string | null
@@ -2970,6 +2972,8 @@ export type ViolationSummary = {
   /** Every violation in the window, not just this page of items. */
   total: number
   criticalCount: number
+  /** Violations per severity over the window. */
+  bySeverity?: ViolationSeverityCounts
   subjectsWithViolations: number
   repeatOffenders: number
   subjects: ViolationSubject[]
@@ -2998,6 +3002,8 @@ export type ViolationsQuery = {
   driverId?: string
   /** Narrows items only. */
   severity?: ViolationSeverity
+  /** Narrows items only. */
+  type?: ViolationType
   /** Narrows items only: event id, rule, driver name or plate. */
   search?: string
   page?: number

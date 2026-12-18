@@ -916,7 +916,6 @@ export default function UsersSettingsPage() {
                 value={editingUser?.inviteId ? "" : editName}
                 onChange={e => setEditName(e.target.value)}
                 disabled={!!editingUser?.inviteId}
-                className={editingUser?.inviteId ? "bg-muted" : undefined}
               />
               {editingUser?.inviteId && <p className="text-xs text-muted-foreground">They add their name when they accept the invite</p>}
             </div>
@@ -926,7 +925,6 @@ export default function UsersSettingsPage() {
                 id="editEmail"
                 value={editingUser?.email || ""}
                 disabled
-                className="bg-muted"
               />
               <p className="text-xs text-muted-foreground">Email cannot be changed</p>
             </div>

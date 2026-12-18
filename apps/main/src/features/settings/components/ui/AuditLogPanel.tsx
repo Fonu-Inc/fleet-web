@@ -10,22 +10,26 @@ import {
 } from "@truckmoov/api/auth";
 import { queryClient } from "@truckmoov/api/lib/query-client";
 import {
-  endOfDay, formatDateTime, startOfDay,
+  endOfDay, formatDateInTimezone, startOfDay,
 } from "@truckmoov/app-core/utils/time-utils";
 import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
 import {
-  Activity, FilePen, FilePlus2, FileX2, ListChecks, Shield,
+  Activity, ChevronRight, FilePen, FilePlus2, FileX2, ListChecks, Shield,
 } from "lucide-react";
 import {
   useMemo, useState,
 } from "react";
 import { Button } from "@/components/shadcn/button";
+import {
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
+} from "@/components/shadcn/dialog";
 import { ExportButton } from "@/components/shadcn/export-button";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/shadcn/table";
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
+import { usePreferences } from "@/contexts/PreferencesContext";
 import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { getRoleLabel } from "@/features/auth/utils/role-label";
 import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager";
@@ -36,19 +40,41 @@ import { cn } from "@/lib/utils";
 type AuditLogEntry = {
   id: string;
   user: string;
+  email: string;
   role: string;
   roleKey: string;
   verb: AuditVerb | null;
   action: string;
+  activity: string;
   category: string;
   entity: string;
   entityId: string;
+  rawEntityId: string;
   details: string;
   timestamp: string;
+  ipAddress: string | null;
+  device: string | null;
+  metadata: Record<string, unknown>;
 };
+
+type FieldChange = {
+  from: unknown; to: unknown;
+};
+
+/** Metadata the details view shows elsewhere or that only matters to the hash chain. */
+const HIDDEN_METADATA = new Set([
+  "changes",
+  "ipAddress",
+  "userAgent",
+  "entityLabel",
+]);
 
 function titleCase(value: string): string {
   return value
+    .replace(
+      /([a-z0-9])([A-Z])/g,
+      "$1 $2",
+    )
     .replace(
       /[_.-]+/g,
       " ",
@@ -85,19 +111,52 @@ function toEntry(log: AuditEvent, names: Map<string, string>): AuditLogEntry {
   return {
     id: log.id,
     user: names.get(log.actorId) || log.actorName || log.actorEmail || (log.actorId ? "Unknown user" : "System"),
+    email: log.actorEmail ?? "",
     role: log.actorRole ? getRoleLabel(log.actorRole) : "-",
     roleKey: log.actorRole,
     verb: log.verb,
     action: log.action,
+    activity: titleCase(log.action),
     category: log.entityType ? titleCase(log.entityType) : "-",
     entity: log.entityLabel || log.entityId || "-",
     entityId: log.entityLabel ? log.entityId : "",
+    rawEntityId: log.entityId,
     details: log.summary || "-",
     timestamp: log.occurredAt,
+    ipAddress: log.ipAddress ?? null,
+    device: log.device ?? null,
+    metadata: log.metadata ?? {},
   };
 }
 
-const formatTimestamp = (at: string) => formatDateTime(at);
+function formatValue(value: unknown): string {
+  if (value === null || value === undefined || value === "")
+    return "-";
+  if (typeof value === "boolean")
+    return value ? "Yes" : "No";
+  if (typeof value === "object")
+    return JSON.stringify(value);
+  return String(value);
+}
+
+function changesOf(metadata: Record<string, unknown>): [string, FieldChange][] {
+  const raw = metadata.changes;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw))
+    return [];
+  return Object.entries(raw as Record<string, FieldChange>).filter(([
+    ,
+    c,
+  ]) => c && typeof c === "object" && "to" in c);
+}
+
+function recordedValues(metadata: Record<string, unknown>): [string, unknown][] {
+  return Object.entries(metadata).filter(([
+    k,
+    v,
+  ]) => !HIDDEN_METADATA.has(k) && v !== null && v !== undefined && v !== "");
+}
+
+const verbLabel = (e: AuditLogEntry) => (e.verb ? titleCase(e.verb) : "Activity");
 
 /**
  * Settings → Audit Log. Routed directly from `shared/lib/route.tsx`.
@@ -107,8 +166,19 @@ const formatTimestamp = (at: string) => formatDateTime(at);
  */
 export function AuditLogPanel() {
   const usersQuery = useQuery(getOrganizationUsersQueryOptions());
-  const showRole = !useIsOwnerOperatorAccount();
-  const columnCount = showRole ? 7 : 6;
+  const individual = useIsOwnerOperatorAccount();
+  const showPeople = !individual;
+  const columnCount = showPeople ? 7 : 5;
+  const { timezone } = usePreferences();
+  const formatTimestamp = (at: string) => formatDateInTimezone(
+    at,
+    timezone,
+    { hour12: false },
+  );
+  const [
+    selected,
+    setSelected,
+  ] = useState<AuditLogEntry | null>(null);
 
   const [
     search,
@@ -282,18 +352,21 @@ export function AuditLogPanel() {
                 loadRows={loadAllEntries}
                 filename="audit-log"
                 columns={[
-                  {
-                    header: "User", accessor: "user",
-                  },
-                  ...(showRole
+                  ...(showPeople
                     ? [
+                        {
+                          header: "User", accessor: "user" as const,
+                        },
                         {
                           header: "Role", accessor: "role" as const,
                         },
                       ]
                     : []),
                   {
-                    header: "Action", accessor: e => titleCase(e.verb ?? e.action),
+                    header: "Action", accessor: verbLabel,
+                  },
+                  {
+                    header: "Activity", accessor: "activity",
                   },
                   {
                     header: "Category", accessor: "category",
@@ -308,7 +381,10 @@ export function AuditLogPanel() {
                     header: "Details", accessor: "details",
                   },
                   {
-                    header: "Timestamp", accessor: e => formatTimestamp(e.timestamp),
+                    header: "Date & Time", accessor: e => formatTimestamp(e.timestamp),
+                  },
+                  {
+                    header: "IP Address", accessor: e => e.ipAddress ?? "",
                   },
                 ]}
               />
@@ -318,7 +394,7 @@ export function AuditLogPanel() {
             <TableToolbar
               search={search}
               onSearchChange={setSearch}
-              searchPlaceholder="Search by user, entity or details..."
+              searchPlaceholder={individual ? "Search by record or details..." : "Search by user, record or details..."}
               status={status}
               onStatusChange={setStatus}
               statusOptions={[
@@ -341,16 +417,18 @@ export function AuditLogPanel() {
               onFiltersApply={setFilters}
             />
             <div className="rounded-md border border-border/50 overflow-x-auto">
-              <Table>
+              <Table className="table-fixed min-w-[760px]">
                 <TableHeader>
                   <TableRow className="border-border/50">
-                    <TableHead>User</TableHead>
-                    {showRole && <TableHead>Role</TableHead>}
-                    <TableHead>Action</TableHead>
-                    <TableHead>Category</TableHead>
-                    <TableHead>Entity</TableHead>
+                    {showPeople && <TableHead className="w-[160px]">User</TableHead>}
+                    {showPeople && <TableHead className="w-[170px]">Role</TableHead>}
+                    <TableHead className="w-[120px]">Action</TableHead>
+                    <TableHead className="w-[220px]">Record</TableHead>
                     <TableHead>Details</TableHead>
-                    <TableHead>Timestamp</TableHead>
+                    <TableHead className="w-[170px]">Date & Time</TableHead>
+                    <TableHead className="w-10">
+                      <span className="sr-only">Open</span>
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -399,29 +477,60 @@ export function AuditLogPanel() {
                         : entries.map(e => (
                             <TableRow
                               key={e.id}
-                              className="border-border/50"
+                              className="border-border/50 cursor-pointer"
+                              tabIndex={0}
+                              onClick={() => setSelected(e)}
+                              onKeyDown={(ev) => {
+                                if (ev.key === "Enter" || ev.key === " ") {
+                                  ev.preventDefault();
+                                  setSelected(e);
+                                }
+                              }}
                             >
-                              <TableCell className="font-medium">{e.user}</TableCell>
-                              {showRole && (
+                              {showPeople && <TableCell className="font-medium truncate">{e.user}</TableCell>}
+                              {showPeople && (
                                 <TableCell>
-                                  <div className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 gap-1 font-medium ${roleColors[e.roleKey] ?? DEFAULT_ROLE_COLOR}`}>
-                                    <Shield className="h-3 w-3" />
-                                    {e.role}
+                                  <div className={`inline-flex max-w-full items-center rounded-full border px-2.5 py-0.5 text-xs gap-1 font-medium ${roleColors[e.roleKey] ?? DEFAULT_ROLE_COLOR}`}>
+                                    <Shield className="h-3 w-3 shrink-0" />
+                                    <span className="truncate">{e.role}</span>
                                   </div>
                                 </TableCell>
                               )}
                               <TableCell>
-                                <div className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 shadow-sm hover:bg-primary/90 ${e.verb ? actionColors[e.verb] : DEFAULT_ACTION_COLOR}`}>
-                                  {titleCase(e.verb ?? e.action)}
+                                <div
+                                  className={`inline-flex max-w-full items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${e.verb ? actionColors[e.verb] : DEFAULT_ACTION_COLOR}`}
+                                  title={e.activity}
+                                >
+                                  <span className="truncate">{verbLabel(e)}</span>
                                 </div>
                               </TableCell>
-                              <TableCell>{e.category}</TableCell>
                               <TableCell>
-                                <p>{e.entity}</p>
-                                {e.entityId && <p className="text-xs text-muted-foreground">{e.entityId}</p>}
+                                <p
+                                  className="truncate font-medium"
+                                  title={e.entity}
+                                >
+                                  {e.entity}
+                                </p>
+                                <p className="truncate text-xs text-muted-foreground">{e.category}</p>
                               </TableCell>
-                              <TableCell className="text-sm text-muted-foreground max-w-md truncate">{e.details}</TableCell>
+                              <TableCell>
+                                <p
+                                  className="truncate text-sm"
+                                  title={e.details}
+                                >
+                                  {e.details}
+                                </p>
+                                <p
+                                  className="truncate text-xs text-muted-foreground"
+                                  title={e.activity}
+                                >
+                                  {e.activity}
+                                </p>
+                              </TableCell>
                               <TableCell className="text-sm text-muted-foreground whitespace-nowrap">{formatTimestamp(e.timestamp)}</TableCell>
+                              <TableCell className="text-muted-foreground">
+                                <ChevronRight className="h-4 w-4" />
+                              </TableCell>
                             </TableRow>
                           ))}
                 </TableBody>
@@ -436,6 +545,122 @@ export function AuditLogPanel() {
           </div>
         </div>
       </div>
+      <AuditEventDialog
+        entry={selected}
+        onClose={() => setSelected(null)}
+        when={selected ? `${formatTimestamp(selected.timestamp)} (${timezone})` : ""}
+      />
     </div>
+  );
+}
+
+function DetailRow({
+  label, children,
+}: {
+  label: string; children: React.ReactNode;
+}) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="mt-1 font-medium break-words">{children}</dd>
+    </div>
+  );
+}
+
+function AuditEventDialog({
+  entry, onClose, when,
+}: {
+  entry: AuditLogEntry | null; onClose: () => void; when: string;
+}) {
+  const changes = entry ? changesOf(entry.metadata) : [];
+  const values = entry && changes.length === 0 ? recordedValues(entry.metadata) : [];
+  return (
+    <Dialog
+      open={!!entry}
+      onOpenChange={open => !open && onClose()}
+    >
+      <DialogContent className="sm:max-w-[640px] max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Activity details</DialogTitle>
+          <DialogDescription>{entry?.details}</DialogDescription>
+        </DialogHeader>
+        {entry && (
+          <div className="space-y-5 text-sm min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${entry.verb ? actionColors[entry.verb] : DEFAULT_ACTION_COLOR}`}>
+                {verbLabel(entry)}
+              </div>
+              <span className="text-muted-foreground">{entry.activity}</span>
+            </div>
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3">
+              <DetailRow label="When">{when}</DetailRow>
+              <DetailRow label="Who">
+                {entry.user}
+                {entry.email && entry.email !== entry.user && <span className="block text-xs font-normal text-muted-foreground">{entry.email}</span>}
+                {entry.role !== "-" && <span className="block text-xs font-normal text-muted-foreground">{entry.role}</span>}
+              </DetailRow>
+              <DetailRow label="Record">
+                {entry.entity}
+                <span className="block text-xs font-normal text-muted-foreground">{entry.category}</span>
+              </DetailRow>
+              <DetailRow label="Record ID">
+                <span className="font-mono text-xs">{entry.rawEntityId || "-"}</span>
+              </DetailRow>
+              <DetailRow label="IP address">{entry.ipAddress ?? "Not recorded"}</DetailRow>
+              <DetailRow label="Device">{entry.device ?? "Not recorded"}</DetailRow>
+            </dl>
+            {changes.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-sm font-semibold">What changed</h4>
+                <div className="rounded-lg border border-border/50 overflow-hidden">
+                  <Table className="table-fixed">
+                    <TableHeader>
+                      <TableRow className="border-border/50">
+                        <TableHead className="w-1/3">Field</TableHead>
+                        <TableHead>Before</TableHead>
+                        <TableHead>After</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {changes.map(([
+                        field,
+                        c,
+                      ]) => (
+                        <TableRow
+                          key={field}
+                          className="border-border/50"
+                        >
+                          <TableCell className="font-medium break-words">{titleCase(field)}</TableCell>
+                          <TableCell className="text-muted-foreground break-words">{formatValue(c.from)}</TableCell>
+                          <TableCell className="break-words">{formatValue(c.to)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            )}
+            {values.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-sm font-semibold">Recorded values</h4>
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3 rounded-lg border border-border/50 p-3">
+                  {values.map(([
+                    k,
+                    v,
+                  ]) => (
+                    <DetailRow
+                      key={k}
+                      label={titleCase(k)}
+                    >
+                      {formatValue(v)}
+                    </DetailRow>
+                  ))}
+                </dl>
+              </div>
+            )}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

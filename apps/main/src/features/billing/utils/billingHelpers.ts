@@ -2,6 +2,7 @@ import type {
   BillingLine, TenantInvoiceStatus, TenantPaymentMethod, TenantPaymentStatus, TenantQuotationStatus,
 } from "@truckmoov/api/billing";
 import type { ReceiptData } from "@/lib/receiptPdf";
+import { loadSupportContacts } from "@truckmoov/api/auth/support-contacts";
 import { cycleOfValidity } from "@truckmoov/app-core/apply/subscriptionPlan";
 import { formatWithPattern } from "@truckmoov/app-core/utils/time-utils";
 import { formatCurrency } from "@/lib/currency";
@@ -83,20 +84,32 @@ export function ngn(amount: number) {
   );
 }
 
-/** Table dates: the design shows the time with the date. */
+const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Table dates: the design shows the time with the date. A calendar day (issue, due) has no time to show. */
 export function formatDate(iso: string) {
-  return formatWithPattern(
-    iso,
-    "d MMM yyyy, HH:mm",
-  );
+  return DAY_ONLY.test(iso)
+    ? formatWithPattern(
+        `${iso}T00:00:00`,
+        "d MMM yyyy",
+      )
+    : formatWithPattern(
+        iso,
+        "d MMM yyyy, HH:mm",
+      );
 }
 
-/** Detail-window dates, with the time. */
+/** Detail-window dates, with the time unless it is a calendar day. */
 export function formatLongDate(iso: string) {
-  return formatWithPattern(
-    iso,
-    "d MMMM yyyy, HH:mm",
-  );
+  return DAY_ONLY.test(iso)
+    ? formatWithPattern(
+        `${iso}T00:00:00`,
+        "d MMMM yyyy",
+      )
+    : formatWithPattern(
+        iso,
+        "d MMMM yyyy, HH:mm",
+      );
 }
 
 /** Plan card period dates, as the design shows them: "16 November 2026 at 00:00". */
@@ -157,6 +170,14 @@ export function taxRateLabel(taxRateBp: number) {
 }
 
 export async function downloadDocument(data: ReceiptData) {
-  const { downloadReceiptPDF } = await import("@/lib/receiptPdf");
-  downloadReceiptPDF(data);
+  const [
+    { downloadReceiptPDF },
+    support,
+  ] = await Promise.all([
+    import("@/lib/receiptPdf"),
+    loadSupportContacts(),
+  ]);
+  downloadReceiptPDF({
+    ...data, support,
+  });
 }

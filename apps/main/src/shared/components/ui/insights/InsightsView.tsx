@@ -18,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
+import { Skeleton } from "@/components/shadcn/skeleton";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
 import {
@@ -86,13 +87,15 @@ export type InsightSubject = {
  * owner-operator's own view: no picker and no table, labelled "Your driving".
  */
 export function InsightsView({
-  kind, title, description, subjects, individual = false,
+  kind, title, description, subjects, individual = false, loading = false,
 }: {
   kind: InsightKind;
   title: string;
   description: string;
   subjects: InsightSubject[];
   individual?: boolean;
+  /** True until the first fetch settles, so the empty state does not flash. */
+  loading?: boolean;
 }) {
   const vehicle = kind === "vehicle";
   const plural = vehicle ? "vehicles" : "drivers";
@@ -341,6 +344,22 @@ export function InsightsView({
       )}
     />
   );
+
+  if (loading) {
+    return (
+      <>
+        {header}
+        <div
+          className="space-y-6"
+          aria-busy="true"
+          data-testid="insights-loading"
+        >
+          <Skeleton className="h-64 w-full rounded-2xl" />
+          <Skeleton className="h-40 w-full rounded-2xl" />
+        </div>
+      </>
+    );
+  }
 
   if (!history || !summary) {
     return (

@@ -2,7 +2,7 @@ import {
   describe, expect, it,
 } from "vitest";
 import {
-  alertFromFrame, alertHeadline, alertPosition,
+  alertContext, alertFromFrame, alertHeadline, alertPosition,
 } from "./alertText";
 
 describe(
@@ -64,6 +64,34 @@ describe(
           }),
           "T1",
         )).toBe("T1 is off its route");
+      },
+    );
+
+    it(
+      "says what a violation was and names its rule underneath",
+      () => {
+        const alert = alertFromFrame({
+          alert_type: "violation", vehicle_id: "v1", violation_type: "overspeeding", rule_name: "test pilots", recorded_value: "95 km/h", threshold: "80 km/h",
+        });
+        expect(alertHeadline(
+          alert,
+          "Lexus",
+        )).toBe("Lexus was speeding at 95 km/h");
+        expect(alertContext(alert)).toBe("Rule \"test pilots\" · limit 80 km/h");
+      },
+    );
+
+    it(
+      "gives speed and limit for zone and road speeding",
+      () => {
+        const alert = alertFromFrame({
+          alert_type: "road_speeding", vehicle_id: "v1", speedKph: 71.6, limitKph: 50, roadName: "Ikorodu Road",
+        });
+        expect(alertHeadline(
+          alert,
+          "T1",
+        )).toBe("T1 was speeding at 72 km/h on Ikorodu Road");
+        expect(alertContext(alert)).toBe("Limit 50 km/h");
       },
     );
 

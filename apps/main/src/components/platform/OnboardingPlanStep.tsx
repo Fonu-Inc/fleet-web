@@ -365,14 +365,7 @@ export function OnboardingPlanStep({
                   <p className="text-xs text-muted-foreground mt-1">{metricLine}</p>
                 )}
 
-                {/* Trial */}
-                {p.trial_days > 0 && (
-                  <p className="text-xs text-success mt-1">
-                    {p.trial_days}
-                    -day free trial
-                  </p>
-                )}
-                {p.trial_days === 0 && isContactSales && (
+                {isContactSales && (
                   <p className="text-xs text-muted-foreground mt-1">Book a demo</p>
                 )}
               </CardHeader>

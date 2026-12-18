@@ -1,7 +1,8 @@
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/shadcn/accordion";
 import { Button } from "@/components/shadcn/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
-import { CircleHelp, Mail } from "lucide-react";
+import { useSupportContacts } from "@truckmoov/api/auth/support-contacts";
+import { CircleHelp, Mail, Phone } from "lucide-react";
 
 export type AuthHelpMode = "sign-in" | "sign-up" | "admin";
 
@@ -51,7 +52,7 @@ const SIGN_UP_FAQS: Faq[] = [
   },
   {
     q: "Is there a free trial?",
-    a: "Yes - new organizations get access to a trial tier.",
+    a: "No. FleetPro starts once your plan is paid, and you can book a guided demo before you buy.",
   },
 ];
 
@@ -90,6 +91,7 @@ const TITLES: Record<AuthHelpMode, string> = {
 export function AuthHelpDialog({ open, onOpenChange, mode }: AuthHelpDialogProps) {
   const faqs = FAQS[mode];
   const title = TITLES[mode];
+  const support = useSupportContacts();
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -120,14 +122,26 @@ export function AuthHelpDialog({ open, onOpenChange, mode }: AuthHelpDialogProps
         <div className="rounded-lg border bg-muted/30 p-4 mt-2">
           <p className="text-sm font-medium mb-1">Still need help?</p>
           <p className="text-xs text-muted-foreground mb-3">
-            Email support and our team will follow up.
+            {support ? <>Email {support.email}{support.phone ? <> or call {support.phone}</> : null} and our team will follow up.</> : "Email support and our team will follow up."}
           </p>
-          <Button size="sm" variant="outline" asChild className="gap-2">
-            <a href="mailto:support@fleetpro.app">
-              <Mail className="h-4 w-4" />
-              Email us
-            </a>
-          </Button>
+          {support && (
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" asChild className="gap-2">
+                <a href={`mailto:${support.email}`}>
+                  <Mail className="h-4 w-4" />
+                  Email us
+                </a>
+              </Button>
+              {support.phone && (
+                <Button size="sm" variant="outline" asChild className="gap-2">
+                  <a href={`tel:${support.phone.replace(/[^\d+]/g, "")}`}>
+                    <Phone className="h-4 w-4" />
+                    Call us
+                  </a>
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>

@@ -18,6 +18,19 @@ const PLAIN_SENTENCES: Record<string, (vehicle: string) => string> = {
 
 const TYPE_LABELS: Record<string, string> = { vehicle_document_expired: "Vehicle document expired" };
 
+const VIOLATION_SENTENCES: Record<string, (vehicle: string, recorded: string | null) => string> = {
+  overspeeding: (vehicle, recorded) => `${vehicle} was speeding${recorded ? ` at ${recorded}` : ""}`,
+  harsh_braking: vehicle => `${vehicle} braked harshly`,
+  harsh_acceleration: vehicle => `${vehicle} accelerated harshly`,
+  harsh_cornering: vehicle => `${vehicle} cornered harshly`,
+  restricted_hours: vehicle => `${vehicle} was driven in restricted hours`,
+};
+
+function speed(value: unknown): string | null {
+  const n = typeof value === "string" && value.trim() ? Number(value) : value;
+  return typeof n === "number" && Number.isFinite(n) ? `${Math.round(n)} km/h` : null;
+}
+
 function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
@@ -63,19 +76,60 @@ export function alertHeadline(alert: TrackingAlert, vehicleName?: string | null)
   if (explicit)
     return explicit;
   const vehicle = vehicleName || FALLBACK_VEHICLE;
+  const d = alert.details;
   if (alert.type === "violation") {
-    const recorded = text(alert.details?.recorded_value);
-    return `${vehicle} broke ${text(alert.details?.rule_name) ?? "a violation rule"}${recorded ? ` (${recorded})` : ""}`;
+    const recorded = text(d?.recorded_value);
+    const sentence = VIOLATION_SENTENCES[text(d?.violation_type) ?? ""];
+    if (sentence) {
+      return sentence(
+        vehicle,
+        recorded,
+      );
+    }
+    return `${vehicle} broke ${text(d?.rule_name) ?? "a violation rule"}${recorded ? ` (${recorded})` : ""}`;
+  }
+  if (alert.type === "geofence_speeding") {
+    const at = speed(d?.speedKph);
+    return `${vehicle} was speeding${at ? ` at ${at}` : ""} in ${zoneNameOf(d) ?? FALLBACK_ZONE}`;
+  }
+  if (alert.type === "road_speeding") {
+    const at = speed(d?.speedKph);
+    const road = text(d?.roadName);
+    return `${vehicle} was speeding${at ? ` at ${at}` : ""}${road ? ` on ${road}` : ""}`;
+  }
+  if (alert.type === "vehicle_document_expired") {
+    const name = text(d?.document_name) ?? text(d?.document_type);
+    return name ? `${vehicle}: ${name} expired` : `${vehicle}: a vehicle document expired`;
   }
   const zoneSentence = ZONE_SENTENCES[alert.type];
   if (zoneSentence) {
     return zoneSentence(
       vehicle,
-      zoneNameOf(alert.details) ?? FALLBACK_ZONE,
+      zoneNameOf(d) ?? FALLBACK_ZONE,
     );
   }
   const plain = PLAIN_SENTENCES[alert.type];
-  return plain ? plain(vehicle) : humanise(alert.type);
+  if (plain)
+    return plain(vehicle);
+  const message = text(d?.message);
+  return message ? `${vehicle}: ${message}` : humanise(alert.type);
+}
+
+/** The rule, zone or road behind an alert, for the line under its headline. */
+export function alertContext(alert: TrackingAlert): string | null {
+  const d = alert.details;
+  if (alert.type === "violation") {
+    const rule = text(d?.rule_name);
+    const limit = text(d?.threshold);
+    return rule ? `Rule "${rule}"${limit ? ` · limit ${limit}` : ""}` : null;
+  }
+  if (alert.type === "geofence_speeding" || alert.type === "road_speeding") {
+    const limit = speed(d?.limitKph);
+    return limit ? `Limit ${limit}` : null;
+  }
+  if (ZONE_SENTENCES[alert.type])
+    return zoneNameOf(d) ? `Zone ${zoneNameOf(d)}` : null;
+  return null;
 }
 
 export function alertTime(alert: TrackingAlert): string | undefined {
@@ -104,4 +158,21 @@ export function alertPosition(alert: TrackingAlert): [number, number] | null {
     lat,
     lng,
   ];
+}
+
+const KIND_LABELS: Record<string, string> = {
+  geofence_entry: "Zone entry",
+  geofence_exit: "Zone exit",
+  geofence_dwell: "Stayed too long in a zone",
+  geofence_speeding: "Speeding in a zone",
+  road_speeding: "Speeding",
+  route_deviation: "Off route",
+  fuel_drop: "Fuel drop",
+  violation: "Violation",
+  vehicle_document_expired: "Vehicle document expired",
+};
+
+/** A short name for the kind of alert, e.g. "Zone exit". */
+export function alertKindLabel(type: string): string {
+  return KIND_LABELS[type] ?? humanise(type);
 }

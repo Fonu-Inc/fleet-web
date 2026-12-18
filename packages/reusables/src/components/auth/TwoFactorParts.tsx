@@ -82,7 +82,7 @@ export function RecoveryCodes({ codes, onDone, doneLabel = "Done" }: {
           variant="outline"
           className="gap-2"
           onClick={() => {
-            downloadText("truckmoov-recovery-codes.txt", text);
+            downloadText("fleetpro-recovery-codes.txt", text);
             setSaved(true);
           }}
         >

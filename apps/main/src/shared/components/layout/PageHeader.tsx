@@ -30,7 +30,7 @@ export function PageHeader({
         className="min-w-0 shrink-0 empty:hidden lg:max-w-[50%]"
         data-page-actions
       >
-        {actions && <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-2 lg:justify-end">{actions}</div>}
       </div>
     </div>
   );

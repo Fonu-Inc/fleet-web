@@ -1,4 +1,6 @@
-import type { NotificationPreferences } from "@truckmoov/api/auth";
+import type {
+  DrivingInsightsFrequency, NotificationPreferences,
+} from "@truckmoov/api/auth";
 import { useQuery } from "@tanstack/react-query";
 import {
   getNotificationPreferencesQueryOptions,
@@ -16,12 +18,21 @@ import { toast } from "sonner";
 import {
   Alert, AlertDescription, AlertTitle,
 } from "@/components/shadcn/alert";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/shadcn/select";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { Switch } from "@/components/shadcn/switch";
 import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 
+type SwitchKey = Exclude<keyof NotificationPreferences, "drivingInsightsFrequency">;
+
 type PreferenceRow = {
-  key: keyof NotificationPreferences;
+  key: SwitchKey;
   label: string;
   description: string;
   icon?: typeof Bell;
@@ -48,6 +59,23 @@ const ALERT_PREFERENCES: PreferenceRow[] = [
   },
   {
     key: "deviceInsights", label: "Device Insights", description: "A summary of your trackers and vehicles at 20:00 each day, emailed only when a tracker needs attention",
+  },
+];
+
+const DRIVING_INSIGHTS_FREQUENCIES: {
+  value: DrivingInsightsFrequency; label: string;
+}[] = [
+  {
+    value: "off", label: "Off",
+  },
+  {
+    value: "daily", label: "Daily",
+  },
+  {
+    value: "weekly", label: "Weekly",
+  },
+  {
+    value: "monthly", label: "Monthly",
   },
 ];
 
@@ -139,16 +167,16 @@ export function NotificationPreferencesPanel() {
     );
   }
 
-  const updatePreference = (key: keyof NotificationPreferences, checked: boolean) => {
+  const updatePreference = <K extends keyof NotificationPreferences>(key: K, value: NotificationPreferences[K]) => {
     const previousValue = preferences[key];
     setPreferences(current => current
       ? {
-          ...current, [key]: checked,
+          ...current, [key]: value,
         }
       : current);
 
     updateMutation.mutate(
-      { data: { [key]: checked } },
+      { data: { [key]: value } },
       {
         onSuccess: () => toast.success("Notification preference updated"),
         onError: (error) => {
@@ -201,7 +229,40 @@ export function NotificationPreferencesPanel() {
           <h3 className={CARD_TITLE}>Alert Preferences</h3>
           <p className="text-sm text-muted-foreground">Choose which events trigger notifications</p>
         </div>
-        <div className={CARD_CONTENT}>{renderRows(individual ? OWNER_OPERATOR_ALERT_PREFERENCES : ALERT_PREFERENCES)}</div>
+        <div className={CARD_CONTENT}>
+          {renderRows(individual ? OWNER_OPERATOR_ALERT_PREFERENCES : ALERT_PREFERENCES)}
+          <div className="flex items-center justify-between gap-4 py-3">
+            <div>
+              <p className="font-medium">Driving Insights</p>
+              <p className="text-sm text-muted-foreground">Your driving score, events and a safety tip, by email and in the app at 20:00 on the last day of each period</p>
+            </div>
+            <Select
+              value={preferences.drivingInsightsFrequency ?? "weekly"}
+              disabled={updateMutation.isPending}
+              onValueChange={value => updatePreference(
+                "drivingInsightsFrequency",
+                value as DrivingInsightsFrequency,
+              )}
+            >
+              <SelectTrigger
+                aria-label="Driving Insights"
+                className="w-[130px] shrink-0"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {DRIVING_INSIGHTS_FREQUENCIES.map(option => (
+                  <SelectItem
+                    key={option.value}
+                    value={option.value}
+                  >
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
       </div>
 
       <div className={CARD}>

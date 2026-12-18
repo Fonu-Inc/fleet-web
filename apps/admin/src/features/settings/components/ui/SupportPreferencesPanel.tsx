@@ -6,7 +6,6 @@ import {
   useUpdateSystemSettings,
 } from "@truckmoov/api/auth";
 import {
-  ExternalLink,
   Mail,
   Save,
 } from "lucide-react";
@@ -103,18 +102,9 @@ export function SupportPreferencesPanel() {
           Support Preferences
         </h3>
         <p className="text-sm text-muted-foreground">
-          How tenants reach platform support and how quickly you respond. Shown in the
-          {" "}
-          <a
-            href="https://truckmoov.com/#support"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 font-medium text-primary underline-offset-2 hover:underline"
-          >
-            landing page support section
-            <ExternalLink className="h-3 w-3" />
-          </a>
-          .
+          How customers reach platform support and how quickly you respond. The email and phone appear in
+          sign-in help and on invoice, receipt and quotation PDFs; the email also appears in every FleetPro
+          email. Leave the phone empty to hide it.
         </p>
       </div>
       <div className="p-6 pt-0 space-y-4">

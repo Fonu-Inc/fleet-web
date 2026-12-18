@@ -86,7 +86,7 @@ export const SETTINGS_TABS: SettingsTab[] = [
     to: "/settings/audit-log", label: "Audit Log", icon: ScrollText, hasPermissions: ORG_SETTINGS_ROLES, description: "Review recorded account activity and changes made by your team.", ownerOperator: { description: "Review your recorded account activity and changes." },
   },
   // Routed but off the bar, to match the design app's tab set. Still reached by
-  // links (TrialBanner, StoragePanel, authRedirect) and the /settings redirect.
+  // links (StoragePanel, authRedirect) and the /settings redirect.
   {
     to: "/settings/documents", label: "Documents", icon: FileText, hasPermissions: ORG_SETTINGS_ROLES, hidden: true,
   },

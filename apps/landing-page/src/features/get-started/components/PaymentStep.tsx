@@ -394,8 +394,7 @@ export function PaymentStep({
             </div>
             <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
               <ShieldCheck className="mt-px size-3.5 shrink-0 text-brand-deep" />
-              {/* ponytail: the order has no tracking-device unit price (devicePriceNgn on GET /auth/onboarding/applications/:id/order), so it shows "-". */}
-              Your license plan is charged once and covers the platform licence, SIM and data connectivity. Tracking devices are a one-time purchase at - each, and installation is quoted separately below.
+              {`Your license plan is charged once and covers the platform licence, SIM and data connectivity. Tracking devices are a one-time purchase${order.trackingDevicePerDeviceNgn ? ` at ${formatCurrency(order.trackingDevicePerDeviceNgn)} each` : ""}, and installation is quoted separately below.`}
             </p>
           </div>
           <dl className="mt-4 space-y-2 text-sm">
@@ -417,25 +416,17 @@ export function PaymentStep({
                 value={formatCurrency(order.telecomMasterSimNgn ?? 0)}
               />
             )}
-            {/* No delivery fee is priced today (the admin Delivery Price is hidden), so this stays hidden. */}
-            {(order.deliveryFeeNgn ?? 0) > 0 && (
-              <Line
-                label="Delivery / fulfilment fee"
-                value={formatCurrency(order.deliveryFeeNgn ?? 0)}
-              />
-            )}
-            {/* ponytail: the order doesn't send discountNgn / subtotalNgn / vatNgn yet, so each shows "-" until it does. */}
             <Line
               label="Discount"
-              value={order.discountNgn === undefined ? "-" : `- ${formatCurrency(order.discountNgn)}`}
+              value={`- ${formatCurrency(order.discountNgn ?? 0)}`}
             />
             <Line
               label="Subtotal"
-              value={order.subtotalNgn === undefined ? "-" : formatCurrency(order.subtotalNgn)}
+              value={formatCurrency(order.subtotalNgn)}
             />
             <Line
-              label="VAT (7.5%)"
-              value={order.vatNgn === undefined ? "-" : formatCurrency(order.vatNgn)}
+              label={`VAT (${Number(((order.taxRateBp ?? 0) / 100).toFixed(2))}%)`}
+              value={formatCurrency(order.taxNgn)}
             />
             <div className="flex items-center justify-between border-t border-border pt-3">
               <dt className="font-semibold text-heading">Grand Total</dt>

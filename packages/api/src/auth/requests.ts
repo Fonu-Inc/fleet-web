@@ -346,12 +346,9 @@ import type {
   SystemTenantBillingResponse,
   SystemTenantContactDetail,
   SystemTenantQuotasResponse,
-  SystemTenantTrialResponse,
   SystemTenantExportResponse,
   SystemTenantExportsResponse,
   UpdateSystemTenantQuotasPayload,
-  ExtendSystemTenantTrialPayload,
-  ConvertSystemTenantTrialPayload,
   RequestSystemTenantExportPayload,
   DownloadSystemTenantExportPayload,
   SystemTenantDetailResponse,
@@ -3261,20 +3258,10 @@ export async function getSystemOnboardingApplicationsSummary(params?: SystemOnbo
   return data
 }
 
-// ─── System — tenant limits, trial and data export ───────────────────────────
+// ─── System — tenant limits and data export ───────────────────────────
 
 export async function updateSystemTenantQuotas({ id, data }: UpdateSystemTenantQuotasPayload) {
   const { data: res } = await axiosInstance.patch<SystemTenantQuotasResponse>(`/auth/system/tenants/${id}/quotas`, data)
-  return res
-}
-
-export async function extendSystemTenantTrial({ id, data }: ExtendSystemTenantTrialPayload) {
-  const { data: res } = await axiosInstance.post<SystemTenantTrialResponse>(`/auth/system/tenants/${id}/trial/extend`, data)
-  return res
-}
-
-export async function convertSystemTenantTrial({ id, data }: ConvertSystemTenantTrialPayload) {
-  const { data: res } = await axiosInstance.post<SystemTenantTrialResponse>(`/auth/system/tenants/${id}/trial/convert`, data ?? {})
   return res
 }
 

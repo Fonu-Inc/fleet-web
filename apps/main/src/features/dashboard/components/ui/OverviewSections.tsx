@@ -616,9 +616,12 @@ export type OverviewActivity = {
 export function RecentActivityCard({
   items,
   description = "Latest events across jobs, vehicles and drivers",
+  onRetry,
 }: {
   items: OverviewActivity[];
   description?: string;
+  /** Set when the feed could not be loaded. */
+  onRetry?: () => void;
 }) {
   return (
     <SleekCard>
@@ -630,33 +633,43 @@ export function RecentActivityCard({
         <p className="text-sm text-muted-foreground">{description}</p>
       </div>
       <div className="p-6 pt-0">
-        {items.length === 0
+        {onRetry
           ? (
               <EmptyState
                 icon={Activity}
-                title="No activity yet"
-                description="Account activity will show up here."
+                title="Couldn't load activity"
+                description="Something went wrong loading your recent activity."
+                actionLabel="Try again"
+                onAction={onRetry}
               />
             )
-          : (
-              <div className="space-y-3">
-                {items.map(a => (
-                  <div
-                    key={a.id}
-                    className="flex items-start gap-3 rounded-lg border border-border p-3"
-                  >
-                    <div className="h-8 w-8 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                      <Clock className="h-4 w-4" />
+          : items.length === 0
+            ? (
+                <EmptyState
+                  icon={Activity}
+                  title="No activity yet"
+                  description="Account activity will show up here."
+                />
+              )
+            : (
+                <div className="space-y-3">
+                  {items.map(a => (
+                    <div
+                      key={a.id}
+                      className="flex items-start gap-3 rounded-lg border border-border p-3"
+                    >
+                      <div className="h-8 w-8 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                        <Clock className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm truncate">{a.title}</p>
+                        {a.description && <p className="text-xs text-muted-foreground line-clamp-2">{a.description}</p>}
+                      </div>
+                      <span className="text-xs text-muted-foreground shrink-0">{a.time}</span>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm truncate">{a.title}</p>
-                      {a.description && <p className="text-xs text-muted-foreground line-clamp-2">{a.description}</p>}
-                    </div>
-                    <span className="text-xs text-muted-foreground shrink-0">{a.time}</span>
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
       </div>
     </SleekCard>
   );

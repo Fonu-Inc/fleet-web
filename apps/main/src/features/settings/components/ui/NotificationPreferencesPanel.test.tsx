@@ -58,6 +58,7 @@ const notificationPreferences = {
   geofenceAlerts: false,
   emailDigest: false,
   deviceInsights: true,
+  drivingInsightsFrequency: "monthly",
 };
 
 function successfulQuery() {
@@ -109,6 +110,18 @@ describe(
           "switch",
           { name: "Fuel Alerts" },
         )).toBeInTheDocument();
+      },
+    );
+
+    it(
+      "shows how often driving insights are sent",
+      () => {
+        render(<NotificationPreferencesPanel />);
+
+        expect(screen.getByRole(
+          "combobox",
+          { name: "Driving Insights" },
+        )).toHaveTextContent("Monthly");
       },
     );
 

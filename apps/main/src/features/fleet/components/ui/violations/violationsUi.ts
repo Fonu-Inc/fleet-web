@@ -116,6 +116,17 @@ export function violationTypeLabel(type: string) {
     );
 }
 
+/** Violations take their rule's severity; a critical-only count reads 0 when every rule is set to high. */
+export const severeCount = (s: Pick<ViolationSubject, "bySeverity">["bySeverity"] | undefined) => (s ? s.high + s.critical : 0);
+
+export function isViolationsPeriod(v: string | null): v is ViolationsPeriod {
+  return !!v && VIOLATIONS_PERIOD_OPTIONS.some(p => p.value === v);
+}
+
+export function isViolationType(v: string | null): v is ViolationType {
+  return !!v && (VIOLATION_TYPES as string[]).includes(v);
+}
+
 export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "21 Nov 2026, 01:05 PM": the violations tables' timestamp. */

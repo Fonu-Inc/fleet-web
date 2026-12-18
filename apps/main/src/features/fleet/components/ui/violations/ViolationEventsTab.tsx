@@ -2,13 +2,14 @@ import type {
   ViolationListItem, ViolationsQuery,
 } from "@truckmoov/api/fleet";
 import type { SeverityFilter } from "@/features/fleet/components/ui/violations/ViolationsSeverityFilter";
+import type { TypeFilter } from "@/features/fleet/components/ui/violations/ViolationsTypeFilter";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   getViolationsQueryOptions, useViolations,
 } from "@truckmoov/api/fleet";
 import { useServerPagination } from "@truckmoov/reusables/hooks/useServerPagination";
 import {
-  Download, Eye, MapPin, Search,
+  Download, Eye, MapPin, Search, X,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -20,6 +21,7 @@ import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganization
 import { ViolationsSeverityFilter } from "@/features/fleet/components/ui/violations/ViolationsSeverityFilter";
 import { ViolationsTableState } from "@/features/fleet/components/ui/violations/ViolationsTableState";
 import { ViolationStatusSelect } from "@/features/fleet/components/ui/violations/ViolationStatusSelect";
+import { ViolationsTypeFilter } from "@/features/fleet/components/ui/violations/ViolationsTypeFilter";
 import {
   capitalize, CARD_CLASS, downloadViolationsCsv, EXPORT_BUTTON_CLASS, formatViolationDate, formatViolationDateCompact, GHOST_ROW_BUTTON_CLASS, INPUT_CLASS, PILL_SHADOW_CLASS, SEARCH_ICON_CLASS, SEVERITY_CLASS, TABLE_CLASS, TBODY_CLASS, TD_CLASS, TH_CLASS, TH_RIGHT_CLASS, THEAD_CLASS, TR_CLASS, VIOLATION_STATUS_LABEL, violationLocation, violationTypeLabel,
 } from "@/features/fleet/components/ui/violations/violationsUi";
@@ -42,11 +44,19 @@ export function ViolationEventsTab({
   scope,
   typeLabel = violationTypeLabel,
   description,
+  typeFilter,
+  filterChips = [],
 }: {
   query: ViolationsQuery;
   scope?: "vehicle" | "driver";
   typeLabel?: (type: string) => string;
   description?: string;
+  typeFilter?: {
+    value: TypeFilter; onChange: (v: TypeFilter) => void;
+  };
+  filterChips?: {
+    key: string; label: string; onClear: () => void;
+  }[];
 }) {
   const queryClient = useQueryClient();
   const individual = useIsOwnerOperatorAccount();
@@ -152,11 +162,37 @@ export function ViolationEventsTab({
           onChange={e => setSearch(e.target.value)}
         />
       </div>
+      {typeFilter && (
+        <ViolationsTypeFilter
+          value={typeFilter.value}
+          onChange={typeFilter.onChange}
+        />
+      )}
       <ViolationsSeverityFilter
         value={severity}
         onChange={setSeverity}
         large={scoped}
       />
+    </div>
+  );
+  const chipsRow = filterChips.length > 0 && (
+    <div className="flex flex-wrap items-center gap-2">
+      {filterChips.map(c => (
+        <span
+          key={c.key}
+          className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 pl-3 pr-1 py-0.5 text-xs font-medium text-foreground"
+        >
+          {c.label}
+          <button
+            type="button"
+            className="rounded-full p-0.5 hover:bg-primary/20"
+            aria-label={`Clear ${c.label}`}
+            onClick={c.onClear}
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </span>
+      ))}
     </div>
   );
 
@@ -181,6 +217,7 @@ export function ViolationEventsTab({
           </button>
         </div>
         {!scoped && searchRow}
+        {!scoped && chipsRow}
       </div>
       <div className={scoped ? "p-6 pt-0 space-y-3" : "p-6 pt-0"}>
         {scoped && searchRow}
@@ -209,7 +246,7 @@ export function ViolationEventsTab({
                   isError={eventsQuery.isError}
                   onRetry={() => void eventsQuery.refetch()}
                   isEmpty={items.length === 0}
-                  emptyText={search.trim() || severity !== "all" ? "No events match your filters." : "No violation events recorded."}
+                  emptyText={search.trim() || severity !== "all" || filterChips.length > 0 ? "No events match your filters." : "No violation events recorded."}
                 />
                 {!eventsQuery.isLoading && !eventsQuery.isError && items.map(e => (
                   <tr

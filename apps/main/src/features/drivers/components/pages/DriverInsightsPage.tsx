@@ -14,6 +14,7 @@ export default function DriverInsightsPage() {
           title="Driver Insights"
           description="Scores, safety tips and daily, weekly or monthly summaries for each driver."
           subjects={insights.data?.data ?? []}
+          loading={insights.isPending}
         />
       )}
     />

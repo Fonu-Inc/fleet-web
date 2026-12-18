@@ -569,7 +569,7 @@ export default function VehiclesPage() {
                                   <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10">
                                     <Truck className="h-4 w-4 text-primary" />
                                   </div>
-                                  <span className="rounded bg-secondary px-2 py-1 font-mono text-xs">{vehicle.registrationNumber || "-"}</span>
+                                  <span className="font-mono text-xs">{vehicle.registrationNumber || "-"}</span>
                                 </div>
                               </td>
                               <td className="py-4 pr-6 font-medium text-sm">{vehicle.make || "-"}</td>

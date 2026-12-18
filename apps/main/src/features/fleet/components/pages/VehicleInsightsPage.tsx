@@ -29,6 +29,7 @@ export default function VehicleInsightsPage() {
       title="Vehicle Insights"
       description={individual ? "Usage, performance and recommendations for each of your vehicles." : "Usage, performance and recommendations for each vehicle in your fleet."}
       subjects={subjects}
+      loading={insights.isPending || vehiclesQuery.isPending}
     />
   );
 }

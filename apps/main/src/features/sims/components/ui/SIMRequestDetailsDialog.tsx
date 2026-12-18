@@ -281,7 +281,7 @@ export function SIMRequestDetailsDialog({
               <Separator />
               <div className="space-y-1">
                 <p className="text-xs text-muted-foreground">Fonu Request Reference</p>
-                <p className="font-mono text-xs bg-muted p-2 rounded-md">{request.fonu_request_id}</p>
+                <p className="font-mono text-xs break-all">{request.fonu_request_id}</p>
               </div>
             </>
           )}

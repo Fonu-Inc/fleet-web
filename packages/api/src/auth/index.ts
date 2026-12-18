@@ -197,8 +197,6 @@ import {
   getSystemTenantBilling,
   getSystemTenantExports,
   updateSystemTenantQuotas,
-  extendSystemTenantTrial,
-  convertSystemTenantTrial,
   requestSystemTenantExport,
   downloadSystemTenantExport,
   getSystemTenants,
@@ -4095,7 +4093,7 @@ export function useSubmitTenantTelecomMaster() {
 }
 
 
-// ─── System — tenant limits, trial and data export ───────────────────────────
+// ─── System — tenant limits and data export ───────────────────────────
 
 export { downloadSystemTenantExport }
 
@@ -4108,20 +4106,6 @@ function refreshTenantAfterChange(id: string) {
 export function useUpdateSystemTenantQuotas() {
   return useMutation({
     mutationFn: updateSystemTenantQuotas,
-    onSuccess: (_res, { id }) => refreshTenantAfterChange(id),
-  })
-}
-
-export function useExtendSystemTenantTrial() {
-  return useMutation({
-    mutationFn: extendSystemTenantTrial,
-    onSuccess: (_res, { id }) => refreshTenantAfterChange(id),
-  })
-}
-
-export function useConvertSystemTenantTrial() {
-  return useMutation({
-    mutationFn: convertSystemTenantTrial,
     onSuccess: (_res, { id }) => refreshTenantAfterChange(id),
   })
 }

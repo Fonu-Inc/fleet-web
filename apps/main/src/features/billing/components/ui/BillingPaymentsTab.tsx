@@ -2,8 +2,9 @@ import type {
   TenantPayment, TenantPaymentStatus,
 } from "@truckmoov/api/billing";
 import {
-  useTenantPayment, useTenantPayments,
+  getTenantPaymentQueryOptions, useTenantPayment, useTenantPayments,
 } from "@truckmoov/api/billing";
+import { queryClient } from "@truckmoov/api/lib/query-client";
 import {
   Download, Search,
 } from "lucide-react";
@@ -22,7 +23,9 @@ import {
 } from "@/components/shadcn/table";
 import { useDebouncedValue } from "@/features/data-bundle/utils/dataBundle";
 import { FleetTablePager } from "@/features/fleet/components/ui/FleetTablePager";
-import { receiptDocument } from "../../utils/billingDocuments";
+import {
+  loadBilledTo, receiptDocument,
+} from "../../utils/billingDocuments";
 import {
   downloadDocument, formatDate, formatLongDate, methodLabel, ngn, PAYMENT_STATUS_LABEL, planRowLabel, toneForStatus,
 } from "../../utils/billingHelpers";
@@ -40,8 +43,22 @@ function PaymentStatus({ status }: { status: TenantPaymentStatus }) {
   );
 }
 
+async function downloadReceipt(p: TenantPayment) {
+  const [
+    detail,
+    billedTo,
+  ] = await Promise.all([
+    queryClient.fetchQuery(getTenantPaymentQueryOptions(p.id)).then(r => r.data).catch(() => p),
+    loadBilledTo(),
+  ]);
+  await downloadDocument(receiptDocument(
+    detail,
+    billedTo,
+  ));
+}
+
 function receipt(p: TenantPayment) {
-  downloadDocument(receiptDocument(p)).catch(() => toast.error("Could not prepare the download. Try again."));
+  downloadReceipt(p).catch(() => toast.error("Could not prepare the download. Try again."));
 }
 
 function PaymentDialog({

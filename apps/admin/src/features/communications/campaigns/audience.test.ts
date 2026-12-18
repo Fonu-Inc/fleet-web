@@ -94,7 +94,7 @@ describe(
     it(
       "leaves out suspended and terminated tenants",
       () => {
-        expect(isMessageable(tenant({ status: "trial" }))).toBe(true);
+        expect(isMessageable(tenant({ status: "active" }))).toBe(true);
         expect(isMessageable(tenant({ status: "suspended" }))).toBe(false);
         expect(isMessageable(tenant({ status: "terminated" }))).toBe(false);
       },

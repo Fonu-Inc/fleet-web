@@ -1,11 +1,14 @@
-import type { ReceiptData } from "@/lib/receiptPdf";
+import type {
+  BillingParty, ReceiptData,
+} from "@/lib/receiptPdf";
 import { useState } from "react";
 import { toast } from "sonner";
+import { loadBilledTo } from "./billingDocuments";
 import { downloadDocument } from "./billingHelpers";
 
 export function useBillingDownload<T>(
   fetchDetail: (id: string) => Promise<T>,
-  build: (detail: T) => ReceiptData,
+  build: (detail: T, billedTo: BillingParty) => ReceiptData,
 ) {
   const [
     busyId,
@@ -15,7 +18,17 @@ export function useBillingDownload<T>(
   const download = async (id: string) => {
     setBusyId(id);
     try {
-      await downloadDocument(build(await fetchDetail(id)));
+      const [
+        detail,
+        billedTo,
+      ] = await Promise.all([
+        fetchDetail(id),
+        loadBilledTo(),
+      ]);
+      await downloadDocument(build(
+        detail,
+        billedTo,
+      ));
     }
     catch {
       toast.error("Could not prepare the download. Try again.");

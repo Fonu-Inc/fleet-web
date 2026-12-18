@@ -67,10 +67,7 @@ export function buildRecipients(tenants: AudienceTenant[], channels: CampaignCha
   return reach;
 }
 
-export const MESSAGEABLE_STATUSES = [
-  "active",
-  "trial",
-];
+export const MESSAGEABLE_STATUSES = ["active"];
 
 export function isMessageable(tenant: AudienceTenant) {
   return MESSAGEABLE_STATUSES.includes(tenant.status);

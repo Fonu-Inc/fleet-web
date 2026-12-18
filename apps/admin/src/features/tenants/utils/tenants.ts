@@ -13,7 +13,7 @@ export type TenantLifecycleStatus = "active" | "suspended" | "terminated" | "ina
 /**
  * Tenants only ever carry four lifecycle states inside the platform —
  * KYC/approval happens before the account is provisioned, so legacy
- * "pending"/"trial" records are surfaced as Inactive (fleetflow's normalizeStatus).
+ * "pending" records are surfaced as Inactive (fleetflow's normalizeStatus).
  */
 export function normalizeStatus(status: string): TenantLifecycleStatus {
   if (status === "active")

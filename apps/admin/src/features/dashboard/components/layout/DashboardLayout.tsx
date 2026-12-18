@@ -11,7 +11,6 @@ import {
   Outlet, useLocation, useNavigation,
 } from "react-router";
 import { OnboardingRouteGate } from "@/components/onboarding/OnboardingRouteGate";
-import { TrialBanner } from "@/components/onboarding/TrialBanner";
 import { DashboardHeader } from "@/features/dashboard/components/ui/DashboardHeader";
 import { DashboardSidebar } from "@/features/dashboard/components/ui/DashboardSidebar";
 import { useSidebarStore } from "@/features/dashboard/stores/sidebarStore";
@@ -91,7 +90,6 @@ export function DashboardLayout() {
         <ErrorBoundary>
           <DashboardHeader />
         </ErrorBoundary>
-        <TrialBanner />
         <main className={cn(
           "min-w-0 flex-1 p-3 sm:p-6",
           entry?.fullWidth && "p-0 sm:p-0",

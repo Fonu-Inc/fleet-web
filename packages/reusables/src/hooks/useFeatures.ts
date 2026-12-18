@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { FeaturesResponse } from "@truckmoov/api/auth";
 import { AUTH_QUERY_KEY, getFeaturesQueryOptions } from "@truckmoov/api/auth";
 import { useAuthStore } from "@truckmoov/api/lib/auth-store";
 import { acquireRealtimeSocket } from "@truckmoov/api/lib/realtime-socket";
@@ -16,12 +17,40 @@ export type FeaturesState = {
   isEnabled: (key: string | null | undefined) => boolean;
 };
 
+const CACHE_PREFIX = "fleetpro.features.";
+
+function readCachedFeatures(userId: string | undefined): FeaturesResponse | undefined {
+  if (!userId)
+    return undefined;
+  try {
+    const raw = localStorage.getItem(CACHE_PREFIX + userId);
+    return raw ? JSON.parse(raw) as FeaturesResponse : undefined;
+  }
+  catch {
+    return undefined;
+  }
+}
+
+/**
+ * The last list this user got paints the shell straight away on a reload; the
+ * live answer replaces it as soon as it lands.
+ */
 export function useFeatures(): FeaturesState {
   const signedIn = useAuthStore(s => !!s.accessToken);
+  const userId = useAuthStore(s => s.user?.id);
   const query = useQuery({
     ...getFeaturesQueryOptions(),
     enabled: signedIn,
+    placeholderData: () => readCachedFeatures(userId),
   });
+  useEffect(() => {
+    if (!userId || !query.data || query.isPlaceholderData)
+      return;
+    try {
+      localStorage.setItem(CACHE_PREFIX + userId, JSON.stringify(query.data));
+    }
+    catch {}
+  }, [userId, query.data, query.isPlaceholderData]);
   const list = query.data?.data?.features;
   const features = useMemo(() => (list ? new Set(list) : null), [list]);
   const isEnabled = useCallback(

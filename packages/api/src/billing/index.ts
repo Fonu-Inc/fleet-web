@@ -23,6 +23,7 @@ import {
   getInstallationPrice,
   getPlanFeatures,
   getTenantBillingActivity,
+  getTenantBillingContact,
   getTenantBillingOverview,
   getTenantInvoice,
   getTenantInvoices,
@@ -31,6 +32,7 @@ import {
   getTenantPayments,
   getTenantQuotation,
   getTenantQuotations,
+  getTenantSubscriptionActivity,
   payTenantInvoiceByCard,
   payTenantInvoiceFromWallet,
   updateBillingPlan,
@@ -51,6 +53,7 @@ import type {
   TenantInvoicesQuery,
   TenantPaymentsQuery,
   TenantQuotationsQuery,
+  TenantSubscriptionActivityQuery,
 } from './types'
 
 // ─── Query keys ───────────────────────────────────────────────────────────────
@@ -82,11 +85,13 @@ export const BILLING_QUERY_KEY = {
   tenantInvoices: (payload?: TenantInvoicesQuery) => ['billing', 'tenant', 'invoices', payload],
   tenantInvoice: (id: string) => ['billing', 'tenant', 'invoice', id],
   tenantLicence: ['billing', 'tenant', 'licence'],
+  tenantSubscriptionActivity: (payload: TenantSubscriptionActivityQuery) => ['billing', 'tenant', 'subscription-activity', payload] as const,
   tenantQuotations: (payload?: TenantQuotationsQuery) => ['billing', 'tenant', 'quotations', payload],
   tenantQuotation: (id: string) => ['billing', 'tenant', 'quotation', id],
   tenantPayments: (payload?: TenantPaymentsQuery) => ['billing', 'tenant', 'payments', payload],
   tenantPayment: (id: string) => ['billing', 'tenant', 'payment', id],
   tenantOverview: ['billing', 'tenant', 'overview'],
+  tenantContact: ['billing', 'tenant', 'contact'],
   tenantActivity: (payload?: TenantBillingActivityQuery) => ['billing', 'tenant', 'activity', payload],
 } as const
 
@@ -230,6 +235,14 @@ export function getTenantLicenceQueryOptions() {
   })
 }
 
+export function getTenantSubscriptionActivityQueryOptions(payload: TenantSubscriptionActivityQuery) {
+  return queryOptions({
+    queryKey: BILLING_QUERY_KEY.tenantSubscriptionActivity(payload),
+    queryFn: () => getTenantSubscriptionActivity(payload),
+    enabled: Boolean(payload.from && payload.to),
+  })
+}
+
 export function getTenantQuotationsQueryOptions(payload?: TenantQuotationsQuery) {
   return queryOptions({
     queryKey: BILLING_QUERY_KEY.tenantQuotations(payload),
@@ -259,6 +272,14 @@ export function getTenantPaymentQueryOptions(id: string) {
     queryKey: BILLING_QUERY_KEY.tenantPayment(id),
     queryFn: () => getTenantPayment({ id }),
     enabled: Boolean(id),
+  })
+}
+
+export function getTenantBillingContactQueryOptions() {
+  return queryOptions({
+    queryKey: BILLING_QUERY_KEY.tenantContact,
+    queryFn: getTenantBillingContact,
+    staleTime: 5 * 60_000,
   })
 }
 

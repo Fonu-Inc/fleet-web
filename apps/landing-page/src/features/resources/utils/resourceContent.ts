@@ -259,8 +259,8 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         answer: "Most organisations are set up within one to two business days, depending on how quickly verification documents are submitted and approved.",
       },
       {
-        question: "Can I Try FleetPro Before Paying?",
-        answer: "Yes. Contact our team to book a guided demo or request a trial workspace so you can explore the platform with your own vehicles before committing to a plan.",
+        question: "Can I See FleetPro Before I Buy?",
+        answer: "Yes. Contact our team to book a guided demo. Your workspace opens once you have paid for a plan.",
       },
     ],
   },

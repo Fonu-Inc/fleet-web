@@ -30,6 +30,7 @@ export default function MyDriverInsightsPage() {
           title="Driver Insights"
           description="Your performance score, safety tips and daily, weekly or monthly summaries across your vehicles."
           subjects={subjects}
+          loading={insights.isPending}
           individual
         />
       )}

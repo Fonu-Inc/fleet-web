@@ -244,7 +244,7 @@ export function DataBundlesLayout() {
       <div className="space-y-4">
         <nav
           aria-label="Data bundle sections"
-          className="inline-flex h-10 items-center justify-center rounded-xl bg-muted/60 p-1 text-muted-foreground"
+          className="inline-flex h-auto max-w-full flex-wrap items-center justify-center gap-1 rounded-xl bg-muted/60 p-1 text-muted-foreground"
         >
           {DATA_BUNDLE_TABS.map(t => (
             <NavLink

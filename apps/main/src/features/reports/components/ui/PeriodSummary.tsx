@@ -1,10 +1,14 @@
-import type { TenantLicence } from "@truckmoov/api/billing";
+import type {
+  TenantLicence, TenantSubscriptionActivity,
+} from "@truckmoov/api/billing";
 import type {
   ReportPeriod, ReportsSummary, ReportTrendRange,
 } from "@truckmoov/api/fleet";
 import type { Row } from "./ReportsShared";
 import { useQuery } from "@tanstack/react-query";
-import { getTenantLicenceQueryOptions } from "@truckmoov/api/billing";
+import {
+  getTenantLicenceQueryOptions, getTenantSubscriptionActivityQueryOptions,
+} from "@truckmoov/api/billing";
 import {
   getReportsActivityTrendQueryOptions, getReportsSummaryQueryOptions,
 } from "@truckmoov/api/fleet";
@@ -131,44 +135,76 @@ function ActivityTrendCard({ initialRange }: { initialRange: ReportTrendRange })
   );
 }
 
-function subscriptionRow(licence: TenantLicence | null | undefined): Row {
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+function subscriptionRow(
+  licence: TenantLicence | null | undefined,
+  activity: TenantSubscriptionActivity | undefined,
+  formatCurrency: (value: number) => string,
+): Row {
   const base = {
     label: "Subscription", icon: CreditCard,
   };
-  if (!licence) {
+  const plan = licence ? subscriptionPlanName(licence.planName) : null;
+  if (!activity) {
     return {
-      ...base, count: "-", detail: "No active licence",
+      ...base, count: "-", detail: plan ? `${plan}: ${licence?.status === "ended" ? "ended" : "active"}` : "No active licence",
     };
   }
-  if (licence.status === "ended") {
+  const parts = [
+    activity.planChanges > 0 && plural(
+      activity.planChanges,
+      "plan change",
+    ),
+    activity.renewals > 0 && plural(
+      activity.renewals,
+      "renewal",
+    ),
+    activity.paymentsReceived > 0 && `${plural(
+      activity.paymentsReceived,
+      "payment",
+    )} (${formatCurrency(activity.paidNgn)})`,
+    activity.invoicesIssued > 0 && plural(
+      activity.invoicesIssued,
+      "invoice",
+    ),
+    activity.licencesEnded > 0 && "licence ended",
+    activity.events.some(event => event.kind === "suspended") && "account suspended",
+  ].filter(Boolean);
+  if (parts.length === 0) {
     return {
-      ...base, count: 0, detail: `${subscriptionPlanName(licence.planName)}: ended`,
+      ...base,
+      count: 0,
+      detail: plan ? `${plan}: ${licence?.status === "ended" ? "ended" : "active"}, no changes in this period` : "No active licence, no changes in this period",
     };
   }
+  const detail = parts.join(", ");
   return {
-    ...base, count: 1, detail: "Active plan, no changes in this period",
+    ...base, count: activity.events.length, detail: detail.charAt(0).toUpperCase() + detail.slice(1),
   };
 }
 
 /** `individual`: the owner-operator's own account, with no drivers, documents or fuel rows. */
-function summaryRows(summary: ReportsSummary, licence: TenantLicence | null | undefined, individual: boolean) {
+function summaryRows(summary: ReportsSummary, subscription: Row, individual: boolean) {
   const {
     operations, fleet, administration,
   } = summary;
-  const operationRows: Row[] = [
-    {
-      label: "Jobs created", count: operations.jobsCreated, detail: "New jobs booked in this period", icon: Package,
-    },
-    {
-      label: "Jobs completed", count: operations.jobsCompleted, detail: "Deliveries marked complete", icon: CheckCircle,
-    },
-    {
-      label: "Jobs in progress", count: operations.jobsInProgress, detail: "Currently on the road", icon: Route,
-    },
-    {
-      label: "Jobs cancelled", count: operations.jobsCancelled, detail: "Cancelled or aborted jobs", icon: FileText,
-    },
-  ];
+  const operationRows: Row[] = individual
+    ? []
+    : [
+        {
+          label: "Jobs created", count: operations.jobsCreated, detail: "New jobs booked in this period", icon: Package,
+        },
+        {
+          label: "Jobs completed", count: operations.jobsCompleted, detail: "Deliveries marked complete", icon: CheckCircle,
+        },
+        {
+          label: "Jobs in progress", count: operations.jobsInProgress, detail: "Currently on the road", icon: Route,
+        },
+        {
+          label: "Jobs cancelled", count: operations.jobsCancelled, detail: "Cancelled or aborted jobs", icon: FileText,
+        },
+      ];
   const fleetRows: Row[] = [
     {
       label: "Vehicles added", count: fleet.vehiclesAdded, detail: "New vehicles onboarded", icon: Truck,
@@ -188,7 +224,7 @@ function summaryRows(summary: ReportsSummary, licence: TenantLicence | null | un
     },
   ];
   const adminRows: Row[] = individual
-    ? [subscriptionRow(licence)]
+    ? [subscription]
     : [
         {
           label: "Documents uploaded", count: administration.documentsUploaded, detail: "Waybills, PODs and attachments", icon: FileText,
@@ -196,7 +232,7 @@ function summaryRows(summary: ReportsSummary, licence: TenantLicence | null | un
         {
           label: "Driver communications", count: administration.driverCommunications, detail: "Dispatch notifications sent to drivers", icon: MessageSquare,
         },
-        subscriptionRow(licence),
+        subscription,
         {
           label: "Fuel entries logged", count: administration.fuelEntries, detail: "Fuel transactions recorded", icon: Fuel,
         },
@@ -220,16 +256,24 @@ function periodLabel(summary: ReportsSummary) {
 export function PeriodSummary({ mode }: { mode: ReportPeriod }) {
   const { format: formatCurrency } = useCurrency();
   const summaryQuery = useQuery(getReportsSummaryQueryOptions({ params: { period: mode } }));
-  // A missing or forbidden licence only blanks the Subscription row.
+  // A missing or forbidden licence or activity only blanks the Subscription row.
   const licenceQuery = useQuery(getTenantLicenceQueryOptions());
   // The page shell renders immediately; only the parts fed by the summary
   // wait on it, so the trend card's request runs in parallel.
   const summary = summaryQuery.data?.data;
   // The design app gives owner-operator accounts a vehicles-and-account view, no jobs.
   const individual = useIsOwnerOperatorAccount();
+  const activityQuery = useQuery(getTenantSubscriptionActivityQueryOptions({
+    from: summary?.period.from ?? "",
+    to: summary?.period.to ?? "",
+  }));
   const rows = summary && summaryRows(
     summary,
-    licenceQuery.data?.data,
+    subscriptionRow(
+      licenceQuery.data?.data,
+      activityQuery.data?.data,
+      formatCurrency,
+    ),
     individual,
   );
   const loading = summaryQuery.isPending;

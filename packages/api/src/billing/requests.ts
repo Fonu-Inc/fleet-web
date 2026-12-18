@@ -23,7 +23,10 @@ import type {
   TenantInvoicePayWalletResponse,
   TenantInvoicesQuery,
   TenantLicenceResponse,
+  TenantSubscriptionActivityQuery,
+  TenantSubscriptionActivityResponse,
   TenantPaymentDetailResponse,
+  TenantBillingContactResponse,
   TenantPaymentListResponse,
   TenantPaymentsQuery,
   TenantQuotationDetailResponse,
@@ -211,6 +214,11 @@ export async function getTenantLicence() {
   return data
 }
 
+export async function getTenantSubscriptionActivity(params: TenantSubscriptionActivityQuery) {
+  const { data } = await axiosInstance.get<TenantSubscriptionActivityResponse>(`${TENANT_BASE}/subscription-activity`, { params })
+  return data
+}
+
 export async function payTenantInvoiceFromWallet({ id }: BillingIdPayload) {
   const { data } = await axiosInstance.post<TenantInvoicePayWalletResponse>(`${TENANT_BASE}/invoices/${id}/pay-wallet`)
   return data
@@ -242,6 +250,11 @@ export async function getTenantPayments(payload?: TenantPaymentsQuery) {
 
 export async function getTenantPayment({ id }: BillingIdPayload) {
   const { data } = await axiosInstance.get<TenantPaymentDetailResponse>(`${TENANT_BASE}/payments/${id}`)
+  return data
+}
+
+export async function getTenantBillingContact() {
+  const { data } = await axiosInstance.get<TenantBillingContactResponse>(`${TENANT_BASE}/contact`)
   return data
 }
 

@@ -24,11 +24,9 @@ import {
   Save,
   Shield,
   Smartphone,
-  Sparkles,
   Truck,
   Users,
   XCircle,
-  Zap,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -249,16 +247,6 @@ export function TenantDetailsSheet({
     enabled: !!tenant?.id && open,
   });
 
-  // Trial status (from view)
-  const { data: trialStatus } = useQuery({
-    queryKey: [
-      "tenant-trial-status",
-      tenant?.id,
-    ],
-    queryFn: async () => null,
-    enabled: !!tenant?.id && open,
-  });
-
   // Comprehensive billing summary: subscription + plan + last payment
   const { data: billingSummary } = useQuery({
     queryKey: [
@@ -270,20 +258,6 @@ export function TenantDetailsSheet({
     }),
     enabled: !!tenant?.id && open,
   });
-
-  const [
-    extendDays,
-    setExtendDays,
-  ] = useState<number>(14);
-  const [savingTrial] = useState(false);
-
-  const handleExtendTrial = async () => {
-    toast.info("Coming soon");
-  };
-
-  const handleConvertTrial = async () => {
-    toast.info("Coming soon");
-  };
 
   const handleSaveVehicleCap = async (_orgId: string) => {
     toast.info("Coming soon");
@@ -1163,112 +1137,6 @@ export function TenantDetailsSheet({
           >
             <ScrollArea className="h-[calc(100vh-280px)]">
               <div className="space-y-6 pr-4">
-                {/* Trial Status (only when on trial) */}
-                {trialStatus?.status === "trial" && (
-                  <>
-                    <div className="space-y-3">
-                      <h4 className="font-medium text-sm text-muted-foreground flex items-center gap-2">
-                        <Sparkles className="h-4 w-4" />
-                        {" "}
-                        Trial Status
-                      </h4>
-                      <Card className={`p-4 space-y-4 ${(trialStatus.days_remaining ?? 0) <= 7 ? "border-warning/40 bg-warning/5" : ""}`}>
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <p className="text-sm font-medium">
-                              {trialStatus.is_expired
-                                ? "Trial expired"
-                                : `${trialStatus.days_remaining ?? 0} day${(trialStatus.days_remaining ?? 0) === 1 ? "" : "s"} remaining`}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              Ends
-                              {" "}
-                              {trialStatus.trial_ends_at
-                                ? formatWithPattern(
-                                    trialStatus.trial_ends_at,
-                                    "PPP",
-                                  )
-                                : "-"}
-                              {(trialStatus as any).trial_extended_count > 0
-                                ? ` · Extended ${(trialStatus as any).trial_extended_count}×`
-                                : ""}
-                            </p>
-                          </div>
-                          <Badge
-                            variant="outline"
-                            className="text-xs"
-                          >
-                            {trialStatus.payment_method_on_file ? "Payment on file" : "No payment method"}
-                          </Badge>
-                        </div>
-                        <Separator />
-                        <div className="grid grid-cols-2 gap-3 text-xs">
-                          <div className="flex items-center gap-1.5">
-                            <Truck className="h-3.5 w-3.5 text-muted-foreground" />
-                            <span className="text-muted-foreground">Vehicle cap:</span>
-                            <span className="font-medium">{trialStatus.trial_vehicle_cap ?? 5}</span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <Smartphone className="h-3.5 w-3.5 text-muted-foreground" />
-                            <span className="text-muted-foreground">SIM cap:</span>
-                            <span className="font-medium">{trialStatus.trial_sim_cap ?? 5}</span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <FileText className="h-3.5 w-3.5 text-muted-foreground" />
-                            <span className="text-muted-foreground">WhatsApp/day:</span>
-                            <span className="font-medium">{(trialStatus as any).trial_whatsapp_daily_cap ?? 100}</span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <FileText className="h-3.5 w-3.5 text-muted-foreground" />
-                            <span className="text-muted-foreground">SMS/day:</span>
-                            <span className="font-medium">{(trialStatus as any).trial_sms_daily_cap ?? 50}</span>
-                          </div>
-                        </div>
-                        <Separator />
-                        <div className="space-y-2">
-                          <Label className="text-xs">Extend trial by (days)</Label>
-                          <div className="flex gap-2">
-                            <Input
-                              type="number"
-                              min={1}
-                              max={365}
-                              value={extendDays}
-                              onChange={e => setExtendDays(Math.max(
-                                1,
-                                parseInt(
-                                  e.target.value,
-                                  10,
-                                ) || 14,
-                              ))}
-                              className="h-9 w-24"
-                            />
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={handleExtendTrial}
-                              disabled={savingTrial}
-                            >
-                              <Clock className="h-4 w-4 mr-1.5" />
-                              {" "}
-                              Extend
-                            </Button>
-                            <Button
-                              size="sm"
-                              onClick={handleConvertTrial}
-                              disabled={savingTrial}
-                            >
-                              <Zap className="h-4 w-4 mr-1.5" />
-                              {" "}
-                              Convert to Paid
-                            </Button>
-                          </div>
-                        </div>
-                      </Card>
-                    </div>
-                    <Separator />
-                  </>
-                )}
-
                 {/* Subscription Summary — at-a-glance billing answer */}
                 {(() => {
                   const sub: any = billingSummary?.sub;
@@ -1324,7 +1192,7 @@ export function TenantDetailsSheet({
                   const subToneClass
                     = subStatus === "active"
                       ? "bg-success/10 text-success border-success/30"
-                      : subStatus === "pending" || subStatus === "trial"
+                      : subStatus === "pending"
                         ? "bg-warning/10 text-warning border-warning/30"
                         : subStatus === "expired" || subStatus === "suspended" || subStatus === "terminated"
                           ? "bg-destructive/10 text-destructive border-destructive/30"

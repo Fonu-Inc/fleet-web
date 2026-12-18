@@ -19,6 +19,7 @@ import {
 } from "@tanstack/react-query";
 import {
   FLEET_QUERY_KEY,
+  getAlertsQueryOptions,
   getAllDevicesQueryOptions,
   useFleetGroups,
   useGeofences,
@@ -39,7 +40,7 @@ import {
   formatRelative,
 } from "@truckmoov/app-core/utils/time-utils";
 import {
-  AlertTriangle, BatteryMedium, Clock, Copy, Cpu, Crosshair, Eye, Fuel, Gauge, History, Key, LayoutGrid,
+  AlertTriangle, BatteryMedium, Clock, Copy, Cpu, Crosshair, Eye, Focus, Fuel, Gauge, History, Key, LayoutGrid,
   Loader2, Map as MapIcon, MapPin, Maximize2, Minimize2, Minus, Navigation,
   Package, Plus, Route, Satellite, Search, Settings, Share2, Shield, Signal, Truck, Wifi, WifiOff, X, Zap,
 } from "lucide-react";
@@ -76,7 +77,7 @@ import {
 import { createPlaybackChannel } from "@/features/map/lib/playback";
 import { cn } from "@/lib/utils";
 import {
-  alertFromFrame, alertHeadline, alertPosition, alertTime, ZONE_ALERT_TYPES,
+  alertFromFrame, alertHeadline, alertPosition, alertTime, ZONE_ALERT_TYPES, zoneNameOf,
 } from "../../lib/alertText";
 import {
   compass, formatMinutes, liveEta, networkOf, trackerBatteryOf, vehiclePowerOf, viewerTimeZone, viewerToday, zonesAt,
@@ -118,6 +119,9 @@ const TRAIL_STEP_MS = 5 * 60_000;
 function levelTone(percent: number) {
   return percent >= 60 ? "text-success" : percent >= 25 ? "text-warning" : "text-destructive";
 }
+
+const SMALL_SCREEN = "(max-width: 639px)";
+const isSmallScreen = () => window.matchMedia(SMALL_SCREEN).matches;
 
 /** Signal, battery and ignition come from the trackers' newest reports; refreshed off socket frames, at most this often. */
 const STATE_REFRESH_MS = 60_000;
@@ -203,6 +207,11 @@ export default function LiveMap() {
     trackedVehicle,
     setTrackedVehicle,
   ] = useState<string | null>(null);
+  // Focus clears the map down to one vehicle: no other markers, trails, zones or alert pins.
+  const [
+    focusVehicle,
+    setFocusVehicle,
+  ] = useState<string | null>(null);
   const [
     showGeofences,
     setShowGeofences,
@@ -218,7 +227,7 @@ export default function LiveMap() {
   const [
     showLegend,
     setShowLegend,
-  ] = useState(true);
+  ] = useState(() => !isSmallScreen());
   const [
     mapStyle,
     setMapStyle,
@@ -337,6 +346,16 @@ export default function LiveMap() {
     () => alertsQuery.data?.data?.items ?? [],
     [alertsQuery.data],
   );
+  const focused = focusVehicle ? vehicles.find(v => v.vehicleId === focusVehicle) ?? null : null;
+  const focusId = focused?.vehicleId ?? null;
+  const mapVehicles = useMemo(
+    () => (focusId ? vehicles.filter(v => v.vehicleId === focusId) : vehicles),
+    [
+      vehicles,
+      focusId,
+    ],
+  );
+  const zonesVisible = showGeofences && !focusId;
   const geofencesQuery = useGeofences({ params: { status: "ACTIVE" } });
   const geofences = useMemo(
     () => geofencesQuery.data?.data ?? [],
@@ -345,7 +364,7 @@ export default function LiveMap() {
 
   const alertPins = useMemo<MapAlertPin[]>(
     () => (showAlerts
-      ? alerts.flatMap((a) => {
+      ? alerts.filter(a => !focusId || a.vehicleId === focusId).flatMap((a) => {
           const position = alertPosition(a);
           const found = vehicles.find(v => v.vehicleId === a.vehicleId);
           const time = alertTime(a);
@@ -369,12 +388,13 @@ export default function LiveMap() {
       showAlerts,
       alerts,
       vehicles,
+      focusId,
     ],
   );
 
   // Selected vehicle's trail, else every moving vehicle in the list (fleetflow draws one per vehicle).
-  const routeVehicles = (selectedVehicle
-    ? vehicles.filter(v => v.vehicleId === selectedVehicle)
+  const routeVehicles = (focusId || selectedVehicle
+    ? vehicles.filter(v => v.vehicleId === (focusId ?? selectedVehicle))
     : listedVehicles.filter(v => v.status !== "offline")).filter(v => v.position).slice(
     0,
     ROUTE_VEHICLE_LIMIT,
@@ -455,6 +475,20 @@ export default function LiveMap() {
     staleTime: STATE_REFRESH_MS,
     refetchInterval: statePoll,
   });
+  // The selected vehicle's newest zone crossing, so a vehicle that left a zone says so, not just one inside it.
+  const zoneEventsQuery = useQuery({
+    ...getAlertsQueryOptions({
+      params: {
+        vehicleId: selectedVehicle ?? "", limit: 50,
+      },
+    }),
+    enabled: !!selectedVehicle,
+    staleTime: 60_000,
+  });
+  const lastZoneEvent = useMemo(
+    () => (zoneEventsQuery.data?.data ?? []).find(a => a.type === "geofence_entry" || a.type === "geofence_exit") ?? null,
+    [zoneEventsQuery.data],
+  );
   const devicesQuery = useQuery({
     ...getAllDevicesQueryOptions({ assigned: true }),
     enabled: vehicleIds.length > 0,
@@ -704,8 +738,15 @@ export default function LiveMap() {
         vehicleNameFor(alert.vehicleId),
       ));
       // Zone alerts mean vehiclesInside changed — refresh that one list, on the event, not on a timer.
-      if (ZONE_ALERT_TYPES.has(alert.type))
+      if (ZONE_ALERT_TYPES.has(alert.type)) {
         queryClient.invalidateQueries({ queryKey: FLEET_QUERY_KEY.geofencesRoot });
+        queryClient.invalidateQueries({
+          queryKey: [
+            "fleet",
+            "alerts",
+          ],
+        });
+      }
     },
   );
 
@@ -714,6 +755,8 @@ export default function LiveMap() {
   const togglePanel = (key: Exclude<PanelKey, null>) => setPanel(p => (p === key ? null : key));
   const openVehicle = (vehicleId: string) => {
     setSelectedVehicle(vehicleId);
+    if (focusId)
+      setFocusVehicle(vehicleId);
     setHistoryFor(null);
     setPanel("vehicles");
     requestAnimationFrame(() => document.querySelector(`[data-vehicle-row="${vehicleId}"]`)?.scrollIntoView({ block: "nearest" }));
@@ -728,6 +771,17 @@ export default function LiveMap() {
       setTrackedVehicle(v.vehicleId);
       toast.success(`Now following ${vehicleName(v)} on the map`);
     }
+  };
+  const toggleFocus = (v: TrackingVehicle) => {
+    if (focusId === v.vehicleId) {
+      setFocusVehicle(null);
+      return;
+    }
+    setFocusVehicle(v.vehicleId);
+    setSelectedVehicle(v.vehicleId);
+    // On a phone the panel covers most of the map; get it out of the way.
+    if (isSmallScreen())
+      setPanel(null);
   };
   const historyVehicle = historyFor ? vehicles.find(v => v.vehicleId === historyFor) ?? null : null;
 
@@ -859,7 +913,13 @@ export default function LiveMap() {
       onClick: () => setMapStyle(m => (m === "satellite" ? "map" : "satellite")),
     },
     {
-      key: "viewall", icon: LayoutGrid, label: "View all vehicles", onClick: () => setSelectedVehicle(null),
+      key: "viewall",
+      icon: LayoutGrid,
+      label: "View all vehicles",
+      onClick: () => {
+        setFocusVehicle(null);
+        setSelectedVehicle(null);
+      },
     },
   ];
 
@@ -897,10 +957,10 @@ export default function LiveMap() {
           )
         : (
             <LiveTrackingMap
-              vehicles={vehicles}
+              vehicles={mapVehicles}
               individual={individual}
               geofences={geofences}
-              showGeofences={showGeofences}
+              showGeofences={zonesVisible}
               tileStyle={mapStyle}
               routes={routes}
               alertPins={alertPins}
@@ -1258,6 +1318,9 @@ export default function LiveMap() {
                         key: "follow", icon: Crosshair, label: following ? "Following" : "Follow", className: following ? "text-primary" : undefined, disabled: !position, onClick: () => toggleFollow(vehicle),
                       },
                       {
+                        key: "focus", icon: Focus, label: focusId === vehicle.vehicleId ? "Show all" : "Focus", className: focusId === vehicle.vehicleId ? "text-primary" : undefined, disabled: !position, onClick: () => toggleFocus(vehicle),
+                      },
+                      {
                         key: "share", icon: sharing ? Loader2 : Share2, label: "Share", spin: sharing, disabled: sharing, onClick: () => handleShare(vehicle),
                       },
                     ];
@@ -1360,6 +1423,14 @@ export default function LiveMap() {
                                   <p className={`mt-0.5 text-[11px] ${state && !state.gps_valid ? "text-warning" : "text-muted-foreground"}`}>
                                     {`${gpsLine}${detail?.zones.length ? ` · in ${detail.zones.join(", ")}` : ""}`}
                                   </p>
+                                  {lastZoneEvent && lastZoneEvent.vehicleId === vehicle.vehicleId && (
+                                    <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+                                      <MapPin className="h-3 w-3 shrink-0" />
+                                      <span className="truncate">
+                                        {`${lastZoneEvent.type === "geofence_exit" ? "Left" : "Entered"} ${zoneNameOf(lastZoneEvent.details) ?? "a zone"} · ${formatRelative(lastZoneEvent.details.at as string | undefined ?? lastZoneEvent.triggeredAt)}`}
+                                      </span>
+                                    </p>
+                                  )}
                                   {power == null && state?.external_power != null && (
                                     <p className={`mt-0.5 flex items-center gap-1 text-[11px] ${state.external_power ? "text-muted-foreground" : "text-destructive"}`}>
                                       <Zap className="h-3 w-3" />
@@ -1438,7 +1509,7 @@ export default function LiveMap() {
                           </div>
                         )}
 
-                        <div className="grid grid-cols-3 border-t border-border">
+                        <div className="grid grid-cols-4 border-t border-border">
                           {actions.map(({
                             key, icon: Icon, label, onClick, disabled, className, spin,
                           }, i) => (
@@ -1567,7 +1638,7 @@ export default function LiveMap() {
             </Tooltip>
           ))}
 
-          <div className="mt-1 flex flex-col gap-2">
+          <div className="mt-1 flex flex-col gap-2 max-sm:hidden">
             <Button
               variant="secondary"
               size="icon"
@@ -1591,7 +1662,29 @@ export default function LiveMap() {
       </TooltipProvider>
 
       {/* Fleet-wide counts from the server (snapshot, then tracking.counts) — never from the list or the search. */}
-      {counts && (
+      {focused && (
+        <div className={cn(
+          "absolute top-14 left-3 right-3 z-[1000] flex items-center gap-2 rounded-2xl border border-primary/30 bg-card/95 backdrop-blur-md py-1.5 pl-3 pr-1.5 shadow-lg sm:top-4 sm:right-auto sm:-translate-x-1/2",
+          panel ? "max-sm:hidden sm:left-[calc(50%+160px)]" : "sm:left-1/2",
+        )}
+        >
+          <Focus className="h-4 w-4 shrink-0 text-primary" />
+          <span className="min-w-0 flex-1 truncate text-sm">
+            {"Showing only "}
+            <span className="font-semibold">{vehicleLabel(focused)}</span>
+          </span>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="h-8 shrink-0 rounded-xl text-xs"
+            onClick={() => setFocusVehicle(null)}
+          >
+            Show all vehicles
+          </Button>
+        </div>
+      )}
+
+      {counts && !focused && (
         <div className={cn(
           "absolute top-14 left-3 right-3 z-[1000] grid grid-cols-2 items-center gap-2 rounded-2xl border border-border bg-card/95 backdrop-blur-md px-3 py-2 shadow-lg sm:top-4 sm:right-auto sm:-translate-x-1/2 sm:flex",
           panel ? "max-sm:hidden sm:left-[calc(50%+160px)]" : "sm:left-1/2",
@@ -1641,7 +1734,7 @@ export default function LiveMap() {
                 </div>
               </>
             )}
-            {showGeofences && (
+            {zonesVisible && (
               <>
                 <div className="h-px bg-border my-1.5" />
                 {Object.entries(zoneTypeLabels).map(([

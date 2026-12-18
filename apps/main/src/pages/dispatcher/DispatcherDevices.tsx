@@ -322,7 +322,7 @@ export default function DispatcherDevices() {
       accessorKey: "imei",
       header: "IMEI",
       cell: ({ row }) => (
-        <span className="rounded bg-secondary px-2 py-1 font-mono text-sm">
+        <span className="font-mono text-sm">
           {row.original.imei}
         </span>
       ),

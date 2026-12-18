@@ -67,7 +67,7 @@ export function VehiclesInOperationCard({
       tint="bg-success/10 text-success"
       title="Vehicles in Operation"
       count={isLoading || isError ? undefined : vehicles.length}
-      description={individual ? "Vehicles driving right now" : "On a job or driving right now"}
+      description={individual ? "Vehicles with a tracker reporting right now" : "On a job or driving right now"}
       actionLabel="View All Vehicles"
       actionHref="/fleet"
       status={{
@@ -97,7 +97,9 @@ export function VehiclesInOperationCard({
                     vehicle.source === "tracking" ? "Driving, no job" : routeLabel(vehicle),
                   ]),
             ].join(" · ")}
-            right={<RowPill className="border-success/30 text-success">{individual ? "Driving" : operationPill(vehicle)}</RowPill>}
+            right={individual && vehicle.motion === "idle"
+              ? <RowPill className="border-muted-foreground/30 text-muted-foreground">Parked</RowPill>
+              : <RowPill className="border-success/30 text-success">{individual ? "Driving" : operationPill(vehicle)}</RowPill>}
           />
         );
       })}

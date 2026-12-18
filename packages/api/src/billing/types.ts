@@ -561,6 +561,42 @@ export type TenantLicence = {
   simsInUse: number | null
 }
 
+export type TenantSubscriptionActivityKind
+  = | 'plan_started'
+    | 'plan_changed'
+    | 'renewed'
+    | 'licence_ended'
+    | 'invoice_issued'
+    | 'payment_received'
+    | 'suspended'
+
+export type TenantSubscriptionActivityEvent = {
+  at: string
+  kind: TenantSubscriptionActivityKind
+  planCode: string | null
+  previousPlanCode: string | null
+  /** Invoice number or payment reference. */
+  reference: string | null
+  amountNgn: number | null
+}
+
+export type TenantSubscriptionActivity = {
+  from: string
+  to: string
+  /** Plan starts and plan changes in the window. */
+  planChanges: number
+  renewals: number
+  licencesEnded: number
+  invoicesIssued: number
+  paymentsReceived: number
+  paidNgn: number
+  /** Whether the account is suspended now. */
+  suspended: boolean
+  events: TenantSubscriptionActivityEvent[]
+}
+
+export type TenantSubscriptionActivityQuery = { from: string, to: string }
+
 export type TenantInvoicePayWallet = {
   invoice: TenantInvoice
   paidFromWalletNgn: number
@@ -694,8 +730,20 @@ export type TenantBillingActivityQuery = {
 }
 
 export type TenantInvoiceListResponse = ServerResponse<TenantInvoiceList>
+export type TenantBillingContact = {
+  /** The person for an owner operator, the organization otherwise. */
+  name: string | null
+  /** Contact person inside an organization; null for an owner operator. */
+  attention: string | null
+  email: string | null
+  phone: string | null
+  address: string | null
+}
+
+export type TenantBillingContactResponse = ServerResponse<TenantBillingContact>
 export type TenantInvoiceDetailResponse = ServerResponse<TenantInvoiceDetail>
 export type TenantLicenceResponse = ServerResponse<TenantLicence | null>
+export type TenantSubscriptionActivityResponse = ServerResponse<TenantSubscriptionActivity>
 export type TenantInvoicePayWalletResponse = ServerResponse<TenantInvoicePayWallet>
 export type TenantInvoicePayCardResponse = ServerResponse<TenantInvoicePayCard>
 export type TenantQuotationListResponse = ServerResponse<TenantQuotationList>

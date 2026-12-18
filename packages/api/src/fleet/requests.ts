@@ -490,9 +490,9 @@ export async function deleteViolationRule({ id }: { id: string }) {
   return data
 }
 
-export async function getViolations({ entity, periodDays, from, to, vehicleId, driverId, severity, search, page, limit }: ViolationsQuery) {
+export async function getViolations({ entity, periodDays, from, to, vehicleId, driverId, severity, type, search, page, limit }: ViolationsQuery) {
   const { data } = await axiosInstance.get<ViolationSummaryResponse>('/fleet/violations', {
-    params: { entity, period_days: periodDays, from, to, vehicle_id: vehicleId, driver_id: driverId, severity, search: search || undefined, page, limit },
+    params: { entity, period_days: periodDays, from, to, vehicle_id: vehicleId, driver_id: driverId, severity, type, search: search || undefined, page, limit },
   })
   return data
 }

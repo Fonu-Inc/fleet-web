@@ -1068,7 +1068,11 @@ export type NotificationPreferences = {
   geofenceAlerts: boolean
   emailDigest: boolean
   deviceInsights: boolean
+  /** How often the driving insights report is sent by email and in-app; weekly by default. */
+  drivingInsightsFrequency: DrivingInsightsFrequency
 }
+
+export type DrivingInsightsFrequency = 'off' | 'daily' | 'weekly' | 'monthly'
 
 export type NotificationPreferencesData = {
   userId: string
@@ -1235,6 +1239,10 @@ export type AuditEvent = ActivityLog & {
   verb: AuditVerb | null
   /** A readable name for the record from the event's metadata, or null. */
   entityLabel?: string | null
+  /** Null when the event was recorded without one. */
+  ipAddress?: string | null
+  /** "Chrome on Windows", from the recorded user agent; null when none was recorded. */
+  device?: string | null
 }
 
 export type AuditEventsResponse = ServerResponse<{
@@ -2540,7 +2548,6 @@ export type SubscriptionPlan = {
   maxActiveVehicles: number | null
   maxUsers: number | null
   customPricing: boolean
-  trialDays: number | null
   badge: string | null
   ctaLabel: string
   features: string[]
@@ -2706,7 +2713,7 @@ export type SystemTenant = SystemTenantSuspension & {
   billingCycle: 'monthly' | 'annual' | null
   /** Overdue invoices for this tenant, counted at read time. */
   overdueInvoices?: number
-  status: 'active' | 'pending' | 'trial' | 'suspended' | 'inactive' | 'terminated'
+  status: 'active' | 'pending' | 'suspended' | 'inactive' | 'terminated'
   organizationType: string | null
   vehicleCount: number
   driverCount: number
@@ -3746,17 +3753,6 @@ export type SystemTenantBilling = {
     billingCycle: 'monthly' | 'yearly' | null
     deviceCount: number | null
   }
-  trial: SystemTenantTrial | null
-}
-export type SystemTenantTrial = {
-  startedAt: string
-  endsAt: string
-  daysRemaining: number
-  expired: boolean
-  extendedCount: number
-  converted: boolean
-  convertedAt: string | null
-  convertedPlanCode: string | null
 }
 export type SystemTenantBillingResponse = ServerResponse<SystemTenantBilling>
 export type SystemTenantDeleteResponse = ServerResponse<Record<string, unknown>>
@@ -5186,13 +5182,15 @@ export type OnboardingOrder = {
   trackingDevicesNgn?: number
   /** 0 unless a new Telecom Master number was requested; absent on older paid orders. */
   telecomMasterSimNgn?: number
+  /** Before discount and VAT. */
+  subtotalNgn: number
+  /** Absent on orders priced before discounts were reported. */
+  discountNgn?: number
+  taxNgn: number
+  /** VAT rate in basis points from billing settings; 750 is 7.5%. */
+  taxRateBp: number
   totalNgn: number
   renewalPerDeviceNgn: number
-  // TODO(api): quotation lines the design shows; the order endpoint doesn't send them yet.
-  deliveryFeeNgn?: number
-  discountNgn?: number
-  subtotalNgn?: number
-  vatNgn?: number
 }
 
 export type OnboardingPaymentStatus = 'pending' | 'paid' | 'failed' | 'mismatch' | 'refunded' | 'requires_review'
@@ -5804,7 +5802,6 @@ export type UpdateSubscriptionPlanEntitlementsPayload = {
     features?: string[]
     allowances?: string[]
     availableFor?: SubscriptionPlanAvailableFor[]
-    trialDays?: number
   }
 }
 
@@ -6017,7 +6014,7 @@ export type SystemOnboardingApplicationsSummaryQuery = {
 export type SystemOnboardingApplicationsSummaryResponse =
   ServerResponse<SystemOnboardingApplicationsSummary>
 
-// ─── System — tenant limits, trial and data export ───────────────────────────
+// ─── System — tenant limits and data export ───────────────────────────
 
 export type SystemTenantContactDetail = {
   tenant: SystemTenant
@@ -6045,9 +6042,6 @@ export type SystemTenantQuotasResponse = ServerResponse<{
   quotaOverrides: SystemTenantQuotas
 }>
 
-export type SystemTenantTrialResponse = ServerResponse<{ tenantId: string; trial: SystemTenantTrial }>
-export type ExtendSystemTenantTrialPayload = { id: string; data: { days: number; reason: string } }
-export type ConvertSystemTenantTrialPayload = { id: string; data?: { reason?: string } }
 
 export const SYSTEM_TENANT_EXPORT_SCOPES = ['vehicles', 'drivers', 'devices', 'sims', 'users', 'invoices', 'all'] as const
 export type SystemTenantExportScope = (typeof SYSTEM_TENANT_EXPORT_SCOPES)[number]

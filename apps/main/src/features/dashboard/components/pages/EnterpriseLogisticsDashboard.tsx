@@ -106,8 +106,9 @@ export default function EnterpriseLogisticsDashboard() {
     drivers: isEnabled("drivers"),
     devices: isEnabled("devices"),
     maintenance: isEnabled("maintenance"),
-    activity: isEnabled("activity_log"),
   };
+  // The feed is built from vehicles, jobs and drivers, not the audit log page behind activity_log.
+  const showActivity = on.vehicles || on.jobs || on.drivers;
   const [
     period,
     setPeriod,
@@ -307,8 +308,8 @@ export default function EnterpriseLogisticsDashboard() {
     () => {
       if (!overview)
         return [];
-      // Owner-operators have no jobs or drivers pages, so only vehicle events apply.
-      return overview.recentActivity.filter(a => !isOwnerOperator || a.entityType === "vehicle").map(a => ({
+      // Owner-operators have no jobs or drivers pages, so only vehicle and alert events apply.
+      return overview.recentActivity.filter(a => !isOwnerOperator || a.entityType === "vehicle" || a.entityType === "alert").map(a => ({
         id: a.id,
         title: a.title || a.summary || a.action,
         description: a.description || activityDescription(
@@ -398,21 +399,18 @@ export default function EnterpriseLogisticsDashboard() {
           )}
         </div>
 
-        {!on.activity
-          ? null
-          : isLoading
-            ? <ListCardSkeleton rows={5} />
-            : overview
-              ? (
-                  <RecentActivityCard
-                    items={recentActivity.slice(
-                      0,
-                      ACTIVITY_LIMIT,
-                    )}
-                    description={isOwnerOperator ? "Latest updates on your vehicles" : undefined}
-                  />
-                )
-              : null}
+        {showActivity && (isLoading
+          ? <ListCardSkeleton rows={5} />
+          : (
+              <RecentActivityCard
+                items={recentActivity.slice(
+                  0,
+                  ACTIVITY_LIMIT,
+                )}
+                description={isOwnerOperator ? "Latest updates on your vehicles" : undefined}
+                onRetry={overview ? undefined : () => void refetch()}
+              />
+            ))}
 
         <div className="space-y-6">
           {!isOwnerOperator && on.drivers && (

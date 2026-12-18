@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { getInstallationStatusQueryOptions } from "@truckmoov/api/auth";
 import { ErrorBoundary } from "@truckmoov/reusables/components/ErrorBoundary";
 import { FeaturesLoadError } from "@truckmoov/reusables/components/feature/FeaturesLoadError";
 import NotFound from "@truckmoov/reusables/components/pages/NotFound";
@@ -8,7 +10,6 @@ import {
   Outlet, useLocation, useNavigation,
 } from "react-router";
 import { OnboardingRouteGate } from "@/components/onboarding/OnboardingRouteGate";
-import { TrialBanner } from "@/components/onboarding/TrialBanner";
 import { useAuthStore } from "@/features/auth/stores/authStore";
 import { DashboardHeader } from "@/features/dashboard/components/ui/DashboardHeader";
 import { DashboardSidebar } from "@/features/dashboard/components/ui/DashboardSidebar";
@@ -17,6 +18,7 @@ import { useSidebarStore } from "@/features/dashboard/stores/sidebarStore";
 import {
   matchNavEntry, resolveLabel,
 } from "@/features/dashboard/utils/sidebarNav";
+import { GET_STARTED_ROLES } from "@/features/get-started/utils/installationProgress";
 import { cn } from "@/lib/utils";
 import { PageLoader } from "@/shared/components/ui/PageLoader";
 import { featureKeysFor } from "@/shared/lib/featureRoutes";
@@ -40,6 +42,12 @@ export function DashboardLayout() {
   const navigating = useNavigation().state !== "idle";
   const entry = matchNavEntry(pathname);
   useFeaturesLiveUpdates();
+  // Started alongside the features list rather than after it, so the setup gate below doesn't add a second wait.
+  useQuery({
+    ...getInstallationStatusQueryOptions(),
+    enabled: Boolean(role && GET_STARTED_ROLES.includes(role)),
+    staleTime: 60 * 1000,
+  });
   const {
     features, isEnabled, isError: featuresFailed, isFetching: featuresFetching, refetch: refetchFeatures,
   } = useFeatures();
@@ -90,7 +98,6 @@ export function DashboardLayout() {
             />
           </ErrorBoundary>
         </div>
-        <TrialBanner />
         <main className={cn(
           "min-w-0 flex-1 p-4 pb-24 md:p-6 md:pb-24", // bottom room so the floating support bubble never covers the last row
           entry?.fullWidth && "p-0 md:p-0",

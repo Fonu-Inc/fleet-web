@@ -190,14 +190,15 @@ export function CurrentRatesPage() {
     <div className="space-y-4">
       <Card className="rounded-2xl surface-sleek bg-card/50 border-border/50">
         <CardHeader className="space-y-1.5 p-6 pb-4">
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
               <CardTitle>Current Rates</CardTitle>
               <CardDescription>Current bundle catalog by carrier and plan type, the source of truth for all SIM allocations.</CardDescription>
             </div>
             <Button
               variant="outline"
               size="sm"
+              className="shrink-0 self-start"
               onClick={exportRatesCsv}
             >
               <Download className="h-4 w-4 mr-2" />

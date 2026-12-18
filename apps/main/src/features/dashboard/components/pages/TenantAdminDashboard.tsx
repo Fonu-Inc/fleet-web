@@ -30,7 +30,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { TrialBanner } from "@/components/admin/TrialBanner";
 import { EmptyState } from "@/components/dashboard/EmptyState";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { Badge } from "@/components/shadcn/badge";
@@ -195,7 +194,6 @@ export default function TenantAdminDashboard() {
 
   return (
     <div className="space-y-6">
-      <TrialBanner />
       <ReadyToBookBanner />
 
       {/* Quick Actions container with descriptive cards (horizontal scroll) */}

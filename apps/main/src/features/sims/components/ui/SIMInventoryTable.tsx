@@ -106,7 +106,7 @@ export function SIMInventoryTable({
       enableSorting: false,
       cell: ({ row }) => (
         <span
-          className="rounded bg-secondary px-2 py-1 font-mono text-xs"
+          className="font-mono text-xs"
           title={row.original.id}
         >
           {row.original.id.slice(
