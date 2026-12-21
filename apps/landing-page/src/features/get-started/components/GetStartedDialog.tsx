@@ -102,6 +102,7 @@ type Entry = "choice" | null;
 type Banner = {
   tone: "error" | "info";
   message: string;
+  screen?: string;
 } | null;
 
 /** Form steps in the order the applicant moves through them. */
@@ -368,16 +369,14 @@ export function GetStartedDialog({
     ],
   );
 
-  // A new screen starts without the last one's message.
+  const currentScreen = `${phase}:${entry ?? ""}:${step}`;
+
+  // A new screen starts without the last one's message, unless the banner was set for it.
   useEffect(
     () => {
-      setBanner(null);
+      setBanner(previous => (previous?.screen === currentScreen ? previous : null));
     },
-    [
-      step,
-      phase,
-      entry,
-    ],
+    [currentScreen],
   );
 
   const requiredDocuments = customerType
@@ -394,12 +393,14 @@ export function GetStartedDialog({
     () => {
       if (!session.expired)
         return;
+      setEntry(null);
       setCustomerType(null);
       setStep(1);
       setPhase("form");
       setBanner({
         tone: "error",
         message: "Your saved application has expired. Please start a new one.",
+        screen: "form::1",
       });
     },
     [session.expired],
@@ -477,10 +478,11 @@ export function GetStartedDialog({
     ],
   );
 
-  function showError(message: string) {
+  function showError(message: string, screen?: string) {
     setBanner({
       tone: "error",
       message,
+      screen,
     });
   }
 
@@ -766,8 +768,7 @@ export function GetStartedDialog({
     try {
       const res = await submitApplication.mutateAsync({ id: applicationId });
       if ("incomplete" in res) {
-        setSubmitError(res.message);
-        setStep(!res.planSelected || !res.indemnitySigned
+        const next = !res.planSelected || !res.indemnitySigned
           ? 1
           : !res.emailVerified
               ? 2
@@ -780,8 +781,13 @@ export function GetStartedDialog({
                         isReturning,
                       )
                         ? 5
-                        : 8);
-        showError(res.message);
+                        : 8;
+        setSubmitError(res.message);
+        setStep(next);
+        showError(
+          res.message,
+          `form::${next}`,
+        );
         return;
       }
       // Everything is on the server now; keep only what's needed to come back to the status.
