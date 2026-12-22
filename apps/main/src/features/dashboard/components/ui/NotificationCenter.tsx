@@ -90,6 +90,20 @@ export function NotificationCenter() {
     },
   );
 
+  useRealtimeEvent<DeviceLive>(
+    "device.communicating",
+    (device) => {
+      void queryClient.invalidateQueries({ queryKey: getInstallationStatusQueryOptions().queryKey });
+      toast.info(
+        `Your tracker on ${device.plate ?? "your vehicle"} is communicating`,
+        {
+          description: "The installer is finishing the setup. We will tell you when it is live.",
+          duration: 15_000,
+        },
+      );
+    },
+  );
+
   useRealtimeEvent(
     "alert.triggered",
     () => queryClient.invalidateQueries({ queryKey: ALERT_INBOX_KEY.root }),
