@@ -212,7 +212,7 @@ export function TotalsTab({
         />
         <div className="flex flex-wrap items-end gap-4">
           <div className="space-y-1.5">
-            <Label>Group by</Label>
+            <Label className="block">Group by</Label>
             <Popover>
               <PopoverTrigger asChild>
                 <Button

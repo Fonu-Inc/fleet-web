@@ -121,7 +121,12 @@ export function formatUnits(units: number | null | undefined, unitName?: string 
   if (units == null)
     return NONE;
   const n = units.toLocaleString("en-NG");
-  return unitName ? `${n} ${unitName}` : n;
+  return unitName
+    ? `${n} ${unitName.replace(
+      /_/g,
+      " ",
+    )}`
+    : n;
 }
 
 export function formatDateTime(iso: string | null | undefined) {
