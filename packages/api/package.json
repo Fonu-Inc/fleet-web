@@ -17,6 +17,7 @@
     "./auth/manufacturer-stock": "./src/auth/manufacturer-stock.ts",
     "./auth/device-partner": "./src/auth/device-partner.ts",
     "./auth/installer-kyc": "./src/auth/installer-kyc.ts",
+    "./auth/platform-usage": "./src/auth/platform-usage.ts",
     "./auth/organization-roles": "./src/auth/organization-roles.ts",
     "./auth/vehicle-papers": "./src/auth/vehicle-papers.ts",
     "./auth/support-contacts": "./src/auth/support-contacts.ts",

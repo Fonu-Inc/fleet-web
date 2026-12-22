@@ -71,9 +71,10 @@ import { ... }                            from "@truckmoov/api/notification"
 import { ... }                            from "@truckmoov/api/console"
 import { ... }                            from "@truckmoov/api/auth/device-partner"
 import { ... }                            from "@truckmoov/api/auth/installer-kyc"
+import { ... }                            from "@truckmoov/api/auth/platform-usage"
 ```
 
-`auth/device-partner` and `auth/installer-kyc` are named exports in `packages/api/package.json`,
+`auth/device-partner`, `auth/installer-kyc` and `auth/platform-usage` are named exports in `packages/api/package.json`,
 not `*/index.ts` modules, so they are imported by their full path.
 
 Both apps resolve these through two wildcard `paths` entries in

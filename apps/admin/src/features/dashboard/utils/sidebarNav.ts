@@ -12,6 +12,7 @@ import {
   Handshake,
   LayoutDashboard,
   LifeBuoy,
+  Receipt,
   Settings,
   ShieldCheck,
   Wifi,
@@ -128,6 +129,9 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
   },
   {
     label: "Billing", href: "/subscription", icon: CreditCard, description: "Configure what you charge for, price it, and review the quotations and payments the system has recorded.", manualTitle: true, hasPermission: ADMIN_ROLES,
+  },
+  {
+    label: "Platform Costs", href: "/platform-costs", icon: Receipt, manualTitle: true, hasPermission: ADMIN_ROLES, requiredPermission: "admin.platform_costs.read",
   },
   {
     label: "Audit & Compliance", href: "/audit-compliance", icon: ShieldCheck, description: "One immutable cross-tenant audit log for security, SIM and platform activity", hasPermission: ADMIN_ROLES,

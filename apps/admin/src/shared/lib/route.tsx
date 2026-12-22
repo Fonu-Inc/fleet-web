@@ -205,6 +205,10 @@ export const router = createBrowserRouter([
             lazy: async () => ({ Component: (await import("@/pages/platform/PlatformCommercialBilling")).default }),
           },
           {
+            path: "/platform-costs",
+            lazy: async () => ({ Component: (await import("@/features/platform-costs/components/pages/PlatformCostsPage")).default }),
+          },
+          {
             path: "/audit-compliance",
             lazy: async () => ({ Component: (await import("@/features/audit/components/pages/AuditCompliancePage")).default }),
           },
