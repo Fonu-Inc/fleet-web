@@ -291,7 +291,8 @@ Every PATCH answers with the whole record, which is written straight into the qu
   `useMarkAllInstallerNotificationsRead()` refresh all three.
 - `useCreateInstallerSupportTicket()` — `POST /auth/installer/support/tickets`. `category` is the
   same enum as `INSTALLER_ISSUE_TYPES`; `issueCode` is required when the category has chips
-  (from `GET /auth/installer/options`); `callbackPhone` is required.
+  (from `GET /auth/installer/options`); `callbackPhone` is required: the category form lets the
+  installer change it for that ticket only, Log Ticket sends the profile's.
 - `useInstallerSupportTickets(query?)` / `useInstallerSupportTicket(id)` — list with counts, and the
   read-only detail with its related job and attachments. `getInstallerSupportTicketAttachmentLink()`
   is a plain request: the link is short-lived, so fetch it on click.

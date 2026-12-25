@@ -44,6 +44,7 @@ import {
   Loader,
   MapPin,
   Paperclip,
+  Phone,
   Plus,
   Search,
   Send,
@@ -94,6 +95,8 @@ import {
   TabsTrigger,
 } from "@/components/shadcn/tabs";
 import { Textarea } from "@/components/shadcn/textarea";
+import { nigerianMobile } from "@/features/support/utils/callbackPhone";
+import { cn } from "@/lib/utils";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import {
   Card,
@@ -254,10 +257,11 @@ type TicketDraft = {
   details: string;
   /** With category "other": what it is about. */
   otherCategory?: string;
+  callbackPhone?: string;
   files: File[];
 };
 
-/** POST /auth/installer/support/tickets, then its files, with the callback number from the profile. */
+/** POST /auth/installer/support/tickets, then its files. Without a callback number in the draft, the profile's is sent. */
 function useSubmitTicket() {
   const phone = useInstallerProfile().data?.data.personal.phoneNumber ?? "";
   const createTicket = useCreateInstallerSupportTicket();
@@ -272,7 +276,8 @@ function useSubmitTicket() {
       toast.error("Describe the problem in a little more detail.");
       return;
     }
-    if (!phone) {
+    const callbackPhone = draft.callbackPhone ?? phone;
+    if (!callbackPhone) {
       toast.error("Add a phone number to your profile so the desk can call you back.");
       return;
     }
@@ -291,7 +296,7 @@ function useSubmitTicket() {
             !draft.coded && draft.issue,
             draft.details.trim(),
           ].filter(Boolean).join("\n\n"),
-          callbackPhone: phone,
+          callbackPhone,
         },
       },
       {
@@ -640,6 +645,19 @@ function CategoryForm({
   const {
     submit, pending, phone,
   } = useSubmitTicket();
+  const callbackId = useId();
+  // Undefined until the installer edits it, so the profile's number shows once it has loaded.
+  const [
+    typedCallback,
+    setTypedCallback,
+  ] = useState<string>();
+  const [
+    submitted,
+    setSubmitted,
+  ] = useState(false);
+  const callback = typedCallback ?? phone;
+  const callbackPhone = nigerianMobile(callback);
+  const callbackWrong = submitted && !callbackPhone;
 
   const [
     issue,
@@ -796,12 +814,35 @@ function CategoryForm({
         />
 
         <div className="space-y-2">
-          <Label>Your callback number</Label>
-          <Input
-            value={phone}
-            readOnly
-            className="bg-muted/40"
-          />
+          <Label htmlFor={callbackId}>Your callback number</Label>
+          <div className="relative">
+            <Phone className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              id={callbackId}
+              type="tel"
+              autoComplete="tel"
+              value={callback}
+              onChange={e => setTypedCallback(e.target.value)}
+              aria-invalid={callbackWrong}
+              aria-describedby={`${callbackId}-help`}
+              className={cn(
+                "pl-9",
+                callbackWrong && "border-destructive",
+              )}
+            />
+          </div>
+          <p
+            id={`${callbackId}-help`}
+            aria-live="polite"
+            className={cn(
+              "text-xs",
+              callbackWrong ? "text-destructive" : "text-muted-foreground",
+            )}
+          >
+            {callbackWrong
+              ? "Enter a valid Nigerian mobile number."
+              : "Only for this ticket. Your profile keeps its own number."}
+          </p>
         </div>
 
         <div className="flex justify-end gap-2">
@@ -812,19 +853,25 @@ function CategoryForm({
             Cancel
           </Button>
           <Button
-            onClick={() => submit(
-              {
-                category: category.key,
-                issue,
-                coded,
-                title,
-                relatedJobId: pickedJob?.id,
-                priority,
-                details,
-                files,
-              },
-              onSubmitted,
-            )}
+            onClick={() => {
+              setSubmitted(true);
+              if (!callbackPhone)
+                return;
+              submit(
+                {
+                  category: category.key,
+                  issue,
+                  coded,
+                  title,
+                  relatedJobId: pickedJob?.id,
+                  priority,
+                  details,
+                  callbackPhone,
+                  files,
+                },
+                onSubmitted,
+              );
+            }}
             loading={pending}
             disabled={!title.trim() || !details.trim()}
           >
