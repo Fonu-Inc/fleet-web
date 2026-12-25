@@ -34,7 +34,7 @@ export function toKycInput(d: VerificationDraft): InstallerKycInput {
 
 /**
  * The saved KYC as the form's draft. Installer KYC no longer collects capabilities or a working
- * schedule (change log #23): capabilities come from the Device Partner, hours from Work Preferences.
+ * schedule (change log #23): capabilities come from the Device Partner, and so do the working days and hours.
  */
 export function draftFromKyc(kyc: KycView): VerificationDraft {
   const f = kyc.fields;

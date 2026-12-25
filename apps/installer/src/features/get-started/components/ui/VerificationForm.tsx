@@ -30,6 +30,7 @@ import { Label } from "@/components/shadcn/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
+import { FaceCheck } from "@/features/get-started/components/ui/FaceCheck";
 import {
   DOCUMENT_TYPES,
   draftFromKyc,
@@ -244,6 +245,20 @@ function VerificationFormBody({
     }
   };
 
+  /** The face is matched to the saved ID, so what is on screen is saved before the check opens. */
+  const saveId = async () => {
+    const found = validateVerification(form);
+    const problem = found.idType ?? found.idNumber;
+    if (problem)
+      throw new Error(problem);
+    const {
+      idType, idNumber,
+    } = toKycInput(form);
+    await saveKyc.mutateAsync({
+      idType, idNumber,
+    });
+  };
+
   const submit = async () => {
     setShowErrors(true);
     if (Object.keys(validateVerification(form)).length) {
@@ -288,7 +303,7 @@ function VerificationFormBody({
         <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
           <div>
             <CardTitle>Verification</CardTitle>
-            <CardDescription>Set up your profile, tell us where and when you work, and add a form of identification.</CardDescription>
+            <CardDescription>Set up your profile, tell us where you work, and add a form of identification.</CardDescription>
             {(kyc.status === "rejected" || kyc.status === "manual_review") && kyc.decisionReason && (
               <p className={`mt-2 text-sm ${kyc.status === "rejected" ? "text-destructive" : "text-warning"}`}>{kyc.decisionReason}</p>
             )}
@@ -498,6 +513,19 @@ function VerificationFormBody({
           </div>
         </CardContent>
       </Card>
+
+      {!verified && (
+        <FaceCheck
+          person={{
+            firstName: form.firstName.trim(),
+            middleName: form.middleName.trim(),
+            lastName: form.lastName.trim(),
+            email: form.email,
+            phone: form.phone.trim(),
+          }}
+          saveId={saveId}
+        />
+      )}
 
       {!verified && (
         <Button

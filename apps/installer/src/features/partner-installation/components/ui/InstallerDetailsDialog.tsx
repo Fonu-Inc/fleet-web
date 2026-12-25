@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
-import type { InstallerStatus } from "@/shared/utils/partnerDemoSeed";
+import type {
+  Installer, InstallerStatus,
+} from "@/shared/utils/partnerDemoSeed";
 import { useQuery } from "@tanstack/react-query";
 import { CITIES_BY_STATE } from "@truckmoov/api/auth";
 import {
@@ -20,9 +22,10 @@ import {
 } from "@/components/shadcn/dialog";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
+import { WorkScheduleForm } from "@/features/partner-installation/components/forms/WorkScheduleForm";
 import { InstallerAvatar } from "@/features/partner-installation/components/ui/InstallerAvatar";
 import {
-  INSTALLER_CAPABILITIES, kycDone, kycStatus, REPORT_REASON_LABEL, TIME_SLOTS, WORKING_DAYS,
+  INSTALLER_CAPABILITIES, kycDone, kycStatus, REPORT_REASON_LABEL,
 } from "@/features/partner-installation/utils/installers";
 import {
   CitySelect, StateSelect,
@@ -43,8 +46,6 @@ type EditForm = {
   lga: string;
   serviceAreas: string[];
   capabilities: string[];
-  workingDays: string[];
-  timeSlots: string[];
 };
 
 function validate(f: EditForm) {
@@ -98,6 +99,51 @@ function Field({
       <p className="text-xs text-muted-foreground">{k}</p>
       <div className="font-medium break-words">{v === 0 ? 0 : v || "-"}</div>
     </div>
+  );
+}
+
+/** The installer's working days and time slots, edited in place by the partner. */
+function WorkSchedule({ installer }: { installer: Installer }) {
+  const [
+    editing,
+    setEditing,
+  ] = useState(false);
+  return (
+    <section className="space-y-3 rounded-xl border p-4 text-sm">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">Work Schedule</h3>
+        {!editing && installer.status !== "Removed" && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setEditing(true)}
+          >
+            <Pencil className="mr-2 h-4 w-4" />
+            {" "}
+            Edit Work Schedule
+          </Button>
+        )}
+      </div>
+      {editing
+        ? (
+            <WorkScheduleForm
+              installer={installer}
+              onDone={() => setEditing(false)}
+            />
+          )
+        : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                k="Working Days"
+                v={installer.workingDays.join(", ")}
+              />
+              <Field
+                k="Time Slots"
+                v={installer.timeSlots.join(", ")}
+              />
+            </div>
+          )}
+    </section>
   );
 }
 
@@ -175,8 +221,6 @@ export function InstallerDetailsDialog({
       lga: p.lga ?? "",
       serviceAreas: [...p.serviceAreas],
       capabilities: [...p.capabilities],
-      workingDays: [...p.workingDays],
-      timeSlots: [...p.timeSlots],
     });
   };
 
@@ -203,8 +247,6 @@ export function InstallerDetailsDialog({
         lga: form.lga,
         serviceAreas: form.serviceAreas,
         capabilities: form.capabilities,
-        workingDays: form.workingDays,
-        timeSlots: form.timeSlots,
         maxJobs: p.maxJobs,
       },
     );
@@ -406,7 +448,7 @@ export function InstallerDetailsDialog({
                     {err("serviceAreas")}
                   </div>
                 </Section>
-                <Section title="Installer Capabilities and Work Schedule">
+                <Section title="Installer Capabilities">
                   <div className="space-y-1.5 sm:col-span-2">
                     <Label>Installer Capabilities</Label>
                     <MultiSelect
@@ -417,26 +459,6 @@ export function InstallerDetailsDialog({
                       placeholder="Select capabilities"
                     />
                     {err("capabilities")}
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>Working Days</Label>
-                    <MultiSelect
-                      className="h-auto min-h-10 py-1.5"
-                      options={WORKING_DAYS}
-                      value={form.workingDays}
-                      onChange={days => patch({ workingDays: WORKING_DAYS.filter(d => days.includes(d)) })}
-                      placeholder="Select working days"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>Working Hours</Label>
-                    <MultiSelect
-                      className="h-auto min-h-10 py-1.5"
-                      options={TIME_SLOTS}
-                      value={form.timeSlots}
-                      onChange={slots => patch({ timeSlots: TIME_SLOTS.filter(t => slots.includes(t)) })}
-                      placeholder="Select working hours"
-                    />
                   </div>
                 </Section>
               </>
@@ -492,22 +514,15 @@ export function InstallerDetailsDialog({
                     v={done && p.serviceAreas.join(", ")}
                   />
                 </Section>
-                <Section title="Installer Capabilities and Work Schedule">
+                <Section title="Installer Capabilities">
                   <div className="sm:col-span-2">
                     <Field
                       k="Installer Capabilities"
                       v={p.capabilities.join(", ")}
                     />
                   </div>
-                  <Field
-                    k="Working Days"
-                    v={p.workingDays.join(", ")}
-                  />
-                  <Field
-                    k="Working Hours"
-                    v={p.timeSlots.join(", ")}
-                  />
                 </Section>
+                <WorkSchedule installer={p} />
               </>
             )}
 

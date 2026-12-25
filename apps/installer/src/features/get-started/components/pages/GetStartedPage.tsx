@@ -59,10 +59,10 @@ export default function GetStartedPage() {
 
   const tasks: SetupTask[] = [
     {
-      key: "kyc", label: "Complete Verification", description: "Set up your profile, tell us where and when you work, and add a form of identification.", href: "/get-started?screen=verification", action: "Start Your KYC Verification", done: kycStatus ? isKycDone(kycStatus) : !!submittedAt, rejected: kycStatus === "rejected",
+      key: "kyc", label: "Complete Verification", description: "Set up your profile, tell us where you work, and add a form of identification.", href: "/get-started?screen=verification", action: "Start Your KYC Verification", done: kycStatus ? isKycDone(kycStatus) : !!submittedAt, rejected: kycStatus === "rejected",
     },
     {
-      key: "work", label: "Set Your Work Preferences", description: "Set your availability and working hours so the system schedules jobs that suit you.", href: "/settings?tab=work", action: "Set Preferences", done: !!steps.work,
+      key: "work", label: "Set Your Work Preferences", description: "See the working days and hours your device partner set.", href: "/settings?tab=work", action: "Set Preferences", done: !!steps.work,
     },
     {
       key: "offers", label: "Review Your Installations", description: "See the installation offers sent to you and accept the ones you can handle.", href: "/jobs?tab=offers", action: "View Installations", done: !!steps.offers,

@@ -16,7 +16,7 @@ import { RejectOfferForm } from "@/features/jobs/components/forms/RejectOfferFor
 import { InstallerJobStatusBadge } from "@/features/jobs/components/ui/InstallerJobStatusBadge";
 import { MessageRow } from "@/features/jobs/components/ui/JobsTableCard";
 import {
-  filterJobs, jobAddress,
+  CONTACT_HIDDEN, filterJobs, jobAddress,
 } from "@/features/jobs/utils/jobRows";
 import { installerJobStatusLabel } from "@/features/jobs/utils/jobStatus";
 import {
@@ -112,7 +112,7 @@ export function OffersTableCard({
               },
               {
                 header: "Site Contact Phone No.",
-                accessor: j => j.siteContactPhone,
+                accessor: j => j.siteContactPhone ?? CONTACT_HIDDEN,
               },
               {
                 header: "Installation Address",
@@ -184,7 +184,7 @@ export function OffersTableCard({
                     {j.companyName || "-"}
                   </IconCell>
                   <TableCell>{j.siteContactName || "-"}</TableCell>
-                  <TableCell>{j.siteContactPhone || "-"}</TableCell>
+                  <TableCell>{j.siteContactPhone ?? CONTACT_HIDDEN}</TableCell>
                   <TableCell>{jobAddress(j)}</TableCell>
                   <TableCell>{j.vehicleCount}</TableCell>
                   <TableCell>{j.deviceCount}</TableCell>

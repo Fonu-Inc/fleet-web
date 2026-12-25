@@ -36,6 +36,9 @@ export function filterJobs(jobs: InstallerJobListItem[], {
     ));
 }
 
+/** Shown on an offer: the server holds the site contact's phone and email back until the job is accepted. */
+export const CONTACT_HIDDEN = "Shown after you accept";
+
 /** "City, State", or the fallback when the job has neither. */
 export function jobPlace(job: InstallerJobListItem) {
   return [

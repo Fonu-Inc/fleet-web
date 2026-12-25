@@ -90,7 +90,8 @@ export type DashboardJob = {
   jobNumber: string
   companyName: string
   siteContactName: string
-  siteContactPhone: string
+  /** null until the installer accepts the job. */
+  siteContactPhone: string | null
   siteContactEmail: string | null
   address: string
   city: string
@@ -318,16 +319,12 @@ export type InstallerNotificationPreferences = {
 export type UpdateInstallerNotificationPreferencesPayload = { data: Partial<InstallerNotificationPreferences> }
 
 export type InstallerWorkPreferences = {
-  /** unavailable: offered no new jobs. */
-  availability: 'available' | 'unavailable'
-  /** HH:MM, 24-hour, Lagos time; start before end. */
-  workingHours: { start: string, end: string }
-  preferredPeriods: 'weekdays' | 'weekends' | 'all_days'
+  /** mon..sun. Read-only; the device partner sets days and slots. */
+  workingDays: string[]
+  /** e.g. '08:00-10:00' */
+  timeSlots: string[]
   /** Read-only; the platform admin sets it. */
   serviceAreas: string[]
-}
-export type UpdateInstallerWorkPreferencesPayload = {
-  data: Partial<Omit<InstallerWorkPreferences, 'serviceAreas'>>
 }
 /** Ends every session; the response carries the new token pair. */
 export type ChangeInstallerPasswordPayload = { data: { currentPassword: string, newPassword: string } }
@@ -341,7 +338,8 @@ export type InstallerJobListItem = {
   id: string
   jobNumber: string
   siteContactName: string
-  siteContactPhone: string
+  /** null until the installer accepts the job. */
+  siteContactPhone: string | null
   firstVehicle: { registrationNumber: string, make: string, model: string } | null
   firstDevice: { manufacturer: string, model: string } | null
   vehicleCount: number
@@ -512,7 +510,8 @@ export type InstallerJobDetail = {
     customerName: string
     customerType: 'Enterprise' | 'Owner operator' | null
     contactName: string | null
-    phone: string
+    /** Phone and email are null until the installer accepts the job. */
+    phone: string | null
     email: string | null
     address: string
     notes: string | null
@@ -4989,7 +4988,8 @@ export type OnboardingLivenessSession = {
   launch: OnboardingLivenessLaunch | null
 }
 export type OnboardingLivenessStatus = {
-  status: 'none' | 'pending' | 'passed' | 'failed' | 'abandoned'
+  /** review: an admin decides; an installer or device partner can submit with it, an applicant cannot. */
+  status: 'none' | 'pending' | 'passed' | 'review' | 'failed' | 'abandoned'
   provider: OnboardingLivenessProvider | null
   reason: string | null
   livenessScore: number | null

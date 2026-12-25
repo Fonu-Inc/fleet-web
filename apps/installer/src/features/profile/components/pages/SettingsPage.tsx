@@ -70,11 +70,13 @@ import {
   CardTitle,
 } from "@/shared/components/ui/Card";
 import { useOnboardingStore } from "@/shared/stores/onboardingStore";
+import {
+  dayLabel, slotLabel,
+} from "@/shared/utils/workSchedule";
 import { DisplayPreferencesForm } from "../forms/DisplayPreferencesForm";
 import { NotificationPreferencesForm } from "../forms/NotificationPreferencesForm";
 import { PasswordForm } from "../forms/PasswordForm";
 import { ProfileDetailsForm } from "../forms/ProfileDetailsForm";
-import { WorkPreferencesForm } from "../forms/WorkPreferencesForm";
 
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 
@@ -96,7 +98,7 @@ const TAB_TITLES: Record<SettingsTab, [string, string]> = {
   ],
   work: [
     "Work Preferences",
-    "Set your availability, working days and available time slots.",
+    "See the working days and time slots your device partner set.",
   ],
 };
 
@@ -217,11 +219,22 @@ export default function SettingsPage() {
         className="space-y-6"
       >
         <Section
-          title="Work Preferences"
-          description="Helps the system schedule your installations."
+          title="Working Days and Time Slots"
+          description="Set by your device partner. Contact them to change these."
         >
           <Loaded query={work}>
-            {({ data }) => <WorkPreferencesForm preferences={data} />}
+            {({ data }) => (
+              <dl className="grid gap-4 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-xs text-muted-foreground">Working days</dt>
+                  <dd className="font-medium">{data.workingDays.map(dayLabel).join(", ") || "-"}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Time slots</dt>
+                  <dd className="font-medium">{data.timeSlots.map(slotLabel).join(", ") || "-"}</dd>
+                </div>
+              </dl>
+            )}
           </Loaded>
         </Section>
       </TabsContent>
@@ -229,7 +242,7 @@ export default function SettingsPage() {
   );
 }
 
-/** Skeleton while loading, the error on failure, the children once the data is in. */
+/** Skeleton while loading, the error on a failed first load, the children once the data is in (a failed refresh keeps them). */
 function Loaded<T>({
   query, children,
 }: {
@@ -238,7 +251,12 @@ function Loaded<T>({
 }) {
   return (
     <QueryState
-      query={query}
+      query={{
+        isLoading: query.isLoading,
+        isError: query.isLoadingError,
+        error: query.error,
+        refetch: query.refetch,
+      }}
       skeleton={<Skeleton className="h-40 w-full rounded-2xl" />}
     >
       {query.data && children(query.data)}

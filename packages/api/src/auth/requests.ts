@@ -140,7 +140,6 @@ import type {
   UpdateInstallerDisplayPreferencesPayload,
   UpdateInstallerNotificationPreferencesPayload,
   UpdateInstallerProfilePayload,
-  UpdateInstallerWorkPreferencesPayload,
   DeleteInstallerEvidencePayload,
   InstallerEvidenceLinkResponse,
   InstallerDeviceCommandResponse,
@@ -874,11 +873,6 @@ export async function removeInstallerProfilePhoto() {
 
 export async function getInstallerWorkPreferences() {
   const { data } = await axiosInstance.get<InstallerWorkPreferencesResponse>('/auth/installer/preferences/work')
-  return data
-}
-
-export async function updateInstallerWorkPreferences({ data: body }: UpdateInstallerWorkPreferencesPayload) {
-  const { data } = await axiosInstance.patch<InstallerWorkPreferencesResponse>('/auth/installer/preferences/work', body)
   return data
 }
 

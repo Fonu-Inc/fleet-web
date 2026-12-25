@@ -107,6 +107,7 @@ export const LIVENESS_STATUS_LABEL: Record<OnboardingLivenessStatus["status"], s
   none: "Not started",
   pending: "Checking your result…",
   passed: "Verified",
+  review: "Under review",
   failed: "Not verified",
   abandoned: "Not finished",
 };

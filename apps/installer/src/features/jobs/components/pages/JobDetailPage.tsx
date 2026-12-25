@@ -50,6 +50,7 @@ import { InstallationReportCard } from "@/features/jobs/components/ui/Installati
 import { InstallationUnitsTabs } from "@/features/jobs/components/ui/InstallationUnitsTabs";
 import { InstallerJobStatusBadge } from "@/features/jobs/components/ui/InstallerJobStatusBadge";
 import { evidenceCoverage } from "@/features/jobs/utils/evidenceUpload";
+import { CONTACT_HIDDEN } from "@/features/jobs/utils/jobRows";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import {
   Card, CardContent, CardHeader, CardTitle,
@@ -181,6 +182,7 @@ export default function JobDetailPage() {
   );
   const plate = job.units[0]?.vehicle?.registrationNumber ?? job.jobNumber;
   const offer = actions.canAccept;
+  const contactHidden = offer && job.customer.phone === null;
   const canSetOff = job.status === "scheduled" || job.status === "overdue";
   const scheduled = canSetOff || job.status === "en_route";
   const inProgress = job.status === "in_progress";
@@ -298,11 +300,11 @@ export default function JobDetailPage() {
               />
               <InfoTile
                 label="Site Contact Phone No."
-                value={job.customer.phone}
+                value={job.customer.phone ?? (contactHidden && CONTACT_HIDDEN)}
               />
               <InfoTile
                 label="Site Contact Email"
-                value={job.customer.email}
+                value={job.customer.email ?? (contactHidden && CONTACT_HIDDEN)}
               />
               <InfoTile
                 label="Installation Address"

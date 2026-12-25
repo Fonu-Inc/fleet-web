@@ -3,7 +3,7 @@ import { axiosInstance } from "../lib/axios-instance";
 import { queryClient } from "../lib/query-client";
 import type { ServerResponse } from "../lib/types";
 import type { KycView } from "./device-partner";
-import type { InstallerCapability } from "./types";
+import type { InstallerCapability, OnboardingLivenessSession, OnboardingLivenessStatus } from "./types";
 
 /*
  * The installer's own Get Started and KYC (`/auth/installer/...`). Name, email and phone live on the
@@ -61,6 +61,9 @@ export const installerKycRequests = {
     return (await axiosInstance.post<ServerResponse<KycView>>(`${I}/kyc/documents/${type}`, form, { headers: { "Content-Type": "multipart/form-data" } })).data.data;
   },
   documentLink: (type: InstallerKycDocumentType) => get<{ url: string }>(`${I}/kyc/documents/${type}`),
+  /** The ID type and number must be saved first; changing either later asks for the check again. */
+  openLiveness: async () => (await axiosInstance.post<ServerResponse<OnboardingLivenessSession>>(`${I}/kyc/liveness/session`)).data.data,
+  liveness: () => get<OnboardingLivenessStatus>(`${I}/kyc/liveness`),
   submit: async () => (await axiosInstance.post<ServerResponse<KycView>>(`${I}/kyc/submit`)).data.data,
 };
 
@@ -70,10 +73,12 @@ export const INSTALLER_KYC_QUERY_KEY = {
   all: ["installerKyc"],
   getStarted: ["installerKyc", "getStarted"],
   kyc: ["installerKyc", "kyc"],
+  liveness: ["installerKyc", "liveness"],
 } as const;
 
 export const installerGetStartedQueryOptions = () => queryOptions({ queryKey: INSTALLER_KYC_QUERY_KEY.getStarted, queryFn: installerKycRequests.getStarted });
 export const installerKycQueryOptions = () => queryOptions({ queryKey: INSTALLER_KYC_QUERY_KEY.kyc, queryFn: installerKycRequests.kyc });
+export const installerLivenessQueryOptions = () => queryOptions({ queryKey: INSTALLER_KYC_QUERY_KEY.liveness, queryFn: installerKycRequests.liveness });
 
 // ── Mutations ────────────────────────────────────────────────────────────────
 
@@ -86,4 +91,5 @@ const kycMutation = <A, R>(fn: (a: A) => Promise<R>) => () => useMutation({ muta
 
 export const useSaveInstallerKyc = kycMutation(installerKycRequests.save);
 export const useUploadInstallerKycDocument = kycMutation(installerKycRequests.uploadDocument);
+export const useOpenInstallerLiveness = () => useMutation({ mutationFn: installerKycRequests.openLiveness });
 export const useSubmitInstallerKyc = kycMutation(installerKycRequests.submit);

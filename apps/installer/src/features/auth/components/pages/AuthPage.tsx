@@ -1,9 +1,6 @@
 import { useInstallerLoginTwoFactor } from "@truckmoov/api/auth";
 import { returnPathFromState } from "@truckmoov/app-core/utils/general-utils";
 import { TwoFactorCodeForm } from "@truckmoov/reusables/components/auth/TwoFactorCodeForm";
-import {
-  ShieldCheck, Wrench,
-} from "lucide-react";
 import { useState } from "react";
 import {
   Link, useLocation, useNavigate,
@@ -27,14 +24,9 @@ export default function AuthPage() {
   const verify = useInstallerLoginTwoFactor();
   const account = useSignInAccount();
 
-  const Icon = challengeToken ? ShieldCheck : Wrench;
-
   return (
     <div className="w-full max-w-sm space-y-6">
       <div className="text-left">
-        <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <Icon className="h-5 w-5" />
-        </div>
         <h2 className="text-2xl font-semibold tracking-tight text-foreground">
           {challengeToken ? "Two-factor verification" : account === "partner" ? "Device partner sign in" : "Installer sign in"}
         </h2>

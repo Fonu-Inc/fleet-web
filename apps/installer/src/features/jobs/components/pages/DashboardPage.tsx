@@ -46,6 +46,7 @@ import { PaginationBar } from "@/components/shadcn/data-table";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { RejectOfferForm } from "@/features/jobs/components/forms/RejectOfferForm";
 import { InstallerJobStatusBadge } from "@/features/jobs/components/ui/InstallerJobStatusBadge";
+import { CONTACT_HIDDEN } from "@/features/jobs/utils/jobRows";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import {
   Card,
@@ -242,7 +243,7 @@ export default function DashboardPage() {
                             />
                             <Field
                               label="Phone"
-                              value={job.siteContactPhone}
+                              value={job.siteContactPhone ?? CONTACT_HIDDEN}
                             />
                             <Field
                               label="Installation Location"

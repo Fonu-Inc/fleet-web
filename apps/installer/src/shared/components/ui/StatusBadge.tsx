@@ -5,6 +5,8 @@ import { ToneBadge } from "@/shared/components/ui/ToneBadge";
 const STATUS_CLASSES: Record<string, string> = {
   "Active": "bg-success/15 text-success",
   "Approved": "bg-success/15 text-success",
+  "Verified": "bg-success/15 text-success",
+  "Not verified": "bg-destructive/15 text-destructive",
   "Done": "bg-success/15 text-success",
   "In Stock": "bg-success/15 text-success",
   "Installed": "bg-success/15 text-success",

@@ -255,6 +255,7 @@ The attachment endpoint accepts images, PDF, DOC/DOCX, TXT, CSV, XLS/XLSX up to 
 The installer Settings page (TRU-FE-21) uses `@truckmoov/api/auth` hooks for
 `/auth/installer/profile`, `/profile/photo`, `/password` and `/preferences/{display,notifications,work}`.
 Every PATCH answers with the whole record, which is written straight into the query cache.
+`/preferences/work` is read-only: the device partner sets the working days and time slots.
 
 - `useChangeInstallerPassword()` calls `setSession` on success: the server ends every earlier
   session (the old refresh token stops working) and returns a new token pair.
@@ -459,7 +460,8 @@ every other `/auth/installer/partner/*` route answers 404.
   approve / reject routes). A rejected revision leaves the live version and sets
   `revisionRejectionReason`. The SMS password is write-only: send `smsPassword`
   (blank or left out keeps it), read back only `smsPasswordSet`.
-- The server has no routes for deleting a model, marking a unit faulty, editing
+- `useUpdatePartnerInstallerSchedule` sends the working days and time slots, the only fields the partner can edit.
+- The server has no routes for deleting a model, marking a unit faulty, editing an installer's other details
   or removing an installer, or editing an assigned device. Those store actions
   answer "… isn't available yet." The colours beyond primary, accent and sidebar,
   and the profile picture, are kept in the browser (`device-partner-local-branding`).
@@ -749,7 +751,11 @@ ticked optional steps stay in the browser.
 `auth/installer-kyc.ts` covers the installer's own Get Started and KYC: `GET /auth/installer/get-started`
 (`{ partner, kyc, ready }`), `GET|PATCH /auth/installer/kyc`, `POST /auth/installer/kyc/documents/id_copy`
 (the one document, PDF/JPG/PNG up to 5 MB), `GET .../kyc/documents/id_copy` (short-lived link) and
-`POST /auth/installer/kyc/submit`. The view is the partner `KycView`. Name, email and phone live on the
+`POST /auth/installer/kyc/submit`. Submit answers 400 with field `liveness` until the face check is done:
+`POST .../kyc/liveness/session` opens it (the ID type and number must be saved first, and changing either asks
+for the check again) and `GET .../kyc/liveness` reads the result, where `passed` and `review` both count as done
+(`features/get-started/components/ui/FaceCheck.tsx`). Never name the check's provider to installers.
+The view is the partner `KycView`. Name, email and phone live on the
 installer record: KYC overlays them into `fields` and ignores them on save, so the form saves a changed
 name or phone through `PATCH /auth/installer/profile` first. KYC takes API keys, not the design's labels
 (`workingDays` `mon`…, `timeSlots` `08:00-10:00`, `idType` `nin` | `drivers_licence` | `voters_card` |

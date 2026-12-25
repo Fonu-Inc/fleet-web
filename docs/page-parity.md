@@ -58,11 +58,8 @@ Two consequences:
 > Some design-app Settings controls have no installer API field yet. They are
 > shown but not saved, and each is marked `ponytail:` in code: Local Government
 > Area, Default Language, Portal Session Timeout and the photo's Remove button
-> (shown disabled). The availability option "Busy, on a job" shows disabled until
-> the API accepts it. Work Preferences' Working days and Available time slots
-> are saved as the API's `preferredPeriods` and one `workingHours` span
-> (`features/profile/utils/workSchedule.ts`), so only Mon–Fri, Sat–Sun or every
-> day, and a run of adjacent slots, can be saved. Support's ticket filter sends
+> (shown disabled). Work Preferences departs from the design on purpose: it shows
+> the working days and time slots, read-only, as the device partner set them. Support's ticket filter sends
 > one priority or category to the server; several, and the date range, narrow
 > the loaded page. The ticket dialog's Conversation reply is disabled (no
 > endpoint). Wire them to `packages/api` when the backend adds them.

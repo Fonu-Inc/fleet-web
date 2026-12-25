@@ -472,6 +472,8 @@ export type PartnerInstallerInvite = {
   workingDays: (typeof INSTALLER_KYC_WORKING_DAYS)[number][];
   timeSlots: (typeof INSTALLER_KYC_TIME_SLOTS)[number][];
 };
+/** `PATCH .../installers/:id`: only the device partner sets an installer's schedule. */
+export type PartnerInstallerSchedule = Partial<Pick<PartnerInstallerInvite, "workingDays" | "timeSlots">>;
 
 /** A report Platform Admin sent about one of the partner's installers. */
 export type PartnerInstallerReport = SystemInstallerReport;
@@ -595,8 +597,10 @@ export const partnerRequests = {
   submitKyc: () => post<KycView>(`${P}/kyc/submit`),
   dashboard: () => get<PartnerDashboard>(`${P}/dashboard`),
   installers: (q?: PartnerInstallersQuery) => get<PartnerInstallersPage>(`${P}/installers`, q),
-  installer: (installerId: string) => get<SystemInstaller & { kyc: KycView }>(`${P}/installers/${id(installerId)}`),
+  installer: (installerId: string) => get<PartnerInstaller & { kyc: KycView }>(`${P}/installers/${id(installerId)}`),
   inviteInstaller: (body: PartnerInstallerInvite) => post<SystemInstaller>(`${P}/installers`, body),
+  updateInstallerSchedule: ({ id: installerId, data }: { id: string; data: PartnerInstallerSchedule }) =>
+    patch<PartnerInstaller & { kyc: KycView }>(`${P}/installers/${id(installerId)}`, data),
   installerReports: (q?: PartnerInstallerReportsQuery) => get<Paged<PartnerInstallerReport>>(`${P}/installer-reports`, q),
   acknowledgeInstallerReport: (reportId: string) => post<PartnerInstallerReport>(`${P}/installer-reports/${id(reportId)}/acknowledge`),
   suspendInstaller: (installerId: string) => post<SystemInstaller>(`${P}/installers/${id(installerId)}/suspend`),
@@ -799,6 +803,7 @@ export const useSavePartnerKyc = partnerMutation(partnerRequests.saveKyc);
 export const useUploadPartnerKycDocument = partnerMutation(partnerRequests.uploadKycDocument);
 export const useSubmitPartnerKyc = partnerMutation(partnerRequests.submitKyc);
 export const useInvitePartnerInstaller = partnerMutation(partnerRequests.inviteInstaller);
+export const useUpdatePartnerInstallerSchedule = partnerMutation(partnerRequests.updateInstallerSchedule);
 export const useSuspendPartnerInstaller = partnerMutation(partnerRequests.suspendInstaller);
 export const useReactivatePartnerInstaller = partnerMutation(partnerRequests.reactivateInstaller);
 export const useResendPartnerInstallerInvite = partnerMutation(partnerRequests.resendInstallerInvite);

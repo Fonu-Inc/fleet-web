@@ -44,8 +44,11 @@ import {
 } from "@truckmoov/api/auth/device-partner";
 import { formatTimeInTimezone } from "@truckmoov/app-core/utils/time-utils";
 import {
-  capabilityLabel, capabilityValue, dayLabel, dayValue, slotLabel, slotValue,
+  capabilityLabel, capabilityValue,
 } from "@/features/partner-installation/utils/installers";
+import {
+  dayLabel, dayValue, slotLabel, slotValue,
+} from "@/shared/utils/workSchedule";
 
 export type ActionResult = {
   ok: true; error?: undefined;

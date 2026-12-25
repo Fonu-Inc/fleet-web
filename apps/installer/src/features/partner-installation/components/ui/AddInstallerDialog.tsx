@@ -8,12 +8,13 @@ import {
 } from "@/components/shadcn/dialog";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
-import {
-  INSTALLER_CAPABILITIES, TIME_SLOTS, WORKING_DAYS,
-} from "@/features/partner-installation/utils/installers";
+import { INSTALLER_CAPABILITIES } from "@/features/partner-installation/utils/installers";
 import { cn } from "@/lib/utils";
 import { MultiSelect } from "@/shared/components/ui/MultiSelect";
 import { usePartnerStore } from "@/shared/stores/partnerStore";
+import {
+  TIME_SLOTS, WORKING_DAYS,
+} from "@/shared/utils/workSchedule";
 
 const STEPS = [
   "Installer Details",

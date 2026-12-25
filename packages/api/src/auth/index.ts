@@ -68,7 +68,6 @@ import {
   updateInstallerDisplayPreferences,
   updateInstallerNotificationPreferences,
   updateInstallerProfile,
-  updateInstallerWorkPreferences,
   uploadInstallerProfilePhoto,
   getInstallerNotifications,
   markInstallerNotificationRead,
@@ -1059,15 +1058,9 @@ export function useUpdateInstallerNotificationPreferences() {
   })
 }
 
+/** Always refetched on mount and focus: the device partner changes it. */
 export function useInstallerWorkPreferences() {
-  return useQuery({ queryKey: AUTH_QUERY_KEY.installerWorkPreferences, queryFn: getInstallerWorkPreferences, staleTime: 5 * 60 * 1000 })
-}
-
-export function useUpdateInstallerWorkPreferences() {
-  return useMutation({
-    mutationFn: updateInstallerWorkPreferences,
-    onSuccess: res => queryClient.setQueryData(AUTH_QUERY_KEY.installerWorkPreferences, res),
-  })
+  return useQuery({ queryKey: AUTH_QUERY_KEY.installerWorkPreferences, queryFn: getInstallerWorkPreferences })
 }
 
 export function useInstallerJobs(params?: InstallerJobsQuery) {
