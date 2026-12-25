@@ -141,7 +141,7 @@ export function InstallationSite({
                 {atPickupStore
                   ? "This job happens at the pickup store, and the store has no map point yet."
                   : "The installer gets no route to the site, and arrival isn't recorded automatically."}
-                {atPickupStore && editable && " Set the pin on the store."}
+                {atPickupStore && editable && " Set the pin to show the installer where it is. This changes this job only."}
               </p>
               {actions}
             </div>
