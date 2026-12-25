@@ -223,6 +223,12 @@ Before sending, the request interceptor also refreshes ahead of time: if the acc
 
 In `auth/index.ts`, `jobMutationHandlers` (accept, start, complete, report issue) writes the answer into the job cache and invalidates the dashboard, bell and job list, because the job moved between them. `jobEditHandlers` (checklist tick, notes, evidence removal, device verification start) only writes the answer into the job cache, and invalidates just that job on a 409. Use it for any edit that changes nothing outside the job. `useSetInstallerChecklistItem` is also optimistic: it flips the box in the cache, runs in order (`scope`), and restores the snapshot on error. Device verification status is read from the job's `units[].device.verificationStatus` and from `useInstallerDeviceVerification` (`GET /fleet/installer/devices/verification`), which the job page polls every 5 s while a device is waiting.
 
+### Is the installer free on an offer's day
+
+`useInstallerBookedJobs(from, to)` lists the installer's accepted, unfinished jobs between two Lagos days, every page of them. Screens use it through `useBookedJobs(offers)` in the installer app, which makes one request for all the offers shown and returns undefined while the answer is not known (loading or failed), so `DayNote` shows nothing instead of a wrong "You are free that day". An offer nobody accepted also goes `overdue`; its null `siteContactPhone` tells it apart, and it does not count.
+
+A rejected offer takes one `reason` text of 3 to 500 characters: `RejectOfferForm` sends the picked reason, or `"{reason}. {note}"`.
+
 ### Tenant support tickets
 
 Tenant-facing support uses the auth service through `@truckmoov/api/auth`:

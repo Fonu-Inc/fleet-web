@@ -13,8 +13,10 @@ import {
 } from "@/components/shadcn/table";
 import { TableToolbar } from "@/components/shadcn/table-toolbar";
 import { RejectOfferForm } from "@/features/jobs/components/forms/RejectOfferForm";
+import { DayNote } from "@/features/jobs/components/ui/DayNote";
 import { InstallerJobStatusBadge } from "@/features/jobs/components/ui/InstallerJobStatusBadge";
 import { MessageRow } from "@/features/jobs/components/ui/JobsTableCard";
+import { useBookedJobs } from "@/features/jobs/hooks/useBookedJobs";
 import {
   CONTACT_HIDDEN, filterJobs, jobAddress,
 } from "@/features/jobs/utils/jobRows";
@@ -51,6 +53,7 @@ export function OffersTableCard({
     rejecting,
     setRejecting,
   ] = useState<InstallerJobListItem | null>(null);
+  const booked = useBookedJobs(offers);
   const rows = filterJobs(
     offers,
     {
@@ -189,7 +192,16 @@ export function OffersTableCard({
                   <TableCell>{j.vehicleCount}</TableCell>
                   <TableCell>{j.deviceCount}</TableCell>
                   <TableCell><InstallerJobStatusBadge status={j.status} /></TableCell>
-                  <TableCell>{scheduled(j)}</TableCell>
+                  <TableCell>
+                    {scheduled(j)}
+                    <DayNote
+                      booked={booked}
+                      scheduledAt={j.scheduledAt}
+                      zone={zone}
+                      short
+                      className="mt-1"
+                    />
+                  </TableCell>
                   <TableCell>{created(j)}</TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-2">
@@ -232,8 +244,10 @@ export function OffersTableCard({
       <RejectOfferForm
         offer={rejecting && {
           jobId: rejecting.id,
-          jobNumber: rejecting.jobNumber,
+          companyName: rejecting.companyName,
+          scheduledAt: rejecting.scheduledAt,
         }}
+        zone={zone}
         onClose={() => setRejecting(null)}
       />
       {confirmDialog}

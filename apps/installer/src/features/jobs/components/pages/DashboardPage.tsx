@@ -45,7 +45,9 @@ import { Button } from "@/components/shadcn/button";
 import { PaginationBar } from "@/components/shadcn/data-table";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { RejectOfferForm } from "@/features/jobs/components/forms/RejectOfferForm";
+import { DayNote } from "@/features/jobs/components/ui/DayNote";
 import { InstallerJobStatusBadge } from "@/features/jobs/components/ui/InstallerJobStatusBadge";
+import { useBookedJobs } from "@/features/jobs/hooks/useBookedJobs";
 import { CONTACT_HIDDEN } from "@/features/jobs/utils/jobRows";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import {
@@ -109,6 +111,7 @@ export default function DashboardPage() {
     rejecting,
     setRejecting,
   ] = useState<DashboardJob | null>(null);
+  const booked = useBookedJobs(dashboard.data?.data.offers.items ?? []);
 
   const heading = (
     <PageTitle
@@ -262,6 +265,11 @@ export default function DashboardPage() {
                               icon={CalendarClock}
                             />
                           </div>
+                          <DayNote
+                            booked={booked}
+                            scheduledAt={job.scheduledAt}
+                            zone={zone}
+                          />
                         </div>
                         <div className="flex shrink-0 flex-col gap-2 sm:w-40">
                           <Button
@@ -425,6 +433,7 @@ export default function DashboardPage() {
       </div>
       <RejectOfferForm
         offer={rejecting}
+        zone={zone}
         onClose={() => setRejecting(null)}
       />
       {confirmDialog}

@@ -1074,6 +1074,32 @@ export function useInstallerJobs(params?: InstallerJobsQuery) {
   })
 }
 
+/**
+ * The installer's accepted, unfinished jobs booked from one Lagos day to another ("YYYY-MM-DD"), every page of
+ * them. No placeholder data: while another range loads, the last one's jobs must not stand in for it.
+ */
+export function useInstallerBookedJobs(from: string | undefined, to: string | undefined) {
+  return useQuery({
+    queryKey: [...AUTH_QUERY_KEY.installerJobs(), 'booked', from, to],
+    queryFn: async () => {
+      const page = async (page: number) => (await getInstallerJobs({
+        status: 'scheduled,en_route,in_progress,overdue,issue_reported',
+        scheduledFrom: from,
+        scheduledTo: to,
+        limit: 100,
+        page,
+      })).data
+      const first = await page(1)
+      const rest = await Promise.all(
+        Array.from({ length: Math.ceil(first.total / 100) - 1 }, (_, i) => page(i + 2)),
+      )
+      // An offer nobody accepted goes overdue too; its held-back phone is what tells it apart.
+      return [first, ...rest].flatMap(p => p.items).filter(job => job.siteContactPhone !== null)
+    },
+    enabled: !!from && !!to,
+  })
+}
+
 export function useInstallerJob(jobId: string | undefined) {
   return useQuery({
     queryKey: AUTH_QUERY_KEY.installerJob(jobId ?? ''),

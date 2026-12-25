@@ -44,12 +44,14 @@ import { Progress } from "@/components/shadcn/progress";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { RejectOfferForm } from "@/features/jobs/components/forms/RejectOfferForm";
 import { ReportIssueForm } from "@/features/jobs/components/forms/ReportIssueForm";
+import { DayNote } from "@/features/jobs/components/ui/DayNote";
 import { EvidenceCard } from "@/features/jobs/components/ui/EvidenceCard";
 import { GettingThereCard } from "@/features/jobs/components/ui/GettingThereCard";
 import { InfoTile } from "@/features/jobs/components/ui/InfoTile";
 import { InstallationReportCard } from "@/features/jobs/components/ui/InstallationReportCard";
 import { InstallationUnitsTabs } from "@/features/jobs/components/ui/InstallationUnitsTabs";
 import { InstallerJobStatusBadge } from "@/features/jobs/components/ui/InstallerJobStatusBadge";
+import { useBookedJobs } from "@/features/jobs/hooks/useBookedJobs";
 import { evidenceCoverage } from "@/features/jobs/utils/evidenceUpload";
 import { CONTACT_HIDDEN } from "@/features/jobs/utils/jobRows";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
@@ -95,6 +97,8 @@ export default function JobDetailPage() {
   const navigate = useNavigate();
   const jobQuery = useInstallerJob(jobId);
   const zone = useZone();
+  const loaded = jobQuery.data?.data;
+  const booked = useBookedJobs(loaded?.actions.canAccept ? [loaded.customer] : []);
 
   const accept = useAcceptInstallerJob();
   const setOff = useSetOffInstallerJob();
@@ -194,79 +198,89 @@ export default function JobDetailPage() {
   return (
     <>
       <div className="space-y-6">
-        <PageTitle
-          title={job.customer.customerName || job.jobNumber}
-          description={`Installation details · ${plate}`}
-          actions={(
-            <div className="flex flex-wrap items-center gap-2">
-              {offer
-                ? (
-                    <>
-                      <Button
-                        loading={accept.isPending}
-                        onClick={() => run(
-                          "Accept",
-                          accept,
-                          "Offer accepted and scheduled.",
-                        )}
-                      >
-                        Accept
-                      </Button>
-                      <Button
-                        variant="destructive"
-                        disabled={accept.isPending}
-                        onClick={() => setRejectOpen(true)}
-                      >
-                        Reject
-                      </Button>
-                    </>
-                  )
-                : (
-                    <>
-                      <InstallerJobStatusBadge status={job.status} />
-                      {canSetOff && (
+        <div>
+          <PageTitle
+            title={job.customer.customerName || job.jobNumber}
+            description={`Installation details · ${plate}`}
+            actions={(
+              <div className="flex flex-wrap items-center gap-2">
+                {offer
+                  ? (
+                      <>
                         <Button
-                          variant="outline"
-                          loading={setOff.isPending}
-                          disabled={start.isPending}
+                          loading={accept.isPending}
                           onClick={() => run(
-                            "On my way",
-                            setOff,
-                            "The customer has been told you are on the way.",
+                            "Accept",
+                            accept,
+                            "Offer accepted and scheduled.",
                           )}
                         >
-                          I'm on my way
+                          Accept
                         </Button>
-                      )}
-                      {scheduled && (
-                        <Button
-                          loading={start.isPending}
-                          disabled={!actions.canStart}
-                          onClick={() => run(
-                            "Start",
-                            start,
-                            "Installation started.",
-                          )}
-                        >
-                          Start Installation
-                        </Button>
-                      )}
-                      {inProgress && (
                         <Button
                           variant="destructive"
-                          className="gap-2"
-                          onClick={() => setIssueOpen(true)}
+                          disabled={accept.isPending}
+                          onClick={() => setRejectOpen(true)}
                         >
-                          <AlertTriangle className="h-4 w-4" />
-                          {" "}
-                          Report Issue
+                          Reject
                         </Button>
-                      )}
-                    </>
-                  )}
-            </div>
+                      </>
+                    )
+                  : (
+                      <>
+                        <InstallerJobStatusBadge status={job.status} />
+                        {canSetOff && (
+                          <Button
+                            variant="outline"
+                            loading={setOff.isPending}
+                            disabled={start.isPending}
+                            onClick={() => run(
+                              "On my way",
+                              setOff,
+                              "The customer has been told you are on the way.",
+                            )}
+                          >
+                            I'm on my way
+                          </Button>
+                        )}
+                        {scheduled && (
+                          <Button
+                            loading={start.isPending}
+                            disabled={!actions.canStart}
+                            onClick={() => run(
+                              "Start",
+                              start,
+                              "Installation started.",
+                            )}
+                          >
+                            Start Installation
+                          </Button>
+                        )}
+                        {inProgress && (
+                          <Button
+                            variant="destructive"
+                            className="gap-2"
+                            onClick={() => setIssueOpen(true)}
+                          >
+                            <AlertTriangle className="h-4 w-4" />
+                            {" "}
+                            Report Issue
+                          </Button>
+                        )}
+                      </>
+                    )}
+              </div>
+            )}
+          />
+          {offer && (
+            <DayNote
+              booked={booked}
+              scheduledAt={job.customer.scheduledAt}
+              zone={zone}
+              className="-mt-3"
+            />
           )}
-        />
+        </div>
 
         {job.status === "cancelled" && (
           <div className="flex items-start gap-3 rounded-2xl border border-destructive/40 bg-destructive/10 p-4">
@@ -394,9 +408,10 @@ export default function JobDetailPage() {
       <RejectOfferForm
         offer={rejectOpen
           ? {
-              jobId: job.id, jobNumber: job.jobNumber,
+              jobId: job.id, companyName: job.customer.customerName, scheduledAt: job.customer.scheduledAt,
             }
           : null}
+        zone={zone}
         onClose={() => setRejectOpen(false)}
         onRejected={() => navigate(
           "/jobs?tab=offers",
