@@ -31,6 +31,7 @@ import {
   useWatch,
 } from "react-hook-form";
 import { AddressField } from "@/features/get-started/components/AddressField";
+import { InstallationPin } from "@/features/get-started/components/InstallationPin";
 import {
   LoadingBlock,
   Notice,
@@ -74,6 +75,8 @@ const SERVER_FIELD: Record<string, keyof InstallationValues> = {
   scheduledDate: "date",
   timeSlot: "timeSlot",
   addressLine: "streetAddress",
+  addressLatitude: "sitePin",
+  addressLongitude: "sitePin",
   city: "city",
   state: "state",
   siteContactName: "contactName",
@@ -216,6 +219,9 @@ export function ScheduleInstallationStep({
           scheduledDate: values.date,
           timeSlot: values.timeSlot,
           addressLine: values.streetAddress,
+          // The form only submits with a confirmed pin.
+          addressLatitude: values.sitePin!.lat,
+          addressLongitude: values.sitePin!.lng,
           lga: values.lga,
           city: values.city,
           state: values.state,
@@ -432,6 +438,7 @@ export function ScheduleInstallationStep({
               <AddressField
                 label="Installation Address"
                 placeholder="Search the installation address, e.g. 15 Marina Road, Victoria Island"
+                keepUnknown
               />
               <div className="grid gap-[15px] sm:grid-cols-3">
                 <FormField
@@ -544,6 +551,7 @@ export function ScheduleInstallationStep({
                   )}
                 />
               </div>
+              <InstallationPin />
             </div>
             <FormField
               control={form.control}

@@ -786,6 +786,24 @@ export type SystemInstallationJob = {
   /** Unassigned and nobody can take it now; false for every other status. */
   requiresAttention: boolean
   attentionReason: InstallationAttentionReason | null
+  /** The site's confirmed map pin; null when the job has none. */
+  position?: SitePosition | null
+  /** Extra devices, fitted at the pickup store: the address can't be changed. */
+  atPickupStore?: boolean
+}
+
+export type SitePosition = { latitude: number, longitude: number }
+
+export type UpdateSystemInstallationOrderPayload = {
+  id: string
+  /** The pin alone, or an address change, which needs the pin too. */
+  data: SitePosition & {
+    addressLine?: string
+    /** An LGA of `state`. */
+    lga?: string
+    city?: string
+    state?: string
+  }
 }
 
 export type InstallationAttentionReason = 'no_ready_installer' | 'no_installer_in_area' | 'no_free_installer'
@@ -856,10 +874,18 @@ export type SystemInstallationJobDetail = {
     phone: string
     email: string | null
     address: string
+    addressLine?: string
+    /** Null on jobs booked before the LGA was stored. */
+    lga?: string | null
+    city?: string
+    state?: string
+    position?: SitePosition | null
     scheduledDate: string
     scheduledAt: string
     scheduledUntil: string
   }
+  /** Extra devices, fitted at the pickup store: the address can't be changed. */
+  atPickupStore?: boolean
   installer: {
     id: string
     code: string

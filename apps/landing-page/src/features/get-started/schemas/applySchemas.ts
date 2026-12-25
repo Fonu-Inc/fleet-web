@@ -18,10 +18,12 @@ import type {
   OnboardingVehicleInput,
 } from "@truckmoov/api/auth";
 import type { ApplicantCustomerType } from "@truckmoov/app-core/apply/applyTypes";
+import type { SitePin } from "@truckmoov/app-core/geo/sitePin";
 import type { AddressVerification } from "@/features/get-started/utils/addressVerification";
-
 import { CITIES_BY_STATE } from "@truckmoov/api/auth";
+
 import { MAX_DOCUMENT_BYTES } from "@truckmoov/app-core/apply/applyTypes";
+import { sitePinError } from "@truckmoov/app-core/geo/sitePin";
 
 import * as z from "zod";
 
@@ -638,6 +640,7 @@ export const installationSchema = z.object({
     "Address must contain letters.",
   ),
   addressVerification: addressVerificationField,
+  sitePin: z.custom<SitePin | null>(() => true).optional(),
   lga: z.string().trim().min(
     1,
     "Select the LGA.",
@@ -668,6 +671,16 @@ export const installationSchema = z.object({
   contactPhone: phoneField,
   notes: z.string().trim().optional(),
 }).superRefine((values, ctx) => {
+  const pinError = sitePinError(
+    values.sitePin,
+    values.streetAddress,
+    normalizeState(values.state ?? "") ?? "",
+  );
+  if (pinError) {
+    ctx.addIssue({
+      code: "custom", path: ["sitePin"], message: pinError,
+    });
+  }
   refineAddressVerified(
     values,
     ctx,

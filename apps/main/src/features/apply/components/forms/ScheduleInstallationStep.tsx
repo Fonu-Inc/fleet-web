@@ -13,7 +13,6 @@ import {
   useScheduleOnboardingInstallation,
 } from "@truckmoov/api/auth";
 import { townsFor } from "@truckmoov/app-core/address/nigeriaTowns";
-import { isInsideNigeria } from "@truckmoov/app-core/geo/nigeria";
 import {
   AlertTriangle,
   CalendarCheck,
@@ -49,6 +48,7 @@ import {
 } from "@/components/shadcn/select";
 import { Textarea } from "@/components/shadcn/textarea";
 import { AddressField } from "@/features/apply/components/ui/AddressField";
+import { InstallationPin } from "@/features/apply/components/ui/InstallationPin";
 import { TownCombobox } from "@/features/apply/components/ui/TownCombobox";
 import { useApplyDraftStore } from "@/features/apply/stores/applyDraftStore";
 import {
@@ -68,6 +68,8 @@ const SERVER_FIELD: Record<string, keyof InstallationValues> = {
   scheduledDate: "date",
   timeSlot: "timeSlot",
   addressLine: "streetAddress",
+  addressLatitude: "sitePin",
+  addressLongitude: "sitePin",
   city: "city",
   state: "state",
   siteContactName: "contactName",
@@ -201,15 +203,6 @@ export function ScheduleInstallationStep({
       });
       return;
     }
-    const picked = values.addressVerification;
-    const pickedCoordinates = picked?.status === "selected" && picked.lat !== undefined && picked.lng !== undefined && isInsideNigeria(
-      picked.lat,
-      picked.lng,
-    )
-      ? {
-          addressLatitude: picked.lat, addressLongitude: picked.lng,
-        }
-      : {};
     try {
       const res = await schedule.mutateAsync({
         id: applicationId,
@@ -217,7 +210,9 @@ export function ScheduleInstallationStep({
           scheduledDate: values.date,
           timeSlot: values.timeSlot,
           addressLine: values.streetAddress,
-          ...pickedCoordinates,
+          // The form only submits with a confirmed pin.
+          addressLatitude: values.sitePin!.lat,
+          addressLongitude: values.sitePin!.lng,
           lga: values.lga,
           city: values.city,
           state: values.state,
@@ -448,6 +443,7 @@ export function ScheduleInstallationStep({
               <AddressField
                 label="Installation Address"
                 placeholder="Search the installation address, e.g. 15 Marina Road, Victoria Island"
+                keepUnknown
               />
               <div className="grid gap-3 sm:grid-cols-3">
                 <FormField
@@ -553,6 +549,7 @@ export function ScheduleInstallationStep({
                   )}
                 />
               </div>
+              <InstallationPin />
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">

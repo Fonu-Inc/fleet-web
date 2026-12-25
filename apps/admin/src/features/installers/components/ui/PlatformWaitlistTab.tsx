@@ -31,6 +31,7 @@ import {
 import { KpiTile } from "@/shared/components/ui/KpiTile";
 import { useAccountTypes } from "@/shared/hooks/useAccountTypes";
 import { InstallationStatusBadge } from "./InstallationStatusBadge";
+import { NoMapPinBadge } from "./NoMapPinBadge";
 import { PlatformInstallationDetails } from "./PlatformInstallationDetails";
 
 const PAGE_SIZE = 8;
@@ -197,6 +198,7 @@ export function PlatformWaitlistTab() {
       cell: ({ row: { original: r } }) => (
         <div className="space-y-1">
           <InstallationStatusBadge status={r.status} />
+          {r.needsPin && <div><NoMapPinBadge /></div>}
           {r.attentionReason && <div className="text-xs text-muted-foreground">{ATTENTION_REASON_LABEL[r.attentionReason]}</div>}
         </div>
       ),

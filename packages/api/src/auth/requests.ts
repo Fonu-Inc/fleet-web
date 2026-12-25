@@ -508,6 +508,7 @@ import type {
   RetryDeviceProvisioningResponse,
   SystemDeviceWriteResponse,
   AssignSystemInstallationPayload,
+  UpdateSystemInstallationOrderPayload,
   SystemInstallationAssignmentResponse,
   SystemDeviceActionResponse,
 } from './types'
@@ -1426,6 +1427,10 @@ export async function assignSystemInstallationOrder({ id, data: body }: AssignSy
     body,
   )
   return data
+}
+
+export async function updateSystemInstallationOrder({ id, data }: UpdateSystemInstallationOrderPayload) {
+  await axiosInstance.patch(`/auth/system/installation-orders/${id}`, data)
 }
 
 // ─── System admin — SIMs ──────────────────────────────────────────────────────

@@ -35,6 +35,8 @@ type AddressFieldProps = {
   label: string;
   placeholder: string;
   className?: string;
+  /** Keep an address the lookup doesn't know as it was typed; for forms with a map pin. */
+  keepUnknown?: boolean;
   /** Called with the state / city that a pick filled in. */
   onRegionPrefilled?: (region: {
     state?: string;
@@ -51,6 +53,7 @@ export function AddressField({
   label,
   placeholder,
   className,
+  keepUnknown,
   onRegionPrefilled,
 }: AddressFieldProps) {
   const form = useFormContext<AddressFormValues>();
@@ -160,6 +163,24 @@ export function AddressField({
       onRegionPrefilled?.(prefill);
   }
 
+  /** The pin on the map says where the site is, so an address the lookup doesn't know is kept as typed. */
+  function acceptAsTyped(query: string) {
+    if (query.length < 5)
+      return;
+    form.setValue(
+      "addressVerification",
+      {
+        status: "confirmed",
+        address: query.slice(
+          0,
+          MAX_ADDRESS_LENGTH,
+        ),
+      },
+      { shouldDirty: true },
+    );
+    form.clearErrors("streetAddress");
+  }
+
   return (
     <FormField
       control={form.control}
@@ -202,6 +223,7 @@ export function AddressField({
               error={fieldState.error?.message}
               lookupErrorMessage="Couldn't look up addresses right now"
               onLookupFailedChange={setLookupFailed}
+              onNotFound={keepUnknown ? acceptAsTyped : undefined}
               onTextChange={(next) => {
                 clearPickedRegion(next);
                 field.onChange(next);
@@ -221,7 +243,13 @@ export function AddressField({
 
             {mismatch && <p className="mt-1.5 text-sm text-warning">{mismatch}</p>}
 
-            {(lookupFailed || confirmed) && (
+            {keepUnknown && confirmed && (
+              <p className="mt-1.5 text-sm text-muted-foreground">
+                {lookupFailed ? "We'll use this address as you typed it." : "Not found in the search. We'll use it as you typed it."}
+              </p>
+            )}
+
+            {!keepUnknown && (lookupFailed || confirmed) && (
               <div className="mt-2 flex items-start gap-2">
                 <Checkbox
                   id={confirmId}

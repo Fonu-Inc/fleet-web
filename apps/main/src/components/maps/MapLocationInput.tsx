@@ -80,6 +80,8 @@ export type MapLocationInputProps = {
   /** Shown as an alert when the lookup service fails; also reported through onLookupFailedChange. */
   lookupErrorMessage?: string;
   onLookupFailedChange?: (failed: boolean) => void;
+  /** Called with the text the lookup has no result for, or could not look up. */
+  onNotFound?: (query: string) => void;
   placeholder?: string;
   label?: string;
   /** Marks the label with a red asterisk. */
@@ -293,6 +295,7 @@ export function MapLocationInput({
   embedded,
   lookupErrorMessage,
   onLookupFailedChange,
+  onNotFound,
   placeholder = "Enter a location and press Enter",
   label,
   required,
@@ -348,6 +351,11 @@ export function MapLocationInput({
   const formRef = useRef<HTMLDivElement | null>(null);
   // The Enter-key search in flight; typing aborts it so its result can't replace newer text.
   const enterSearchRef = useRef<AbortController | null>(null);
+  const notFoundRef = useRef(onNotFound);
+
+  useEffect(() => {
+    notFoundRef.current = onNotFound;
+  });
 
   useEffect(
     () => {
@@ -404,12 +412,15 @@ export function MapLocationInput({
             setSuggestions(results);
             setHighlightedIndex(-1);
             setIsOpen(results.length > 0);
+            if (results.length === 0)
+              notFoundRef.current?.(location);
           }
           catch (searchError) {
             if ((searchError as Error).name !== "AbortError") {
               setSuggestions([]);
               setIsOpen(false);
               setLookupFailed(true);
+              notFoundRef.current?.(location);
             }
           }
           finally {
@@ -498,7 +509,10 @@ export function MapLocationInput({
         return;
       setLookupFailed(false);
       if (!result) {
-        setError("Location not found. Try a more specific address.");
+        if (onNotFound)
+          onNotFound(location);
+        else
+          setError("Location not found. Try a more specific address.");
         return;
       }
       selectSuggestion(result);
@@ -507,6 +521,7 @@ export function MapLocationInput({
       if ((searchError as Error).name === "AbortError")
         return;
       setLookupFailed(true);
+      onNotFound?.(location);
       if (!lookupErrorMessage)
         setError("Unable to find that location right now.");
     }

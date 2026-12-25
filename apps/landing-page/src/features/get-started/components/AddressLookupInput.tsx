@@ -48,6 +48,7 @@ export function AddressLookupInput({
   onBlur,
   inputRef,
   onLookupFailedChange,
+  onNotFound,
   placeholder,
   id,
   ...ariaProps
@@ -59,6 +60,8 @@ export function AddressLookupInput({
   onBlur?: () => void;
   inputRef?: Ref<HTMLInputElement>;
   onLookupFailedChange?: (failed: boolean) => void;
+  /** Called with the text the lookup has no result for, or could not look up. */
+  onNotFound?: (query: string) => void;
   placeholder?: string;
 }) {
   const fallbackId = useId();
@@ -96,6 +99,11 @@ export function AddressLookupInput({
   const rootRef = useRef<HTMLDivElement | null>(null);
   // The Enter-key search in flight; typing aborts it so its result can't replace newer text.
   const enterSearchRef = useRef<AbortController | null>(null);
+  const notFoundRef = useRef(onNotFound);
+
+  useEffect(() => {
+    notFoundRef.current = onNotFound;
+  });
 
   const query = text.trim();
   const searchDue = userEdited && query.length >= LOOKUP_MIN_CHARS && query !== selectedAddress?.trim();
@@ -129,12 +137,15 @@ export function AddressLookupInput({
             setSuggestions(results);
             setHighlightedIndex(-1);
             setIsOpen(results.length > 0);
+            if (results.length === 0)
+              notFoundRef.current?.(query);
           }
           catch (searchError) {
             if ((searchError as Error).name !== "AbortError") {
               setSuggestions([]);
               setIsOpen(false);
               setLookupFailed(true);
+              notFoundRef.current?.(query);
             }
           }
           finally {
@@ -211,14 +222,19 @@ export function AddressLookupInput({
         return;
       setLookupFailed(false);
       if (!result) {
-        setNotFound(true);
+        if (onNotFound)
+          onNotFound(query);
+        else
+          setNotFound(true);
         return;
       }
       pick(result);
     }
     catch (searchError) {
-      if ((searchError as Error).name !== "AbortError")
+      if ((searchError as Error).name !== "AbortError") {
         setLookupFailed(true);
+        onNotFound?.(query);
+      }
     }
     finally {
       if (enterSearchRef.current === controller) {

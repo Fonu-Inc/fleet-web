@@ -46,11 +46,14 @@ export function AddressField({
   label,
   placeholder,
   className,
+  keepUnknown,
   onRegionPrefilled,
 }: {
   label: string;
   placeholder: string;
   className?: string;
+  /** Keep an address the lookup doesn't know as it was typed; for forms with a map pin. */
+  keepUnknown?: boolean;
   /** Called with the state / city that a pick filled in. */
   onRegionPrefilled?: (region: {
     state?: string;
@@ -164,6 +167,24 @@ export function AddressField({
       onRegionPrefilled?.(prefill);
   }
 
+  /** The pin on the map says where the site is, so an address the lookup doesn't know is kept as typed. */
+  function acceptAsTyped(query: string) {
+    if (query.length < 5)
+      return;
+    form.setValue(
+      "addressVerification",
+      {
+        status: "confirmed",
+        address: query.slice(
+          0,
+          MAX_ADDRESS_LENGTH,
+        ),
+      },
+      { shouldDirty: true },
+    );
+    form.clearErrors("streetAddress");
+  }
+
   return (
     <FormField
       control={form.control}
@@ -212,6 +233,7 @@ export function AddressField({
                 inputRef={field.ref}
                 onSelect={handleSelect}
                 onLookupFailedChange={setLookupFailed}
+                onNotFound={keepUnknown ? acceptAsTyped : undefined}
               />
             </FormControl>
             <FormMessage className="text-xs" />
@@ -224,7 +246,13 @@ export function AddressField({
 
             {mismatch && <p className="text-xs text-warning">{mismatch}</p>}
 
-            {(lookupFailed || confirmed) && (
+            {keepUnknown && confirmed && (
+              <p className="text-xs text-muted-foreground">
+                {lookupFailed ? "We'll use this address as you typed it." : "Not found in the search. We'll use it as you typed it."}
+              </p>
+            )}
+
+            {!keepUnknown && (lookupFailed || confirmed) && (
               <label
                 htmlFor={confirmId}
                 className="flex cursor-pointer items-start gap-2 text-sm leading-5 text-heading"

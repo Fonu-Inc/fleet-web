@@ -57,6 +57,8 @@ export type InstallationRecord = {
   partnerName?: string;
   requiresAttention?: boolean;
   attentionReason?: InstallationAttentionReason | null;
+  /** No map pin on a job staff can still give one. */
+  needsPin?: boolean;
 };
 
 /**
@@ -76,6 +78,15 @@ export function jobInstallationStatus(status: string): InstallationStatus {
     case "cancelled": return "cancelled";
     default: return "requires_attention";
   }
+}
+
+/** The API refuses a new pin or address in exactly these statuses. */
+export function canChangeSite(status: InstallerJobStatus) {
+  return ![
+    "in_progress",
+    "completed",
+    "cancelled",
+  ].includes(status);
 }
 
 export function fromSystemInstallationJob(job: SystemInstallationJob): InstallationRecord {
@@ -102,6 +113,8 @@ export function fromSystemInstallationJob(job: SystemInstallationJob): Installat
     partnerName: job.partner?.companyName,
     requiresAttention: job.requiresAttention,
     attentionReason: job.attentionReason,
+    // Only null means no pin: an older server leaves the field out.
+    needsPin: job.position === null && canChangeSite(job.status),
     liveDetails: {
       ...job,
       customer: {

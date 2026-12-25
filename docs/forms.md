@@ -248,6 +248,21 @@ A free-text address that must be real is not an `<Input>`. Use `AddressField`
 - `addressVerification` (with coordinates) lives in the form and its drafts only. It is not sent: the
   onboarding DTOs are `forbidNonWhitelisted`.
 
+### Map pin (installation site)
+
+Address search can be streets away from the gate, so an installation needs a pin a person confirmed.
+
+- `SitePinField` (`packages/reusables/src/components/location/`, used by main and admin) asks for it. The
+  landing page has its own copy; keep the two in step. The map (`createPinMap`), the pin rules and the
+  starting point (`findSiteStart`) are shared by all apps in `packages/app-core/src/geo/`.
+- The picked or looked-up address is only where the pin starts. A pin counts for the address and state it was
+  confirmed for (`sitePinKey`); changing either asks again. The booking schemas check it with `sitePinError`.
+- The confirmed pin is what the booking sends as `addressLatitude` / `addressLongitude`.
+- `AddressField` with `keepUnknown` keeps an address the search doesn't know as typed: the map opens on its
+  LGA and the person places the pin. Use it only in forms that have the pin.
+- Phones and touch screens show a still map and set the pin on a full screen one.
+- Extra-device bookings ask for no pin: they happen at the pickup store.
+
 ## API Mutations
 
 Use mutation hooks from the feature API layer.
@@ -321,7 +336,7 @@ import CatalogCardForm, {
 
 Every address is a Nigerian address, and the server enforces it too.
 
-- Every address that carries coordinates is a `MapLocationInput` with `nigeriaOnly` (a lookup limited to Nigeria), embedded (`embedded`) when it sits inside another form. Never a free-text address `Input` for those.
+- Every address that carries coordinates is a `MapLocationInput` with `nigeriaOnly` (a lookup limited to Nigeria), embedded (`embedded`) when it sits inside another form. Never a free-text address `Input` for those. The one exception is admin's "Change the address" (`InstallationSite.tsx`), where staff confirm the pin on the map instead.
 - Street lines inside KYC forms (`TenantKYCVerification` address line 1/2, `OnboardingKYCStep` address line 1) store no coordinates, so they stay plain `Input`s beside the Nigerian state and LGA selects. The server validates them (3 to 200 characters with a letter) and canonicalises the state.
 - The picked `lat`/`lng` are checked against the Nigeria box with `isInsideNigeria` from `@truckmoov/app-core/geo/nigeria` (lat 4.2 to 13.9, lng 2.6 to 14.7, the same box as the backend). `(0, 0)` and other countries fail with "Choose an address in Nigeria from the suggestions". It is a floor, not proof the address exists.
 - Typing after a pick must clear the picked coordinates: wire `onTextChange` to reset `lat`/`lng` to 0 and pass `value` through `pickerValue` (`components/jobs/jobLocation.ts`) so stale coordinates never ride along with edited text. `locationError` gives the message for a form schema or a dialog.

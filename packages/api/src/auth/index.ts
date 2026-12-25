@@ -19,6 +19,7 @@ import {
   importPlatformStock,
   retryDeviceProvisioning,
   assignSystemInstallationOrder,
+  updateSystemInstallationOrder,
   getSystemDeviceSetupSummary,
   approveSIMRequest,
   changeRole,
@@ -2033,6 +2034,16 @@ export function useAssignSystemInstallationOrder() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['systemInstallationJobs'] })
     },
+  })
+}
+
+export function useUpdateSystemInstallationOrder() {
+  return useMutation({
+    mutationFn: updateSystemInstallationOrder,
+    onSuccess: (_, { id }) => Promise.all([
+      queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.systemInstallationJob(id) }),
+      queryClient.invalidateQueries({ queryKey: ['systemInstallationJobs'] }),
+    ]),
   })
 }
 

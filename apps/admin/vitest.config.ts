@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: "jsdom",
+    env: { VITE_BACKEND_URL: "http://api.test" },
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
@@ -25,10 +26,13 @@ export default defineConfig({
         "./src",
       ),
     },
+    // As in vite.config.ts: packages/api would otherwise load its own React.
     dedupe: [
       "react",
       "react-dom",
       "react/jsx-runtime",
+      "zustand",
+      "@tanstack/react-query",
     ],
   },
 });

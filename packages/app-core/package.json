@@ -20,6 +20,8 @@
     "./address/formatAddress": "./src/address/formatAddress.ts",
     "./address/nigeriaTowns": "./src/address/nigeriaTowns.ts",
     "./geo/nigeria": "./src/geo/nigeria.ts",
+    "./geo/pinMap": "./src/geo/pinMap.ts",
+    "./geo/sitePin": "./src/geo/sitePin.ts",
     "./geo/polyline": "./src/geo/polyline.ts",
     "./utils/general-utils": "./src/utils/general-utils.ts",
     "./utils/time-utils": "./src/utils/time-utils.ts"
@@ -32,10 +34,12 @@
     "eslint-plugin-format": "^2.0.1",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.4",
+    "leaflet": "^1.9.4",
     "read-excel-file": "9.3.14",
     "write-excel-file": "4.1.1"
   },
   "devDependencies": {
+    "@types/leaflet": "^1.9.21",
     "vitest": "^4.1.12"
   }
 }

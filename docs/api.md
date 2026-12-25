@@ -591,6 +591,13 @@ export type ServerErrorResponse = {
 
 While a tenant's onboarding is not `fleet_ready`, purchases and device/SIM additions answer **409** `{ code: "onboarding_in_progress", message }`. In `apps/main`, gate those entry points with `useInstallationPending()` + `InstallationGate` (`features/get-started`) and read the message with `onboardingInProgressMessage(error)`.
 
+Installation booking sends the confirmed map pin as `addressLatitude` + `addressLongitude` (see "Map pin" in
+`docs/forms.md`). Staff change a job's pin with `PATCH /auth/system/installation-orders/:id`
+(`useUpdateSystemInstallationOrder`): `latitude` and `longitude` always go together, alone or with `addressLine`,
+`lga`, `city` and `state`. It is refused once the job is `in_progress`, `completed` or `cancelled`. In the reads,
+`position: null` means the job has no pin; a missing `position` or `customer.addressLine` means the server is older
+than the feature, so the screens hide that part.
+
 `query-client.ts` registers `ServerErrorResponse` as React Query's default error type. Mutation `onError` callbacks can use `error.message` directly for toasts without casting to `Error` or reading Axios internals. Forms can bind `error.field` via `react-hook-form`'s `setError`.
 
 ## `requests.ts`

@@ -22,6 +22,7 @@ import {
   ATTENTION_REASON_LABEL, objectValue,
 } from "@/features/installers/utils/platformInstallations";
 import { InstallationDeviceCommands } from "./InstallationDeviceCommands";
+import { InstallationSite } from "./InstallationSite";
 import { InstallationStatusBadge } from "./InstallationStatusBadge";
 
 /**
@@ -115,6 +116,13 @@ export function PlatformInstallationDetails({
                 : "-"}
             />
           </dl>
+          {detailQuery.isLoading && <Skeleton className="h-[220px] w-full rounded-xl" />}
+          {detail && detail.customer.position !== undefined && (
+            <InstallationSite
+              detail={detail}
+              contactName={String(liveCustomer.contactName || "")}
+            />
+          )}
         </section>
         {!profileOnly && (
           <>

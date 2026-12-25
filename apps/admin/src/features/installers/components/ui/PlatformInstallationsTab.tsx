@@ -35,6 +35,7 @@ import {
 import { KpiTile } from "@/shared/components/ui/KpiTile";
 import { useAccountTypes } from "@/shared/hooks/useAccountTypes";
 import { InstallationStatusBadge } from "./InstallationStatusBadge";
+import { NoMapPinBadge } from "./NoMapPinBadge";
 import { PlatformInstallationDetails } from "./PlatformInstallationDetails";
 
 const PAGE_SIZE = 8;
@@ -285,7 +286,12 @@ export function PlatformInstallationsTab() {
     {
       id: "status",
       header: "Status",
-      cell: ({ row: { original: r } }) => <InstallationStatusBadge status={r.status} />,
+      cell: ({ row: { original: r } }) => (
+        <div className="space-y-1">
+          <InstallationStatusBadge status={r.status} />
+          {r.needsPin && <div><NoMapPinBadge /></div>}
+        </div>
+      ),
     },
     ...dateColumns.map((c): ColumnDef<InstallationRecord> => ({
       id: c.header,
