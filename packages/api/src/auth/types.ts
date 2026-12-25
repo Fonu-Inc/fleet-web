@@ -514,6 +514,8 @@ export type InstallerJobDetail = {
     phone: string | null
     email: string | null
     address: string
+    /** Null when the address was never placed on the map. */
+    position: { latitude: number; longitude: number } | null
     notes: string | null
     scheduledDate: string
     scheduledAt: string
@@ -3612,6 +3614,23 @@ export type SystemLoginTwoFactorResponse = ServerResponse<AuthSession & { recove
 export type InstallerDashboardResponse = ServerResponse<InstallerDashboard>
 /** Accept, start, checklist, notes, issue and complete all answer with the whole job. */
 export type InstallerJobResponse = ServerResponse<InstallerJobDetail>
+
+export type InstallerJobRoutePayload = {
+  jobId: string
+  /** Where the installer is now. Used for this one answer; the server never stores it. */
+  data: { latitude: number; longitude: number }
+}
+export type InstallerJobRoute = {
+  /** One encoded polyline, precision 6. */
+  shape: string
+  shapeEncoding: 'polyline6'
+  distanceKm: number
+  /** By car, without live traffic. */
+  durationSeconds: number
+  /** From setting off to arriving. `type` is Valhalla's maneuver number; the distance is up to the next turn. */
+  turns: { type: number; text: string; distanceMeters: number }[]
+}
+export type InstallerJobRouteResponse = ServerResponse<InstallerJobRoute>
 export type InstallerDeviceCommandResponse = ServerResponse<{ via: 'installer_phone', smsLink: string }>
 export type InstallerUnitLiveResponse = ServerResponse<InstallerUnitLive>
 

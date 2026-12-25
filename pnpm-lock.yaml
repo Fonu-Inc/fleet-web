@@ -373,6 +373,9 @@ importers:
       '@truckmoov/reusables':
         specifier: workspace:*
         version: link:../../packages/reusables
+      '@types/leaflet':
+        specifier: ^1.9.21
+        version: 1.9.21
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -388,6 +391,9 @@ importers:
       jsdom:
         specifier: ^20.0.3
         version: 20.0.3
+      leaflet:
+        specifier: ^1.9.4
+        version: 1.9.4
       lucide-react:
         specifier: ^0.462.0
         version: 0.462.0(react@18.3.1)

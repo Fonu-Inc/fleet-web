@@ -264,6 +264,19 @@ Every PATCH answers with the whole record, which is written straight into the qu
 - Two-factor (`/auth/two-factor*`) is shared with the tenant app: `enrol` returns the secret and
   otpauth URI once, `enrol/confirm` returns the recovery codes once.
 
+### Installer job route
+
+`useInstallerJobRoute()` (`POST /auth/installer/jobs/:id/route` with the installer's `latitude` and
+`longitude`) answers with the road line (polyline, precision 6: `decodePolyline` in
+`@truckmoov/app-core/geo/polyline`), distance, driving time without traffic and `turns`.
+
+- Only accepted, unfinished jobs have a route. A 422 carries `code`: `job_position_missing` or `no_route`.
+- 6 quick requests, then one every 10 seconds (429). Ask on a button press, never on every location update.
+- `useStartOnArrival` (installer app) calls `POST …/start` by itself for an `en_route` job once two
+  good positions, 10 seconds apart, put the installer at the site. A start cannot be undone, so keep
+  its rules in `features/jobs/utils/arrival.ts` the same as the mobile app's, and never retry it.
+- The position is personal: send it only in this body, and never store, log or put it in a URL.
+
 ### Installer notifications & support (TRU-FE-22)
 
 - `useInstallerNotifications(limit?)` — `GET /auth/installer/notifications`, newest first with

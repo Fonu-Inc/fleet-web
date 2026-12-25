@@ -149,6 +149,8 @@ import type {
   SystemDeviceQueryResult,
   SystemDeviceReplies,
   InstallerJobResponse,
+  InstallerJobRoutePayload,
+  InstallerJobRouteResponse,
   InstallerJobsExportQuery,
   InstallerJobsQuery,
   InstallerJobsResponse,
@@ -897,6 +899,12 @@ export async function getInstallerJob({ jobId }: { jobId: string }) {
 /** Scheduled or overdue becomes en_route; the customer is told by email, SMS and WhatsApp. */
 export async function setOffInstallerJob({ jobId }: { jobId: string }) {
   const { data } = await axiosInstance.post<InstallerJobResponse>(`/auth/installer/jobs/${jobId}/on-the-way`)
+  return data
+}
+
+/** The driving route to an accepted job. 422 `code`: job_position_missing or no_route. */
+export async function getInstallerJobRoute({ jobId, data: body }: InstallerJobRoutePayload) {
+  const { data } = await axiosInstance.post<InstallerJobRouteResponse>(`/auth/installer/jobs/${jobId}/route`, body)
   return data
 }
 

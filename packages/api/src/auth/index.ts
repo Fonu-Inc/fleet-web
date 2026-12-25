@@ -33,6 +33,7 @@ import {
   deleteInstallerEvidence,
   getInstallerEvidenceLink,
   getInstallerJob,
+  getInstallerJobRoute,
   startInstallerDeviceVerification,
   runInstallerDeviceCheck,
   getInstallerUnitLive,
@@ -1148,6 +1149,18 @@ export function useRejectInstallerJob() {
 
 export function useSetOffInstallerJob() {
   return useMutation({ mutationFn: setOffInstallerJob, ...jobMutationHandlers<{ jobId: string }>() })
+}
+
+/** A snapshot from where the installer is now. It holds a location, so nothing outlives the screen. */
+export function useInstallerJobRoute() {
+  return useMutation({
+    mutationFn: getInstallerJobRoute,
+    gcTime: 0,
+    onError: (error, { jobId }) => {
+      if (error.statusCode === 409)
+        refreshInstallerJobs(jobId)
+    },
+  })
 }
 
 export function useStartInstallerJob() {

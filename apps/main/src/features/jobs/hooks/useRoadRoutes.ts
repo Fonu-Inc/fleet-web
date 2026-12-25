@@ -2,11 +2,11 @@ import type { LatLngTuple } from "leaflet";
 import type { RoutePreviewMapRoute } from "@/components/maps/RoutePreviewMap";
 import { useQuery } from "@tanstack/react-query";
 import { getRoutePreviewQueryOptions } from "@truckmoov/api/dispatch";
+import { decodePolyline } from "@truckmoov/app-core/geo/polyline";
 import {
   useMemo, useState,
 } from "react";
 import { useDebouncedValue } from "@/features/data-bundle/utils/dataBundle";
-import { decodePolyline } from "@/shared/utils/polyline";
 
 /**
  * Truck road routes through the waypoints in order, from dispatch's Valhalla: the best route

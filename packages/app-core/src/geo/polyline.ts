@@ -1,9 +1,7 @@
-import type { LatLngTuple } from "leaflet";
-
 /** Decodes a Google-style encoded polyline; Valhalla shapes use precision 6. */
-export function decodePolyline(encoded: string, precision = 6): LatLngTuple[] {
+export function decodePolyline(encoded: string, precision = 6): [number, number][] {
   const factor = 10 ** precision;
-  const points: LatLngTuple[] = [];
+  const points: [number, number][] = [];
   let index = 0;
   let lat = 0;
   let lng = 0;

@@ -70,7 +70,9 @@ Two consequences:
 > field yet (Affected Area is sent inside the description). Device Setup is driven
 > by device verification; the design's per-device IMEI link, steps, troubleshooting
 > and Send It Myself are left out until the API supports them. Each is marked
-> `ponytail:`. The design's `/installer/partner-jobs/:jobId` page is not ported: it
+> `ponytail:`. "Getting There" on an accepted job is our own approved addition, not in the
+> design app: a planning snapshot with no live guidance (it only notices the arrival and starts the fitting) and no outside map, call or message
+> links. The design's `/installer/partner-jobs/:jobId` page is not ported: it
 > is a demo of partner-store jobs, and real installer jobs all open at `/jobs/:jobId`.
 
 ## 1. Find the reference page

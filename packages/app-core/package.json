@@ -20,6 +20,7 @@
     "./address/formatAddress": "./src/address/formatAddress.ts",
     "./address/nigeriaTowns": "./src/address/nigeriaTowns.ts",
     "./geo/nigeria": "./src/geo/nigeria.ts",
+    "./geo/polyline": "./src/geo/polyline.ts",
     "./utils/general-utils": "./src/utils/general-utils.ts",
     "./utils/time-utils": "./src/utils/time-utils.ts"
   },

@@ -45,6 +45,7 @@ import { Skeleton } from "@/components/shadcn/skeleton";
 import { RejectOfferForm } from "@/features/jobs/components/forms/RejectOfferForm";
 import { ReportIssueForm } from "@/features/jobs/components/forms/ReportIssueForm";
 import { EvidenceCard } from "@/features/jobs/components/ui/EvidenceCard";
+import { GettingThereCard } from "@/features/jobs/components/ui/GettingThereCard";
 import { InfoTile } from "@/features/jobs/components/ui/InfoTile";
 import { InstallationReportCard } from "@/features/jobs/components/ui/InstallationReportCard";
 import { InstallationUnitsTabs } from "@/features/jobs/components/ui/InstallationUnitsTabs";
@@ -186,6 +187,8 @@ export default function JobDetailPage() {
   const canSetOff = job.status === "scheduled" || job.status === "overdue";
   const scheduled = canSetOff || job.status === "en_route";
   const inProgress = job.status === "in_progress";
+  // An offer nobody accepted goes overdue too; its held-back phone is what tells it apart.
+  const showsRoute = (scheduled || inProgress) && !(job.status === "overdue" && job.customer.phone === null);
   const { checklist } = job;
   const allTicked = checklist.total > 0 && checklist.completed === checklist.total;
   return (
@@ -319,6 +322,14 @@ export default function JobDetailPage() {
                 value={job.customer.notes}
               />
             </SectionCard>
+            {showsRoute && (
+              <GettingThereCard
+                key={job.id}
+                job={job}
+                zone={zone}
+                refreshing={jobQuery.isFetching}
+              />
+            )}
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Installation Units</CardTitle>
