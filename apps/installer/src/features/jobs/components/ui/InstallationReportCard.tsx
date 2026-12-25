@@ -10,6 +10,8 @@ import {
 import { Button } from "@/components/shadcn/button";
 import { InfoTile } from "@/features/jobs/components/ui/InfoTile";
 import { InstallationUnitsTabs } from "@/features/jobs/components/ui/InstallationUnitsTabs";
+import { JobPhotos } from "@/features/jobs/components/ui/JobPhotos";
+import { photoCount } from "@/features/jobs/utils/evidenceUpload";
 import { installationReportHtml } from "@/features/jobs/utils/installationReport";
 import {
   Card, CardContent, CardHeader, CardTitle,
@@ -17,10 +19,11 @@ import {
 
 /** Completed jobs: the design's "Installation report" summary (`Cds`). */
 export function InstallationReportCard({
-  job, time,
+  job, time, zone,
 }: {
   job: InstallerJobDetail;
   time: string;
+  zone: string;
 }) {
   const c = job.customer;
   const vehicles = job.units.filter(u => u.vehicle).length;
@@ -95,6 +98,10 @@ export function InstallationReportCard({
             </div>
           ))}
         </div>
+        <InstallationPhotos
+          job={job}
+          zone={zone}
+        />
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <InfoTile
             label="Company Name"
@@ -143,5 +150,67 @@ export function InstallationReportCard({
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+/** The finished job's photos, one box per vehicle that has any; read only. */
+function InstallationPhotos({
+  job, zone,
+}: {
+  job: InstallerJobDetail;
+  zone: string;
+}) {
+  // Two devices can share a vehicle, so key by vehicle and not by unit.
+  const vehicles = new Map(job.units.filter(u => u.vehicleId).map(u => [
+    u.vehicleId,
+    u,
+  ]));
+  const groups = [
+    ...Array.from(
+      vehicles,
+      ([
+        vehicleId,
+        u,
+      ]) => ({
+        key: vehicleId ?? "",
+        name: u.vehicle?.registrationNumber ?? `Unit ${u.index + 1}`,
+        model: u.vehicle ? `${u.vehicle.make} ${u.vehicle.model}` : null,
+        photos: job.evidence.filter(e => e.vehicleId === vehicleId),
+      }),
+    ),
+    {
+      key: "earlier",
+      name: "Earlier photos",
+      model: null,
+      photos: job.evidence.filter(e => !vehicles.has(e.vehicleId)),
+    },
+  ].filter(g => g.photos.length > 0);
+  if (!groups.length)
+    return null;
+  return (
+    <section>
+      <h3 className="text-base font-semibold">Installation photos</h3>
+      <p className="mt-1 text-sm text-muted-foreground">Select a photo to see it larger.</p>
+      <div className="mt-3 grid gap-3 lg:grid-cols-2">
+        {groups.map(g => (
+          <div
+            key={g.key}
+            className="rounded-xl border p-4"
+          >
+            <p className="text-sm font-semibold">{g.name}</p>
+            <p className="text-xs text-muted-foreground">
+              {g.model ? `${g.model} · ${photoCount(g.photos.length)}` : photoCount(g.photos.length)}
+            </p>
+            <JobPhotos
+              jobId={job.id}
+              photos={g.photos}
+              zone={zone}
+              name={g.name}
+              className="grid-cols-2 sm:grid-cols-3"
+            />
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

@@ -25,6 +25,29 @@ export function evidenceCoverage(units: InstallerJobDetail["units"], evidence: J
   };
 }
 
+export const photoCount = (count: number) => `${count} ${count === 1 ? "photo" : "photos"}`;
+
+/** What deleting a photo costs: what the vehicle keeps, or that the job then needs another one. */
+export function deletePhotoMessage(job: Pick<InstallerJobDetail, "units" | "evidence">, photo: JobEvidence) {
+  const gone = "It is taken off the job for good.";
+  const left = job.evidence.filter(e => e.id !== photo.id);
+  const blocks = evidenceCoverage(
+    job.units,
+    left,
+  ).covered < evidenceCoverage(
+    job.units,
+    job.evidence,
+  ).covered;
+  if (!photo.vehicleId)
+    return blocks ? `${gone} Every vehicle needs a photo before you can complete the job.` : gone;
+  const unit = job.units.find(u => u.vehicleId === photo.vehicleId);
+  const plate = unit?.vehicle?.registrationNumber ?? "this vehicle";
+  const others = left.filter(e => e.vehicleId === photo.vehicleId).length;
+  if (others)
+    return `${gone} ${unit?.vehicle?.registrationNumber ?? "This vehicle"} keeps its ${others} other ${others === 1 ? "photo" : "photos"}.`;
+  return blocks ? `This is the only photo of ${plate}. You need another one before you can complete the job.` : `${gone} This is the only photo of ${plate}.`;
+}
+
 export function evidenceErrorMessage(statusCode?: number) {
   switch (statusCode) {
     case 400:

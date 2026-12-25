@@ -344,39 +344,43 @@ export default function JobDetailPage() {
           </div>
         )}
 
+        {inProgress && <ChecklistCard job={job} />}
+        {(inProgress || job.status === "issue_reported") && (
+          <EvidenceCard
+            job={job}
+            zone={zone}
+          />
+        )}
         {inProgress && (
-          <>
-            <ChecklistCard job={job} />
-            <EvidenceCard job={job} />
-            <Card>
-              <CardContent className="flex flex-wrap items-center justify-between gap-3 p-5">
-                {allTicked
-                  ? (
-                      <label className="flex flex-1 min-w-[240px] cursor-pointer items-start gap-3 rounded-xl border bg-muted/40 p-3 text-sm">
-                        <Checkbox
-                          checked={acknowledged}
-                          onCheckedChange={v => setAcknowledged(!!v)}
-                          className="mt-0.5"
-                        />
-                        <span>I acknowledge that I have completed the installation, carried out all routine checks and verifications, attached the installation evidence, and the customer is satisfied with the work.</span>
-                      </label>
-                    )
-                  : <p className="text-sm text-muted-foreground">Complete every checklist item to finish the installation.</p>}
-                <Button
-                  disabled={!allTicked || !acknowledged || !actions.canComplete}
-                  onClick={() => setCompleteOpen(true)}
-                >
-                  Complete Installation
-                </Button>
-              </CardContent>
-            </Card>
-          </>
+          <Card>
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 p-5">
+              {allTicked
+                ? (
+                    <label className="flex flex-1 min-w-[240px] cursor-pointer items-start gap-3 rounded-xl border bg-muted/40 p-3 text-sm">
+                      <Checkbox
+                        checked={acknowledged}
+                        onCheckedChange={v => setAcknowledged(!!v)}
+                        className="mt-0.5"
+                      />
+                      <span>I acknowledge that I have completed the installation, carried out all routine checks and verifications, attached the installation evidence, and the customer is satisfied with the work.</span>
+                    </label>
+                  )
+                : <p className="text-sm text-muted-foreground">Complete every checklist item to finish the installation.</p>}
+              <Button
+                disabled={!allTicked || !acknowledged || !actions.canComplete}
+                onClick={() => setCompleteOpen(true)}
+              >
+                Complete Installation
+              </Button>
+            </CardContent>
+          </Card>
         )}
 
         {job.status === "completed" && (
           <InstallationReportCard
             job={job}
             time={time}
+            zone={zone}
           />
         )}
       </div>

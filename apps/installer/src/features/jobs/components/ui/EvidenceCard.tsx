@@ -5,33 +5,37 @@ import {
   useInstallerOptions,
   useUploadInstallerEvidence,
 } from "@truckmoov/api/auth";
-import {
-  Trash2,
-  Upload,
-} from "lucide-react";
+import { Upload } from "lucide-react";
 import {
   useRef,
   useState,
 } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
-import { Skeleton } from "@/components/shadcn/skeleton";
-import { useEvidenceLink } from "@/features/jobs/hooks/useEvidenceLink";
+import { JobPhotos } from "@/features/jobs/components/ui/JobPhotos";
 import {
   DEFAULT_EVIDENCE_CATEGORY,
+  deletePhotoMessage,
   EVIDENCE_TYPES,
   evidenceErrorMessage,
   evidenceFileKey,
   MAX_EVIDENCE_BYTES,
+  photoCount,
   removeErrorMessage,
 } from "@/features/jobs/utils/evidenceUpload";
 import { unitDeviceLabel } from "@/features/jobs/utils/jobRows";
 import {
   Card, CardContent, CardHeader, CardTitle,
 } from "@/shared/components/ui/Card";
+import { useConfirmAction } from "@/shared/hooks/useConfirmAction";
 
 /** The design's Installation Evidence card: one picker, count and photo grid per vehicle. */
-export function EvidenceCard({ job }: { job: InstallerJobDetail }) {
+export function EvidenceCard({
+  job, zone,
+}: {
+  job: InstallerJobDetail;
+  zone: string;
+}) {
   const upload = useUploadInstallerEvidence();
   const remove = useDeleteInstallerEvidence();
   const category = useInstallerOptions().data?.data.evidenceCategories[0]?.key ?? DEFAULT_EVIDENCE_CATEGORY;
@@ -41,6 +45,9 @@ export function EvidenceCard({ job }: { job: InstallerJobDetail }) {
     sendingVehicle,
     setSendingVehicle,
   ] = useState<string | null>(null);
+  const {
+    confirm, confirmDialog,
+  } = useConfirmAction();
   const canUpload = job.actions.canUploadEvidence;
 
   // One request per photo, in turn, so each photo gets its own result.
@@ -87,29 +94,37 @@ export function EvidenceCard({ job }: { job: InstallerJobDetail }) {
     }
   }
 
-  function removePhoto(evidenceId: string) {
-    remove.mutate(
-      {
-        jobId: job.id,
-        evidenceId,
-      },
-      { onError: error => toast.error(removeErrorMessage(error.statusCode)) },
-    );
-  }
+  const askToRemove = (photo: JobEvidence) => confirm({
+    title: "Delete this photo?",
+    description: deletePhotoMessage(
+      job,
+      photo,
+    ),
+    cancelLabel: "Keep it",
+    confirmLabel: "Delete photo",
+    onConfirm: async () => {
+      try {
+        await remove.mutateAsync({
+          jobId: job.id,
+          evidenceId: photo.id,
+        });
+      }
+      catch (error) {
+        toast.error(removeErrorMessage((error as { statusCode?: number }).statusCode));
+      }
+    },
+  });
 
-  const photoGrid = (items: JobEvidence[], plate: string) => (
-    <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-      {items.map(e => (
-        <EvidencePhoto
-          key={e.id}
-          jobId={job.id}
-          evidence={e}
-          plate={plate}
-          canRemove={canUpload && !remove.isPending}
-          onRemove={() => removePhoto(e.id)}
-        />
-      ))}
-    </div>
+  const photoGrid = (photos: JobEvidence[], name: string) => (
+    <JobPhotos
+      jobId={job.id}
+      photos={photos}
+      zone={zone}
+      name={name}
+      className="grid-cols-2 sm:grid-cols-4 lg:grid-cols-6"
+      removeDisabled={!canUpload || remove.isPending}
+      onRemove={askToRemove}
+    />
   );
 
   const legacy = job.evidence.filter(e => !e.vehicleId);
@@ -156,8 +171,7 @@ export function EvidenceCard({ job }: { job: InstallerJobDetail }) {
                     {" · "}
                     {unitDeviceLabel(u)}
                     {" · "}
-                    {own.length}
-                    {" photo(s)"}
+                    {photoCount(own.length)}
                   </p>
                 </div>
                 <Button
@@ -189,51 +203,12 @@ export function EvidenceCard({ job }: { job: InstallerJobDetail }) {
             <p className="text-sm font-semibold">Earlier photos</p>
             {photoGrid(
               legacy,
-              "Earlier photo",
+              "Earlier photos",
             )}
           </div>
         )}
       </CardContent>
+      {confirmDialog}
     </Card>
-  );
-}
-
-function EvidencePhoto({
-  jobId, evidence, plate, canRemove, onRemove,
-}: {
-  jobId: string;
-  evidence: JobEvidence;
-  plate: string;
-  canRemove: boolean;
-  onRemove: () => void;
-}) {
-  const link = useEvidenceLink(
-    jobId,
-    evidence.id,
-  );
-  return (
-    <div className="overflow-hidden rounded-xl border">
-      {link.data
-        ? (
-            <img
-              src={link.data}
-              alt={`${plate}, ${evidence.fileName}`}
-              className="h-24 w-full object-cover"
-            />
-          )
-        : <Skeleton className="h-24 w-full rounded-none" />}
-      <div className="flex items-center justify-between gap-1 p-1.5">
-        <p className="truncate text-[11px] text-muted-foreground">{evidence.fileName}</p>
-        <button
-          type="button"
-          aria-label="Remove photo"
-          disabled={!canRemove}
-          onClick={onRemove}
-          className="text-destructive"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
-      </div>
-    </div>
   );
 }

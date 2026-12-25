@@ -74,6 +74,10 @@ Two consequences:
 > design app: a planning snapshot with no live guidance (it only notices the arrival and starts the fitting) and no outside map, call or message
 > links. The design's `/installer/partner-jobs/:jobId` page is not ported: it
 > is a demo of partner-store jobs, and real installer jobs all open at `/jobs/:jobId`.
+> The job page's photos go further than the design app: `JobPhotos` is the one photo grid (open a
+> photo larger, step through that vehicle's photos). `EvidenceCard` adds upload and a confirmed
+> delete while the job is in progress or paused by an issue; `InstallationReportCard` shows the same
+> grid read-only on a completed job.
 
 ## 1. Find the reference page
 
