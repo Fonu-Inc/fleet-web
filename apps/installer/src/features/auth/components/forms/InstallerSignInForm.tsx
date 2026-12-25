@@ -1,4 +1,5 @@
 import type { TwoFactorChallenge } from "@truckmoov/api/auth";
+import type { SaferSignInState } from "@/features/auth/utils/saferSignInOffer";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useInstallerLogin } from "@truckmoov/api/auth";
 import { returnPathFromState } from "@truckmoov/app-core/utils/general-utils";
@@ -23,6 +24,7 @@ import {
 } from "@/components/shadcn/form";
 import { Input } from "@/components/shadcn/input";
 import { landingPath } from "@/features/auth/utils/landingPath";
+import { isSaferSignInOfferHidden } from "@/features/auth/utils/saferSignInOffer";
 import { emailSchema } from "@/features/auth/utils/schemas";
 import {
   signInPath, useSignInAccount,
@@ -83,7 +85,11 @@ export function InstallerSignInForm({ onChallenge }: InstallerSignInFormProps) {
           await useAuthStore.getState().bootstrapFromSession();
           navigate(
             await landingPath(returnPathFromState(location.state)),
-            { replace: true },
+            {
+              replace: true,
+              // The password was enough, so neither a passkey nor an authenticator is on.
+              state: { offerSaferSignIn: account === "installer" && !isSaferSignInOfferHidden() } satisfies SaferSignInState,
+            },
           );
         },
         onError: (error) => {

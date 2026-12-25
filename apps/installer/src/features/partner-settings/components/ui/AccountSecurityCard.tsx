@@ -1,13 +1,16 @@
 import type { SessionTimeoutMinutes } from "@truckmoov/api/auth";
+import type { TwoFactorDialogMode } from "@truckmoov/reusables/components/auth/TwoFactorDialog";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTwoFactor } from "@truckmoov/api/auth";
 import {
   partnerSecurityQueryOptions, useChangePartnerPassword, useUpdatePartnerSecurity,
 } from "@truckmoov/api/auth/device-partner";
-import { TwoFactorSetupCard } from "@truckmoov/reusables/components/auth/TwoFactorSetupCard";
+import { TwoFactorDialog } from "@truckmoov/reusables/components/auth/TwoFactorDialog";
 import { Shield } from "lucide-react";
-import { useState } from "react";
+import {
+  useCallback, useState,
+} from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
 import {
@@ -81,14 +84,24 @@ function validate(p: typeof EMPTY_PASSWORDS): PasswordErrors {
 
 /** Settings → Account & Security: two-factor, the idle sign-out window and the password. */
 export function AccountSecurityCard() {
-  const twoFactorEnrolled = !!useTwoFactor().data?.data.enrolled;
+  const twoFactor = useTwoFactor();
+  const twoFactorEnrolled = !!twoFactor.data?.data.enrolled;
+  const lockedOn = twoFactorEnrolled && !!twoFactor.data?.data.requiredByPlatform;
+  const [
+    twoFactorMode,
+    setTwoFactorMode,
+  ] = useState<TwoFactorDialogMode | null>(null);
+  const closeTwoFactor = useCallback(
+    () => setTwoFactorMode(null),
+    [],
+  );
   const security = useQuery(partnerSecurityQueryOptions());
   const updateSecurity = useUpdatePartnerSecurity();
   const change = useChangePartnerPassword();
   const [
     dialog,
     setDialog,
-  ] = useState<"2fa" | "password" | null>(null);
+  ] = useState<"password" | null>(null);
   const [
     passwords,
     setPasswords,
@@ -162,7 +175,9 @@ export function AccountSecurityCard() {
             <Switch
               checked={twoFactorEnrolled}
               aria-label="Two-Factor Authentication"
-              onCheckedChange={() => setDialog("2fa")}
+              disabled={!twoFactor.data || lockedOn}
+              title={lockedOn ? "The platform requires two-factor, so it can't be turned off." : undefined}
+              onCheckedChange={on => setTwoFactorMode(on ? "enable" : "disable")}
             />
           </Row>
           <Row
@@ -200,18 +215,10 @@ export function AccountSecurityCard() {
           </Row>
         </CardContent>
       </Card>
-      <Dialog
-        open={dialog === "2fa"}
-        onOpenChange={o => !o && setDialog(null)}
-      >
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader className="sr-only">
-            <DialogTitle>Two-factor authentication</DialogTitle>
-            <DialogDescription>Turn two-factor authentication on or off.</DialogDescription>
-          </DialogHeader>
-          <TwoFactorSetupCard className="border-0 shadow-none" />
-        </DialogContent>
-      </Dialog>
+      <TwoFactorDialog
+        mode={twoFactorMode}
+        onClose={closeTwoFactor}
+      />
       <Dialog
         open={dialog === "password"}
         onOpenChange={o => !o && closePassword()}

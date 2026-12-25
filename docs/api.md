@@ -311,10 +311,32 @@ only, never a challenge. The code goes to the same portal's two-factor route (`u
   which also returns `recoveryCodes`.
 
 The UI is shared from `packages/reusables/src/components/auth/`: `TwoFactorCodeForm` (sign-in code
-step, with the cooldown countdown), `TwoFactorSetupCard` (settings: QR via `qrcode.react`, recovery
-codes gated behind copy or download) and `TwoFactorEnrolmentStep` (admin first enrolment). Each app
-passes its own portal's mutation as `verify`. `packages/reusables` pins `react`/`react-dom` 18 as
+step, with the cooldown countdown), `TwoFactorDialog` (setup and removal, opened by the two-factor switch
+in every portal's settings: QR via `qrcode.react`, recovery codes gated behind copy or download),
+`TwoFactorSetupCard` (the customer app's `/settings/security` page, which opens the same dialog) and
+`TwoFactorEnrolmentStep` (admin first enrolment). On phones and tablets (`isTouchDevice()`) a link that opens the
+authenticator app takes the place of the QR. Each app passes its own portal's mutation as `verify`. `packages/reusables` pins `react`/`react-dom` 18 as
 devDependencies so its peers don't resolve to the landing page's React 19.
+
+### Installer passkeys
+
+`@truckmoov/api/auth/installer-passkeys`. Email and password always come first; then a passkey, an
+authenticator code or a recovery code confirms. Passkeys and the authenticator are optional, independent
+and share one set of recovery codes. Installers only: not device partners, customers or admins.
+
+- The installer challenge adds `methods` (`passkey`, `authenticator`, `recovery_code`) and, with a passkey,
+  `passkey`: the request options for the browser. `ConfirmSignIn` picks the step: only a passkey opens the
+  browser's window at once, both show the choice, only the authenticator shows the code form.
+  `recovery_code` is missing once every code is used, so its links go too.
+- `useInstallerLoginPasskey()` stores the session. 401 with code `sign_in_expired` means back to the password;
+  any other 401 can be tried again, or finished with a code, on the same challenge.
+- `useAddPasskey()` (installer app) runs the whole "add" flow: start without a password, ask for it on 422
+  `password_required`, create, save. `recoveryCodes` (also from `useConfirmTwoFactor()`) is empty when the
+  account already has codes: show the codes step only when there are some.
+- `canUsePasskeys()` hides them on phones and tablets and in browsers without the passkey JSON helpers.
+- `SaferSignInOffer` opens after a sign-in that needed only the password (`offerSaferSignIn` in the router
+  state). "Not now" hides it on that computer for 30 days.
+- A passkey belongs to the portal's own host, so against dev-api a browser refuses it on localhost.
 
 ### Jobs page (`/jobs`)
 

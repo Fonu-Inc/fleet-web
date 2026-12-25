@@ -16,7 +16,7 @@ export const axiosInstance = axios.create({
 
 // ─── Request interceptor: inject access token ─────────────────────────────────
 
-const NO_PROACTIVE_REFRESH = /^\/?auth\/(refresh|logout|(system\/|installer\/)?login(\/two-factor)?)$/
+const NO_PROACTIVE_REFRESH = /^\/?auth\/(refresh|logout|(system\/|installer\/)?login(\/(two-factor|passkey))?)$/
 const EXPIRY_SKEW_MS = 30_000
 
 /** False when the token is not a decodable JWT, so opaque tokens keep the 401 flow. */
@@ -121,7 +121,7 @@ axiosInstance.interceptors.response.use(
 
     // A sign-in 401 is the answer ("Invalid credentials", "This sign-in has expired"), not a
     // stale session — refreshing would replay the password against whoever was signed in before.
-    const isSignIn = /^\/?auth\/(system\/|installer\/)?login(\/two-factor)?$/.test(originalRequest.url ?? '')
+    const isSignIn = /^\/?auth\/(system\/|installer\/)?login(\/(two-factor|passkey))?$/.test(originalRequest.url ?? '')
 
     if (error.response?.status !== 401 || originalRequest._retry || isSignIn) {
       return Promise.reject(normalizeError(error))

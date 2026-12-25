@@ -1,7 +1,7 @@
 import type { TwoFactorEnrolment } from "@truckmoov/api/auth";
 import { useState } from "react";
 import { TwoFactorCodeForm } from "./TwoFactorCodeForm";
-import { EnrolmentDetails, RecoveryCodes } from "./TwoFactorParts";
+import { EnrolmentDetails, enrolmentHint, RECOVERY_CODES_HINT, RecoveryCodes } from "./TwoFactorParts";
 
 /**
  * TRU-FE-23 — admin sign-in when the platform requires two-factor and this admin has none:
@@ -18,13 +18,22 @@ export function TwoFactorEnrolmentStep({ enrolment, verify, onSignedIn, onRestar
 }) {
   const [codes, setCodes] = useState<string[] | null>(null);
 
-  if (codes)
-    return <RecoveryCodes codes={codes} onDone={onSignedIn} doneLabel="Continue" />;
+  if (codes) {
+    return (
+      <div className="space-y-4">
+        <div className="space-y-1">
+          <p className="text-sm font-medium">Save your recovery codes</p>
+          <p className="text-sm text-muted-foreground">{RECOVERY_CODES_HINT}</p>
+        </div>
+        <RecoveryCodes codes={codes} onDone={onSignedIn} doneLabel="Continue" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
       <p className="text-sm text-muted-foreground">
-        Your platform requires two-factor for admin accounts. Set it up to finish signing in.
+        {`Your platform requires two-factor for admin accounts. ${enrolmentHint()}`}
       </p>
       <EnrolmentDetails enrolment={enrolment} />
       <TwoFactorCodeForm

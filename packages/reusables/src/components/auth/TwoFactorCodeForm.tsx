@@ -1,4 +1,5 @@
 import type { ServerErrorResponse } from "@truckmoov/api/lib/types";
+import type { ReactNode } from "react";
 import { KeyRound } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -34,6 +35,11 @@ type TwoFactorCodeFormProps = {
   /** Recovery codes only exist after setup; the admin enrolment step has none yet. */
   allowRecovery?: boolean;
   submitLabel?: string;
+  /** False on an account with recovery codes but no authenticator app. */
+  allowAuthenticator?: boolean;
+  startWithRecovery?: boolean;
+  /** Another way to confirm, shown under the submit button. */
+  children?: ReactNode;
 };
 
 /**
@@ -43,8 +49,9 @@ type TwoFactorCodeFormProps = {
  */
 export function TwoFactorCodeForm({
   verify, onRestart, allowRecovery = true, submitLabel = "Verify",
+  allowAuthenticator = true, startWithRecovery = false, children,
 }: TwoFactorCodeFormProps) {
-  const [useRecovery, setUseRecovery] = useState(false);
+  const [useRecovery, setUseRecovery] = useState(startWithRecovery || !allowAuthenticator);
   const [pending, setPending] = useState(false);
   const cooldown = useCooldown();
   const form = useForm<{ code: string }>({ defaultValues: { code: "" } });
@@ -162,8 +169,10 @@ export function TwoFactorCodeForm({
           {waiting ? `Try again in ${cooldown.secondsLeft}s` : submitLabel}
         </Button>
 
+        {children}
+
         <div className="flex items-center justify-between gap-3 text-xs">
-          {allowRecovery
+          {allowRecovery && allowAuthenticator
             ? (
                 <button
                   type="button"

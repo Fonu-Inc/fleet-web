@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import {
   Outlet, useLocation, useNavigation,
 } from "react-router";
+import { SaferSignInOffer } from "@/features/auth/components/ui/SaferSignInOffer";
 import { DashboardHeader } from "@/features/dashboard/components/ui/DashboardHeader";
 import { DashboardSidebar } from "@/features/dashboard/components/ui/DashboardSidebar";
 import { useSidebarStore } from "@/features/dashboard/stores/sidebarStore";
@@ -63,6 +64,7 @@ export function DashboardLayout() {
           </ErrorBoundary>
         </main>
       </div>
+      <ErrorBoundary><SaferSignInOffer /></ErrorBoundary>
     </div>
   );
 }

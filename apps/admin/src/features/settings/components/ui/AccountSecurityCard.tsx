@@ -1,12 +1,15 @@
 import type { SystemSessionTimeoutMinutes } from "@truckmoov/api/auth";
+import type { TwoFactorDialogMode } from "@truckmoov/reusables/components/auth/TwoFactorDialog";
 import { useQuery } from "@tanstack/react-query";
 import {
   getSystemSettingsQueryOptions, useSystemChangePassword, useTwoFactor, useUpdateSystemSettings,
 } from "@truckmoov/api/auth";
 import { useAuthStore as useApiAuthStore } from "@truckmoov/api/lib/auth-store";
-import { TwoFactorSetupCard } from "@truckmoov/reusables/components/auth/TwoFactorSetupCard";
+import { TwoFactorDialog } from "@truckmoov/reusables/components/auth/TwoFactorDialog";
 import { Shield } from "lucide-react";
-import { useState } from "react";
+import {
+  useCallback, useState,
+} from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
 import {
@@ -94,17 +97,22 @@ function SessionTimeoutSelect() {
  *
  * - **Two-Factor** reflects the signed-in admin's real status
  *   (`useTwoFactor`). Turning it on or off needs an authenticator code, so the
- *   switch opens the shared `TwoFactorSetupCard` (TRU-FE-23) in a dialog
+ *   switch opens the shared `TwoFactorDialog` (TRU-FE-23)
  *   instead of flipping a local flag as fleetflow does.
  * - **Change Password** is `PATCH /auth/system/change-password`.
  */
 export function AccountSecurityCard({ className }: { className?: string }) {
   const twoFactor = useTwoFactor();
   const twoFactorEnabled = twoFactor.data?.data?.enrolled ?? false;
+  const lockedOn = twoFactorEnabled && !!twoFactor.data?.data?.requiredByPlatform;
   const [
-    twoFactorOpen,
-    setTwoFactorOpen,
-  ] = useState(false);
+    twoFactorMode,
+    setTwoFactorMode,
+  ] = useState<TwoFactorDialogMode | null>(null);
+  const closeTwoFactor = useCallback(
+    () => setTwoFactorMode(null),
+    [],
+  );
   const changePasswordMutation = useSystemChangePassword();
   const [
     passwordOpen,
@@ -172,8 +180,9 @@ export function AccountSecurityCard({ className }: { className?: string }) {
           >
             <Switch
               checked={twoFactorEnabled}
-              disabled={twoFactor.isLoading}
-              onCheckedChange={() => setTwoFactorOpen(true)}
+              disabled={!twoFactor.data || lockedOn}
+              title={lockedOn ? "The platform requires two-factor, so it can't be turned off." : undefined}
+              onCheckedChange={on => setTwoFactorMode(on ? "enable" : "disable")}
               aria-label="Two-Factor Authentication"
             />
           </SettingRow>
@@ -197,18 +206,10 @@ export function AccountSecurityCard({ className }: { className?: string }) {
         </div>
       </div>
 
-      <Dialog
-        open={twoFactorOpen}
-        onOpenChange={setTwoFactorOpen}
-      >
-        <DialogContent className="sm:max-w-lg p-0">
-          <DialogHeader className="sr-only">
-            <DialogTitle>Two-Factor Authentication</DialogTitle>
-            <DialogDescription>Require an additional verification step when signing in.</DialogDescription>
-          </DialogHeader>
-          <TwoFactorSetupCard className="border-0 shadow-none" />
-        </DialogContent>
-      </Dialog>
+      <TwoFactorDialog
+        mode={twoFactorMode}
+        onClose={closeTwoFactor}
+      />
 
       <Dialog
         open={passwordOpen}

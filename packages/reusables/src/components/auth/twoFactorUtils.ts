@@ -50,3 +50,8 @@ export function downloadText(filename: string, text: string) {
   a.click();
   URL.revokeObjectURL(url);
 }
+
+/** Phones and tablets, not laptops that also have a touch screen. */
+export function isTouchDevice() {
+  return window.matchMedia("(pointer: coarse)").matches;
+}

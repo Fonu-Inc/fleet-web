@@ -34,6 +34,10 @@ export type TwoFactorChallenge = {
   twoFactorRequired: true
   step: 'code'
   challengeToken: string
+  /** Installer portal only: what this account can confirm with, in the order to offer. */
+  methods?: ('passkey' | 'authenticator' | 'recovery_code')[]
+  /** Only when `methods` has 'passkey'. */
+  passkey?: PublicKeyCredentialRequestOptionsJSON
 }
 
 /**

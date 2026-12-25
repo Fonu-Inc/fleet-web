@@ -1,8 +1,9 @@
-import type { TwoFactorDialogMode } from "@/features/settings/components/ui/TwoFactorDialog";
+import type { TwoFactorDialogMode } from "@truckmoov/reusables/components/auth/TwoFactorDialog";
 import { useQuery } from "@tanstack/react-query";
 import {
   getOrganizationSettingsQueryOptions, useTwoFactor, useUpdateOrganizationSettings,
 } from "@truckmoov/api/auth";
+import { TwoFactorDialog } from "@truckmoov/reusables/components/auth/TwoFactorDialog";
 import {
   Save, Shield,
 } from "lucide-react";
@@ -20,7 +21,6 @@ import {
 } from "@/components/shadcn/select";
 import { Switch } from "@/components/shadcn/switch";
 import { ChangePasswordDialog } from "@/features/settings/components/ui/ChangePasswordDialog";
-import { TwoFactorDialog } from "@/features/settings/components/ui/TwoFactorDialog";
 
 const SESSION_TIMEOUT_OPTIONS = [
   15,

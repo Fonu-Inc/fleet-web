@@ -1,54 +1,86 @@
 import type { TwoFactorEnrolment } from "@truckmoov/api/auth";
-import { Copy, Download } from "lucide-react";
+import { REGEXP_ONLY_DIGITS } from "input-otp";
+import { Copy, Download, Smartphone } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 import { Button } from "@/components/shadcn/button";
-import { Input } from "@/components/shadcn/input";
-import { Label } from "@/components/shadcn/label";
-import { copyText, downloadText } from "./twoFactorUtils";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/shadcn/input-otp";
+import { copyText, downloadText, isTouchDevice } from "./twoFactorUtils";
 
-function CopyField({ label, value }: { label: string; value: string }) {
+export const RECOVERY_CODES_HINT = "Each one signs you in once if you lose your authenticator. You won't see them again.";
+
+export function enrolmentHint() {
+  return isTouchDevice()
+    ? "Add FleetPro to an authenticator app on this phone, such as Google Authenticator."
+    : "Scan this with an authenticator app, such as Google Authenticator.";
+}
+
+/** The QR to scan, or on a phone, which can't scan its own screen, a link that opens the app. */
+export function EnrolmentDetails({ enrolment }: { enrolment: TwoFactorEnrolment }) {
+  const touch = isTouchDevice();
   return (
-    <div className="space-y-1.5">
-      <Label>{label}</Label>
-      <div className="flex items-center gap-2">
-        <Input readOnly value={value} className="font-mono text-xs" />
-        <Button
+    <div className="space-y-3">
+      {touch
+        ? (
+            <Button asChild variant="outline" className="w-full">
+              <a href={enrolment.otpauthUri}>
+                <Smartphone className="mr-2 h-4 w-4" />
+                Open your authenticator app
+              </a>
+            </Button>
+          )
+        : (
+            // White quiet zone so scanners read it in dark mode too.
+            <div className="mx-auto w-fit rounded-xl border bg-white p-3">
+              <QRCodeSVG value={enrolment.otpauthUri} size={168} role="img" aria-label="Two-factor setup QR code" />
+            </div>
+          )}
+      <p className="text-center text-sm text-muted-foreground">
+        {touch ? "Nothing opened? " : "Can't scan it? "}
+        <button
           type="button"
-          variant="outline"
-          size="icon"
-          aria-label={`Copy ${label.toLowerCase()}`}
-          onClick={() => copyText(value, label)}
+          className="font-medium text-primary hover:underline"
+          onClick={() => copyText(enrolment.secret, "Setup key")}
         >
-          <Copy className="h-4 w-4" />
-        </Button>
-      </div>
+          Copy the setup key
+        </button>
+      </p>
     </div>
   );
 }
 
-/** The QR to scan, with the secret and link for apps that can't. Shown once, from enrol. */
-export function EnrolmentDetails({ enrolment }: { enrolment: TwoFactorEnrolment }) {
+/** Six separate boxes for an authenticator code. */
+export function CodeBoxes({ id, value, onChange, disabled }: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+}) {
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-      {/* White quiet zone so scanners read it in dark mode too. */}
-      <div className="self-center rounded-xl bg-white p-3 sm:self-start">
-        <QRCodeSVG value={enrolment.otpauthUri} size={160} aria-label="Two-factor setup QR code" />
-      </div>
-      <div className="min-w-0 flex-1 space-y-3">
-        <p className="text-sm text-muted-foreground">
-          Scan the code with an authenticator app (Google Authenticator, 1Password, Authy), or enter the secret by hand.
-        </p>
-        <CopyField label="Secret" value={enrolment.secret} />
-        <CopyField label="Setup link" value={enrolment.otpauthUri} />
-      </div>
-    </div>
+    <InputOTP
+      id={id}
+      maxLength={6}
+      pattern={REGEXP_ONLY_DIGITS}
+      inputMode="numeric"
+      autoComplete="one-time-code"
+      // Its room for password manager icons sticks out of the dialog as a sideways scrollbar.
+      pushPasswordManagerStrategy="none"
+      value={value}
+      onChange={onChange}
+      disabled={disabled}
+    >
+      <InputOTPGroup className="w-full justify-between gap-2">
+        {[0, 1, 2, 3, 4, 5].map(i => (
+          <InputOTPSlot key={i} index={i} className="h-12 min-w-0 max-w-12 flex-1 rounded-lg border text-lg font-semibold first:rounded-l-lg last:rounded-r-lg" />
+        ))}
+      </InputOTPGroup>
+    </InputOTP>
   );
 }
 
 /**
  * Recovery codes are shown once. "Done" stays off until they were copied or downloaded,
- * so nobody leaves the screen without a way back in.
+ * so nobody leaves the screen without a way back in. Show `RECOVERY_CODES_HINT` above them.
  */
 export function RecoveryCodes({ codes, onDone, doneLabel = "Done" }: {
   codes: string[];
@@ -60,14 +92,10 @@ export function RecoveryCodes({ codes, onDone, doneLabel = "Done" }: {
 
   return (
     <div className="space-y-3">
-      <p className="text-sm font-medium">Save these recovery codes — you won&apos;t see them again.</p>
-      <p className="text-xs text-muted-foreground">
-        Each one signs you in once if you lose your authenticator.
-      </p>
-      <div className="grid grid-cols-2 gap-2 rounded-xl border p-3 font-mono text-xs sm:grid-cols-4">
-        {codes.map(c => <span key={c}>{c}</span>)}
-      </div>
-      <div className="flex flex-wrap gap-2">
+      <ul className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border bg-muted/30 p-4 text-center font-mono text-sm">
+        {codes.map(c => <li key={c}>{c}</li>)}
+      </ul>
+      <div className="grid grid-cols-2 gap-3">
         <Button
           type="button"
           variant="outline"
@@ -89,11 +117,11 @@ export function RecoveryCodes({ codes, onDone, doneLabel = "Done" }: {
           <Download className="h-4 w-4" />
           Download
         </Button>
-        <Button type="button" disabled={!saved} onClick={onDone}>
-          {doneLabel}
-        </Button>
       </div>
-      {saved ? null : <p className="text-xs text-muted-foreground">Copy or download them to continue.</p>}
+      <Button type="button" className="w-full" disabled={!saved} onClick={onDone}>
+        {doneLabel}
+      </Button>
+      {saved ? null : <p className="text-center text-xs text-muted-foreground">Copy or download them to continue.</p>}
     </div>
   );
 }
