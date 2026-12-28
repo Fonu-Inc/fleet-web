@@ -30,7 +30,7 @@ const TITLES: Record<View, {
   },
   requests: {
     title: "Device Requests",
-    description: "Approve customer requests for your models by picking the units you will send.",
+    description: "Approve customer requests for your models. Pick the units yourself or let the system assign them.",
   },
   stock: {
     title: "Available Stock",
