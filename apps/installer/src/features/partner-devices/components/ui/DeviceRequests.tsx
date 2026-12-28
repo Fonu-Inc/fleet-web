@@ -1,5 +1,7 @@
 import type { PartnerDeviceRequest } from "@truckmoov/api/auth/device-partner";
-import { useQuery } from "@tanstack/react-query";
+import {
+  useQuery, useQueryClient,
+} from "@tanstack/react-query";
 import {
   partnerDeviceRequestsQueryOptions, useApprovePartnerDeviceRequest,
 } from "@truckmoov/api/auth/device-partner";
@@ -14,6 +16,9 @@ import {
 } from "@/components/shadcn/dialog";
 import { Label } from "@/components/shadcn/label";
 import { Textarea } from "@/components/shadcn/textarea";
+import {
+  assignRestSummary, planAssignRest,
+} from "@/features/partner-devices/utils/requestApproval";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/shared/components/ui/Card";
@@ -65,45 +70,61 @@ function RequestDialog({
   onClose: () => void;
 }) {
   const approve = useApprovePartnerDeviceRequest();
+  const queryClient = useQueryClient();
   const [
-    picked,
+    ticked,
     setPicked,
   ] = useState<string[]>([]);
+  const [
+    confirming,
+    setConfirming,
+  ] = useState(false);
   const [
     note,
     setNote,
   ] = useState("");
   const waiting = request?.status === "under_review";
   const needed = request?.quantity ?? 0;
+  const available = request?.availableImeis ?? [];
+  // A ticked unit another request just took drops out once the list refreshes.
+  const picked = ticked.filter(imei => available.includes(imei));
+  const plan = planAssignRest({
+    needed, available: available.length, picked: picked.length, waitForRemainder: !!request?.waitForRemainder,
+  });
   const enough = picked.length === needed || (!!request?.waitForRemainder && picked.length > 0 && picked.length <= needed);
 
   const close = () => {
     setPicked([]);
     setNote("");
+    setConfirming(false);
     onClose();
   };
-  const toggle = (imei: string) => setPicked(p => (p.includes(imei)
-    ? p.filter(x => x !== imei)
+  const toggle = (imei: string) => setPicked(picked.includes(imei)
+    ? picked.filter(x => x !== imei)
     : [
-        ...p,
+        ...picked,
         imei,
       ].slice(
         0,
         needed,
-      )));
-  const submit = () => {
+      ));
+  const submit = (fillRest: boolean) => {
     if (!request)
       return;
     approve.mutate(
       {
-        id: request.id, imeis: picked, note: note.trim() || undefined,
+        id: request.id, imeis: picked, note: note.trim() || undefined, ...(fillRest ? { fillRest } : {}),
       },
       {
         onSuccess: () => {
           toast.success(`${request.referenceNumber} approved. ${customerOf(request)} can now book installation.`);
           close();
         },
-        onError: error => toast.error(error.message),
+        onError: (error) => {
+          toast.error(error.message);
+          setConfirming(false);
+          void queryClient.invalidateQueries({ queryKey: partnerDeviceRequestsQueryOptions().queryKey });
+        },
       },
     );
   };
@@ -119,7 +140,7 @@ function RequestDialog({
             <DialogHeader>
               <DialogTitle>{request.referenceNumber}</DialogTitle>
               <DialogDescription>
-                {waiting ? "Pick the units you will send. They are held for this customer until they pay." : STATUS[request.status] ?? request.status}
+                {waiting ? "Tick the units you will send, or let the system pick some or all of them. They are held for this customer until they pay." : STATUS[request.status] ?? request.status}
               </DialogDescription>
             </DialogHeader>
             <div className="grid grid-cols-2 gap-3 rounded-xl border p-3">
@@ -162,6 +183,7 @@ function RequestDialog({
                               >
                                 <Checkbox
                                   checked={picked.includes(imei)}
+                                  disabled={confirming}
                                   onCheckedChange={() => toggle(imei)}
                                 />
                                 {imei}
@@ -172,6 +194,11 @@ function RequestDialog({
                       : <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">No units of this model in stock.</p>}
                     {request.waitForRemainder && (
                       <p className="text-xs text-muted-foreground">This customer agreed to wait for any units you can't send now.</p>
+                    )}
+                    {plan.moreNeeded > 0 && (
+                      <p className="text-xs text-destructive">
+                        {`You need ${plan.moreNeeded} more unit${plan.moreNeeded === 1 ? "" : "s"} of this model in stock to approve this request.`}
+                      </p>
                     )}
                     <div className="space-y-1.5">
                       <Label htmlFor="request-note">Note (optional)</Label>
@@ -200,20 +227,61 @@ function RequestDialog({
                     </div>
                   </div>
                 )}
+            {waiting && confirming && (
+              <div
+                role="alert"
+                className="space-y-1 rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm"
+              >
+                <p className="font-medium">Approve this request?</p>
+                <p className="text-muted-foreground">{assignRestSummary(plan)}</p>
+                <p className="text-xs text-muted-foreground">Approval can't be undone.</p>
+              </div>
+            )}
             {waiting && (
-              <DialogFooter>
-                <Button
-                  variant="outline"
-                  onClick={close}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  disabled={!enough || approve.isPending}
-                  onClick={submit}
-                >
-                  {approve.isPending ? "Approving…" : "Approve"}
-                </Button>
+              <DialogFooter className="gap-2">
+                {confirming
+                  ? (
+                      <>
+                        <Button
+                          variant="outline"
+                          disabled={approve.isPending}
+                          onClick={() => setConfirming(false)}
+                        >
+                          Go back
+                        </Button>
+                        <Button
+                          disabled={approve.isPending}
+                          onClick={() => submit(true)}
+                        >
+                          {approve.isPending ? "Approving…" : "Approve"}
+                        </Button>
+                      </>
+                    )
+                  : (
+                      <>
+                        <Button
+                          variant="outline"
+                          onClick={close}
+                        >
+                          Cancel
+                        </Button>
+                        {plan.show && (
+                          <Button
+                            variant="outline"
+                            disabled={!plan.enabled || approve.isPending}
+                            onClick={() => setConfirming(true)}
+                          >
+                            {plan.label}
+                          </Button>
+                        )}
+                        <Button
+                          disabled={!enough || approve.isPending}
+                          onClick={() => submit(false)}
+                        >
+                          {approve.isPending ? "Approving…" : "Approve"}
+                        </Button>
+                      </>
+                    )}
               </DialogFooter>
             )}
           </>

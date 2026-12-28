@@ -628,8 +628,9 @@ export const partnerRequests = {
   deleteModel: (modelId: string) => del<{ deleted: true }>(`${P}/models/${id(modelId)}`),
   waitlistRequest: (requestId: string) => get<PartnerWaitlistDetail>(`${P}/waitlist/${id(requestId)}`),
   deviceRequests: () => get<{ requests: PartnerDeviceRequest[] }>(`${P}/device-requests`),
-  approveDeviceRequest: ({ id: requestId, imeis, note }: { id: string; imeis: string[]; note?: string }) =>
-    post<PartnerDeviceRequest>(`${P}/device-requests/${id(requestId)}/approve`, { imeis, note }),
+  /** `fillRest`: keep the ticked `imeis` (may be empty) and let the server pick the rest. */
+  approveDeviceRequest: ({ id: requestId, imeis, note, fillRest }: { id: string; imeis: string[]; note?: string; fillRest?: boolean }) =>
+    post<PartnerDeviceRequest>(`${P}/device-requests/${id(requestId)}/approve`, { imeis, note, ...(fillRest ? { fillRest } : {}) }),
   assignWaitlistRequest: ({ id: requestId, deviceIds }: { id: string; deviceIds: string[] }) =>
     post<PartnerWaitlistDetail>(`${P}/waitlist/${id(requestId)}/assign`, { deviceIds }),
   installations: (q?: PartnerInstallationsQuery) => get<PartnerInstallationsPage>(`${P}/installations`, q),

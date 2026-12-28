@@ -30,3 +30,10 @@ customer checkout URL. Once a batch is bookable, the request's details dialog
 shows "Schedule Your Installation": the tenant picks an available slot at the
 pickup point and one vehicle per device. Each batch gets its own Installer Jobs
 entry. No appointment is created for a waitlisted remainder.
+
+In the partner portal, a partner approves a waiting device request by ticking
+units, by pressing "Assign the rest for me" (or "Assign all N for me"), or both.
+The button sends the ticked IMEIs, which may be none, with `fillRest: true`, and
+the server picks the rest. A short confirmation first shows the split, because
+approval cannot be undone. When stock is short, the button works only if the
+customer agreed to wait for the remainder.
