@@ -108,7 +108,7 @@ export function StockShortfallCard({
         Some of your devices ran out
       </p>
       <p className="text-foreground/80">
-        Your payment went through, but someone else paid for some of the same devices just before you. Your money is safe.
+        Your payment went through, but there weren't enough of some devices for your order. Your money is safe.
       </p>
       <ul className="space-y-0.5 text-foreground/80">
         {open.map(item => <li key={item.id}>{`${item.manufacturer} ${item.model}: ${item.allocated} of ${item.paid} secured, ${item.short} ran out`}</li>)}

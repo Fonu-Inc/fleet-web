@@ -1,16 +1,13 @@
-import type { RequestDevicePayload } from "@/features/device/components/ui/RequestDeviceDialog";
 import { useTenantLicence } from "@truckmoov/api/billing";
-import { useCreateDeviceSetupRequest } from "@truckmoov/api/fleet";
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
+import { DeviceOrders } from "@/features/device/components/ui/DeviceOrders";
 import { DeviceRequestsTracker } from "@/features/device/components/ui/DeviceRequestsTracker";
+import { OrderDevicesDialog } from "@/features/device/components/ui/OrderDevicesDialog";
 import { ReadyToBookBanner } from "@/features/device/components/ui/ReadyToBookBanner";
-import { RequestDeviceDialog } from "@/features/device/components/ui/RequestDeviceDialog";
 import { InstallationGate } from "@/features/get-started/components/ui/InstallationGate";
 import { useInstallationPending } from "@/features/get-started/hooks/useInstallationPending";
-import { onboardingInProgressMessage } from "@/features/get-started/utils/installationProgress";
 import { useRequireSubscription } from "@/hooks/useRequireSubscription";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
 
@@ -21,47 +18,31 @@ function coverNote(licence: { renewalPricePerDeviceNgn: number | null } | null |
   return "Each device is a one-time purchase plus installation, and you see the total before you pay.";
 }
 
-/** `/devices/requests` — the design app's Device Requests tab. */
+/** `/devices/requests` — order devices and follow each order; requests made before pay-first stay listed below. */
 export default function DeviceRequestsPage() {
   const { requireSubscription } = useRequireSubscription();
   const installationPending = useInstallationPending();
-  const createDeviceSetupRequest = useCreateDeviceSetupRequest();
   const licence = useTenantLicence().data?.data;
   const [
-    isRequestDialogOpen,
-    setIsRequestDialogOpen,
+    ordering,
+    setOrdering,
   ] = useState(false);
-
-  const handleCreateDeviceSetupRequest = async (data: RequestDevicePayload) => {
-    try {
-      const result = await createDeviceSetupRequest.mutateAsync({
-        data: {
-          ...data, simRequired: false,
-        },
-      });
-      toast.success("Device request submitted");
-      return result;
-    }
-    catch (err) {
-      toast.error(onboardingInProgressMessage(err) ?? (err instanceof Error ? err.message : "Failed to submit device request"));
-      return null;
-    }
-  };
+  const order = requireSubscription(() => setOrdering(true));
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Device Requests"
-        description={`Request new devices and follow each request from review through to installation. ${coverNote(licence)}`}
+        title="Device Orders"
+        description={`Choose a model and quantity, pay, and we allocate your trackers. ${coverNote(licence)}`}
         align="start"
         actions={(
           <InstallationGate pending={installationPending}>
             <Button
               disabled={installationPending}
-              onClick={requireSubscription(() => setIsRequestDialogOpen(true))}
+              onClick={order}
             >
               <Plus className="mr-2 h-4 w-4" />
-              Request Device
+              Order Devices
             </Button>
           </InstallationGate>
         )}
@@ -69,12 +50,13 @@ export default function DeviceRequestsPage() {
 
       <ReadyToBookBanner />
 
-      <DeviceRequestsTracker withKpis />
+      <DeviceOrders onNewOrder={order} />
 
-      <RequestDeviceDialog
-        open={isRequestDialogOpen}
-        onOpenChange={setIsRequestDialogOpen}
-        onSubmit={handleCreateDeviceSetupRequest}
+      <DeviceRequestsTracker />
+
+      <OrderDevicesDialog
+        open={ordering}
+        onOpenChange={setOrdering}
       />
     </div>
   );

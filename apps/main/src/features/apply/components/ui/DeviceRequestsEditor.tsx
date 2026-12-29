@@ -139,7 +139,7 @@ export function DeviceRequestsEditor({
       toast.success("Saved. These devices will wait for stock.");
     }
     else if ((res.data as { stockHeld?: boolean }).stockHeld) {
-      toast.success(`${body.quantity} × ${label(body.deviceModelId)} assigned to you, awaiting payment.`);
+      toast.success(`${body.quantity} × ${label(body.deviceModelId)} in stock.`);
     }
     else {
       toast.success("Device request saved.");
@@ -193,7 +193,7 @@ export function DeviceRequestsEditor({
                         variant="outline"
                         className="mt-1 rounded-full text-[10px]"
                       >
-                        {hold.status === "held" ? "Assigned to you · awaiting payment" : hold.status === "reduced" ? `Only ${hold.available} left` : "Waitlist"}
+                        {hold.status === "held" ? "In stock" : hold.status === "reduced" ? `Only ${hold.available} available` : "Waitlist"}
                       </Badge>
                     )}
                   </div>

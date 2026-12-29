@@ -13,6 +13,7 @@
     "./lib/realtime-socket": "./src/lib/realtime-socket.ts",
     "./lib/types": "./src/lib/types.ts",
     "./auth": "./src/auth/index.ts",
+    "./auth/device-orders": "./src/auth/device-orders.ts",
     "./auth/device-stock": "./src/auth/device-stock.ts",
     "./auth/manufacturer-stock": "./src/auth/manufacturer-stock.ts",
     "./auth/device-partner": "./src/auth/device-partner.ts",

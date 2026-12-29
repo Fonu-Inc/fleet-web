@@ -8,7 +8,7 @@ import {
   formatDayMonthYearTime, formatWithPattern, toDateParam,
 } from "@truckmoov/app-core/utils/time-utils";
 import {
-  ClipboardCheck, Package, PackageCheck, PackageX, Users,
+  Package, PackageX, Users,
 } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
@@ -123,11 +123,10 @@ export function StockWaitlist() {
     && (!joined?.dateTo || day(r) <= joined.dateTo)
     && `${r.organisation} ${r.reference} ${r.organisationEmail ?? ""} ${modelOf(r)}`.toLowerCase().includes(search.toLowerCase()));
   const open = openId ? rows.find(r => r.id === openId) : undefined;
-  const fullyReserved = rows.filter(r => r.waiting === 0 && r.offered > 0 && !r.optedOut).length;
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <KpiTile
           title="Customers Waiting"
           value={counts?.customersWaiting ?? 0}
@@ -138,21 +137,6 @@ export function StockWaitlist() {
           value={counts?.unitsStillNeeded ?? 0}
           icon={Package}
           variant="warning"
-        />
-        <KpiTile
-          title="Units Reserved"
-          value={rows.reduce(
-            (sum, r) => sum + r.offered,
-            0,
-          )}
-          icon={PackageCheck}
-          variant="success"
-        />
-        <KpiTile
-          title="Requests Fully Reserved"
-          value={fullyReserved}
-          icon={ClipboardCheck}
-          variant="success"
         />
         <KpiTile
           title="Failed Assignments"
@@ -173,7 +157,7 @@ export function StockWaitlist() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <CardTitle>Stock Waitlist</CardTitle>
-              <CardDescription>Customer requests for your device models, oldest first. Stock is offered automatically.</CardDescription>
+              <CardDescription>Customers waiting for your device models, oldest first. When stock comes in they are told, and they pay to order.</CardDescription>
             </div>
             <ExportButton
               rows={shown}

@@ -13,7 +13,7 @@ import { AddStockDialog } from "@/features/partner-devices/components/ui/AddStoc
 import { AssignedDevices } from "@/features/partner-devices/components/ui/AssignedDevices";
 import { AvailableStock } from "@/features/partner-devices/components/ui/AvailableStock";
 import { DeviceModelDialog } from "@/features/partner-devices/components/ui/DeviceModelDialog";
-import { DeviceRequests } from "@/features/partner-devices/components/ui/DeviceRequests";
+import { PaidOrders } from "@/features/partner-devices/components/ui/PaidOrders";
 import { StockWaitlist } from "@/features/partner-devices/components/ui/StockWaitlist";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import { usePartnerStore } from "@/shared/stores/partnerStore";
@@ -29,8 +29,8 @@ const TITLES: Record<View, {
     description: "View devices assigned to your customers and their installation jobs.",
   },
   requests: {
-    title: "Device Requests",
-    description: "Approve customer requests for your models by picking the units you will send.",
+    title: "Device Orders",
+    description: "Paid customer orders for your models and the trackers the platform allocated. Change a tracker until its installation starts.",
   },
   stock: {
     title: "Available Stock",
@@ -55,7 +55,7 @@ function viewOf(params: URLSearchParams): View {
   return view === "stock" || view === "catalog" ? "stock" : "management";
 }
 
-/** Devices (`/inventory`): Assigned Devices, Device Requests, Stock and Stock Waitlist, switched by `?view=` like the design. */
+/** Devices (`/inventory`): Assigned Devices, Device Orders, Stock and Stock Waitlist, switched by `?view=` like the design. */
 export default function DevicesPage() {
   const [
     params,
@@ -94,7 +94,7 @@ export default function DevicesPage() {
               className={TRIGGER_CLASS}
             >
               <Inbox className="h-4 w-4" />
-              Device Requests
+              Device Orders
             </TabsTrigger>
             <TabsTrigger
               value="stock"
@@ -143,7 +143,7 @@ export default function DevicesPage() {
           value="requests"
           className="mt-4"
         >
-          <DeviceRequests />
+          <PaidOrders />
         </TabsContent>
         <TabsContent
           value="stock"
