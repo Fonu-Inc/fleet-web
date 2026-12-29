@@ -4,7 +4,7 @@ import { onboardingInstance } from "../lib/onboarding-instance";
 import { queryClient } from "../lib/query-client";
 
 /** Pay-first device orders: the customer pays, then the platform allocates trackers. Nothing is held before payment. */
-export type DeviceOrderState = "reserved" | "paying" | "paid" | "allocated" | "failed" | "expired" | "paid_late";
+export type DeviceOrderState = "reserved" | "paying" | "paid" | "allocated" | "failed" | "expired" | "paid_late" | "choosing" | "refunding" | "refunded";
 
 export type DeviceOrder = {
   id: string;
@@ -19,6 +19,9 @@ export type DeviceOrder = {
   reservedUntil: string | null;
   paymentReference: string | null;
   authorizationUrl: string | null;
+  /** While choosing: trackers still to choose, and whether the customer is waiting for the original model. */
+  missingQuantity?: number;
+  waiting?: boolean;
   /** Empty until allocated. */
   units: { deviceId: string; imei: string; installationStarted: boolean }[];
   createdAt: string;
@@ -61,6 +64,12 @@ export const deviceOrderRequests = {
   verify: async (orderId: string) => (await axiosInstance.post<Res<DeviceOrder>>(`${base}/${id(orderId)}/verify`)).data.data,
   list: async () => (await axiosInstance.get<Res<{ orders: DeviceOrder[] }>>(base)).data.data,
   get: async (orderId: string) => (await axiosInstance.get<Res<DeviceOrder>>(`${base}/${id(orderId)}`)).data.data,
+  choose: async ({ orderId, modelId, pickupLocationId }: { orderId: string; modelId: string; pickupLocationId?: string }) =>
+    (await axiosInstance.post<Res<DeviceOrder>>(`${base}/${id(orderId)}/choose`, { modelId, ...(pickupLocationId ? { pickupLocationId } : {}) })).data.data,
+  wait: async (orderId: string) => (await axiosInstance.post<Res<DeviceOrder>>(`${base}/${id(orderId)}/wait`)).data.data,
+  stopWaiting: async (orderId: string) => {
+    await axiosInstance.delete(`${base}/${id(orderId)}/wait`);
+  },
   waitlist: async () => (await axiosInstance.get<Res<{ entries: DeviceOrderWaitingEntry[] }>>(`${base}/waitlist`)).data.data.entries,
   joinWaitlist: async (body: JoinDeviceOrderWaitlist) =>
     (await axiosInstance.post<Res<DeviceOrderWaitingEntry>>(`${base}/waitlist`, body)).data.data,
@@ -104,4 +113,7 @@ const refresh = () => queryClient.invalidateQueries({ queryKey: K.all });
 export const useCreateDeviceOrder = () => useMutation({ mutationFn: deviceOrderRequests.create, onSuccess: refresh });
 export const useVerifyDeviceOrder = () => useMutation({ mutationFn: deviceOrderRequests.verify, onSuccess: refresh });
 export const useJoinDeviceOrderWaitlist = () => useMutation({ mutationFn: deviceOrderRequests.joinWaitlist, onSuccess: refresh });
+export const useChooseDeviceOrderTrackers = () => useMutation({ mutationFn: deviceOrderRequests.choose, onSuccess: refresh });
+export const useWaitForDeviceOrderModel = () => useMutation({ mutationFn: deviceOrderRequests.wait, onSuccess: refresh });
+export const useStopWaitingForDeviceOrderModel = () => useMutation({ mutationFn: deviceOrderRequests.stopWaiting, onSuccess: refresh });
 export const useLeaveDeviceOrderWaitlist = () => useMutation({ mutationFn: deviceOrderRequests.leaveWaitlist, onSuccess: refresh });

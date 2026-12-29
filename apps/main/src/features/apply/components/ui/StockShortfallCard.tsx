@@ -9,11 +9,10 @@ import { resolveApplicationStockShortfall } from "@truckmoov/api/auth/device-sto
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/shadcn/button";
-import { formatCurrency } from "@/lib/currency";
 
 const plural = (n: number) => `${n} device${n === 1 ? "" : "s"}`;
 
-/** Shown after a paid order lost the race for some units: the payment stands and the applicant picks what happens next. */
+/** Some paid trackers ran out: the payment and plan stand, and the applicant chooses again for the missing ones only, or waits. */
 export function StockShortfallCard({
   applicationId,
   shortfall,
@@ -34,7 +33,7 @@ export function StockShortfallCard({
   ] = useState<Record<string, number>>({});
   const resolve = useMutation({
     mutationFn: (choice: {
-      selections: StockSelection[]; remainder: "refund" | "waitlist";
+      selections: StockSelection[]; remainder: "waitlist";
     }) =>
       resolveApplicationStockShortfall(
         applicationId,
@@ -86,8 +85,7 @@ export function StockShortfallCard({
       <section className="rounded-xl border border-border/60 bg-muted/30 p-4 text-sm text-foreground/80">
         {shortfall.shortfalls.map(item => (
           <p key={item.id}>
-            {item.status === "waitlist" && `${plural(item.short)} (${item.manufacturer} ${item.model}) will be assigned to you as soon as they're back in stock. There is nothing more to pay.`}
-            {(item.status === "refunded" || item.status === "refund_pending") && `${formatCurrency((item.refundKobo ?? 0) / 100)} for ${plural(item.short)} (${item.manufacturer} ${item.model}) ${item.status === "refunded" ? "was refunded" : "is being refunded"} to your FleetPro wallet.`}
+            {item.status === "waitlist" && `You're waiting for ${plural(item.short)} (${item.manufacturer} ${item.model}). We'll email you when they're back in stock. There is nothing more to pay.`}
             {item.status === "resolved" && `All ${item.manufacturer} ${item.model} devices you paid for are now assigned to you.`}
           </p>
         ))}
@@ -108,12 +106,12 @@ export function StockShortfallCard({
         Some of your devices ran out
       </p>
       <p className="text-foreground/80">
-        Your payment went through, but there weren't enough of some devices for your order. Your money is safe.
+        You've already paid, and your plan stands. Some trackers had run out by then, so choose other models for them, or wait for the same ones. There's nothing more to pay.
       </p>
       <ul className="space-y-0.5 text-foreground/80">
         {open.map(item => <li key={item.id}>{`${item.manufacturer} ${item.model}: ${item.allocated} of ${item.paid} secured, ${item.short} ran out`}</li>)}
       </ul>
-      <p className="font-medium text-foreground">{`What should we do with the other ${plural(short)}?`}</p>
+      <p className="font-medium text-foreground">{`Choose trackers for the other ${plural(short)}`}</p>
 
       {proposal.length > 0 && !picking && (
         <div className="rounded-lg border border-border/60 bg-card p-3">
@@ -218,16 +216,6 @@ export function StockShortfallCard({
             })}
           >
             {`Wait for ${sameModel}`}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            loading={resolve.isPending}
-            onClick={() => resolve.mutate({
-              selections: [], remainder: "refund",
-            })}
-          >
-            {`Refund ${formatCurrency(shortfall.refundKobo / 100)} to my wallet`}
           </Button>
         </div>
       )}

@@ -57,17 +57,16 @@ export type UnpaidStockHold = {
   requestId: string; modelId: string; manufacturer: string; model: string; quantity: number; heldAt: string | null;
   available: number; applicationId: string; reference: string; organisation: string; stage: string;
 };
-export type StockShortfallStatus = "open" | "waitlist" | "refund_pending" | "refunded" | "resolved";
+export type StockShortfallStatus = "open" | "waitlist" | "resolved";
 export type OnboardingStockShortfall = {
   paymentReference: string;
   open: boolean;
   shortfalls: {
     id: string; requestId: string; modelId: string; manufacturer: string; model: string;
-    paid: number; allocated: number; short: number; status: StockShortfallStatus; refundKobo: number | null;
+    paid: number; allocated: number; short: number; status: StockShortfallStatus;
   }[];
   lines: DeviceStockReview["lines"];
   proposal: StockSelection[];
-  refundKobo: number;
 };
 
 type Res<T> = { status: boolean; message: string; data: T };
@@ -122,7 +121,7 @@ export async function getApplicationStockHolds(id: string) {
 export async function getApplicationStockShortfall(id: string) {
   return (await onboardingInstance.get<Res<OnboardingStockShortfall | null>>(`${appStock(id)}/shortfall`)).data.data;
 }
-export async function resolveApplicationStockShortfall(id: string, choice: { selections: StockSelection[]; remainder: "refund" | "waitlist" }) {
+export async function resolveApplicationStockShortfall(id: string, choice: { selections: StockSelection[]; remainder: "waitlist" }) {
   return (await onboardingInstance.post<Res<OnboardingStockShortfall | null>>(`${appStock(id)}/shortfall/resolve`, choice)).data.data;
 }
 export async function getUnpaidStockHolds() {

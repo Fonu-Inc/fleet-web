@@ -18,6 +18,21 @@ starts a new one. The screens name no payment provider. On return from the
 payment page, the order id kept in sessionStorage is checked again with
 `/verify`.
 
+When trackers can't be allocated after payment (a late payment, or the units
+ran out), the order goes to `choosing` with `missingQuantity`. There is no
+credit and nothing more to pay. Its row offers "Choose trackers", which opens
+`ChooseTrackersDialog`: any model in stock at the pickup point for the same
+quantity, sent with `POST device-orders/:id/choose {modelId}`. On
+`NOT_ENOUGH_STOCK` the customer stays in the dialog and picks again. The row
+also offers waiting for the original model (`POST`/`DELETE device-orders/:id/wait`,
+shown by `waiting`). `STOCK_AVAILABLE` opens the dialog instead. The order stays
+`choosing` until the customer chooses.
+
+During sign-up the plan is never charged again. `StockShortfallCard` uses the
+shortfall routes (`device-stock/shortfall`, `.../resolve`) for the missing
+trackers only. The remainder can only wait (`remainder: "waitlist"`), and
+there is no refund.
+
 When an order is allocated, its row opens installation booking
 (`StockInstallationBooking`). A pay-first order is its own request and offer,
 so the order id is used for both in the `device-stock/requests/:id/installations`

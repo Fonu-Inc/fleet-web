@@ -113,6 +113,8 @@ beforeEach(() => {
           201,
         );
       }
+      if (config.url!.endsWith("/choose"))
+        return ok(order("allocated"));
       if (config.url!.endsWith("/verify"))
         return ok(order("paid"));
       return ok(
@@ -377,6 +379,48 @@ describe(
           { name: "Installation" },
         ).then(b => b.textContent!));
         await waitFor(() => expect(gets).toEqual(["/auth/device-stock/requests/ORD-allocated/installations"]));
+      },
+    );
+
+    it(
+      "lets a paid order choose another model, staying on the screen when it has just run out",
+      async () => {
+        orders = [
+          order(
+            "choosing",
+            {
+              missingQuantity: 3, waiting: false,
+            },
+          ),
+        ];
+        refuse = {
+          code: "NOT_ENOUGH_STOCK", message: "Not enough", available: 0, requested: 3,
+        };
+        renderOrders();
+        fireEvent.click(await screen.findByRole(
+          "button",
+          { name: "Choose trackers" },
+        ));
+        expect(await screen.findByText(/You've already paid for ORD-choosing/)).toBeTruthy();
+        fireEvent.click(await screen.findByRole(
+          "radio",
+          { name: /Concox GT06N/ },
+        ));
+        press("Use this model");
+        expect(await screen.findByText(/has just run out/)).toBeTruthy();
+        expect(posts).toEqual([
+          {
+            url: "/auth/device-orders/ORD-choosing/choose", body: { modelId: "m1" },
+          },
+        ]);
+        refuse = null;
+        fireEvent.click(screen.getByRole(
+          "radio",
+          { name: /Concox GT06N/ },
+        ));
+        press("Use this model");
+        await waitFor(() => expect(screen.queryByText(/You've already paid for/)).toBeNull());
+        expect(posts).toHaveLength(2);
       },
     );
   },

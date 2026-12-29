@@ -1,6 +1,6 @@
 import type { DeviceOrderState } from "@truckmoov/api/auth/device-orders";
 
-/** Every order state in plain words. A late payment reads as paid until it is allocated. */
+/** Every order state in plain words. A late payment reads as paid until it is allocated, or until the customer has to choose again. */
 export const ORDER_STATE_LABEL: Record<DeviceOrderState, string> = {
   reserved: "Waiting for payment",
   paying: "Payment in progress",
@@ -9,6 +9,9 @@ export const ORDER_STATE_LABEL: Record<DeviceOrderState, string> = {
   allocated: "Trackers allocated",
   failed: "Payment failed",
   expired: "Order expired",
+  choosing: "Paid · choose your trackers",
+  refunding: "Being refunded",
+  refunded: "Refunded",
 };
 
 /** Failed and expired orders are over for the customer: they start a new one. */

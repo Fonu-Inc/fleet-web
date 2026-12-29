@@ -6,7 +6,7 @@ import {
   useQuery, useQueryClient,
 } from "@tanstack/react-query";
 import {
-  DEVICE_ORDER_QUERY_KEY, deviceOrdersQueryOptions, deviceOrderWaitlistQueryOptions, useLeaveDeviceOrderWaitlist, useVerifyDeviceOrder,
+  DEVICE_ORDER_QUERY_KEY, deviceOrdersQueryOptions, deviceOrderWaitlistQueryOptions, useLeaveDeviceOrderWaitlist, useStopWaitingForDeviceOrderModel, useVerifyDeviceOrder, useWaitForDeviceOrderModel,
 } from "@truckmoov/api/auth/device-orders";
 import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
 import {
@@ -15,6 +15,7 @@ import {
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
+import { ChooseTrackersDialog } from "@/features/device/components/ui/ChooseTrackersDialog";
 import { StockInstallationBooking } from "@/features/device/components/ui/StockInstallationBooking";
 import {
   naira, ORDER_STATE_LABEL, PAYABLE_STATES, PAYING_ORDER_KEY, RESTART_STATES,
@@ -26,6 +27,15 @@ function OrderNote({ order }: { order: DeviceOrder }) {
     return <p className="font-mono text-xs text-muted-foreground">{order.units.map(u => u.imei).join(", ")}</p>;
   if (RESTART_STATES.includes(order.state))
     return <p className="text-xs text-muted-foreground">Nothing more will happen on this order. Start a new order to try again.</p>;
+  if (order.state === "choosing") {
+    return (
+      <p className="text-xs text-muted-foreground">
+        {order.waiting
+          ? `You've already paid. You're waiting for ${order.manufacturer} ${order.model}; we'll email you when you can choose them.`
+          : `You've already paid, but these trackers had run out by then. Choose another model in stock for the same ${order.missingQuantity ?? order.quantity}, or wait for ${order.manufacturer} ${order.model}.`}
+      </p>
+    );
+  }
   if (order.state === "paid" || order.state === "paid_late")
     return <p className="text-xs text-muted-foreground">We're allocating your trackers.</p>;
   return null;
@@ -40,6 +50,28 @@ export function DeviceOrders({ onNewOrder }: { onNewOrder: () => void }) {
     bookingId,
     setBookingId,
   ] = useState<string | null>(null);
+  const [
+    choosingId,
+    setChoosingId,
+  ] = useState<string | null>(null);
+  const waitForModel = useWaitForDeviceOrderModel();
+  const stopWaiting = useStopWaitingForDeviceOrderModel();
+  const showError = (raw: unknown) => toast.error((raw as ServerErrorResponse).message);
+  const wait = (order: DeviceOrder) => waitForModel.mutate(
+    order.id,
+    {
+      onSuccess: () => toast.success(`You're waiting for ${order.manufacturer} ${order.model}. We'll email you when you can choose them.`),
+      onError: (raw) => {
+        const error = raw as unknown as ServerErrorResponse;
+        if (error.code === "STOCK_AVAILABLE") {
+          toast.info(`${order.manufacturer} ${order.model} is in stock now. Choose your trackers.`);
+          setChoosingId(order.id);
+          return;
+        }
+        showError(error);
+      },
+    },
+  );
   const queryClient = useQueryClient();
   useRealtimeEvent<DeviceOrderStockAvailable>(
     "device_order.stock_available",
@@ -124,6 +156,40 @@ export function DeviceOrders({ onNewOrder }: { onNewOrder: () => void }) {
                     Continue to payment
                   </Button>
                 )}
+                {order.state === "choosing" && (
+                  <>
+                    <Button
+                      size="sm"
+                      onClick={() => setChoosingId(order.id)}
+                    >
+                      Choose trackers
+                    </Button>
+                    {order.waiting
+                      ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={stopWaiting.isPending}
+                            onClick={() => stopWaiting.mutate(
+                              order.id,
+                              { onError: showError },
+                            )}
+                          >
+                            Stop waiting
+                          </Button>
+                        )
+                      : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={waitForModel.isPending}
+                            onClick={() => wait(order)}
+                          >
+                            {`Wait for ${order.model}`}
+                          </Button>
+                        )}
+                  </>
+                )}
                 {order.state === "allocated" && (
                   <Button
                     size="sm"
@@ -198,6 +264,10 @@ export function DeviceOrders({ onNewOrder }: { onNewOrder: () => void }) {
           ))}
         </section>
       )}
+      <ChooseTrackersDialog
+        order={list.find(o => o.id === choosingId) ?? null}
+        onClose={() => setChoosingId(null)}
+      />
     </div>
   );
 }
