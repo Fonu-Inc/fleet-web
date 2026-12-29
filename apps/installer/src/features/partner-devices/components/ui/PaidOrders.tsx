@@ -290,7 +290,7 @@ function OrderDialog({
               />
               <Detail
                 label="Pickup"
-                value={order.pickup.name}
+                value={order.pickup.name ?? "Pickup point removed"}
               />
               <Detail
                 label="Paid"
@@ -326,6 +326,7 @@ function OrderDialog({
                               u.installation.vehicle?.registration,
                               u.installation.installerName,
                               u.installation.scheduledAt && formatDayMonthYearTime(u.installation.scheduledAt),
+                              u.installation.timeSlot,
                             ].filter(Boolean).join(" · ")}
                           </span>
                         )}
@@ -506,7 +507,7 @@ export function PaidOrders() {
                 <span className="ml-2 font-mono text-xs text-muted-foreground">{o.id}</span>
               </p>
               <p className="truncate text-xs text-muted-foreground">
-                {`${o.quantity} × ${deviceOf(o)} · ${o.pickup.name} · ${o.paidAt ? formatDayMonthYearTime(o.paidAt) : "-"}`}
+                {`${o.quantity} × ${deviceOf(o)} · ${o.pickup.name ?? "Pickup point removed"} · ${o.paidAt ? formatDayMonthYearTime(o.paidAt) : "-"}`}
               </p>
               <p className="truncate font-mono text-xs text-muted-foreground">{o.units.map(u => u.imei).join(", ")}</p>
             </div>

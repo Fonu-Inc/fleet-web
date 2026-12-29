@@ -399,6 +399,7 @@ export type PartnerOrderUnit = {
     jobId: string;
     status: string;
     scheduledAt: string | null;
+    timeSlot?: string | null;
     installerName: string | null;
     vehicle: { registration: string; make: string | null; model: string | null } | null;
   } | null;
@@ -411,11 +412,11 @@ export type PartnerOrder = {
   id: string;
   state: string;
   status?: PartnerOrderStatus;
-  customer: { name: string; type?: "enterprise" | "owner_operator"; city?: string | null; state?: string | null };
+  customer: { name: string; type?: "enterprise" | "owner_operator" | null; city?: string | null; state?: string | null };
   manufacturer: string;
   model: string;
   quantity: number;
-  pickup: { id: string; name: string; city?: string | null; state: string | null };
+  pickup: { id: string; name: string | null; city?: string | null; state: string | null };
   paidAt: string | null;
   allocatedAt: string | null;
   lastFittedAt?: string | null;
