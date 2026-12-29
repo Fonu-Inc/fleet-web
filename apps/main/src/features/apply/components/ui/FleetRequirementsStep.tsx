@@ -717,12 +717,12 @@ export function FleetRequirementsStep({
             role="alert"
             className="px-4 py-2.5 text-sm text-foreground"
           >
-            {`Someone else has paid for some of these devices; only ${hold.available} are left of the ${hold.picked} ${hold.manufacturer} ${hold.model} you picked. Change the quantity or model, or keep it and join the waitlist at payment.`}
+            {`Only ${hold.available} of the ${hold.picked} ${hold.manufacturer} ${hold.model} you picked are available. Change the quantity or model, or keep it and wait for the rest at payment.`}
           </li>
         ))}
         {holds.some(hold => hold.status === "held") && (
           <li className="px-4 py-2.5 text-xs text-foreground/80">
-            “Assigned to you” devices are in stock now and waiting for your payment. Until you pay, someone who pays first can still take them, so we check again just before you pay.
+            “In stock” devices are available now. Availability is confirmed when you pay.
           </li>
         )}
       </SectionCard>
@@ -823,8 +823,8 @@ export function FleetRequirementsStep({
           );
           if (saved === "held") {
             toast.success(
-              `${data.quantity} × ${modelLabel(data.deviceModelId)} assigned to you, awaiting payment.`,
-              { description: "Devices go to whoever pays first. We check again just before you pay." },
+              `${data.quantity} × ${modelLabel(data.deviceModelId)} in stock.`,
+              { description: "Availability is confirmed when you pay." },
             );
           }
           else if (saved) {
@@ -934,9 +934,9 @@ function holdBadge(hold?: {
   if (!hold)
     return "Requested";
   if (hold.status === "held")
-    return "Assigned to you · awaiting payment";
+    return "In stock";
   if (hold.status === "reduced")
-    return `Only ${hold.available} left`;
+    return `Only ${hold.available} available`;
   return "Waitlist";
 }
 

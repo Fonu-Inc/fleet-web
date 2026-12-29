@@ -478,7 +478,7 @@ every other `/auth/installer/partner/*` route answers 404.
 
 - `partnerRequests` + `partner*QueryOptions` cover `/auth/installer/partner/*`
   (profile, logo, KYC and documents, models and photos, stock, units, waitlist,
-  installers, installations, dashboard). Every partner mutation invalidates
+  paid orders and tracker swaps, installers, installations, dashboard). Every partner mutation invalidates
   `["devicePartner"]`.
 - `adminPartnerRequests` + `admin*QueryOptions` cover
   `/auth/system/device-partners/*` (list, invite, suspend, reactivate, KYC decision,
@@ -507,6 +507,16 @@ every other `/auth/installer/partner/*` route answers 404.
   or removing an installer, or editing an assigned device. Those store actions
   answer "… isn't available yet." The colours beyond primary, accent and sidebar,
   and the profile picture, are kept in the browser (`device-partner-local-branding`).
+
+### Device orders (`@truckmoov/api/auth/device-orders`)
+
+Pay-first device orders for tenants (and, through `applicationDeviceOrderRequests`,
+the order list for applicants under the application token): stock per model at a pickup point, create and pay in one call, verify after the payment page, choosing again for a paid order whose trackers ran out (`choose`, `wait`, `stopWaiting`), the order list (polled
+every 5 seconds while any order is still moving), and the waiting list. Every
+mutation invalidates `["deviceOrders"]`. Error bodies keep their extra fields
+(`available`, `requested`, `orderId`, `id`, `amountKobo`, `lines`) on the
+normalised error, so screens switch on `code` and read them. See
+`docs/device-stock-waitlist.md`.
 
 ### Login / logout mutations
 

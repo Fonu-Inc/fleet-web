@@ -16,4 +16,13 @@ export type ServerErrorResponse = {
   shortfallNgn?: number
   /** Onboarding 409s: which identity detail is already on another application. */
   claimTypes?: string[]
+  /** Device order 409s: stock left, how many were asked for, the order or waiting entry already open, the new price. */
+  available?: number
+  requested?: number
+  orderId?: string
+  deviceId?: string
+  deviceIds?: string[]
+  id?: string
+  amountKobo?: number
+  lines?: { modelId: string; available: number; requested: number }[]
 }

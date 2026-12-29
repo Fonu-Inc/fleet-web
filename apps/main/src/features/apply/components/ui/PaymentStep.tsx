@@ -27,6 +27,9 @@ import {
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import { DeviceRequestsEditor } from "@/features/apply/components/ui/DeviceRequestsEditor";
+import {
+  PayRefusedCard, SignupTrackers,
+} from "@/features/apply/components/ui/SignupTrackers";
 import { StockGateCard } from "@/features/apply/components/ui/StockGateCard";
 import { StockShortfallCard } from "@/features/apply/components/ui/StockShortfallCard";
 import { useApplyDraftStore } from "@/features/apply/stores/applyDraftStore";
@@ -166,9 +169,6 @@ export function PaymentStep({
     retry: false,
   });
   const shortfall = payment?.status === "paid" ? shortfallQuery.data ?? null : null;
-  const refundedToWallet = payment?.status === "refunded"
-    && !!shortfallQuery.data?.shortfalls.length
-    && shortfallQuery.data.shortfalls.every(item => item.status === "refunded");
   const choosingShortfall = shortfall?.open === true;
 
   // Ask the provider directly in case its webhook is late, then every so often until the window ends.
@@ -225,6 +225,16 @@ export function PaymentStep({
     payError,
     setPayError,
   ] = useState<string | null>(null);
+  const [
+    refusedLines,
+    setRefusedLines,
+  ] = useState<NonNullable<ServerErrorResponse["lines"]> | null>(null);
+  const modelName = (modelId: string) => {
+    const line = review?.lines.find(l => l.modelId === modelId);
+    const option = review?.lines.flatMap(l => l.options).find(o => o.modelId === modelId);
+    const named = line ?? option;
+    return named ? `${named.manufacturer} ${named.model}` : undefined;
+  };
 
   // Strip the return marker so a reload doesn't restart the confirmation wait.
   useEffect(
@@ -245,6 +255,7 @@ export function PaymentStep({
 
   async function pay() {
     setPayError(null);
+    setRefusedLines(null);
     const startedAt = Date.now();
     savePaymentStart(
       applicationId,
@@ -283,7 +294,11 @@ export function PaymentStep({
       setPollStartedAt(startedAt);
     }
     catch (error) {
-      setPayError(paymentError(error));
+      const refused = error as ServerErrorResponse;
+      if (refused.code === "NOT_ENOUGH_STOCK")
+        setRefusedLines(refused.lines ?? []);
+      else
+        setPayError(paymentError(error));
       savePaymentStart(
         applicationId,
         null,
@@ -396,22 +411,16 @@ export function PaymentStep({
         </p>
       </div>
 
-      {refundedToWallet && (
-        <p
-          role="status"
-          className="rounded-xl border border-border/60 bg-muted/30 p-4 text-sm text-foreground"
-        >
-          Your payment was refunded to your wallet. Pick devices again to continue.
-          {" "}
-          <button
-            type="button"
-            className="font-medium text-primary underline"
-            onClick={() => setEditingDevices(true)}
-          >
-            Pick devices again
-          </button>
-        </p>
+      {refusedLines && !paid && (
+        <PayRefusedCard
+          applicationId={applicationId}
+          lines={refusedLines.map(line => ({
+            ...line, name: modelName(line.modelId),
+          }))}
+          onPickAnother={() => setEditingDevices(true)}
+        />
       )}
+      {paid && <SignupTrackers applicationId={applicationId} />}
       {shortfall && (
         <StockShortfallCard
           applicationId={applicationId}
@@ -563,7 +572,7 @@ export function PaymentStep({
       )}
       {!payable && !paid && !review && (
         <p className="rounded-xl border border-border/60 bg-muted/30 p-4 text-sm text-muted-foreground">
-          Payment opens once our team has allocated your devices and SIMs. We'll email you when you can pay.
+          Payment isn't open yet. We'll email you when you can pay.
         </p>
       )}
       {payError && <p className="text-sm text-destructive">{payError}</p>}

@@ -386,25 +386,46 @@ export type PartnerWaitlistDetail = PartnerWaitlistRow & {
   paidUnits: { id: string; imei: string; offerId: string }[];
 };
 
-export type PartnerDeviceRequest = {
-  id: string;
-  referenceNumber: string;
-  organisation: string | null;
-  requestingEmail: string | null;
-  tenantType: string | null;
-  quantity: number;
-  manufacturer: string | null;
-  model: string | null;
-  state: string | null;
-  city: string | null;
-  pickupLocationName: string | null;
-  waitForRemainder: boolean;
-  status: string;
-  decisionNote: string | null;
-  heldImeis: string[];
-  availableImeis: string[];
-  createdAt: string;
+export type PartnerUnitLock = "none" | "set_out" | "being_fitted" | "fitted";
+
+export type PartnerOrderUnit = {
+  deviceId: string;
+  imei: string;
+  addedAt?: string;
+  lock?: PartnerUnitLock;
+  swappable: boolean;
+  installationStarted: boolean;
+  installation?: {
+    jobId: string;
+    status: string;
+    scheduledAt: string | null;
+    timeSlot?: string | null;
+    installerName: string | null;
+    vehicle: { registration: string; make: string | null; model: string | null } | null;
+  } | null;
 };
+
+export type PartnerOrderStatus = "new" | "in_progress" | "finished" | "transfer_failed";
+
+/** A paid customer order; `units` are only this partner's trackers in it. */
+export type PartnerOrder = {
+  id: string;
+  state: string;
+  status?: PartnerOrderStatus;
+  customer: { name: string; type?: "enterprise" | "owner_operator" | null; city?: string | null; state?: string | null };
+  manufacturer: string;
+  model: string;
+  quantity: number;
+  pickup: { id: string; name: string | null; city?: string | null; state: string | null };
+  paidAt: string | null;
+  allocatedAt: string | null;
+  lastFittedAt?: string | null;
+  transferFailedAt?: string | null;
+  transferProblem?: string | null;
+  units: PartnerOrderUnit[];
+};
+
+export type PartnerReplacementUnit = { deviceId: string; imei: string; addedAt: string };
 
 export type PartnerWaitlist = {
   requests: PartnerWaitlistRow[];
@@ -627,11 +648,17 @@ export const partnerRequests = {
   markUnitFaulty: ({ imei, reason }: { imei: string; reason: string }) => post<PartnerUnit>(`${P}/stock/units/${id(imei)}/faulty`, { reason }),
   deleteModel: (modelId: string) => del<{ deleted: true }>(`${P}/models/${id(modelId)}`),
   waitlistRequest: (requestId: string) => get<PartnerWaitlistDetail>(`${P}/waitlist/${id(requestId)}`),
-  deviceRequests: () => get<{ requests: PartnerDeviceRequest[] }>(`${P}/device-requests`),
-  approveDeviceRequest: ({ id: requestId, imeis, note }: { id: string; imeis: string[]; note?: string }) =>
-    post<PartnerDeviceRequest>(`${P}/device-requests/${id(requestId)}/approve`, { imeis, note }),
+  orders: () => get<{ orders: PartnerOrder[]; total?: number; page?: number }>(`${P}/orders`, { page: 1, limit: 100 }),
+  resendOrder: (orderId: string) => post<PartnerOrder>(`${P}/orders/${id(orderId)}/resend`),
+  swapUnits: ({ orderId, swaps }: { orderId: string; swaps: { deviceId: string; replacementDeviceId: string; reason?: string }[] }) =>
+    post<PartnerOrder>(`${P}/orders/${id(orderId)}/swaps`, { swaps }),
+  /** Free units of the same model in this partner's stock, oldest first. */
   assignWaitlistRequest: ({ id: requestId, deviceIds }: { id: string; deviceIds: string[] }) =>
     post<PartnerWaitlistDetail>(`${P}/waitlist/${id(requestId)}/assign`, { deviceIds }),
+  replacements: ({ orderId, deviceId, q }: { orderId: string; deviceId: string; q?: string }) =>
+    get<{ units: PartnerReplacementUnit[]; total?: number }>(`${P}/orders/${id(orderId)}/units/${id(deviceId)}/replacements`, { ...(q ? { q } : {}), page: 1, limit: 100 }),
+  swapUnit: ({ orderId, deviceId, replacementDeviceId, reason }: { orderId: string; deviceId: string; replacementDeviceId: string; reason?: string }) =>
+    post<PartnerOrder>(`${P}/orders/${id(orderId)}/units/${id(deviceId)}/swap`, { replacementDeviceId, ...(reason ? { reason } : {}) }),
   installations: (q?: PartnerInstallationsQuery) => get<PartnerInstallationsPage>(`${P}/installations`, q),
   installation: (orderId: string) => get<SystemInstallationJobDetail>(`${P}/installations/${id(orderId)}`),
   assignInstallation: ({ id: orderId, installerId }: { id: string; installerId: string }) =>
@@ -711,7 +738,8 @@ export const DEVICE_PARTNER_QUERY_KEY = {
   stock: ["devicePartner", "stock"],
   units: (q?: PartnerUnitsQuery) => ["devicePartner", "units", q],
   devices: (q?: PartnerDevicesQuery) => ["devicePartner", "devices", q],
-  deviceRequests: ["devicePartner", "deviceRequests"],
+  orders: ["devicePartner", "orders"],
+  replacements: (orderId: string, deviceId: string, q = "") => ["devicePartner", "orders", orderId, "replacements", deviceId, q] as const,
   waitlist: ["devicePartner", "waitlist"],
   waitlistRequest: (requestId: string) => ["devicePartner", "waitlist", requestId],
   security: ["devicePartner", "security"],
@@ -766,8 +794,15 @@ export const partnerTicketsQueryOptions = (q?: PartnerTicketsQuery) =>
   queryOptions({ queryKey: K.tickets(q), queryFn: () => partnerRequests.tickets(q), placeholderData: keepPreviousData });
 export const partnerTicketQueryOptions = (ticketId: string) =>
   queryOptions({ queryKey: K.ticket(ticketId), queryFn: () => partnerRequests.ticket(ticketId), enabled: !!ticketId });
-export const partnerDeviceRequestsQueryOptions = () =>
-  queryOptions({ queryKey: K.deviceRequests, queryFn: partnerRequests.deviceRequests, refetchInterval: 60_000 });
+export const partnerOrdersQueryOptions = () =>
+  queryOptions({ queryKey: K.orders, queryFn: partnerRequests.orders, refetchInterval: 60_000 });
+export const partnerReplacementsQueryOptions = (orderId: string, deviceId: string, q = "") =>
+  queryOptions({
+    queryKey: K.replacements(orderId, deviceId, q),
+    queryFn: () => partnerRequests.replacements({ orderId, deviceId, q }),
+    placeholderData: keepPreviousData,
+    enabled: !!orderId && !!deviceId,
+  });
 export const partnerWaitlistQueryOptions = () => queryOptions({ queryKey: K.waitlist, queryFn: partnerRequests.waitlist });
 export const partnerInstallationsQueryOptions = (q?: PartnerInstallationsQuery) =>
   queryOptions({ queryKey: K.installations(q), queryFn: () => partnerRequests.installations(q), placeholderData: keepPreviousData });
@@ -823,7 +858,6 @@ export const useReactivatePartnerDevice = partnerMutation(partnerRequests.reacti
 export const useMarkPartnerUnitFaulty = partnerMutation(partnerRequests.markUnitFaulty);
 export const useDeletePartnerModel = partnerMutation(partnerRequests.deleteModel);
 export const useAssignPartnerWaitlistRequest = partnerMutation(partnerRequests.assignWaitlistRequest);
-export const useApprovePartnerDeviceRequest = partnerMutation(partnerRequests.approveDeviceRequest);
 export const useAssignPartnerInstallation = partnerMutation(partnerRequests.assignInstallation);
 export const useUpdatePartnerSecurity = partnerMutation(partnerRequests.updateSecurity);
 export const useUpdatePartnerDisplayPreferences = partnerMutation(partnerRequests.updateDisplayPreferences);

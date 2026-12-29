@@ -29,6 +29,14 @@ export function normalizeError(error: AxiosError<unknown>): ServerErrorResponse 
     code?: unknown
     shortfallNgn?: unknown
     claimTypes?: unknown
+    available?: unknown
+    requested?: unknown
+    orderId?: unknown
+    deviceId?: unknown
+    deviceIds?: unknown
+    id?: unknown
+    amountKobo?: unknown
+    lines?: unknown
   } | undefined
   if (body && (typeof body.message === 'string' || Array.isArray(body.message))) {
     return {
@@ -40,6 +48,14 @@ export function normalizeError(error: AxiosError<unknown>): ServerErrorResponse 
       ...(typeof body.code === 'string' ? { code: body.code } : {}),
       ...(typeof body.shortfallNgn === 'number' ? { shortfallNgn: body.shortfallNgn } : {}),
       ...(Array.isArray(body.claimTypes) ? { claimTypes: body.claimTypes as string[] } : {}),
+      ...(typeof body.available === 'number' ? { available: body.available } : {}),
+      ...(typeof body.requested === 'number' ? { requested: body.requested } : {}),
+      ...(typeof body.orderId === 'string' ? { orderId: body.orderId } : {}),
+      ...(typeof body.deviceId === 'string' ? { deviceId: body.deviceId } : {}),
+      ...(Array.isArray(body.deviceIds) ? { deviceIds: body.deviceIds as string[] } : {}),
+      ...(typeof body.id === 'string' ? { id: body.id } : {}),
+      ...(typeof body.amountKobo === 'number' ? { amountKobo: body.amountKobo } : {}),
+      ...(Array.isArray(body.lines) ? { lines: body.lines as ServerErrorResponse['lines'] } : {}),
     }
   }
 

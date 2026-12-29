@@ -12,7 +12,7 @@ import { Button } from "@/components/shadcn/button";
 
 const plural = (n: number) => `${n} device${n === 1 ? "" : "s"}`;
 
-/** The payment gate's re-check: still in stock, or what to do now that someone else paid first. */
+/** The payment gate's re-check: in stock, or the two choices when there aren't enough: another model, or wait. */
 export function StockGateCard({
   applicationId,
   review,
@@ -35,7 +35,6 @@ export function StockGateCard({
   const join = useMutation({ mutationFn: () => joinApplicationStock(applicationId) });
   const shortLines = review.lines.filter(line => line.waiting > 0);
   const short = review.short ?? shortLines.length > 0;
-  const proposal = review.proposal ?? [];
 
   if (choosing) {
     return (
@@ -65,7 +64,7 @@ export function StockGateCard({
       >
         <p className="flex items-center gap-2 font-semibold text-foreground">
           <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
-          {mixed ? "Your devices, with the mix you chose" : "Your devices are still in stock"}
+          {mixed ? "Your devices, with the mix you chose" : "Your devices are in stock"}
         </p>
         <ul className="mt-2 space-y-1 text-foreground/80">
           {review.lines.flatMap(line => [
@@ -74,7 +73,7 @@ export function StockGateCard({
           ]).map(text => <li key={text}>{text}</li>)}
         </ul>
         <p className="mt-2 text-foreground/80">
-          They are assigned to you, awaiting payment. Devices go to whoever pays first, so pay now to secure them.
+          Pay now to order them.
         </p>
         {mixed && (
           <button
@@ -97,60 +96,32 @@ export function StockGateCard({
     >
       <p className="flex items-center gap-2 font-semibold text-foreground">
         <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
-        Some of your devices are no longer available
+        Some of your devices aren't available
       </p>
       {shortLines.map(line => (
         <p
           key={line.requestId}
           className="text-foreground/80"
         >
-          {`Someone else has paid for some of these devices; only ${line.originalNow} are left of the ${line.requested} ${line.manufacturer} ${line.model} you picked.`}
+          {line.originalNow > 0 ? `Only ${line.originalNow} of the ${line.requested} ${line.manufacturer} ${line.model} you picked are available.` : `${line.manufacturer} ${line.model} isn't available right now.`}
         </p>
       ))}
-      <p className="text-foreground/80">Nothing has been charged. Choose how to continue:</p>
-      {proposal.length > 0 && (
-        <div className="rounded-lg border border-border/60 bg-card p-3">
-          <p className="font-medium text-foreground">Suggested mix</p>
-          <ul className="mt-1 space-y-0.5 text-foreground/80">
-            {proposal.map((choice) => {
-              const option = review.lines.find(line => line.requestId === choice.requestId)?.options.find(item => item.modelId === choice.modelId);
-              return <li key={`${choice.requestId}:${choice.modelId}`}>{`${choice.quantity} × ${option ? `${option.manufacturer} ${option.model}` : "Compatible model"}`}</li>;
-            })}
-          </ul>
-          <Button
-            size="sm"
-            className="mt-3"
-            onClick={() => onSelectionsChange(proposal)}
-          >
-            Use this mix
-          </Button>
-        </div>
-      )}
+      <p className="text-foreground/80">Nothing has been charged. You can pick another model, or wait for this one.</p>
       <div className="flex flex-wrap gap-2">
-        {shortLines.some(line => line.options.length > 0) && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setChoosing(true)}
-          >
-            Choose other models
-          </Button>
-        )}
         <Button
           size="sm"
           variant="outline"
-          onClick={onEditFleet}
+          onClick={() => (shortLines.some(line => line.options.length > 0) ? setChoosing(true) : onEditFleet())}
         >
-          Change model or quantity
+          Pick another model
         </Button>
         <Button
           size="sm"
-          variant="outline"
           loading={join.isPending}
           disabled={join.isSuccess}
           onClick={() => join.mutate()}
         >
-          Join the waitlist
+          Wait for stock
         </Button>
       </div>
       {join.isSuccess && (
@@ -158,10 +129,10 @@ export function StockGateCard({
           role="status"
           className="text-foreground/80"
         >
-          {`You're on the waitlist for ${plural(shortLines.reduce(
+          {`You're on the waiting list for ${plural(shortLines.reduce(
             (n, line) => n + line.waiting,
             0,
-          ))}. We'll email you when they're back in stock.`}
+          ))}. We'll email you when you can order them.`}
         </p>
       )}
       {join.isError && <p className="text-destructive">We couldn't add you to the waitlist. Try again.</p>}
