@@ -8,6 +8,7 @@ import {
   useQuery, useQueryClient,
 } from "@tanstack/react-query";
 import { getOnboardingStatusQueryOptions } from "@truckmoov/api/auth";
+import { deviceOrdersQueryOptions } from "@truckmoov/api/auth/device-orders";
 import { getTenantStockPaymentOffers } from "@truckmoov/api/auth/device-stock";
 import {
   FLEET_QUERY_KEY,
@@ -686,7 +687,10 @@ export function DeviceRequestsTracker({ withKpis = false }: { withKpis?: boolean
       ? INSTALLATION_REFRESH_MS
       : false,
   });
-  const requests: DeviceSetupRequest[] = requestsQuery.data?.data ?? [];
+  // A pay-first order also records a setup request under the order id; it is listed under My Device Orders.
+  const deviceOrders = useQuery(deviceOrdersQueryOptions());
+  const orderIds = new Set((deviceOrders.data?.orders ?? []).map(order => order.id));
+  const requests: DeviceSetupRequest[] = (requestsQuery.data?.data ?? []).filter(request => !orderIds.has(request.id));
   const application = onboardingQuery.data?.data.application ?? null;
   const onboardingStatus = application ? onboardingStatusKey(application) : null;
   const completedRequestsRef = useRef<Set<string> | null>(null);

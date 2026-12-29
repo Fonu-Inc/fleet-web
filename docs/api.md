@@ -511,8 +511,7 @@ every other `/auth/installer/partner/*` route answers 404.
 ### Device orders (`@truckmoov/api/auth/device-orders`)
 
 Pay-first device orders for tenants (and, through `applicationDeviceOrderRequests`,
-for applicants under the application token): stock per model at a pickup point
-with the spendable wallet credit, create and pay in one call, verify after the payment page, the order list (polled
+the order list for applicants under the application token): stock per model at a pickup point, create and pay in one call, verify after the payment page, the order list (polled
 every 5 seconds while any order is still moving), and the waiting list. Every
 mutation invalidates `["deviceOrders"]`. Error bodies keep their extra fields
 (`available`, `requested`, `orderId`, `id`, `amountKobo`, `lines`) on the

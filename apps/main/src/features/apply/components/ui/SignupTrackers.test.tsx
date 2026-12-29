@@ -32,10 +32,10 @@ vi.mock(
 const OTHER_CUSTOMERS = /someone|somebody|another customer|other customers?|whoever|pays? first|check (back|again)|in \d+ (minutes?|hours?)|reserved for/i;
 const APP = "/auth/onboarding/applications/APP-1";
 
-function credited(): DeviceOrder {
+function allocated(): DeviceOrder {
   return {
     id: "ORD-9",
-    state: "credited",
+    state: "allocated",
     modelId: "m1",
     manufacturer: "Concox",
     model: "GT06N",
@@ -48,22 +48,18 @@ function credited(): DeviceOrder {
     paymentReference: null,
     authorizationUrl: null,
     units: [],
-    creditKobo: 4500000,
-    creditedAt: "2026-12-28T11:00:00Z",
     createdAt: "2026-12-28T10:00:00Z",
     paidAt: "2026-12-28T10:30:00Z",
     allocatedAt: null,
   };
 }
 
-let creditKobo: number;
 let posts: {
   url: string; body: unknown;
 }[];
 const assign = vi.fn();
 
 beforeEach(() => {
-  creditKobo = 4500000;
   posts = [];
   assign.mockReset();
   vi.stubGlobal(
@@ -93,31 +89,12 @@ beforeEach(() => {
           201,
         );
       }
-      const due = 4500000 - Math.min(
-        creditKobo,
-        4500000,
-      );
       return ok(
-        {
-          order: {
-            ...credited(), id: "ORD-10", state: due ? "reserved" : "paid", creditKobo: null,
-          },
-          authorizationUrl: due ? "https://pay.test/abc" : null,
-        },
+        {},
         201,
       );
     }
-    if (config.url!.endsWith("/stock")) {
-      return ok({
-        models: [
-          {
-            modelId: "m1", manufacturer: "Concox", model: "GT06N", available: 5, unitPriceKobo: 1500000,
-          },
-        ],
-        creditKobo,
-      });
-    }
-    return ok({ orders: [credited()] });
+    return ok({ orders: [allocated()] });
   };
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -137,96 +114,15 @@ function press(name: string) {
 }
 
 describe(
-  "sign-up trackers after a late payment",
+  "sign-up trackers",
   () => {
     it(
-      "says the payment arrived after the trackers sold out, that the plan is paid, and how much is credit",
+      "lists the application's tracker orders in plain words",
       async () => {
         renderTrackers();
-        expect(await screen.findByText(/Your payment arrived, but the trackers had sold out by then. Your plan is paid and your account opens as normal. Your ₦45,000 for trackers is safe as credit in your wallet./)).toBeInTheDocument();
-        expect(screen.getByText("Credited to your wallet")).toBeInTheDocument();
+        expect(await screen.findByText("3 × Concox GT06N")).toBeInTheDocument();
+        expect(screen.getByText("Trackers allocated")).toBeInTheDocument();
         expect(document.body.textContent).not.toMatch(OTHER_CUSTOMERS);
-      },
-    );
-
-    it.each([
-      [
-        "the same price",
-        4500000,
-        "Nothing left to pay",
-        "Order with credit",
-        null,
-      ],
-      [
-        "a cheaper order",
-        6000000,
-        "Nothing left to pay",
-        "Order with credit",
-        "₦15,000 stays in your wallet.",
-      ],
-      [
-        "a dearer order",
-        2000000,
-        "Left to pay: ₦25,000",
-        "Pay ₦25,000",
-        null,
-      ],
-    ] as const)(
-      "orders other trackers under the application for %s, never charging the plan again",
-      async (_, credit, left, button, stays) => {
-        creditKobo = credit;
-        renderTrackers();
-        fireEvent.click(await screen.findByRole(
-          "button",
-          { name: "Choose other trackers" },
-        ));
-        fireEvent.click(await screen.findByRole(
-          "radio",
-          { name: /Ikeja Store/ },
-        ));
-        fireEvent.click(await screen.findByRole(
-          "radio",
-          { name: /Concox GT06N/ },
-        ));
-        fireEvent.change(
-          screen.getByLabelText("Quantity"),
-          { target: { value: "3" } },
-        );
-        expect(screen.getByText(left)).toBeInTheDocument();
-        if (stays)
-          expect(screen.getByText(stays)).toBeInTheDocument();
-        press(button);
-        await waitFor(() => expect(posts).toHaveLength(1));
-        expect(posts[0]).toEqual({
-          url: `${APP}/device-orders`,
-          body: {
-            modelId: "m1", quantity: 3, pickupLocationId: "store-1", expectedAmountKobo: 4500000, redirectUrl: "http://app.test/apply",
-          },
-        });
-        if (button === "Pay ₦25,000")
-          await waitFor(() => expect(assign).toHaveBeenCalledWith("https://pay.test/abc"));
-        else
-          expect(assign).not.toHaveBeenCalled();
-        expect(posts.some(p => /payment|pay$/.test(p.url))).toBe(false);
-      },
-    );
-
-    it(
-      "waits for the same model under the application and keeps the credit",
-      async () => {
-        renderTrackers();
-        fireEvent.click(await screen.findByRole(
-          "button",
-          { name: "Wait for this model" },
-        ));
-        await waitFor(() => expect(posts).toEqual([
-          {
-            url: `${APP}/device-orders/waitlist`,
-            body: {
-              modelId: "m1", quantity: 3, pickupLocationId: "store-1",
-            },
-          },
-        ]));
       },
     );
   },

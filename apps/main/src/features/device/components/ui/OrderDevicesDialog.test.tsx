@@ -59,7 +59,7 @@ function order(state: DeviceOrderState, over: Partial<DeviceOrder> = {}): Device
 }
 
 let available: number;
-let creditKobo: number;
+let gets: string[];
 let posts: {
   url: string; body: unknown;
 }[];
@@ -70,8 +70,8 @@ const assign = vi.fn();
 
 beforeEach(() => {
   available = 5;
-  creditKobo = 0;
   posts = [];
+  gets = [];
   refuse = null;
   orders = [];
   payUrl = "https://pay.test/abc";
@@ -122,6 +122,10 @@ beforeEach(() => {
         201,
       );
     }
+    if (config.url!.endsWith("/installations")) {
+      gets.push(config.url!);
+      return ok({ batches: [] });
+    }
     if (config.url!.endsWith("/stock")) {
       return ok({
         models: [
@@ -129,7 +133,6 @@ beforeEach(() => {
             modelId: "m1", manufacturer: "Concox", model: "GT06N", available, unitPriceKobo: 1500000,
           },
         ],
-        creditKobo,
       });
     }
     if (config.url!.endsWith("/waitlist"))
@@ -305,9 +308,7 @@ describe(
                   },
                 ],
               }
-            : state === "credited"
-              ? { creditKobo: 4500000 }
-              : state === "reserved" ? { authorizationUrl: "https://pay.test/abc" } : {},
+            : state === "reserved" ? { authorizationUrl: "https://pay.test/abc" } : {},
         ));
         const onNewOrder = renderOrders();
         for (const label of [
@@ -316,13 +317,11 @@ describe(
           "Trackers allocated",
           "Payment failed",
           "Order expired",
-          "Credited to your wallet",
         ]) {
           expect(await screen.findByText(label)).toBeInTheDocument();
         }
         expect(screen.getAllByText("Paid")).toHaveLength(2);
         expect(screen.getByText("350000000000001")).toBeInTheDocument();
-        expect(screen.getByText(/Your payment arrived, but these trackers had sold out by then. Your ₦45,000 is safe as credit in your wallet./)).toBeInTheDocument();
         expect(document.body.textContent).not.toMatch(OTHER_CUSTOMERS);
 
         expect(screen.getAllByRole(
@@ -357,75 +356,27 @@ describe(
       },
     );
 
-    it.each([
-      [
-        "the same price",
-        4500000,
-        "Nothing left to pay",
-        "Order with credit",
-        null,
-      ],
-      [
-        "a cheaper order",
-        6000000,
-        "Nothing left to pay",
-        "Order with credit",
-        "₦15,000 stays in your wallet.",
-      ],
-      [
-        "a dearer order",
-        2000000,
-        "Left to pay: ₦25,000",
-        "Pay ₦25,000",
-        null,
-      ],
-    ] as const)(
-      "uses wallet credit for %s and shows what is left before paying",
-      async (_, credit, left, button, stays) => {
-        creditKobo = credit;
-        if (button === "Order with credit")
-          payUrl = null;
-        await chooseThree();
-        expect(screen.getByText(`Wallet credit: −${credit >= 4500000 ? "₦45,000" : "₦20,000"}`)).toBeInTheDocument();
-        expect(screen.getByText(left)).toBeInTheDocument();
-        if (stays)
-          expect(screen.getByText(stays)).toBeInTheDocument();
-        press(button);
-        await waitFor(() => expect(posts[0]?.body).toMatchObject({ expectedAmountKobo: 4500000 }));
-        if (button === "Order with credit")
-          await waitFor(() => expect(posts.map(p => p.url)).toContain("/auth/device-orders/ORD-reserved/verify"));
-        else
-          await waitFor(() => expect(assign).toHaveBeenCalledWith("https://pay.test/abc"));
-        expect(document.body.textContent).not.toMatch(OTHER_CUSTOMERS);
-      },
-    );
-
     it(
-      "keeps the credit and joins the waiting list when a credited customer waits",
+      "opens installation booking on an allocated order, using the order id",
       async () => {
         orders = [
           order(
-            "credited",
-            { creditKobo: 4500000 },
+            "allocated",
+            {
+              units: [
+                {
+                  deviceId: "d1", imei: "350000000000001", installationStarted: false,
+                },
+              ],
+            },
           ),
         ];
         renderOrders();
-        fireEvent.click(await screen.findByRole(
+        press(await screen.findByRole(
           "button",
-          { name: "Wait for this model" },
-        ));
-        await waitFor(() => expect(posts).toEqual([
-          {
-            url: "/auth/device-orders/waitlist", body: {
-              modelId: "m1", quantity: 3, pickupLocationId: "store-1",
-            },
-          },
-        ]));
-        expect(screen.getByRole(
-          "button",
-          { name: "Choose other trackers" },
-        )).toBeInTheDocument();
-        expect(document.body.textContent).not.toMatch(OTHER_CUSTOMERS);
+          { name: "Installation" },
+        ).then(b => b.textContent!));
+        await waitFor(() => expect(gets).toEqual(["/auth/device-stock/requests/ORD-allocated/installations"]));
       },
     );
   },

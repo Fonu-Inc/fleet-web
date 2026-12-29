@@ -5,12 +5,10 @@ import {
 } from "@tanstack/react-query";
 import { getPickupLocationsQueryOptions } from "@truckmoov/api/auth";
 import {
-  applicationDeviceOrderRequests, DEVICE_ORDER_QUERY_KEY, deviceOrderRequests,
+  DEVICE_ORDER_QUERY_KEY, deviceOrderRequests,
 } from "@truckmoov/api/auth/device-orders";
 import { MapPin } from "lucide-react";
-import {
-  useMemo, useState,
-} from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
 import {
@@ -46,17 +44,12 @@ function goToPayment(orderId: string, url: string) {
  * enough units the customer can only pick another model or wait; nothing is set aside for anyone.
  */
 export function OrderDevicesDialog({
-  open, onOpenChange, applicationId,
+  open, onOpenChange,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** During sign-up: order under the application, where the plan is already paid. */
-  applicationId?: string;
 }) {
-  const api = useMemo(
-    () => (applicationId ? applicationDeviceOrderRequests(applicationId) : deviceOrderRequests),
-    [applicationId],
-  );
+  const api = deviceOrderRequests;
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: DEVICE_ORDER_QUERY_KEY.all });
   const locations = useQuery({
@@ -85,7 +78,7 @@ export function OrderDevicesDialog({
   ] = useState(false);
   const stock = useQuery({
     queryKey: [
-      ...(applicationId ? DEVICE_ORDER_QUERY_KEY.application(applicationId) : DEVICE_ORDER_QUERY_KEY.all),
+      ...DEVICE_ORDER_QUERY_KEY.all,
       "stock",
       pickupId,
     ],
@@ -107,11 +100,6 @@ export function OrderDevicesDialog({
   const count = Number(quantity);
   const validCount = Number.isInteger(count) && count >= 1 && count <= 500;
   const total = model && validCount ? model.unitPriceKobo * count : 0;
-  const credit = Math.min(
-    stock.data?.creditKobo ?? 0,
-    total,
-  );
-  const due = total - credit;
   const notEnough = !!model && validCount && count > model.available;
 
   const reset = () => {
@@ -131,7 +119,7 @@ export function OrderDevicesDialog({
   };
 
   const openExisting = async (orderId: string, message: string) => {
-    const existing = applicationId ? null : await deviceOrderRequests.get(orderId).catch(() => null);
+    const existing = await deviceOrderRequests.get(orderId).catch(() => null);
     if (existing?.authorizationUrl && PAYABLE_STATES.includes(existing.state)) {
       goToPayment(
         existing.id,
@@ -158,7 +146,7 @@ export function OrderDevicesDialog({
         quantity: count,
         pickupLocationId: pickupId,
         expectedAmountKobo: total,
-        redirectUrl: applicationId ? `${window.location.origin}/apply` : `${window.location.origin}/devices/requests?payment=return`,
+        redirectUrl: `${window.location.origin}/devices/requests?payment=return`,
       },
       {
         onSuccess: ({
@@ -169,11 +157,6 @@ export function OrderDevicesDialog({
               order.id,
               authorizationUrl,
             );
-            return;
-          }
-          if (applicationId) {
-            toast.success(`${order.id}: ${ORDER_STATE_LABEL[order.state]}.`);
-            close();
             return;
           }
           verify.mutate(
@@ -359,18 +342,7 @@ export function OrderDevicesDialog({
                   ))}
                 />
                 {!validCount && <p className="text-xs text-destructive">Enter a quantity from 1 to 500.</p>}
-                {validCount && !notEnough && (
-                  <div className="space-y-0.5 text-sm">
-                    <p className="font-medium">{`Total: ${naira(total)}`}</p>
-                    {credit > 0 && (
-                      <>
-                        <p className="text-muted-foreground">{`Wallet credit: −${naira(credit)}`}</p>
-                        <p className="font-medium">{due > 0 ? `Left to pay: ${naira(due)}` : "Nothing left to pay"}</p>
-                        {(stock.data?.creditKobo ?? 0) > credit && <p className="text-muted-foreground">{`${naira((stock.data?.creditKobo ?? 0) - credit)} stays in your wallet.`}</p>}
-                      </>
-                    )}
-                  </div>
-                )}
+                {validCount && !notEnough && <p className="text-sm font-medium">{`Total: ${naira(total)}`}</p>}
                 {notEnough && <p className="text-xs text-muted-foreground">{`${units(model.available)} available. You can pay for up to ${model.available}.`}</p>}
               </div>
             )}
@@ -407,7 +379,7 @@ export function OrderDevicesDialog({
                 disabled={!model || !validCount || create.isPending}
                 onClick={pay}
               >
-                {create.isPending ? "Starting payment…" : notEnough ? "Continue" : total && !due ? "Order with credit" : `Pay ${due ? naira(due) : ""}`.trim()}
+                {create.isPending ? "Starting payment…" : notEnough ? "Continue" : `Pay ${total ? naira(total) : ""}`.trim()}
               </Button>
             </>
           )}

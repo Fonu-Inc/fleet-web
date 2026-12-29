@@ -4,7 +4,7 @@ import { onboardingInstance } from "../lib/onboarding-instance";
 import { queryClient } from "../lib/query-client";
 
 /** Pay-first device orders: the customer pays, then the platform allocates trackers. Nothing is held before payment. */
-export type DeviceOrderState = "reserved" | "paying" | "paid" | "allocated" | "failed" | "expired" | "paid_late" | "credited";
+export type DeviceOrderState = "reserved" | "paying" | "paid" | "allocated" | "failed" | "expired" | "paid_late";
 
 export type DeviceOrder = {
   id: string;
@@ -21,12 +21,6 @@ export type DeviceOrder = {
   authorizationUrl: string | null;
   /** Empty until allocated. */
   units: { deviceId: string; imei: string; installationStarted: boolean }[];
-  /** Wallet money this order used, and what the card pays. */
-  creditAppliedKobo?: number;
-  amountDueKobo?: number;
-  /** A payment that arrived after the trackers were gone goes to the wallet. */
-  creditKobo?: number | null;
-  creditedAt?: string | null;
   createdAt: string;
   paidAt: string | null;
   allocatedAt: string | null;
@@ -34,7 +28,7 @@ export type DeviceOrder = {
 
 /** `available` already leaves out units other orders are paying for. */
 export type DeviceOrderStockModel = { modelId: string; manufacturer: string; model: string; available: number; unitPriceKobo: number };
-export type DeviceOrderStock = { models: DeviceOrderStockModel[]; creditKobo?: number };
+export type DeviceOrderStock = { models: DeviceOrderStockModel[] };
 
 export type DeviceOrderWaitingEntry = {
   id: string;
@@ -75,19 +69,11 @@ export const deviceOrderRequests = {
   },
 };
 
-/** The same orders for an applicant during sign-up, under the application token. The plan is never charged here. */
-export const applicationDeviceOrderRequests = (applicationId: string) => {
-  const app = `/auth/onboarding/applications/${id(applicationId)}/device-orders`;
-  return {
-    stock: async (pickupLocationId: string) =>
-      (await onboardingInstance.get<Res<DeviceOrderStock>>(`${app}/stock`, { params: { pickupLocationId } })).data.data,
-    create: async (body: CreateDeviceOrder) =>
-      (await onboardingInstance.post<Res<{ order: DeviceOrder; authorizationUrl: string | null }>>(app, body)).data.data,
-    list: async () => (await onboardingInstance.get<Res<{ orders: DeviceOrder[] }>>(app)).data.data,
-    joinWaitlist: async (body: JoinDeviceOrderWaitlist) =>
-      (await onboardingInstance.post<Res<DeviceOrderWaitingEntry>>(`${app}/waitlist`, body)).data.data,
-  };
-};
+/** An applicant's tracker orders during sign-up, under the application token. */
+export const applicationDeviceOrderRequests = (applicationId: string) => ({
+  list: async () =>
+    (await onboardingInstance.get<Res<{ orders: DeviceOrder[] }>>(`/auth/onboarding/applications/${id(applicationId)}/device-orders`)).data.data,
+});
 
 export const DEVICE_ORDER_QUERY_KEY = {
   all: ["deviceOrders"],

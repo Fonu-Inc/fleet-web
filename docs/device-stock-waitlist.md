@@ -18,23 +18,17 @@ starts a new one. The screens name no payment provider. On return from the
 payment page, the order id kept in sessionStorage is checked again with
 `/verify`.
 
-A payment that arrives after the trackers are gone is never refunded
-automatically. It becomes wallet credit, and the order ends `credited`.
-Logged-in customers see how much was credited, with two choices: choose other
-trackers, or wait for the same model. `GET …/stock` returns the spendable
-`creditKobo`. Before confirming, the dialog shows the credit used and what is
-left to pay. `POST` still sends the full total as `expectedAmountKobo`, and the
-server applies the credit itself. When the credit covers everything there is
-no payment page, and the order is checked with `/verify`.
+When an order is allocated, its row opens installation booking
+(`StockInstallationBooking`). A pay-first order is its own request and offer,
+so the order id is used for both in the `device-stock/requests/:id/installations`
+routes. The setup request recorded under the same id is left out of the older
+requests list, so the order isn't shown twice.
 
-During sign-up only the tracker money becomes credit: the plan is paid and the
-account opens as normal. `SignupTrackers`, on the payment step once it is paid,
-lists the application's orders (`GET onboarding/applications/:id/device-orders`).
-For a credited order, it reopens `OrderDevicesDialog` with `applicationId` (the
-same rules, under `/onboarding/applications/:id/device-orders`) or joins that
-application's waiting list. Neither holds up the account. If pay is refused
-with `409 NOT_ENOUGH_STOCK {lines}`, `PayRefusedCard` offers only another model
-(the device-requests editor) or waiting (`device-stock/join`).
+During sign-up, `SignupTrackers` on the payment step (once it is paid) lists the
+application's tracker orders (`GET onboarding/applications/:id/device-orders`).
+If pay is refused with `409 NOT_ENOUGH_STOCK {lines}`, `PayRefusedCard` offers
+only another model (the device-requests editor) or waiting
+(`device-stock/join`).
 
 The platform allocates the trackers. In the partner portal, the Device Orders
 tab (`PaidOrders`) lists paid orders with their status and allocated units, and

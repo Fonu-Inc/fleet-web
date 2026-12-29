@@ -164,8 +164,8 @@ export async function openTenantStockOffer(id: string, offerRequestId: string) {
 export async function getStockInstallations(id: string) {
   return (await axiosInstance.get<Res<StockInstallationOptions>>(`${tenantRequest(id)}/installations`)).data.data;
 }
-export async function getStockInstallationSlots(id: string, date: string) {
-  return (await axiosInstance.get<Res<StockInstallationSlot[]>>(`${tenantRequest(id)}/installation-slots`, {params: {date}})).data.data;
+export async function getStockInstallationSlots(id: string, date: string, offerId?: string) {
+  return (await axiosInstance.get<Res<StockInstallationSlot[]>>(`${tenantRequest(id)}/installation-slots`, {params: {date, ...(offerId ? {offerId} : {})}})).data.data;
 }
 export async function bookStockInstallation(id: string, data: {
   offerId: string; date: string; timeSlot: StockInstallationSlot; vehicleIds: string[]; contactName: string; contactPhone: string; contactEmail?: string; notes?: string;

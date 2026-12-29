@@ -30,7 +30,7 @@ const TITLES: Record<View, {
   },
   requests: {
     title: "Device Orders",
-    description: "Paid customer orders for your models and the trackers the platform allocated. Change a tracker until its installation starts.",
+    description: "Paid customer orders for your models and the trackers the platform allocated. Change a tracker until its installer sets out.",
   },
   stock: {
     title: "Available Stock",

@@ -6,13 +6,16 @@ import {
   useQuery, useQueryClient,
 } from "@tanstack/react-query";
 import {
-  DEVICE_ORDER_QUERY_KEY, deviceOrdersQueryOptions, deviceOrderWaitlistQueryOptions, useJoinDeviceOrderWaitlist, useLeaveDeviceOrderWaitlist, useVerifyDeviceOrder,
+  DEVICE_ORDER_QUERY_KEY, deviceOrdersQueryOptions, deviceOrderWaitlistQueryOptions, useLeaveDeviceOrderWaitlist, useVerifyDeviceOrder,
 } from "@truckmoov/api/auth/device-orders";
 import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
-import { useEffect } from "react";
+import {
+  useEffect, useState,
+} from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
+import { StockInstallationBooking } from "@/features/device/components/ui/StockInstallationBooking";
 import {
   naira, ORDER_STATE_LABEL, PAYABLE_STATES, PAYING_ORDER_KEY, RESTART_STATES,
 } from "@/features/device/utils/deviceOrders";
@@ -23,8 +26,6 @@ function OrderNote({ order }: { order: DeviceOrder }) {
     return <p className="font-mono text-xs text-muted-foreground">{order.units.map(u => u.imei).join(", ")}</p>;
   if (RESTART_STATES.includes(order.state))
     return <p className="text-xs text-muted-foreground">Nothing more will happen on this order. Start a new order to try again.</p>;
-  if (order.state === "credited")
-    return <p className="text-xs text-muted-foreground">{`Your payment arrived, but these trackers had sold out by then. Your ${naira(order.creditKobo ?? order.amountKobo)} is safe as credit in your wallet. Choose other trackers, or wait for this model.`}</p>;
   if (order.state === "paid" || order.state === "paid_late")
     return <p className="text-xs text-muted-foreground">We're allocating your trackers.</p>;
   return null;
@@ -35,34 +36,10 @@ export function DeviceOrders({ onNewOrder }: { onNewOrder: () => void }) {
   const orders = useQuery(deviceOrdersQueryOptions());
   const waitlist = useQuery(deviceOrderWaitlistQueryOptions());
   const verify = useVerifyDeviceOrder();
-  const join = useJoinDeviceOrderWaitlist();
-  const waitFor = (order: DeviceOrder) => join.mutate(
-    {
-      modelId: order.modelId, quantity: order.quantity, pickupLocationId: order.pickup.id,
-    },
-    {
-      onSuccess: () => toast.success(`You're on the waiting list for ${order.quantity} × ${order.manufacturer} ${order.model}. Your credit stays in your wallet.`),
-      onError: (raw) => {
-        const error = raw as unknown as ServerErrorResponse;
-        if (error.code === "ALREADY_WAITING") {
-          toast.info("You're already on the waiting list for this model. Your credit stays in your wallet.");
-        }
-        else if (error.code === "STOCK_AVAILABLE") {
-          toast.info(
-            "This model is available now. Choose it to use your credit.",
-            {
-              action: {
-                label: "Choose trackers", onClick: onNewOrder,
-              },
-            },
-          );
-        }
-        else {
-          toast.error(error.message);
-        }
-      },
-    },
-  );
+  const [
+    bookingId,
+    setBookingId,
+  ] = useState<string | null>(null);
   const queryClient = useQueryClient();
   useRealtimeEvent<DeviceOrderStockAvailable>(
     "device_order.stock_available",
@@ -120,60 +97,60 @@ export function DeviceOrders({ onNewOrder }: { onNewOrder: () => void }) {
         {list.map(order => (
           <div
             key={order.id}
-            className="flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between"
+            className="space-y-3 rounded-xl border p-3"
           >
-            <div className="min-w-0 space-y-0.5">
-              <p className="text-sm font-medium">
-                {`${order.quantity} × ${order.manufacturer} ${order.model}`}
-                <span className="ml-2 font-mono text-xs text-muted-foreground">{order.id}</span>
-              </p>
-              <p className="text-xs text-muted-foreground">{`${naira(order.amountKobo)} · ${order.pickup.name} · ${formatDayMonthYearTime(order.createdAt)}`}</p>
-              <OrderNote order={order} />
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <span className="rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap">{ORDER_STATE_LABEL[order.state] ?? order.state}</span>
-              {order.authorizationUrl && PAYABLE_STATES.includes(order.state) && (
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    sessionStorage.setItem(
-                      PAYING_ORDER_KEY,
-                      order.id,
-                    );
-                    window.location.assign(order.authorizationUrl!);
-                  }}
-                >
-                  Continue to payment
-                </Button>
-              )}
-              {order.state === "credited" && (
-                <>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-sm font-medium">
+                  {`${order.quantity} × ${order.manufacturer} ${order.model}`}
+                  <span className="ml-2 font-mono text-xs text-muted-foreground">{order.id}</span>
+                </p>
+                <p className="text-xs text-muted-foreground">{`${naira(order.amountKobo)} · ${order.pickup.name} · ${formatDayMonthYearTime(order.createdAt)}`}</p>
+                <OrderNote order={order} />
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap">{ORDER_STATE_LABEL[order.state] ?? order.state}</span>
+                {order.authorizationUrl && PAYABLE_STATES.includes(order.state) && (
                   <Button
                     size="sm"
-                    onClick={onNewOrder}
+                    onClick={() => {
+                      sessionStorage.setItem(
+                        PAYING_ORDER_KEY,
+                        order.id,
+                      );
+                      window.location.assign(order.authorizationUrl!);
+                    }}
                   >
-                    Choose other trackers
+                    Continue to payment
                   </Button>
+                )}
+                {order.state === "allocated" && (
+                  <Button
+                    size="sm"
+                    variant={bookingId === order.id ? "outline" : "default"}
+                    onClick={() => setBookingId(bookingId === order.id ? null : order.id)}
+                  >
+                    {bookingId === order.id ? "Hide installation" : "Installation"}
+                  </Button>
+                )}
+                {RESTART_STATES.includes(order.state) && (
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={join.isPending}
-                    onClick={() => waitFor(order)}
+                    onClick={onNewOrder}
                   >
-                    Wait for this model
+                    Start a new order
                   </Button>
-                </>
-              )}
-              {RESTART_STATES.includes(order.state) && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={onNewOrder}
-                >
-                  Start a new order
-                </Button>
-              )}
+                )}
+              </div>
             </div>
+            {bookingId === order.id && (
+              <StockInstallationBooking
+                requestId={order.id}
+                focus
+                ready
+              />
+            )}
           </div>
         ))}
       </section>
