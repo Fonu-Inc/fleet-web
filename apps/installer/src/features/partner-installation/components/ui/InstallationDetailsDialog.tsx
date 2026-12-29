@@ -1,15 +1,15 @@
-import type { ReactNode } from "react";
-import type { Installation } from "@/shared/utils/partnerDemoSeed";
 import type { InstallationHistoryEntry } from "@truckmoov/api/auth";
 import type { ServerErrorResponse } from "@truckmoov/api/lib/types";
+import type { ReactNode } from "react";
+import type { Installation } from "@/shared/utils/partnerDemoSeed";
 import {
   useQuery, useQueryClient,
 } from "@tanstack/react-query";
 import {
   DEVICE_PARTNER_QUERY_KEY, partnerInstallationQueryOptions, useAssignPartnerInstallation,
 } from "@truckmoov/api/auth/device-partner";
-import { jobHistoryWords } from "@truckmoov/app-core/installations/jobHistory";
 import { formatAddress } from "@truckmoov/app-core/address/formatAddress";
+import { jobHistoryWords } from "@truckmoov/app-core/installations/jobHistory";
 import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
 import { useState } from "react";
 import { toast } from "sonner";

@@ -1,5 +1,7 @@
-import type { Installation, JobStatus } from "@/shared/utils/partnerDemoSeed";
 import type { InstallationAttentionReason } from "@truckmoov/api/auth";
+import type {
+  Installation, JobStatus,
+} from "@/shared/utils/partnerDemoSeed";
 import {
   daysUntil, formatDayMonthYear,
 } from "@truckmoov/app-core/utils/time-utils";
@@ -67,7 +69,9 @@ export function waitlistJobStatus(job: Installation): WaitlistJobStatus {
   return job.attentionReason ? "Requires Attention" : "Awaiting Assignment";
 }
 
-const ATTENTION_HELP: Record<InstallationAttentionReason, { problem: string; solution: string }> = {
+const ATTENTION_HELP: Record<InstallationAttentionReason, {
+  problem: string; solution: string;
+}> = {
   no_ready_installer: {
     problem: "None of your installers is ready to take jobs yet.",
     solution: "Finish verifying an installer.",
