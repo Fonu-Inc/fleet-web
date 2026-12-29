@@ -44,6 +44,7 @@ describe("jobHistoryWords", () => {
 
   it("says FleetPro support for staff steps, never a name", () => {
     expect(jobHistoryWords(entry({ step: "picked", installer: { id: "m", name: "Musa" }, actorType: "platform" })).title).toBe("FleetPro support chose Musa");
+    expect(jobHistoryWords(entry({ step: "resumed", actorType: "platform" })).title).toBe("FleetPro support let work on the installation start again");
     expect(jobHistoryWords(entry({ step: "rescheduled", actorType: "platform" })).title).toBe("FleetPro support moved the installation to another time");
     expect(jobHistoryWords(entry({ step: "cancelled", actorType: "platform", reason: "Duplicate" }))).toEqual({ title: "FleetPro support cancelled the installation", detail: "Duplicate" });
   });

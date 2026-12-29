@@ -62,7 +62,7 @@ export function jobHistoryWords(entry: JobHistoryEntryInput): { title: string; d
     case "set_out": return { title: `${who} set out`, detail: null };
     case "started": return { title: `${who} started the installation`, detail: null };
     case "problem_reported": return { title: `${who} reported a problem`, detail: quoted(entry.reason) };
-    case "resumed": return { title: "Work on the installation started again", detail: null };
+    case "resumed": return { title: by ? `${by} let work on the installation start again` : "Work on the installation started again", detail: null };
     case "overdue": return { title: "The booked time passed before the installation was finished", detail: null };
     case "rescheduled": return { title: by ? `${by} moved the installation to another time` : "The installation was moved to another time", detail: entry.reason };
     case "returned": return { title: "The job went back to be offered again", detail: entry.reason };
