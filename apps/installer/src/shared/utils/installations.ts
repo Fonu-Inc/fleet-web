@@ -70,7 +70,7 @@ export function waitlistJobStatus(job: Installation): WaitlistJobStatus {
 const ATTENTION_HELP: Record<InstallationAttentionReason, { problem: string; solution: string }> = {
   no_ready_installer: {
     problem: "None of your installers is ready to take jobs yet.",
-    solution: "Finish verifying an installer, or choose one for this job.",
+    solution: "Finish verifying an installer.",
   },
   no_installer_in_area: {
     problem: "None of your installers covers this location",
