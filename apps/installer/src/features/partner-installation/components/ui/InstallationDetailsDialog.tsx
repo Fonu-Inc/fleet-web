@@ -1,10 +1,15 @@
+import type { InstallationHistoryEntry } from "@truckmoov/api/auth";
+import type { ServerErrorResponse } from "@truckmoov/api/lib/types";
 import type { ReactNode } from "react";
 import type { Installation } from "@/shared/utils/partnerDemoSeed";
-import { useQuery } from "@tanstack/react-query";
 import {
-  partnerInstallationQueryOptions, useAssignPartnerInstallation,
+  useQuery, useQueryClient,
+} from "@tanstack/react-query";
+import {
+  DEVICE_PARTNER_QUERY_KEY, partnerInstallationQueryOptions, useAssignPartnerInstallation,
 } from "@truckmoov/api/auth/device-partner";
 import { formatAddress } from "@truckmoov/app-core/address/formatAddress";
+import { jobHistoryWords } from "@truckmoov/app-core/installations/jobHistory";
 import { formatDayMonthYearTime } from "@truckmoov/app-core/utils/time-utils";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -54,22 +59,44 @@ function Section({
   );
 }
 
-const ASSIGNABLE = new Set<Installation["status"]>([
-  "Unassigned",
-  "Offered",
-  "Scheduled",
-  "Overdue",
-]);
+/** What happened on the job, newest first, as the server recorded it. */
+export function JobHistory({ history }: { history: InstallationHistoryEntry[] | undefined }) {
+  if (!history)
+    return <p className="text-sm text-muted-foreground">Loading what has happened…</p>;
+  if (!history.length)
+    return <p className="text-sm text-muted-foreground">Nothing has been recorded on this installation yet.</p>;
+  return (
+    <ol className="space-y-3 text-sm">
+      {history.map((entry) => {
+        const words = jobHistoryWords(entry);
+        return (
+          <li
+            key={entry.id}
+            className="flex items-start justify-between gap-3"
+          >
+            <div className="min-w-0">
+              <p className="font-medium">{words.title}</p>
+              {words.detail && <p className="break-words text-muted-foreground">{words.detail}</p>}
+            </div>
+            <span className="whitespace-nowrap text-xs text-muted-foreground">{formatDayMonthYearTime(entry.at)}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
-/** The installer row: who is on the job, with a small Change that picks another active, verified installer inline. */
+/** The installer row: who is on the job. The system assigns installers; the partner chooses one only once it has run out of people to ask. */
 function InstallerRow({
-  job, name,
+  job, name, canPick,
 }: {
   job: Installation;
   name: string;
+  canPick: boolean;
 }) {
   const installers = usePartnerStore(s => s.installers).filter(i => i.status === "Active" && i.kycCompleted);
   const assign = useAssignPartnerInstallation();
+  const queryClient = useQueryClient();
   const current = job.installerId ?? "";
   const [
     editing,
@@ -79,15 +106,13 @@ function InstallerRow({
     picked,
     setPicked,
   ] = useState(current);
-  const canChange = ASSIGNABLE.has(job.status);
-
   if (!editing) {
     return (
       <div className="min-w-0">
         <dt className="text-xs text-muted-foreground">Installer</dt>
         <dd className="mt-1 flex flex-wrap items-center gap-2 text-sm font-medium">
           <span className="break-words">{name}</span>
-          {canChange && (
+          {canPick && (
             <Button
               variant="ghost"
               size="sm"
@@ -97,7 +122,7 @@ function InstallerRow({
                 setEditing(true);
               }}
             >
-              {current ? "Change" : "Assign"}
+              Choose an installer
             </Button>
           )}
         </dd>
@@ -114,7 +139,16 @@ function InstallerRow({
         toast.success(`${res.jobNumber} assigned to ${res.installer.fullName}`);
         setEditing(false);
       },
-      onError: error => toast.error(error.message),
+      onError: (raw) => {
+        const error = raw as unknown as ServerErrorResponse;
+        if (error.code === "HAND_PICK_NOT_ALLOWED") {
+          toast.error("The system has found an installer for this job in the meantime, so you can't choose one now.");
+          setEditing(false);
+          void queryClient.invalidateQueries({ queryKey: DEVICE_PARTNER_QUERY_KEY.partner });
+          return;
+        }
+        toast.error(error.message);
+      },
     },
   );
 
@@ -180,10 +214,7 @@ export function InstallationDetailsDialog({
 
   const model = models.find(m => m.id === job.modelId);
   const installer = installers.find(i => i.id === job.installerId);
-  const waitStatus = job.status === "Unassigned" ? waitlistJobStatus(
-    job,
-    installers,
-  ) : null;
+  const waitStatus = job.status === "Unassigned" ? waitlistJobStatus(job) : null;
   const needsHelp = waitStatus === "Requires Attention" || job.status === "Overdue" || job.status === "Issue Reported";
   const help = needsHelp ? attentionHelp(job) : null;
   const units = detail?.units ?? [];
@@ -277,6 +308,7 @@ export function InstallationDetailsDialog({
             <InstallerRow
               key={`${job.id}-${job.installerId ?? ""}`}
               job={job}
+              canPick={detail?.canPickInstaller ?? job.canPickInstaller ?? false}
               name={[
                 detail?.installer?.fullName ?? job.installerName ?? "Awaiting assignment",
                 installer?.states.join(", "),
@@ -367,14 +399,25 @@ export function InstallationDetailsDialog({
               )
             : <p className="text-sm text-muted-foreground">{detail ? "No checklist is recorded for this installation yet." : "Loading the checklist…"}</p>}
         </Section>
-        {job.problem && (
+        {(detail?.problem || job.problem) && (
           <Section
-            title="Requires Attention"
+            title="Problem Reported"
             className="text-base font-semibold text-destructive"
           >
-            <p className="text-sm">{job.problem}</p>
+            {detail?.problem
+              ? (
+                  <div className="space-y-1 text-sm">
+                    <p className="font-medium">{`${detail.problem.displayId} · ${detail.problem.subject}`}</p>
+                    <p className="whitespace-pre-line break-words">{`"${detail.problem.description}"`}</p>
+                    <p className="text-xs text-muted-foreground">{`Reported ${formatDayMonthYearTime(detail.problem.reportedAt)}`}</p>
+                  </div>
+                )
+              : <p className="text-sm">{job.problem}</p>}
           </Section>
         )}
+        <Section title="What has happened">
+          <JobHistory history={detail ? detail.history ?? [] : undefined} />
+        </Section>
         <Section title="Completion Evidence">
           {detail?.evidence.length
             ? (

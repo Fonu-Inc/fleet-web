@@ -19,6 +19,7 @@
     "./apply/vehicleSheetFile": "./src/apply/vehicleSheetFile.ts",
     "./address/formatAddress": "./src/address/formatAddress.ts",
     "./address/nigeriaTowns": "./src/address/nigeriaTowns.ts",
+    "./installations/jobHistory": "./src/installations/jobHistory.ts",
     "./geo/nigeria": "./src/geo/nigeria.ts",
     "./geo/pinMap": "./src/geo/pinMap.ts",
     "./geo/sitePin": "./src/geo/sitePin.ts",

@@ -346,6 +346,8 @@ export function toInstallation(j: SystemInstallationJob, modelIds: Map<string, s
     problem: j.issueTicket ? `Issue ${j.issueTicket.displayId}` : undefined,
     startedAt: j.startedAt ?? undefined,
     completedAt: j.completedAt ?? undefined,
+    attentionReason: j.attentionReason,
+    canPickInstaller: j.canPickInstaller ?? false,
   };
 }
 

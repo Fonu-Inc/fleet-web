@@ -489,6 +489,18 @@ every other `/auth/installer/partner/*` route answers 404.
   installation guide is stored inside `wiringNotes` after a
   `--- Installation guide ---` marker, and setup steps are text
   (`Send command: <name>`, `Wait N seconds`, `Installer action: <text>`).
+- The system assigns installers to installation jobs. A partner may choose one
+  only when the job says `canPickInstaller` (the system ran out of people to ask);
+  the job dialog shows "Choose an installer" then and never offers to change one.
+  A `409 HAND_PICK_NOT_ALLOWED` on assign means the system found someone in the
+  meantime: the dialog says so and refreshes. "Requires Attention" comes from the
+  job's `attentionReason`, not from the web. The job detail's `history` (newest
+  first) is shown as "What has happened" in the partner dialog and, read-only, on
+  admin's installation details, worded by `jobHistoryWords`
+  (`@truckmoov/app-core/installations/jobHistory`). Older jobs only carry the
+  steps that were recorded. Partners never see FleetPro staff names: a staff step
+  has `actorType: 'platform'` and no actor, and reads "FleetPro support". Admin
+  gets the full actor. `problem.description` is the installer's own words.
 - Stock is uploaded by IMEI and model only; partners never give or see a SIM
   number. The upload preview checks the IMEI's Luhn check digit, as the server
   does.

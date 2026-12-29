@@ -1,7 +1,10 @@
 import type { InstallationRecord } from "@/features/installers/utils/platformInstallations";
 import { useQuery } from "@tanstack/react-query";
 import { getSystemInstallationJobQueryOptions } from "@truckmoov/api/auth";
-import { formatDateOnlyInTimezone } from "@truckmoov/app-core/utils/time-utils";
+import { jobHistoryWords } from "@truckmoov/app-core/installations/jobHistory";
+import {
+  formatDateOnlyInTimezone, formatDayMonthYearTimeInTimezone,
+} from "@truckmoov/app-core/utils/time-utils";
 import { Badge } from "@/components/shadcn/badge";
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
@@ -296,6 +299,37 @@ export function PlatformInstallationDetails({
                 : record.status === "in_progress"
                   ? <p className="text-sm text-muted-foreground">No field checklist has been submitted.</p>
                   : <p className="text-sm text-muted-foreground">{record.installerId || record.installerName ? "The progress checklist has not been included yet. It will appear once the installation is in progress." : "No installer has been assigned yet, so the progress checklist has not been included. It will appear once the installation is in progress."}</p>}
+            </section>
+            <section className="space-y-3 border-b pb-4">
+              <h3 className="text-base font-semibold">What has happened</h3>
+              {!detail
+                ? <p className="text-sm text-muted-foreground">Loading what has happened…</p>
+                : !detail.history?.length
+                    ? <p className="text-sm text-muted-foreground">Nothing has been recorded on this installation yet.</p>
+                    : (
+                        <ol className="space-y-3 text-sm">
+                          {detail.history.map((entry) => {
+                            const words = jobHistoryWords(entry);
+                            return (
+                              <li
+                                key={entry.id}
+                                className="flex items-start justify-between gap-3"
+                              >
+                                <div className="min-w-0">
+                                  <p className="font-medium">{words.title}</p>
+                                  {words.detail && <p className="break-words text-muted-foreground">{words.detail}</p>}
+                                </div>
+                                <span className="whitespace-nowrap text-xs text-muted-foreground">
+                                  {formatDayMonthYearTimeInTimezone(
+                                    entry.at,
+                                    timezone,
+                                  )}
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      )}
             </section>
             <section className="space-y-3 border-b pb-4">
               <h3 className="text-base font-semibold">Completion Evidence</h3>
