@@ -55,11 +55,10 @@ const WAIT_STATUSES: WaitlistJobStatus[] = [
 ];
 
 /**
- * Installation → Waitlist: jobs no installer holds yet. Every unassigned job is loaded, since
- * whether one needs attention depends on the partner's installers' service areas.
+ * Installation → Waitlist: jobs no installer holds yet. A job needs attention once the system
+ * says it could not find an installer.
  */
 export function WaitlistTab() {
-  const installers = usePartnerStore(s => s.installers);
   const accountTypes = useQuery(getPublicFeaturesQueryOptions()).data?.data;
   const modelIds = modelIdsOf(usePartnerStore(s => s.models));
   const [
@@ -106,10 +105,7 @@ export function WaitlistTab() {
   const listed = useQuery(load(query));
   const counts = useQuery(partnerInstallationsQueryOptions({ limit: 1 })).data?.countsByStatus;
 
-  const statusOf = (j: Installation) => waitlistJobStatus(
-    j,
-    installers,
-  );
+  const statusOf = (j: Installation) => waitlistJobStatus(j);
   const rows = toRows(listed.data).filter(j => matchesFilter(
     filters.wstatus,
     statusOf(j),
@@ -162,7 +158,7 @@ export function WaitlistTab() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <CardTitle>Installation Waitlist</CardTitle>
-              <CardDescription>Installations no installer holds yet, flagged when none of your active installers covers the state.</CardDescription>
+              <CardDescription>Installations no installer holds yet, flagged when the system could not find an installer to take them.</CardDescription>
             </div>
             <ExportButton
               rows={rows}

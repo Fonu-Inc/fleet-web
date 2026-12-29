@@ -790,6 +790,8 @@ export type SystemInstallationJob = {
   /** Unassigned and nobody can take it now; false for every other status. */
   requiresAttention: boolean
   attentionReason: InstallationAttentionReason | null
+  /** Only true when the system ran out of installers to ask: then the partner may choose one. */
+  canPickInstaller?: boolean
   /** The site's confirmed map pin; null when the job has none. */
   position?: SitePosition | null
   /** Extra devices, fitted at the pickup store: the address can't be changed. */
@@ -811,6 +813,21 @@ export type UpdateSystemInstallationOrderPayload = {
 }
 
 export type InstallationAttentionReason = 'no_ready_installer' | 'no_installer_in_area' | 'no_free_installer'
+
+export type InstallationHistoryStep = 'booked' | 'asked' | 'accepted' | 'declined' | 'no_one_left' | 'picked' | 'set_out' | 'started'
+  | 'problem_reported' | 'resumed' | 'overdue' | 'rescheduled' | 'returned' | 'completed' | 'cancelled'
+
+/** One step of what happened on an installation job; older jobs only carry what was recorded. */
+export type InstallationHistoryEntry = {
+  id: string
+  step: InstallationHistoryStep
+  at: string
+  installer: { id: string, name: string } | null
+  actor: { id: string, name: string } | null
+  reason: string | null
+  attentionReason: InstallationAttentionReason | null
+  skipped: Array<{ installerId: string, name: string, why: 'busy' | 'full' | 'declined' }>
+}
 
 /** The Waitlist tab's tiles, over every unassigned job under the filters. */
 export type InstallationWaitlistCounts = {
@@ -947,6 +964,11 @@ export type SystemInstallationJobDetail = {
     rejectedAt: string
   }>
   feedback: InstallationFeedback | null
+  /** Newest first. */
+  history?: InstallationHistoryEntry[]
+  canPickInstaller?: boolean
+  /** The open problem report; description is the installer's own words. */
+  problem?: { ticketId: string, displayId: string, subject: string, description: string, reportedAt: string } | null
 }
 
 export type SystemInstallationJobDetailResponse = ServerResponse<SystemInstallationJobDetail>

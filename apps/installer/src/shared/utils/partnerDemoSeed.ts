@@ -1,3 +1,4 @@
+import type { InstallationAttentionReason } from "@truckmoov/api/auth";
 /* The partner screens' view types; usePartnerStore maps the API onto them. */
 
 import type {
@@ -149,6 +150,10 @@ export type Installation = {
   problem?: string;
   startedAt?: string;
   completedAt?: string;
+  /** Why the system could not find an installer; null while it still can. */
+  attentionReason?: InstallationAttentionReason | null;
+  /** Only true once the system has run out of installers to ask. */
+  canPickInstaller?: boolean;
 };
 
 export type WaitlistEntry = {

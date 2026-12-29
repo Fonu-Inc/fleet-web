@@ -1,6 +1,5 @@
-import type {
-  Installation, Installer, JobStatus,
-} from "@/shared/utils/partnerDemoSeed";
+import type { Installation, JobStatus } from "@/shared/utils/partnerDemoSeed";
+import type { InstallationAttentionReason } from "@truckmoov/api/auth";
 import {
   daysUntil, formatDayMonthYear,
 } from "@truckmoov/app-core/utils/time-utils";
@@ -63,13 +62,25 @@ export function scheduledWithinWeek(job: Installation) {
 
 export type WaitlistJobStatus = "Awaiting Assignment" | "Requires Attention";
 
-/** An unassigned job needs attention when no active installer covers its state. */
-export function waitlistJobStatus(job: Installation, installers: Installer[]): WaitlistJobStatus {
-  const state = job.state.trim().toLowerCase();
-  return installers.some(i => i.status === "Active" && i.serviceAreas.some(a => a.trim().toLowerCase() === state))
-    ? "Awaiting Assignment"
-    : "Requires Attention";
+/** An unassigned job needs attention once the system says it could not find an installer. */
+export function waitlistJobStatus(job: Installation): WaitlistJobStatus {
+  return job.attentionReason ? "Requires Attention" : "Awaiting Assignment";
 }
+
+const ATTENTION_HELP: Record<InstallationAttentionReason, { problem: string; solution: string }> = {
+  no_ready_installer: {
+    problem: "None of your installers is ready to take jobs yet.",
+    solution: "Finish verifying an installer, or choose one for this job.",
+  },
+  no_installer_in_area: {
+    problem: "None of your installers covers this location",
+    solution: "Add this state to an installer's service areas, invite an installer there, or choose one for this job.",
+  },
+  no_free_installer: {
+    problem: "Every installer in the area was busy, fully booked or said no.",
+    solution: "Choose an installer for this job.",
+  },
+};
 
 /** What went wrong with a job that requires attention, and what the partner can do about it. */
 export function attentionHelp(job: Installation) {
@@ -85,12 +96,16 @@ export function attentionHelp(job: Installation) {
       solution: "Review the issue with the assigned installer and complete the outstanding installation checks.",
     };
   }
+  if (!job.attentionReason)
+    return null;
+  const help = ATTENTION_HELP[job.attentionReason];
+  if (job.attentionReason !== "no_installer_in_area")
+    return help;
   const place = [
     job.city,
     job.state,
   ].filter(Boolean).join(", ");
   return {
-    problem: `No active installer covers this location${place ? ` (${place})` : ""}.`,
-    solution: `Add ${job.state || "this state"} to an active installer's service areas, or invite a new installer there, so the system can assign the job.`,
+    ...help, problem: `${help.problem}${place ? ` (${place})` : ""}.`,
   };
 }
