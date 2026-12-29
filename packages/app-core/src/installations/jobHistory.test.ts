@@ -49,6 +49,10 @@ describe("jobHistoryWords", () => {
     expect(jobHistoryWords(entry({ step: "cancelled", actorType: "platform", reason: "Duplicate" }))).toEqual({ title: "FleetPro support cancelled the installation", detail: "Duplicate" });
   });
 
+  it("falls back when an older row has no installer name", () => {
+    expect(jobHistoryWords(entry({ step: "declined", installer: { id: "x", name: null }, reason: "Far" })).title).toBe("The installer said no");
+  });
+
   it("names nobody when no actor is recorded on a hand pick", () => {
     expect(jobHistoryWords(entry({ step: "picked", installer: tunde })).title).toBe("Tunde was chosen by hand");
   });

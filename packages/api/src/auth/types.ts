@@ -822,7 +822,8 @@ export type InstallationHistoryEntry = {
   id: string
   step: InstallationHistoryStep
   at: string
-  installer: { id: string, name: string } | null
+  /** name can be null on older rows. */
+  installer: { id: string, name: string | null } | null
   /** Null on the partner side unless it is the partner's own user or installer. */
   actor: { id: string, name: string } | null
   actorType: 'system' | 'installer' | 'partner' | 'platform'

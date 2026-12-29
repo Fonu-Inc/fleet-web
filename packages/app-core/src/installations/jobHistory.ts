@@ -1,7 +1,7 @@
 export type JobHistoryPerson = { id: string; name: string } | null;
 export type JobHistoryEntryInput = {
   step: string;
-  installer: JobHistoryPerson;
+  installer: { id: string; name: string | null } | null;
   actor: JobHistoryPerson;
   actorType?: string;
   reason: string | null;
