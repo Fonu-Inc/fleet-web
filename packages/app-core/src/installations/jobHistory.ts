@@ -3,6 +3,7 @@ export type JobHistoryEntryInput = {
   step: string;
   installer: JobHistoryPerson;
   actor: JobHistoryPerson;
+  actorType?: string;
   reason: string | null;
   attentionReason: string | null;
   skipped: { installerId: string; name: string; why: string }[];
@@ -40,6 +41,8 @@ const quoted = (reason: string | null) => (reason ? `"${reason}"` : null);
 /** One history entry in plain words: a title and an optional detail line. */
 export function jobHistoryWords(entry: JobHistoryEntryInput): { title: string; detail: string | null } {
   const who = entry.installer?.name ?? "The installer";
+  // Partners never see FleetPro staff names: those steps come with actorType "platform" and no actor.
+  const by = entry.actor?.name ?? (entry.actorType === "platform" ? "FleetPro support" : null);
   switch (entry.step) {
     case "booked": return { title: "Customer booked the installation", detail: null };
     case "asked": return { title: `${who} was asked to take the job`, detail: null };
@@ -53,7 +56,7 @@ export function jobHistoryWords(entry: JobHistoryEntryInput): { title: string; d
       return { title: "No one left to ask", detail: why || null };
     }
     case "picked": return {
-      title: entry.actor ? `${entry.actor.name} chose ${entry.installer?.name ?? "an installer"}` : `${entry.installer?.name ?? "An installer"} was chosen by hand`,
+      title: by ? `${by} chose ${entry.installer?.name ?? "an installer"}` : `${entry.installer?.name ?? "An installer"} was chosen by hand`,
       detail: null,
     };
     case "set_out": return { title: `${who} set out`, detail: null };
@@ -61,10 +64,10 @@ export function jobHistoryWords(entry: JobHistoryEntryInput): { title: string; d
     case "problem_reported": return { title: `${who} reported a problem`, detail: quoted(entry.reason) };
     case "resumed": return { title: "Work on the installation started again", detail: null };
     case "overdue": return { title: "The booked time passed before the installation was finished", detail: null };
-    case "rescheduled": return { title: "The installation was moved to another time", detail: entry.reason };
+    case "rescheduled": return { title: by ? `${by} moved the installation to another time` : "The installation was moved to another time", detail: entry.reason };
     case "returned": return { title: "The job went back to be offered again", detail: entry.reason };
     case "completed": return { title: "Installation completed", detail: null };
-    case "cancelled": return { title: "Installation cancelled", detail: entry.reason };
+    case "cancelled": return { title: by ? `${by} cancelled the installation` : "Installation cancelled", detail: entry.reason };
     default: return { title: "Update", detail: entry.reason };
   }
 }

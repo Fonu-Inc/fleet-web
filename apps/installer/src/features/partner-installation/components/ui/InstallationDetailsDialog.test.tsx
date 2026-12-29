@@ -31,7 +31,7 @@ const job = (over: Partial<Installation> = {}): Installation => ({
   attentionReason: null, canPickInstaller: false, ...over,
 });
 const step = (over: Partial<InstallationHistoryEntry>): InstallationHistoryEntry => ({
-  id: over.step ?? "x", step: "booked", at: "2026-12-29T12:58:00Z", installer: null, actor: null, reason: null, attentionReason: null, skipped: [], ...over,
+  id: over.step ?? "x", step: "booked", at: "2026-12-29T12:58:00Z", installer: null, actor: null, actorType: "system", reason: null, attentionReason: null, skipped: [], ...over,
 });
 
 let detail: Record<string, unknown>;

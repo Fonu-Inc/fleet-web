@@ -498,7 +498,9 @@ every other `/auth/installer/partner/*` route answers 404.
   first) is shown as "What has happened" in the partner dialog and, read-only, on
   admin's installation details, worded by `jobHistoryWords`
   (`@truckmoov/app-core/installations/jobHistory`). Older jobs only carry the
-  steps that were recorded. `problem.description` is the installer's own words.
+  steps that were recorded. Partners never see FleetPro staff names: a staff step
+  has `actorType: 'platform'` and no actor, and reads "FleetPro support". Admin
+  gets the full actor. `problem.description` is the installer's own words.
 - Stock is uploaded by IMEI and model only; partners never give or see a SIM
   number. The upload preview checks the IMEI's Luhn check digit, as the server
   does.

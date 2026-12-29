@@ -823,7 +823,9 @@ export type InstallationHistoryEntry = {
   step: InstallationHistoryStep
   at: string
   installer: { id: string, name: string } | null
+  /** Null on the partner side unless it is the partner's own user or installer. */
   actor: { id: string, name: string } | null
+  actorType: 'system' | 'installer' | 'partner' | 'platform'
   reason: string | null
   attentionReason: InstallationAttentionReason | null
   skipped: Array<{ installerId: string, name: string, why: 'busy' | 'full' | 'declined' }>
