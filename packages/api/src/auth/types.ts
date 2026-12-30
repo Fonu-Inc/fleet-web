@@ -64,6 +64,29 @@ export type LoginTwoFactorPayload = {
 }
 export type InstallerLoginTwoFactorPayload = LoginTwoFactorPayload
 
+/** MTN number sign-in (customer portal). `msisdn` is 234XXXXXXXXXX. */
+export type MtnSignInCodePayload = {
+  data: {
+    msisdn: string
+  }
+}
+
+export type MtnSignInCodeResult = {
+  /** Seconds before another code can be sent. */
+  resendAfterSeconds?: number
+  /** Seconds the code stays valid. */
+  expiresInSeconds?: number
+}
+
+export type MtnSignInCodeResponse = ServerResponse<MtnSignInCodeResult>
+
+export type MtnSignInPayload = {
+  data: {
+    msisdn: string
+    code: string
+  }
+}
+
 export const INSTALLER_CAPABILITIES = [
   'tracker_installation_wiring',
   'sim_installation_activation',

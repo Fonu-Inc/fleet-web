@@ -4,13 +4,17 @@ import {
 } from "@truckmoov/api/lib/http-errors";
 import { TwoFactorCodeForm } from "@truckmoov/reusables/components/auth/TwoFactorCodeForm";
 import {
+  Mail, Smartphone,
+} from "lucide-react";
+import {
   useEffect, useState,
 } from "react";
 import {
-  Link, useLocation, useNavigate,
+  Link, useLocation, useNavigate, useSearchParams,
 } from "react-router";
 import { toast } from "sonner";
 
+import { MtnSignInForm } from "@/features/auth/components/forms/MtnSignInForm";
 import { SignInForm } from "@/features/auth/components/forms/SignInForm";
 import { useAuthStore } from "@/features/auth/stores/authStore";
 import {
@@ -27,6 +31,27 @@ export default function AuthPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const verify = useLoginTwoFactor();
+  const [
+    searchParams,
+    setSearchParams,
+  ] = useSearchParams();
+  const mtn = searchParams.get("method") === "mtn";
+  const setMethod = (method: "email" | "mtn") => setSearchParams(
+    (prev) => {
+      const next = new URLSearchParams(prev);
+      if (method === "mtn") {
+        next.set(
+          "method",
+          "mtn",
+        );
+      }
+      else {
+        next.delete("method");
+      }
+      return next;
+    },
+    { replace: true },
+  );
   const showAccountTypeDisabled = () => toast.error(
     ACCOUNT_TYPE_DISABLED_MESSAGE,
     { id: ACCOUNT_TYPE_DISABLED },
@@ -83,23 +108,71 @@ export default function AuthPage() {
             />
           )
         : (
-            <SignInForm
-              onChallenge={setChallengeToken}
-              onAccountTypeDisabled={showAccountTypeDisabled}
-            />
+            <>
+              <div
+                role="tablist"
+                aria-label="Sign-in method"
+                className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1"
+              >
+                {([
+                  [
+                    "email",
+                    "Email",
+                    Mail,
+                  ],
+                  [
+                    "mtn",
+                    "MTN Number",
+                    Smartphone,
+                  ],
+                ] as const).map(([
+                  method,
+                  label,
+                  Icon,
+                ]) => {
+                  const selected = (method === "mtn") === mtn;
+                  return (
+                    <button
+                      key={method}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => setMethod(method)}
+                      className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${selected ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                    >
+                      <Icon className="h-4 w-4" />
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+              {mtn
+                ? (
+                    <MtnSignInForm
+                      onChallenge={setChallengeToken}
+                      onAccountTypeDisabled={showAccountTypeDisabled}
+                    />
+                  )
+                : (
+                    <SignInForm
+                      onChallenge={setChallengeToken}
+                      onAccountTypeDisabled={showAccountTypeDisabled}
+                    />
+                  )}
+            </>
           )}
 
       {challengeToken
         ? null
         : (
-            <p className="text-center text-sm text-muted-foreground">
-              Don't have an account?
+            <p className="mt-4 text-center text-xs text-muted-foreground">
+              New customer?
               {" "}
               <Link
                 to="/apply"
-                className="font-medium text-primary underline-offset-4 hover:underline"
+                className="font-medium text-primary hover:underline"
               >
-                Apply for one
+                Set up your account
               </Link>
             </p>
           )}

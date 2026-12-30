@@ -10,6 +10,7 @@ import type {
   TrackingVehicleJobEvent,
 } from "@truckmoov/api/fleet";
 import type L from "leaflet";
+import type { ReactNode } from "react";
 import type { VehicleDetail } from "../../lib/vehicleDetails";
 import type {
   MapAlertPin, MapRoute,
@@ -41,15 +42,14 @@ import {
   formatRelative,
 } from "@truckmoov/app-core/utils/time-utils";
 import {
-  AlertTriangle, BatteryMedium, Clock, Copy, Cpu, Crosshair, Eye, Focus, Fuel, Gauge, History, Key, LayoutGrid,
+  AlertTriangle, Battery, Clock, Cpu, Crosshair, Eye, Fuel, Gauge, History, KeyRound, LayoutGrid,
   Loader2, Map as MapIcon, MapPin, Maximize2, Minimize2, Minus, Navigation,
-  Package, Plus, Route, Satellite, Search, Settings, Share2, Shield, Signal, Truck, Wifi, WifiOff, X, Zap,
+  Plus, Route, Satellite, Search, Settings, Shield, Signal, Truck, Wifi, WifiOff, X,
 } from "lucide-react";
 import {
   useCallback, useEffect, useMemo, useRef, useState,
 } from "react";
 import { toast } from "sonner";
-import { DriverCommunicationActions } from "@/components/communications/DriverCommunicationActions";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import {
@@ -67,11 +67,12 @@ import {
 import { useIsOwnerOperatorAccount } from "@/features/auth/hooks/useOrganizationType";
 import { EmptyState } from "@/features/dashboard/components/ui/EmptyState";
 import { GeofenceManagementDialog } from "@/features/fleet/components/ui/GeofenceManagementDialog";
-import {
-  zoneTypeColors, zoneTypeLabels,
-} from "@/features/fleet/utils/geofenceZones";
+import { zoneTypeColors } from "@/features/fleet/utils/geofenceZones";
 import { LiveTrackingMap } from "@/features/map/components/ui/LiveTrackingMap";
 import { VehicleHistoryPanel } from "@/features/map/components/ui/VehicleHistoryPanel";
+import {
+  PinMetric, PinRow, PinSummaryLine,
+} from "@/features/map/components/ui/VehiclePin";
 import {
   useRealtimeEvent, useRealtimeStatus,
 } from "@/features/map/hooks/useRealtime";
@@ -81,27 +82,35 @@ import {
   alertFromFrame, alertHeadline, alertPosition, alertTime, ZONE_ALERT_TYPES, zoneNameOf,
 } from "../../lib/alertText";
 import {
-  compass, fixLabel, formatMinutes, heldPosition, liveEta, networkOf, trackerBatteryOf, vehiclePowerOf, viewerTimeZone, viewerToday, zonesAt,
+  formatMinutes, heldPosition, pinSummary, shownValue, vehiclePowerOf, viewerTimeZone, viewerToday, zonesAt,
 } from "../../lib/vehicleDetails";
 
 type PanelKey = "settings" | "vehicles" | "alerts" | null;
 
 const STATUS_META: Record<TrackingStatus, {
-  label: string; dot: string; text: string;
+  label: string; dot: string; text: string; badge: string;
 }> = {
   active: {
-    label: "Active", dot: "bg-success", text: "text-success",
+    label: "Active", dot: "bg-success", text: "text-success", badge: "shadow-none border-success/20 bg-success/10 text-success hover:bg-success/10 dark:border-success/20 dark:bg-success/10 dark:text-success",
   },
   in_progress: {
-    label: "In progress", dot: "bg-primary", text: "text-primary",
+    label: "In progress", dot: "bg-primary", text: "text-primary", badge: "shadow-none border-info/20 bg-info/10 text-info hover:bg-info/10 dark:border-info/20 dark:bg-info/10 dark:text-info",
   },
   idle: {
-    label: "Idle", dot: "bg-warning", text: "text-warning",
+    label: "Idle", dot: "bg-warning", text: "text-warning", badge: "",
   },
   offline: {
-    label: "Offline", dot: "bg-muted-foreground", text: "text-muted-foreground",
+    label: "Offline", dot: "bg-muted-foreground", text: "text-muted-foreground", badge: "",
   },
 };
+
+/** The design's legend names the two zone types in sentence case. */
+const LEGEND_ZONE_LABELS: Record<string, string> = {
+  custom: "Custom zone",
+  restricted: "Restricted zone",
+};
+
+const WHATSAPP_PATH = "M12 2a10 10 0 0 0-8.66 15L2 22l5.15-1.35A10 10 0 1 0 12 2Zm0 18a8 8 0 0 1-4.1-1.13l-.36-.21-3.06.8.82-2.98-.24-.38A8 8 0 1 1 12 20Zm4.4-5.6c-.24-.12-1.42-.7-1.64-.78-.22-.08-.38-.12-.54.12s-.62.78-.76.94-.28.18-.52.06a6.6 6.6 0 0 1-1.92-1.18 7.2 7.2 0 0 1-1.33-1.65c-.14-.24-.01-.37.1-.49l.36-.42c.12-.14.16-.24.24-.4.08-.16.04-.3-.02-.42s-.54-1.3-.74-1.78c-.2-.46-.4-.4-.54-.4h-.46c-.16 0-.42.06-.64.3s-.84.82-.84 2 .86 2.32.98 2.48 1.7 2.6 4.1 3.64c.58.25 1.03.4 1.38.5.58.19 1.1.16 1.52.1.46-.07 1.42-.58 1.62-1.14s.2-1.04.14-1.14-.22-.16-.46-.28Z";
 
 const ALERT_LIMIT = 50;
 /** Acknowledged and resolved alerts are not live, so the map lists and pins only these. */
@@ -115,11 +124,6 @@ const ROUTE_VEHICLE_LIMIT = 500;
 const TRAIL_WINDOW_MS = 60 * 60_000;
 /** The trail window start moves in steps so the request is not new on every render. */
 const TRAIL_STEP_MS = 5 * 60_000;
-
-/** Green from 60%, amber from 25%, red below. */
-function levelTone(percent: number) {
-  return percent >= 60 ? "text-success" : percent >= 25 ? "text-warning" : "text-destructive";
-}
 
 const SMALL_SCREEN = "(max-width: 639px)";
 const isSmallScreen = () => window.matchMedia(SMALL_SCREEN).matches;
@@ -216,11 +220,6 @@ export default function LiveMap() {
     trackedVehicle,
     setTrackedVehicle,
   ] = useState<string | null>(null);
-  // Focus clears the map down to one vehicle: no other markers, trails, zones or alert pins.
-  const [
-    focusVehicle,
-    setFocusVehicle,
-  ] = useState<string | null>(null);
   const [
     showGeofences,
     setShowGeofences,
@@ -293,6 +292,18 @@ export default function LiveMap() {
     ),
     [],
   );
+  // The panel resizes the map (sm and up), so Leaflet has to measure it again.
+  const panelOpen = panel !== null;
+  useEffect(
+    () => {
+      const id = setTimeout(
+        () => mapInstance.current?.invalidateSize(),
+        0,
+      );
+      return () => clearTimeout(id);
+    },
+    [panelOpen],
+  );
   // Full-page map: Escape collapses it, like the Collapse map button (change log #13).
   const setFullscreen = useCallback(
     (next: boolean) => {
@@ -355,16 +366,7 @@ export default function LiveMap() {
     () => alertsQuery.data?.data?.items ?? [],
     [alertsQuery.data],
   );
-  const focused = focusVehicle ? vehicles.find(v => v.vehicleId === focusVehicle) ?? null : null;
-  const focusId = focused?.vehicleId ?? null;
-  const mapVehicles = useMemo(
-    () => (focusId ? vehicles.filter(v => v.vehicleId === focusId) : vehicles),
-    [
-      vehicles,
-      focusId,
-    ],
-  );
-  const zonesVisible = showGeofences && !focusId;
+  const zonesVisible = showGeofences;
   const geofencesQuery = useGeofences({ params: { status: "ACTIVE" } });
   const geofences = useMemo(
     () => geofencesQuery.data?.data ?? [],
@@ -373,7 +375,7 @@ export default function LiveMap() {
 
   const alertPins = useMemo<MapAlertPin[]>(
     () => (showAlerts
-      ? alerts.filter(a => !focusId || a.vehicleId === focusId).flatMap((a) => {
+      ? alerts.flatMap((a) => {
           const position = alertPosition(a);
           const found = vehicles.find(v => v.vehicleId === a.vehicleId);
           const time = alertTime(a);
@@ -397,13 +399,12 @@ export default function LiveMap() {
       showAlerts,
       alerts,
       vehicles,
-      focusId,
     ],
   );
 
   // Selected vehicle's trail, else every moving vehicle in the list (fleetflow draws one per vehicle).
-  const routeVehicles = (focusId || selectedVehicle
-    ? vehicles.filter(v => v.vehicleId === (focusId ?? selectedVehicle))
+  const routeVehicles = (selectedVehicle
+    ? vehicles.filter(v => v.vehicleId === selectedVehicle)
     : listedVehicles.filter(v => v.status !== "offline")).filter(v => v.position).slice(
     0,
     ROUTE_VEHICLE_LIMIT,
@@ -771,8 +772,6 @@ export default function LiveMap() {
   const togglePanel = (key: Exclude<PanelKey, null>) => setPanel(p => (p === key ? null : key));
   const openVehicle = (vehicleId: string) => {
     setSelectedVehicle(vehicleId);
-    if (focusId)
-      setFocusVehicle(vehicleId);
     setHistoryFor(null);
     setPanel("vehicles");
     requestAnimationFrame(() => document.querySelector(`[data-vehicle-row="${vehicleId}"]`)?.scrollIntoView({ block: "nearest" }));
@@ -787,17 +786,6 @@ export default function LiveMap() {
       setTrackedVehicle(v.vehicleId);
       toast.success(`Now following ${vehicleName(v)} on the map`);
     }
-  };
-  const toggleFocus = (v: TrackingVehicle) => {
-    if (focusId === v.vehicleId) {
-      setFocusVehicle(null);
-      return;
-    }
-    setFocusVehicle(v.vehicleId);
-    setSelectedVehicle(v.vehicleId);
-    // On a phone the panel covers most of the map; get it out of the way.
-    if (isSmallScreen())
-      setPanel(null);
   };
   const historyVehicle = historyFor ? vehicles.find(v => v.vehicleId === historyFor) ?? null : null;
 
@@ -932,10 +920,7 @@ export default function LiveMap() {
       key: "viewall",
       icon: LayoutGrid,
       label: "View all vehicles",
-      onClick: () => {
-        setFocusVehicle(null);
-        setSelectedVehicle(null);
-      },
+      onClick: () => setSelectedVehicle(null),
     },
   ];
 
@@ -972,24 +957,28 @@ export default function LiveMap() {
             </div>
           )
         : (
-            <LiveTrackingMap
-              vehicles={mapVehicles}
-              individual={individual}
-              geofences={geofences}
-              showGeofences={zonesVisible}
-              tileStyle={mapStyle}
-              routes={routes}
-              alertPins={alertPins}
-              selectedVehicleId={selectedVehicle}
-              followVehicleId={trackedVehicle}
-              onVehicleSelect={openVehicle}
-              onMapReady={(m) => {
-                mapInstance.current = m;
-              }}
-              details={details}
-              trace={traceOverlay}
-              playbackChannel={playbackChannel}
-            />
+            // The open panel takes its 320px from the map rather than covering it (design: sm:left-[320px]).
+            <div className="absolute inset-0 bg-background">
+              <div className={`absolute inset-y-0 right-0 ${panel ? "left-0 sm:left-[320px]" : "left-0"}`}>
+                <LiveTrackingMap
+                  vehicles={vehicles}
+                  geofences={geofences}
+                  showGeofences={zonesVisible}
+                  tileStyle={mapStyle}
+                  routes={routes}
+                  alertPins={alertPins}
+                  selectedVehicleId={selectedVehicle}
+                  followVehicleId={trackedVehicle}
+                  onVehicleSelect={openVehicle}
+                  onMapReady={(m) => {
+                    mapInstance.current = m;
+                  }}
+                  details={details}
+                  trace={traceOverlay}
+                  playbackChannel={playbackChannel}
+                />
+              </div>
+            </div>
           )}
 
       {/* Connection badge — FleetMap's realtime badge. */}
@@ -1036,7 +1025,7 @@ export default function LiveMap() {
       )}
 
       {panel && (
-        <div className="absolute top-0 left-0 h-full w-[320px] max-w-[85vw] z-[1000] bg-card/95 backdrop-blur-md border-r border-border shadow-xl flex flex-col animate-in slide-in-from-left duration-200">
+        <div className="absolute top-0 left-0 h-full w-[320px] max-w-[85%] z-[1000] bg-card/95 backdrop-blur-md border-r border-border shadow-xl flex flex-col animate-in slide-in-from-left duration-200">
           <div className="flex items-center justify-between p-3 border-b border-border">
             <p className="text-sm font-semibold">
               {panel === "settings" && "Map layers"}
@@ -1047,6 +1036,7 @@ export default function LiveMap() {
               variant="ghost"
               size="icon"
               className="h-7 w-7"
+              aria-label="Close map panel"
               onClick={() => {
                 setPanel(null);
                 setHistoryFor(null);
@@ -1171,7 +1161,7 @@ export default function LiveMap() {
                 <div className="relative">
                   <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
-                    placeholder="Search vehicles..."
+                    placeholder="Search by vehicle or registration number..."
                     className="pl-8 h-9"
                     value={searchInput}
                     onChange={(e) => {
@@ -1210,353 +1200,302 @@ export default function LiveMap() {
                     const isSelected = selectedVehicle === vehicle.vehicleId;
                     const detail = details.get(vehicle.vehicleId);
                     const state = detail?.state;
-                    const network = networkOf(
-                      vehicle.status,
-                      detail,
-                    );
-                    const battery = trackerBatteryOf(detail);
+                    const today = detail?.today;
                     const power = vehiclePowerOf(detail);
-                    const eta = liveEta(vehicle);
-                    const heading = compass(vehicle.position?.heading);
                     const fuel = vehicle.fuelLevelPercent ?? vehicle.fuelLevel ?? state?.fuel_level;
-                    const speed = vehicle.position?.speedKph;
-                    const lastSeen = fixLabel(
+                    const position = vehicle.position;
+                    const name = vehicleName(vehicle);
+                    const registration = vehicleLabel(vehicle);
+                    const summary = pinSummary(
                       vehicle,
                       detail,
                     );
-                    const pill = (
-                      <Badge
-                        variant="outline"
-                        className={`shrink-0 rounded-full text-[10px] ${meta.text}`}
-                      >
-                        {meta.label}
-                      </Badge>
-                    );
 
-                    if (!isSelected) {
-                      return (
-                        <div
-                          key={vehicle.vehicleId}
-                          data-vehicle-row={vehicle.vehicleId}
-                          className="cursor-pointer rounded-xl border border-transparent bg-muted/30 p-2.5 transition-all hover:bg-muted/50"
-                          onClick={() => openVehicle(vehicle.vehicleId)}
-                        >
-                          <div className="mb-1.5 flex items-center justify-between gap-2">
-                            <div className="flex min-w-0 items-center gap-2">
-                              <div className={`h-2 w-2 shrink-0 rounded-full ${meta.dot}`} />
-                              <div className="min-w-0">
-                                <span className="block truncate text-sm font-medium">{vehicleLabel(vehicle)}</span>
-                                <span className="block truncate text-[10px] text-muted-foreground">{vehicleName(vehicle)}</span>
-                              </div>
-                            </div>
-                            {pill}
+                    let body: ReactNode;
+                    if (isSelected) {
+                      const held = heldPosition(
+                        vehicle,
+                        detail,
+                      );
+                      const gpsFix = !position
+                        ? "Unavailable"
+                        : held === "parked"
+                          ? `Parked · position from ${formatDateTime(position.fixedAt)}`
+                          : held === "weak_gps"
+                            ? `Weak GPS signal · last fix ${formatDateTime(position.fixedAt)}`
+                            : `GPS fix${state?.satellites != null ? ` · ${state.satellites} satellites` : ""} · ${formatDateTime(position.fixedAt)}`;
+                      const vehiclePower = power != null
+                        ? `${power.toFixed(1)} V`
+                        : state?.external_power == null
+                          ? "Unavailable"
+                          : state.external_power
+                            ? "Connected"
+                            : `Disconnected${state.external_power_at ? ` since ${formatDateTime(state.external_power_at)}` : ""}`;
+                      const deviceName = detail?.device
+                        ? `${[
+                          detail.device.manufacturer,
+                          detail.device.model,
+                        ].filter(Boolean).join(" ")} · …${detail.device.imei.slice(-4)}`
+                        : null;
+                      const following = trackedVehicle === vehicle.vehicleId;
+                      const sharing = sharingId === vehicle.vehicleId;
+                      const actions: {
+                        key: string; label: string; ariaLabel: string; icon: ReactNode; onClick: () => void; disabled?: boolean;
+                      }[] = [
+                        {
+                          key: "replay",
+                          label: "History",
+                          ariaLabel: "View journey history",
+                          icon: <History className="h-4 w-4" />,
+                          onClick: () => {
+                            setTrackedVehicle(null);
+                            setHistoryFor(vehicle.vehicleId);
+                          },
+                        },
+                        {
+                          key: "track",
+                          label: following ? "Stop" : "Track",
+                          ariaLabel: following ? "Stop tracking" : "Track vehicle",
+                          icon: <Crosshair className="h-4 w-4" />,
+                          disabled: !position,
+                          onClick: () => toggleFollow(vehicle),
+                        },
+                        {
+                          key: "navigate",
+                          label: "Google Maps",
+                          ariaLabel: "Navigate to vehicle via Google Maps",
+                          // The design's Google Maps logo image is missing from the design app (404), so a directions icon stands in.
+                          icon: <Navigation className="h-4 w-4" />,
+                          disabled: !position,
+                          onClick: () => {
+                            if (position) {
+                              window.open(
+                                `https://www.google.com/maps/dir/?api=1&destination=${position.lat},${position.lng}`,
+                                "_blank",
+                                "noopener,noreferrer",
+                              );
+                            }
+                          },
+                        },
+                        {
+                          key: "share",
+                          label: "Share",
+                          ariaLabel: "Share location via WhatsApp",
+                          icon: sharing
+                            ? <Loader2 className="h-4 w-4 animate-spin" />
+                            : (
+                                <svg
+                                  viewBox="0 0 24 24"
+                                  className="h-4 w-4 text-success"
+                                  fill="currentColor"
+                                  aria-hidden="true"
+                                >
+                                  <path d={WHATSAPP_PATH} />
+                                </svg>
+                              ),
+                          disabled: sharing,
+                          onClick: () => handleShare(vehicle),
+                        },
+                      ];
+                      body = (
+                        <>
+                          <div
+                            className="grid grid-cols-4 divide-x divide-border border-y border-border"
+                            data-testid="expanded-tracking-metrics"
+                          >
+                            <PinMetric
+                              label="Average speed"
+                              icon={Gauge}
+                              value={summary.averageSpeed}
+                            />
+                            <PinMetric
+                              label="Ignition"
+                              icon={KeyRound}
+                              value={state?.engine_on == null ? "Unavailable" : state.engine_on ? "On" : "Off"}
+                            />
+                            <PinMetric
+                              label="Signal"
+                              icon={Signal}
+                              value={summary.signal}
+                            />
+                            <PinMetric
+                              label="Battery"
+                              icon={Battery}
+                              value={summary.battery}
+                            />
                           </div>
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
-                            <span className="flex items-center gap-1">
-                              <Navigation
-                                className="h-3 w-3"
-                                style={vehicle.position?.heading != null ? { transform: `rotate(${vehicle.position.heading - 45}deg)` } : undefined}
+                          <div className="space-y-2 border-b border-border px-3 pb-3">
+                            <p className="text-muted-foreground">Location</p>
+                            <PinRow
+                              label="Location"
+                              icon={MapPin}
+                              value={summary.location}
+                            />
+                            <PinRow
+                              label="GPS fix"
+                              icon={Signal}
+                              value={gpsFix}
+                              className={held === "weak_gps" ? "text-warning" : undefined}
+                            />
+                            <PinRow
+                              label="Vehicle power"
+                              icon={KeyRound}
+                              value={vehiclePower}
+                              className={state?.external_power === false && power == null ? "text-destructive" : undefined}
+                            />
+                            {/* Kept from our live map, not in the design: the last zone crossing, an alarm and the fuel level. */}
+                            {lastZoneEvent && lastZoneEvent.vehicleId === vehicle.vehicleId && (
+                              <PinRow
+                                label="Zone"
+                                icon={MapPin}
+                                value={`${lastZoneEvent.type === "geofence_exit" ? "Left" : "Entered"} ${zoneNameOf(lastZoneEvent.details) ?? "a zone"} · ${formatRelative(lastZoneEvent.details.at as string | undefined ?? lastZoneEvent.triggeredAt)}`}
                               />
-                              {speed != null ? `${Math.round(speed)} km/h${heading ? ` ${heading}` : ""}` : "-"}
-                            </span>
-                            {network?.percent != null && (
-                              <span
-                                title="GSM signal"
-                                className={`flex items-center gap-1 ${levelTone(network.percent)}`}
-                              >
-                                <Signal className="h-3 w-3" />
-                                {`${Math.round(network.percent)}%`}
-                              </span>
                             )}
-                            {battery?.percent != null && (
-                              <span
-                                title="Tracker battery"
-                                className={`flex items-center gap-1 ${levelTone(battery.percent)}`}
-                              >
-                                <BatteryMedium className="h-3 w-3" />
-                                {`${Math.round(battery.percent)}%`}
-                              </span>
+                            {state?.alarm && (
+                              <PinRow
+                                label="Alarm"
+                                icon={AlertTriangle}
+                                value={state.alarm}
+                                className="text-destructive"
+                              />
                             )}
-                            <span className="flex items-center gap-1 truncate">
-                              <Clock className="h-3 w-3" />
-                              {lastSeen}
-                            </span>
+                            {fuel != null && (
+                              <PinRow
+                                label="Fuel"
+                                icon={Fuel}
+                                value={`${Math.round(fuel)}%`}
+                              />
+                            )}
                           </div>
-                        </div>
+                          <div className="space-y-2 px-3">
+                            <p className="text-muted-foreground">Today</p>
+                            <div
+                              className="grid grid-cols-4 gap-1"
+                              data-testid="expanded-tracking-activity"
+                            >
+                              {[
+                                [
+                                  "Distance",
+                                  summary.distance,
+                                ],
+                                [
+                                  "Driving",
+                                  today ? formatMinutes(today.drivingMinutes) : "Unavailable",
+                                ],
+                                [
+                                  "Idling",
+                                  today ? formatMinutes(today.idleMinutes) : "Unavailable",
+                                ],
+                                [
+                                  "Trips",
+                                  today ? `${today.trips}` : "Unavailable",
+                                ],
+                              ].map(([
+                                label,
+                                value,
+                              ]) => (
+                                <div
+                                  key={label}
+                                  className="min-w-0 rounded-xl bg-muted/40 px-1.5 py-2"
+                                  aria-label={`${label}: ${value}`}
+                                >
+                                  <p
+                                    className="font-semibold"
+                                    title={value}
+                                  >
+                                    {shownValue(value)}
+                                  </p>
+                                  <p className="mt-1 text-[10px] text-muted-foreground">{label}</p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                          <div className="border-t border-border px-3 pt-3">
+                            <PinRow
+                              label="Tracker"
+                              icon={Cpu}
+                              value={deviceName ?? "Device details unavailable"}
+                            />
+                          </div>
+                          <div
+                            className="grid grid-cols-4 divide-x divide-border border-t border-border"
+                            data-testid="vehicle-actions"
+                          >
+                            {actions.map(({
+                              key, label, ariaLabel, icon, onClick, disabled,
+                            }) => (
+                              <button
+                                key={key}
+                                type="button"
+                                data-pin-action={key}
+                                aria-label={ariaLabel}
+                                disabled={disabled}
+                                className="flex min-w-0 flex-col items-center justify-center gap-1 px-1 py-3 font-medium text-foreground hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-40"
+                                onClick={onClick}
+                              >
+                                {icon}
+                                <span>{label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </>
                       );
                     }
-
-                    const position = vehicle.position;
-                    const tiles: {
-                      icon: typeof Gauge; value: string; label: string; tone?: string;
-                    }[] = [
-                      {
-                        icon: Gauge, value: speed != null ? `${Math.round(speed)}` : "—", label: heading ? `km/h ${heading}` : "km/h",
-                      },
-                      {
-                        icon: Key, value: state?.engine_on == null ? "—" : state.engine_on ? "On" : "Off", label: "ignition", tone: state?.engine_on ? "text-success" : undefined,
-                      },
-                      {
-                        icon: Signal, value: network?.percent != null ? `${Math.round(network.percent)}%` : network?.label ?? "—", label: "signal", tone: network?.percent != null ? levelTone(network.percent) : undefined,
-                      },
-                      {
-                        icon: BatteryMedium, value: battery?.percent != null ? `${Math.round(battery.percent)}%` : "—", label: "tracker", tone: battery?.percent != null ? levelTone(battery.percent) : undefined,
-                      },
-                    ];
-                    const held = heldPosition(
-                      vehicle,
-                      detail,
-                    );
-                    const gpsLine = !position
-                      ? null
-                      : held === "parked"
-                        ? `Parked · position from ${formatDateTime(position.fixedAt)}`
-                        : held === "weak_gps"
-                          ? `Weak GPS signal · last fix ${formatDateTime(position.fixedAt)}`
-                          : `GPS fix${state?.satellites != null ? ` · ${state.satellites} satellites` : ""} · ${formatDateTime(position.fixedAt)}`;
-                    const deviceName = detail?.device
-                      ? `${[
-                        detail.device.manufacturer,
-                        detail.device.model,
-                      ].filter(Boolean).join(" ")} · …${detail.device.imei.slice(-4)}`
-                      : null;
-                    const distance = state?.odometer_km != null
-                      ? `${Math.round(state.odometer_km).toLocaleString()} km odometer`
-                      : state?.distance_tracked_km != null
-                        ? `${state.distance_tracked_km.toLocaleString(
-                          undefined,
-                          { maximumFractionDigits: 1 },
-                        )} km tracked`
-                        : null;
-                    const following = trackedVehicle === vehicle.vehicleId;
-                    const sharing = sharingId === vehicle.vehicleId;
-                    const actions: {
-                      key: string; icon: typeof Gauge; label: string; onClick: () => void; disabled?: boolean; className?: string; spin?: boolean;
-                    }[] = [
-                      {
-                        key: "history", icon: History, label: "History", className: historyFor === vehicle.vehicleId ? "text-primary" : undefined, onClick: () => {
-                          setTrackedVehicle(null);
-                          setHistoryFor(vehicle.vehicleId);
-                        },
-                      },
-                      {
-                        key: "follow", icon: Crosshair, label: following ? "Following" : "Follow", className: following ? "text-primary" : undefined, disabled: !position, onClick: () => toggleFollow(vehicle),
-                      },
-                      {
-                        key: "focus", icon: Focus, label: focusId === vehicle.vehicleId ? "Show all" : "Focus", className: focusId === vehicle.vehicleId ? "text-primary" : undefined, disabled: !position, onClick: () => toggleFocus(vehicle),
-                      },
-                      {
-                        key: "share", icon: sharing ? Loader2 : Share2, label: "Share", spin: sharing, disabled: sharing, onClick: () => handleShare(vehicle),
-                      },
-                    ];
+                    else {
+                      body = (
+                        <>
+                          <PinSummaryLine summary={summary} />
+                          <div>
+                            <PinRow
+                              label="Location"
+                              icon={MapPin}
+                              value={summary.location}
+                            />
+                          </div>
+                        </>
+                      );
+                    }
 
                     return (
                       <div
                         key={vehicle.vehicleId}
                         data-vehicle-row={vehicle.vehicleId}
-                        className="overflow-hidden rounded-xl border border-border bg-card"
+                        data-testid="vehicle-search-card"
+                        aria-current={isSelected || undefined}
+                        className={`rounded-2xl overflow-hidden cursor-pointer transition-all ${isSelected ? "bg-card border border-border shadow-sm" : "bg-muted/30 hover:bg-muted/50 border border-transparent p-2.5"}`}
+                        onClick={isSelected ? undefined : () => openVehicle(vehicle.vehicleId)}
                       >
-                        <div className="flex items-start gap-2 border-b border-border px-3 py-2.5">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <span className="truncate text-sm font-semibold">{vehicleLabel(vehicle)}</span>
-                              {pill}
-                            </div>
-                            <p className="truncate text-[11px] text-muted-foreground">{`${vehicleName(vehicle)} · ${lastSeen}`}</p>
+                        <button
+                          type="button"
+                          aria-label={`Select ${name} ${registration}`}
+                          aria-expanded={isSelected}
+                          className={`flex w-full items-start justify-between gap-2 text-left ${isSelected ? "px-3 pt-3" : ""}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (isSelected)
+                              setSelectedVehicle(null);
+                            else
+                              openVehicle(vehicle.vehicleId);
+                          }}
+                        >
+                          <div className="min-w-0">
+                            <span className="font-medium text-sm block truncate">{name}</span>
+                            <span className="text-[10px] text-muted-foreground block truncate">{registration}</span>
                           </div>
-                          <button
-                            type="button"
-                            aria-label="Close vehicle"
-                            className="rounded-md p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                            onClick={() => setSelectedVehicle(null)}
+                          <Badge
+                            variant="outline"
+                            className={`shrink-0 text-[10px] ${meta.badge}`}
                           >
-                            <X className="h-4 w-4" />
-                          </button>
-                        </div>
-
-                        <div className="grid grid-cols-4 gap-px bg-border">
-                          {tiles.map(({
-                            icon: Icon, value, label, tone,
-                          }) => (
-                            <div
-                              key={label}
-                              className="flex flex-col items-center bg-card px-1 py-2 text-center"
-                            >
-                              <Icon className={`h-3.5 w-3.5 ${tone ?? "text-muted-foreground"}`} />
-                              <span className="mt-0.5 text-sm font-semibold leading-tight">{value}</span>
-                              <span className="truncate text-[10px] text-muted-foreground">{label}</span>
-                            </div>
-                          ))}
-                        </div>
-
-                        {!individual && (vehicle.driverName || vehicle.job) && (
-                          <div className="space-y-1.5 border-t border-border px-3 py-2">
-                            <p className="truncate text-xs text-muted-foreground">{vehicle.driverName || "Unassigned"}</p>
-                            {vehicle.job && (
-                              <div className="rounded-lg border border-primary/20 bg-primary/5 px-2 py-1.5">
-                                <div className="flex items-center gap-1.5 text-[11px] font-medium text-primary">
-                                  <Package className="h-3 w-3 shrink-0" />
-                                  <span className="truncate">{vehicle.job.reference}</span>
-                                  {eta && (
-                                    <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">
-                                      {`ETA ${eta.minutes < 1 ? "now" : formatMinutes(eta.minutes)}`}
-                                    </span>
-                                  )}
-                                </div>
-                                {(vehicle.job.pickupAddress || vehicle.job.deliveryAddress || vehicle.job.dropoffAddress) && (
-                                  <p className="mt-0.5 truncate text-[10px] text-muted-foreground">
-                                    {`${vehicle.job.pickupAddress ?? "-"} → ${vehicle.job.deliveryAddress ?? vehicle.job.dropoffAddress ?? "-"}`}
-                                  </p>
-                                )}
-                              </div>
-                            )}
-                            {vehicle.driverId && (
-                              <DriverCommunicationActions
-                                driverId={vehicle.driverId}
-                                driverName={vehicle.driverName ?? ""}
-                                driverPhone={vehicle.driverPhone ?? ""}
-                                variant="inline"
-                                size="sm"
-                              />
-                            )}
+                            {meta.label}
+                          </Badge>
+                        </button>
+                        <div className="mt-3">
+                          <div
+                            className="space-y-3 text-xs"
+                            data-testid="vehicle-search-details"
+                          >
+                            {body}
                           </div>
-                        )}
-
-                        <div className="border-t border-border px-3 py-2">
-                          <p className="mb-1 text-[10px] text-muted-foreground">Location</p>
-                          {position
-                            ? (
-                                <>
-                                  <div className="flex items-center gap-2 text-xs">
-                                    <MapPin className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                                    <span className="min-w-0 flex-1 truncate">{`${position.lat.toFixed(5)}, ${position.lng.toFixed(5)}`}</span>
-                                    <button
-                                      type="button"
-                                      aria-label="Copy coordinates"
-                                      className="rounded-md p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                                      onClick={() => {
-                                        void navigator.clipboard.writeText(`${position.lat.toFixed(5)}, ${position.lng.toFixed(5)}`)
-                                          .then(
-                                            () => toast.success("Coordinates copied"),
-                                            () => toast.error("Couldn't copy the coordinates"),
-                                          );
-                                      }}
-                                    >
-                                      <Copy className="h-3.5 w-3.5" />
-                                    </button>
-                                  </div>
-                                  <p className={`mt-0.5 text-[11px] ${held === "weak_gps" ? "text-warning" : "text-muted-foreground"}`}>
-                                    {`${gpsLine}${detail?.zones.length ? ` · in ${detail.zones.join(", ")}` : ""}`}
-                                  </p>
-                                  {lastZoneEvent && lastZoneEvent.vehicleId === vehicle.vehicleId && (
-                                    <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-                                      <MapPin className="h-3 w-3 shrink-0" />
-                                      <span className="truncate">
-                                        {`${lastZoneEvent.type === "geofence_exit" ? "Left" : "Entered"} ${zoneNameOf(lastZoneEvent.details) ?? "a zone"} · ${formatRelative(lastZoneEvent.details.at as string | undefined ?? lastZoneEvent.triggeredAt)}`}
-                                      </span>
-                                    </p>
-                                  )}
-                                  {power == null && state?.external_power != null && (
-                                    <p className={`mt-0.5 flex items-center gap-1 text-[11px] ${state.external_power ? "text-muted-foreground" : "text-destructive"}`}>
-                                      <Zap className="h-3 w-3" />
-                                      {state.external_power
-                                        ? "Vehicle power: Connected"
-                                        : `Vehicle power: Disconnected${state.external_power_at ? ` since ${formatDateTime(state.external_power_at)}` : ""}`}
-                                    </p>
-                                  )}
-                                  {power != null && (
-                                    <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-                                      <Zap className="h-3 w-3" />
-                                      {`Vehicle power ${power.toFixed(1)} V`}
-                                    </p>
-                                  )}
-                                  {state?.alarm && (
-                                    <p className="mt-0.5 flex items-center gap-1 text-[11px] text-destructive">
-                                      <AlertTriangle className="h-3 w-3" />
-                                      {state.alarm}
-                                    </p>
-                                  )}
-                                  {fuel != null && (
-                                    <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-                                      <Fuel className="h-3 w-3" />
-                                      {`Fuel ${Math.round(fuel)}%`}
-                                    </p>
-                                  )}
-                                </>
-                              )
-                            : <p className="text-xs text-muted-foreground">No position reported yet</p>}
-                        </div>
-
-                        {detail?.today && (
-                          <div className="border-t border-border px-3 py-2">
-                            <p className="mb-1.5 text-[10px] text-muted-foreground">Today</p>
-                            <div className="grid grid-cols-4 gap-1.5">
-                              {[
-                                [
-                                  `${detail.today.distanceKm.toFixed(1)} km`,
-                                  "distance",
-                                ],
-                                [
-                                  formatMinutes(detail.today.drivingMinutes),
-                                  "driving",
-                                ],
-                                [
-                                  formatMinutes(detail.today.idleMinutes),
-                                  "idling",
-                                ],
-                                [
-                                  `${detail.today.trips}`,
-                                  detail.today.trips === 1 ? "trip" : "trips",
-                                ],
-                              ].map(([
-                                value,
-                                label,
-                              ]) => (
-                                <div
-                                  key={label}
-                                  className="rounded-lg bg-muted/40 px-2 py-1.5"
-                                >
-                                  <p className="truncate text-xs font-semibold">{value}</p>
-                                  <p className="text-[10px] text-muted-foreground">{label}</p>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {(deviceName || distance) && (
-                          <div className="flex items-center justify-between gap-2 border-t border-border px-3 py-2 text-[11px] text-muted-foreground">
-                            <span className="flex min-w-0 items-center gap-1 truncate">
-                              <Cpu className="h-3 w-3 shrink-0" />
-                              {deviceName ?? "Tracker"}
-                            </span>
-                            {distance && <span className="shrink-0">{distance}</span>}
-                          </div>
-                        )}
-
-                        <div className="grid grid-cols-4 border-t border-border">
-                          {actions.map(({
-                            key, icon: Icon, label, onClick, disabled, className, spin,
-                          }, i) => (
-                            <button
-                              key={key}
-                              type="button"
-                              disabled={disabled}
-                              className={cn(
-                                "flex flex-col items-center gap-0.5 py-2 text-[10px] transition-colors hover:bg-muted/60 disabled:pointer-events-none disabled:opacity-40",
-                                i < actions.length - 1 && "border-r border-border",
-                                className,
-                              )}
-                              onClick={onClick}
-                            >
-                              <Icon className={cn(
-                                "h-4 w-4",
-                                spin && "animate-spin",
-                              )}
-                              />
-                              {label}
-                            </button>
-                          ))}
                         </div>
                       </div>
                     );
@@ -1687,29 +1626,7 @@ export default function LiveMap() {
       </TooltipProvider>
 
       {/* Fleet-wide counts from the server (snapshot, then tracking.counts) — never from the list or the search. */}
-      {focused && (
-        <div className={cn(
-          "absolute top-14 left-3 right-3 z-[1000] flex items-center gap-2 rounded-2xl border border-primary/30 bg-card/95 backdrop-blur-md py-1.5 pl-3 pr-1.5 shadow-lg sm:top-4 sm:right-auto sm:-translate-x-1/2",
-          panel ? "max-sm:hidden sm:left-[calc(50%+160px)]" : "sm:left-1/2",
-        )}
-        >
-          <Focus className="h-4 w-4 shrink-0 text-primary" />
-          <span className="min-w-0 flex-1 truncate text-sm">
-            {"Showing only "}
-            <span className="font-semibold">{vehicleLabel(focused)}</span>
-          </span>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="h-8 shrink-0 rounded-xl text-xs"
-            onClick={() => setFocusVehicle(null)}
-          >
-            Show all vehicles
-          </Button>
-        </div>
-      )}
-
-      {counts && !focused && (
+      {counts && (
         <div className={cn(
           "absolute top-14 left-3 right-3 z-[1000] grid items-center gap-2 rounded-2xl border border-border bg-card/95 backdrop-blur-md px-3 py-2 shadow-lg sm:top-4 sm:right-auto sm:-translate-x-1/2 sm:flex",
           individual ? "grid-cols-3" : "grid-cols-2",
@@ -1763,7 +1680,7 @@ export default function LiveMap() {
             {zonesVisible && (
               <>
                 <div className="h-px bg-border my-1.5" />
-                {Object.entries(zoneTypeLabels).map(([
+                {Object.entries(LEGEND_ZONE_LABELS).map(([
                   category,
                   label,
                 ]) => (

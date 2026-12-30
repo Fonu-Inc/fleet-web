@@ -182,6 +182,18 @@ pending invite, in that same app. Calls that take an email without a session
 (`forgotPassword`, `resendVerification`) send `portal` (`tenant`, `admin`,
 `installer` or `partner`) so only that account is touched.
 
+The customer sign-in (`apps/main` `/auth`) has the design's Email / MTN Number tabs
+(`?method=mtn` selects the second). The MTN Number flow follows the design: Continue validates the
+number (`normalizeMtnNumber` in `shared/utils/mtnNumber.ts`), opens the "Check your messages" OTP
+dialog (`features/auth/components/ui/MtnOtpDialog.tsx`) and asks for a code; Sign In sends the
+6-digit code and handles the result like the email form (two-factor step, account type disabled,
+post-login redirect). The API has no phone sign-in yet, so the calls it makes are **provisional**
+(`ponytail:` in `packages/api/src/auth/requests.ts`): `POST /auth/login/mtn/send` `{ msisdn }`
+(optional `resendAfterSeconds` replaces the design's 30-second resend wait) and
+`POST /auth/login/mtn` `{ msisdn, code }` returning the same body as `POST /auth/login`. `msisdn`
+is `234XXXXXXXXXX`. Until the backend ships them, Continue opens the dialog and shows the API's
+error. When it does, fix the paths and fields in `requests.ts` / `types.ts` only.
+
 The shared auth session is managed by a zustand store persisted to `localStorage` under the key `truckmoov_auth`.
 
 ```ts
@@ -537,7 +549,7 @@ normalised error, so screens switch on `code` and read them. See
 ## Public onboarding-applications flow
 
 > **Two consumers, same flow and calls:** the main app's public `/apply` page
-> (`apps/main/src/features/apply/`, linked from the sign-in page's "Apply for one")
+> (`apps/main/src/features/apply/`, linked from the sign-in page's "Set up your account")
 > and the landing page's Get Started dialog (`apps/landing-page/src/features/get-started/`,
 > also opened by `/?apply=1`). Change both together.
 

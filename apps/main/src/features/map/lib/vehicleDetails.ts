@@ -2,7 +2,6 @@ import type {
   Geofence, TrackingStatus, TrackingVehicle,
 } from "@truckmoov/api/fleet";
 import type { VehicleState } from "@truckmoov/api/tracking";
-import { formatRelative } from "@truckmoov/app-core/utils/time-utils";
 
 /** What the live map knows about a vehicle beyond its position: from its tracker's newest report and its device record. */
 export type VehicleDetail = {
@@ -66,20 +65,6 @@ export function heldPosition(v: TrackingVehicle, detail?: VehicleDetail) {
   return moving ? "weak_gps" as const : "parked" as const;
 }
 
-/** How old the location is, and why it is not newer. */
-export function fixLabel(v: TrackingVehicle, detail?: VehicleDetail) {
-  if (!v.position)
-    return "Never reported";
-  const ago = formatRelative(v.position.fixedAt);
-  const held = heldPosition(
-    v,
-    detail,
-  );
-  if (held === "parked")
-    return `Parked · located ${ago}`;
-  return held === "weak_gps" ? `Weak GPS signal · last located ${ago}` : ago;
-}
-
 /** The tracker's own backup battery: a level (GT06 reports 0–6, scaled to %) and, when sent, its voltage. */
 export function trackerBatteryOf(detail?: VehicleDetail) {
   const percent = detail?.state?.battery_level ?? detail?.device?.batteryLevel ?? null;
@@ -92,6 +77,37 @@ export function trackerBatteryOf(detail?: VehicleDetail) {
 /** The vehicle's supply voltage, which the tracker runs from. */
 export function vehiclePowerOf(detail?: VehicleDetail) {
   return detail?.state?.power_voltage ?? null;
+}
+
+/**
+ * The design's vehicle summary values (card and marker popup), as text. "Unavailable" and
+ * "Unknown" render as "—" in the tiles.
+ */
+export function pinSummary(v: TrackingVehicle, detail?: VehicleDetail) {
+  const network = networkOf(
+    v.status,
+    detail,
+  );
+  const battery = trackerBatteryOf(detail);
+  const today = detail?.today;
+  const position = v.position;
+  return {
+    signal: network?.percent != null ? `${Math.round(network.percent)}%` : network?.label ?? "Unavailable",
+    battery: battery?.percent != null ? `${Math.round(battery.percent)}%` : "Unavailable",
+    // ponytail: the design shows the latest completed journey's average speed; the API has no per-journey average, so this is today's distance over today's driving time.
+    averageSpeed: today && today.drivingMinutes > 0
+      ? `${Math.round(today.distanceKm / (today.drivingMinutes / 60) * 10) / 10} km/h`
+      : "Unavailable",
+    distance: today ? `${today.distanceKm.toFixed(1)} km` : "Unknown",
+    location: position
+      ? `${position.lat.toFixed(5)}, ${position.lng.toFixed(5)}${detail?.zones.length ? ` · in ${detail.zones.join(", ")}` : ""}`
+      : "Location unavailable",
+  };
+}
+
+/** The design's vehicle summary shows "—" where a value is not known. */
+export function shownValue(value: string) {
+  return value === "Unavailable" || value === "Unknown" ? "—" : value;
 }
 
 export function formatMinutes(minutes: number) {
@@ -158,30 +174,4 @@ export function zonesAt(geofences: Geofence[], lat: number, lng: number) {
       g.coordinates,
     );
   }).map(g => g.name);
-}
-
-const ROAD_FACTOR = 1.3;
-const MIN_TRUSTED_KPH = 15;
-const FALLBACK_KPH = 30;
-
-/**
- * The job ETA, recomputed from the newest fix with the server's rule so it moves
- * with the marker between snapshots. Null when there is no destination.
- */
-export function liveEta(vehicle: TrackingVehicle) {
-  const destination = vehicle.job?.destination;
-  const position = vehicle.position;
-  if (!destination || !position || vehicle.status === "offline")
-    return null;
-  const km = Math.round((metersBetween(
-    position.lat,
-    position.lng,
-    destination.latitude,
-    destination.longitude,
-  ) / 1000) * ROAD_FACTOR * 10) / 10;
-  const speed = position.speedKph != null && position.speedKph >= MIN_TRUSTED_KPH ? position.speedKph : FALLBACK_KPH;
-  const minutes = Math.round((km / speed) * 60);
-  return {
-    minutes, distanceKm: km, at: new Date(Date.now() + minutes * 60_000).toISOString(), destination,
-  };
 }

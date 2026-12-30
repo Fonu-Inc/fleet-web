@@ -13,14 +13,13 @@ import L from "leaflet";
 import {
   useEffect, useRef,
 } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   zoneCategoryKey, zoneTypeColors, zoneTypeLabels,
 } from "@/features/fleet/utils/geofenceZones";
 import { createMarkerAnimator } from "../../lib/markerAnimator";
 import { nearestSample } from "../../lib/playback";
-import {
-  fixLabel, liveEta, networkOf, trackerBatteryOf, vehiclePowerOf,
-} from "../../lib/vehicleDetails";
+import { VehiclePinPopup } from "./VehiclePin";
 import "leaflet/dist/leaflet.css";
 
 const STATUS_COLOR: Record<TrackingStatus, string> = {
@@ -28,13 +27,6 @@ const STATUS_COLOR: Record<TrackingStatus, string> = {
   in_progress: "#3b82f6",
   idle: "#f59e0b",
   offline: "#94a3b8",
-};
-
-const STATUS_LABEL: Record<TrackingStatus, string> = {
-  active: "Active",
-  in_progress: "In progress",
-  idle: "Idle",
-  offline: "Offline",
 };
 
 const SATELLITE_TILES = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
@@ -74,100 +66,6 @@ function vehicleLabel(v: TrackingVehicle) {
     0,
     8,
   );
-}
-
-const NETWORK_COLOR = {
-  online: "#16a34a", degraded: "#d97706", offline: "#64748b",
-};
-
-function healthRows(v: TrackingVehicle, detail?: VehicleDetail) {
-  const network = networkOf(
-    v.status,
-    detail,
-  );
-  const battery = trackerBatteryOf(detail);
-  const power = vehiclePowerOf(detail);
-  const rows: string[] = [];
-  if (network) {
-    rows.push(`<div style="color:#94a3b8;">Network</div><div style="font-weight:500;color:${NETWORK_COLOR[network.tone]};">${network.tone === "offline" ? "📵" : "📶"} ${network.label}${network.percent != null ? ` · ${Math.round(network.percent)}%` : ""}</div>`);
-  }
-  if (battery) {
-    const parts = [
-      battery.volts != null ? `${battery.volts.toFixed(1)} V` : null,
-      battery.percent != null ? `${Math.round(battery.percent)}%` : null,
-    ].filter(Boolean).join(" · ");
-    rows.push(`<div style="color:#94a3b8;">Tracker battery</div><div style="font-weight:500;">🔋 ${esc(parts)}</div>`);
-  }
-  if (power != null) {
-    rows.push(`<div style="color:#94a3b8;">Vehicle power</div><div style="font-weight:500;">🔋 ${power.toFixed(1)} V</div>`);
-  }
-  return rows.length
-    ? `<div style="display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:12px;color:#475569;margin-top:10px;">${rows.join("")}</div>`
-    : "";
-}
-
-// Fleetflow's FleetMap popup.
-function vehiclePopup(v: TrackingVehicle, individual: boolean, detail?: VehicleDetail) {
-  const model = [
-    v.make,
-    v.model,
-  ].filter(Boolean).join(" ");
-  const pill: Record<TrackingStatus, [string, string]> = {
-    active: [
-      "#dcfce7",
-      "#166534",
-    ],
-    in_progress: [
-      "#dbeafe",
-      "#1e40af",
-    ],
-    idle: [
-      "#fef3c7",
-      "#92400e",
-    ],
-    offline: [
-      "#f1f5f9",
-      "#475569",
-    ],
-  };
-  const [
-    bg,
-    fg,
-  ] = pill[v.status];
-  const fuel = v.fuelLevelPercent ?? v.fuelLevel;
-  const job = v.job;
-  const eta = liveEta(v);
-  return `
-    <div style="min-width:240px;padding:6px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #e2e8f0;">
-        <div style="display:flex;flex-direction:column;gap:1px;min-width:0;">
-          <div style="font-weight:700;font-size:15px;">${esc(model || vehicleLabel(v))}</div>
-          <div style="font-size:11px;color:#64748b;">${esc(vehicleLabel(v))}</div>
-        </div>
-        <span style="font-size:11px;padding:2px 8px;background:${bg};color:${fg};border-radius:9999px;white-space:nowrap;">${STATUS_LABEL[v.status]}</span>
-      </div>
-      ${individual ? "" : `<div style="font-size:13px;color:#334155;margin-bottom:10px;"><strong>Driver:</strong> ${esc(v.driverName || "Unassigned")}</div>`}
-      ${job && !individual
-        ? `<div style="display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:12px;color:#475569;">
-            <div style="color:#94a3b8;">Job</div><div style="font-weight:600;color:#3b82f6;">${esc(job.reference)}</div>
-            <div style="color:#94a3b8;">Start</div><div style="font-weight:500;">${esc(job.pickupAddress || "-")}</div>
-            <div style="color:#94a3b8;">End</div><div style="font-weight:500;">${esc(job.deliveryAddress || job.dropoffAddress || "-")}</div>
-            ${eta ? `<div style="color:#94a3b8;">ETA</div><div style="font-weight:500;">${eta.minutes < 1 ? "Arriving" : `${eta.minutes} min`} · ${eta.distanceKm} km to ${eta.destination.kind}</div>` : ""}
-          </div>`
-        : ""}
-      ${healthRows(
-        v,
-        detail,
-      )}
-      <div style="display:flex;gap:10px;margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;flex-wrap:wrap;">
-        <div>🚗 ${v.position?.speedKph != null ? `${Math.round(v.position.speedKph)} km/h` : "-"}</div>
-        ${fuel != null ? `<div>⛽ ${esc(fuel)}%</div>` : ""}
-        <div>⏱ ${esc(fixLabel(
-          v,
-          detail,
-        ))}</div>
-      </div>
-    </div>`;
 }
 
 function alertIcon() {
@@ -267,8 +165,6 @@ export type MapAlertPin = {
 
 type Props = {
   vehicles: TrackingVehicle[];
-  /** Owner-operator account: popups leave out driver and job. */
-  individual?: boolean;
   geofences: Geofence[];
   showGeofences: boolean;
   tileStyle: "map" | "satellite";
@@ -289,7 +185,7 @@ type Props = {
  * first paint that has positions — never per frame, so it doesn't fight the user.
  */
 export function LiveTrackingMap({
-  vehicles, individual = false, geofences, showGeofences, tileStyle, routes, alertPins, selectedVehicleId, followVehicleId, onVehicleSelect, onMapReady, details, trace, playbackChannel,
+  vehicles, geofences, showGeofences, tileStyle, routes, alertPins, selectedVehicleId, followVehicleId, onVehicleSelect, onMapReady, details, trace, playbackChannel,
 }: Props) {
   // While a recorded route is loaded for replay, live positions would mix past and present.
   const hideLive = Boolean(trace?.playback);
@@ -410,10 +306,16 @@ export function LiveTrackingMap({
         const selected = v.vehicleId === selectedVehicleId;
         const iconKey = `${v.status}|${selected}`;
         const label = esc(vehicleLabel(v));
-        const popup = vehiclePopup(
-          v,
-          individual,
-          details?.get(v.vehicleId),
+        const popup = renderToStaticMarkup(
+          <VehiclePinPopup
+            vehicle={v}
+            detail={details?.get(v.vehicleId)}
+            name={[
+              v.make,
+              v.model,
+            ].filter(Boolean).join(" ") || vehicleLabel(v)}
+            registration={vehicleLabel(v)}
+          />,
         );
         const zIndexOffset = selected ? 1000 : 0;
         let marker = markers.get(v.vehicleId);
@@ -437,7 +339,13 @@ export function LiveTrackingMap({
               zIndexOffset,
             },
           )
-            .bindPopup(popup)
+            .bindPopup(
+              popup,
+              {
+                className: "owner-tracking-popup",
+                maxWidth: 320,
+              },
+            )
             .bindTooltip(
               label,
               {
@@ -516,7 +424,6 @@ export function LiveTrackingMap({
     [
       vehicles,
       selectedVehicleId,
-      individual,
       details,
       hideLive,
     ],

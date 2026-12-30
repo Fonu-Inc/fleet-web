@@ -79,6 +79,17 @@ Two consequences:
 > delete while the job is in progress or paused by an issue; `InstallationReportCard` shows the same
 > grid read-only on a completed job.
 
+> **Live map (`apps/main` `/map`).** The vehicle card in the Search vehicles panel and the marker
+> popup follow the design's vehicle summary (`features/map/components/ui/VehiclePin.tsx`, values
+> from `pinSummary` in `features/map/lib/vehicleDetails.ts`). The popup is that summary rendered
+> to static HTML on the `owner-tracking-popup` surface (styled in `index.css`, as in the design).
+> An open panel takes its 320px from the map instead of covering it. Deliberate differences:
+> Average speed is today's distance over today's driving time (`ponytail:`: the API has no
+> per-journey average); Location is the coordinates, because there is no place-name lookup;
+> History opens our own history panel with playback, not the design's Trip Details dialog; the
+> expanded card keeps the last zone crossing, an alarm and the fuel level under Location; the
+> Google Maps action uses a directions icon, because the design's logo image fails to load (404).
+
 ## 1. Find the reference page
 
 Fleetflow keeps every role in one app under `src/pages/<role>/`. This repo splits

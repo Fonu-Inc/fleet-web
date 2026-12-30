@@ -213,6 +213,8 @@ import {
   installerLoginTwoFactor,
   login,
   loginTwoFactor,
+  mtnLogin,
+  sendMtnSignInCode,
   systemLoginTwoFactor,
   logout,
   refresh,
@@ -778,6 +780,15 @@ function storeSession(res: { data: SystemLoginResult }) {
 
 export function useLogin() {
   return useMutation({ mutationFn: login, onSuccess: res => storeSession(res) })
+}
+
+export function useSendMtnSignInCode() {
+  return useMutation({ mutationFn: sendMtnSignInCode })
+}
+
+/** Finishes MTN number sign-in with the OTP; answers like `useLogin` (a session, or a two-factor challenge). */
+export function useMtnLogin() {
+  return useMutation({ mutationFn: mtnLogin, onSuccess: res => storeSession(res) })
 }
 
 export function useLoginTwoFactor() {

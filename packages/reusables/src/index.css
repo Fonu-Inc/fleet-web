@@ -350,6 +350,20 @@
   @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background;
 }
 
+/* Live map: vehicle popup on the theme's card surface */
+.owner-tracking-popup .leaflet-popup-content-wrapper,
+.owner-tracking-popup .leaflet-popup-tip {
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+}
+.owner-tracking-popup .leaflet-popup-content-wrapper {
+  border: 1px solid hsl(var(--border));
+  border-radius: 1rem;
+}
+.owner-tracking-popup a.leaflet-popup-close-button {
+  color: hsl(var(--muted-foreground));
+}
+
 /* Route preview map: floating marker labels */
 .leaflet-tooltip.route-marker-label {
   background: hsl(var(--card));

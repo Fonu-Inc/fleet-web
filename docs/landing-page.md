@@ -140,7 +140,7 @@ The site should not render anything it doesn't need to:
 `DialogHost` turns the param into an open wizard (intent `"new"`) and strips it from the URL.
 
 The main app has the same flow as a public page, `/apply` (`apps/main/src/features/apply/`),
-which its sign-in page's "Apply for one" links to. Both run the same steps, fields and
+which its sign-in page's "Set up your account" links to. Both run the same steps, fields and
 onboarding-applications calls, and must show the same screens, copy and validation, so
 **change both apps together**. The reference data and pure helpers are shared from
 `@truckmoov/app-core/apply/applyTypes` (document lists, vehicle/purchase labels, steps,
