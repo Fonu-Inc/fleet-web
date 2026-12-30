@@ -1,16 +1,11 @@
 import type { SessionTimeoutMinutes } from "@truckmoov/api/auth";
-import type { TwoFactorDialogMode } from "@truckmoov/reusables/components/auth/TwoFactorDialog";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useTwoFactor } from "@truckmoov/api/auth";
 import {
   partnerSecurityQueryOptions, useChangePartnerPassword, useUpdatePartnerSecurity,
 } from "@truckmoov/api/auth/device-partner";
-import { TwoFactorDialog } from "@truckmoov/reusables/components/auth/TwoFactorDialog";
 import { Shield } from "lucide-react";
-import {
-  useCallback, useState,
-} from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
 import {
@@ -21,7 +16,6 @@ import { Label } from "@/components/shadcn/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/shadcn/select";
-import { Switch } from "@/components/shadcn/switch";
 import { SESSION_TIMEOUTS } from "@/features/partner-settings/utils/notificationPrefs";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
@@ -82,19 +76,8 @@ function validate(p: typeof EMPTY_PASSWORDS): PasswordErrors {
   return errors;
 }
 
-/** Settings → Account & Security: two-factor, the idle sign-out window and the password. */
+/** Settings → Account & Security: the idle sign-out window and the password. */
 export function AccountSecurityCard() {
-  const twoFactor = useTwoFactor();
-  const twoFactorEnrolled = !!twoFactor.data?.data.enrolled;
-  const lockedOn = twoFactorEnrolled && !!twoFactor.data?.data.requiredByPlatform;
-  const [
-    twoFactorMode,
-    setTwoFactorMode,
-  ] = useState<TwoFactorDialogMode | null>(null);
-  const closeTwoFactor = useCallback(
-    () => setTwoFactorMode(null),
-    [],
-  );
   const security = useQuery(partnerSecurityQueryOptions());
   const updateSecurity = useUpdatePartnerSecurity();
   const change = useChangePartnerPassword();
@@ -165,21 +148,9 @@ export function AccountSecurityCard() {
             <Shield className="h-5 w-5 text-primary" />
             Account & Security
           </CardTitle>
-          <CardDescription>Manage sign-in protection and account access.</CardDescription>
+          <CardDescription>Manage your password and how long you stay signed in.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <Row
-            label="Two-Factor Authentication"
-            description="Require an additional verification step when signing in."
-          >
-            <Switch
-              checked={twoFactorEnrolled}
-              aria-label="Two-Factor Authentication"
-              disabled={!twoFactor.data || lockedOn}
-              title={lockedOn ? "The platform requires two-factor, so it can't be turned off." : undefined}
-              onCheckedChange={on => setTwoFactorMode(on ? "enable" : "disable")}
-            />
-          </Row>
           <Row
             label="Portal Session Timeout"
             description="Automatically sign out after a period of inactivity."
@@ -215,10 +186,6 @@ export function AccountSecurityCard() {
           </Row>
         </CardContent>
       </Card>
-      <TwoFactorDialog
-        mode={twoFactorMode}
-        onClose={closeTwoFactor}
-      />
       <Dialog
         open={dialog === "password"}
         onOpenChange={o => !o && closePassword()}

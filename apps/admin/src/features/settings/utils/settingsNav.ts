@@ -19,7 +19,7 @@ export type SettingsTab = {
  *
  * Telephony (`/settings/telephony/*`) is not routed until the feature is
  * enabled; its components stay. `/settings/security`
- * redirects to Team & Access, whose Account & Security card holds two-factor.
+ * redirects to Team & Access, whose Account & Security card holds the password and session settings.
  * The design has no Platform Profile tab: `/settings/platform-profile` redirects to My Profile.
  *
  * ponytail: `hasPermissions` is empty on every tab today. The list is the seam;

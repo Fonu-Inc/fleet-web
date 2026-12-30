@@ -24,45 +24,8 @@ export type SystemLoginPayload = {
   }
 }
 
-// TRU-FE-18 — installer portal sign-in. The password step answers with a session,
-// or a challenge when the installer turned two-factor on.
 /** `account` picks the identity: installers and device partners share the installer app. */
 export type InstallerLoginPayload = { data: LoginPayload['data'] & { account?: 'installer' | 'partner' } }
-
-/** Lasts five minutes and works once; 401 "This sign-in has expired; start again" means re-run the password step. */
-export type TwoFactorChallenge = {
-  twoFactorRequired: true
-  step: 'code'
-  challengeToken: string
-  /** Installer portal only: what this account can confirm with, in the order to offer. */
-  methods?: ('passkey' | 'authenticator' | 'recovery_code')[]
-  /** Only when `methods` has 'passkey'. */
-  passkey?: PublicKeyCredentialRequestOptionsJSON
-}
-
-/**
- * TRU-FE-23 — admin portal only, once the platform requires two-factor: an admin who never set
- * it up is enrolled at sign-in. The first code goes to `/auth/system/login/two-factor`, which
- * then also returns the recovery codes.
- */
-export type TwoFactorEnrolmentChallenge = {
-  twoFactorRequired: true
-  step: 'enrolment'
-  challengeToken: string
-  enrolment: TwoFactorEnrolment
-}
-
-export type LoginResult = AuthSession | TwoFactorChallenge
-export type SystemLoginResult = AuthSession | TwoFactorChallenge | TwoFactorEnrolmentChallenge
-
-/** `code` is six authenticator digits or a recovery code. The same body on every portal. */
-export type LoginTwoFactorPayload = {
-  data: {
-    challengeToken: string
-    code: string
-  }
-}
-export type InstallerLoginTwoFactorPayload = LoginTwoFactorPayload
 
 /** MTN number sign-in (customer portal). `msisdn` is 234XXXXXXXXXX. */
 export type MtnSignInCodePayload = {
@@ -2350,31 +2313,6 @@ export type AuthSession = {
   user: AuthUser
 }
 
-// TRU-FE-7 § D — per-account TOTP two-factor.
-export type TwoFactorState = {
-  /** True only after `enrol/confirm` succeeds. Scanning the QR alone doesn't count. */
-  enrolled: boolean
-  /** True after `enrol` but before a valid confirm code lands. Log-in still works normally. */
-  pendingConfirmation: boolean
-  /** Reflects the platform-wide `security.requireTwoFactor` on the caller's tenant/scope. */
-  requiredByPlatform: boolean
-  recoveryCodesRemaining: number
-}
-
-/** Returned by `POST /auth/two-factor/enrol`. `secret` is shown ONCE. */
-export type TwoFactorEnrolment = {
-  secret: string
-  otpauthUri: string
-}
-
-/** Returned by `POST /auth/two-factor/enrol/confirm`. Eight single-use codes, shown ONCE. */
-export type TwoFactorRecoveryCodes = {
-  recoveryCodes: string[]
-}
-
-export type ConfirmTwoFactorPayload = { data: { code: string } }
-export type DisableTwoFactorPayload = { data: { code: string } }
-
 export type UserProfile = {
   userId?: string
   firstName?: string
@@ -2536,7 +2474,6 @@ export type AuthSystemSettings = {
     auditLogRetentionDays?: number
   }
   security?: {
-    requireTwoFactor?: boolean
     sessionTimeoutMinutes?: SystemSessionTimeoutMinutes
     auditLogging?: boolean
   }
@@ -3684,11 +3621,9 @@ export type RemoveOrganizationUserData = {
 // ─── Response envelopes ───────────────────────────────────────────────────────
 
 export type AuthTokenResponse = ServerResponse<AuthSession>
-export type InstallerLoginResponse = ServerResponse<LoginResult>
-export type LoginResponse = ServerResponse<LoginResult>
-export type SystemLoginResponse = ServerResponse<SystemLoginResult>
-/** ponytail: `recoveryCodes` only comes back after the admin enrolment step; Swagger doesn't show it yet. */
-export type SystemLoginTwoFactorResponse = ServerResponse<AuthSession & { recoveryCodes?: string[] }>
+export type InstallerLoginResponse = ServerResponse<AuthSession>
+export type LoginResponse = ServerResponse<AuthSession>
+export type SystemLoginResponse = ServerResponse<AuthSession>
 export type InstallerDashboardResponse = ServerResponse<InstallerDashboard>
 /** Accept, start, checklist, notes, issue and complete all answer with the whole job. */
 export type InstallerJobResponse = ServerResponse<InstallerJobDetail>
@@ -3819,10 +3754,6 @@ export type AuthSystemSettingsResponse = ServerResponse<AuthSystemSettings>
 export type AIGovernanceResponse = ServerResponse<AIGovernance>
 export type AIUsageResponse = ServerResponse<AIUsage>
 export type AIRequestsListResponse = ServerResponse<AIRequestsList>
-// TRU-FE-7 § D — 2FA envelopes.
-export type TwoFactorStateResponse = ServerResponse<TwoFactorState>
-export type TwoFactorEnrolmentResponse = ServerResponse<TwoFactorEnrolment>
-export type TwoFactorRecoveryCodesResponse = ServerResponse<TwoFactorRecoveryCodes>
 export type SystemDashboardResponse = ServerResponse<SystemDashboard>
 export type SystemHealthResponse = ServerResponse<SystemHealth>
 export type SystemSupportDashboardResponse = ServerResponse<SystemSupportDashboard>

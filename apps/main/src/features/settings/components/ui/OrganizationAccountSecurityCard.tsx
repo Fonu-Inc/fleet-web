@@ -1,15 +1,11 @@
-import type { TwoFactorDialogMode } from "@truckmoov/reusables/components/auth/TwoFactorDialog";
 import { useQuery } from "@tanstack/react-query";
 import {
-  getOrganizationSettingsQueryOptions, useTwoFactor, useUpdateOrganizationSettings,
+  getOrganizationSettingsQueryOptions, useUpdateOrganizationSettings,
 } from "@truckmoov/api/auth";
-import { TwoFactorDialog } from "@truckmoov/reusables/components/auth/TwoFactorDialog";
 import {
   Save, Shield,
 } from "lucide-react";
-import {
-  useCallback, useState,
-} from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
 import {
@@ -19,7 +15,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
-import { Switch } from "@/components/shadcn/switch";
 import { ChangePasswordDialog } from "@/features/settings/components/ui/ChangePasswordDialog";
 
 const SESSION_TIMEOUT_OPTIONS = [
@@ -39,23 +34,8 @@ function minutesLabel(minutes: number): string {
 /**
  * The Organization tab's "Account & Security" card. Changes are staged until Save
  * Changes, which stays disabled until something changed (the design's rule).
- * Saving a session timeout writes it; saving a two-factor change opens
- * `TwoFactorDialog`, since enrolling or turning it off needs a code. While the
- * enable dialog is open the switch reads on; if setup isn't confirmed it falls
- * back to off (and cancelling a disable leaves it on).
  */
 export function OrganizationAccountSecurityCard() {
-  const twoFactorQuery = useTwoFactor();
-  const enrolled = twoFactorQuery.data?.data.enrolled ?? false;
-  const lockedOn = enrolled && (twoFactorQuery.data?.data.requiredByPlatform ?? false);
-  const [
-    dialogMode,
-    setDialogMode,
-  ] = useState<TwoFactorDialogMode | null>(null);
-  const closeDialog = useCallback(
-    () => setDialogMode(null),
-    [],
-  );
   const [
     passwordOpen,
     setPasswordOpen,
@@ -70,19 +50,10 @@ export function OrganizationAccountSecurityCard() {
     draftTimeout,
     setDraftTimeout,
   ] = useState<string | null>(null);
-  const [
-    draftTwoFactor,
-    setDraftTwoFactor,
-  ] = useState<boolean | null>(null);
   const timeoutValue = draftTimeout ?? savedTimeout;
   const timeoutChanged = draftTimeout !== null && draftTimeout !== savedTimeout;
-  const twoFactorChanged = draftTwoFactor !== null && draftTwoFactor !== enrolled;
-  const twoFactorOn = dialogMode ? dialogMode === "enable" : (draftTwoFactor ?? enrolled);
 
   const handleSave = () => {
-    if (twoFactorChanged)
-      setDialogMode(draftTwoFactor ? "enable" : "disable");
-    setDraftTwoFactor(null);
     if (!timeoutChanged)
       return;
     updateSettings.mutate(
@@ -104,24 +75,9 @@ export function OrganizationAccountSecurityCard() {
           <Shield className="h-5 w-5 text-primary" />
           Account & Security
         </h3>
-        <p className="text-sm text-muted-foreground">Manage sign-in protection and account access.</p>
+        <p className="text-sm text-muted-foreground">Manage your password and how long people stay signed in.</p>
       </div>
       <div className="p-6 pt-0 space-y-4">
-        <div className="flex flex-col justify-between gap-3 rounded-xl border p-4 sm:flex-row sm:items-center">
-          <div>
-            <p className="text-sm font-medium">Two-Factor Authentication</p>
-            <p className="text-xs text-muted-foreground">Require an additional verification step when signing in.</p>
-          </div>
-          <div className="shrink-0">
-            <Switch
-              aria-label="Two-Factor Authentication"
-              checked={twoFactorOn}
-              disabled={twoFactorQuery.isPending || lockedOn || !!dialogMode}
-              title={lockedOn ? "The platform requires two-factor, so it can't be turned off." : undefined}
-              onCheckedChange={setDraftTwoFactor}
-            />
-          </div>
-        </div>
         <div className="flex flex-col justify-between gap-3 rounded-xl border p-4 sm:flex-row sm:items-center">
           <div>
             <p className="text-sm font-medium">Portal Session Timeout</p>
@@ -172,17 +128,13 @@ export function OrganizationAccountSecurityCard() {
         </div>
         <Button
           data-testid="account-security-save"
-          disabled={!(timeoutChanged || twoFactorChanged) || updateSettings.isPending}
+          disabled={!timeoutChanged || updateSettings.isPending}
           onClick={handleSave}
         >
           <Save className="mr-2 h-4 w-4" />
           Save Changes
         </Button>
       </div>
-      <TwoFactorDialog
-        mode={dialogMode}
-        onClose={closeDialog}
-      />
       <ChangePasswordDialog
         open={passwordOpen}
         onClose={() => setPasswordOpen(false)}

@@ -1045,10 +1045,8 @@ export const router = createBrowserRouter([
                 ),
               },
               {
-                // TRU-FE-7 § D — /settings/security is universally accessible (empty
-                // `hasPermissions`). No withGuard wrapper: withGuard([]) would deny all.
-                path: "security",
-                lazy: async () => ({ Component: (await import("@/features/settings/components/pages/SecuritySettingsPage")).default }),
+                // The old two-factor page; there is no two-factor sign-in now.
+                path: "security", loader: () => redirect("/settings"),
               },
             ],
           },

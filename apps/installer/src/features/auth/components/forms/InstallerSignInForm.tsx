@@ -1,5 +1,3 @@
-import type { TwoFactorChallenge } from "@truckmoov/api/auth";
-import type { SaferSignInState } from "@/features/auth/utils/saferSignInOffer";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useInstallerLogin } from "@truckmoov/api/auth";
 import { returnPathFromState } from "@truckmoov/app-core/utils/general-utils";
@@ -24,7 +22,6 @@ import {
 } from "@/components/shadcn/form";
 import { Input } from "@/components/shadcn/input";
 import { landingPath } from "@/features/auth/utils/landingPath";
-import { isSaferSignInOfferHidden } from "@/features/auth/utils/saferSignInOffer";
 import { emailSchema } from "@/features/auth/utils/schemas";
 import {
   signInPath, useSignInAccount,
@@ -43,17 +40,12 @@ type InstallerSignInFormValues = z.infer<typeof installerSignInSchema>;
 
 export const INSTALLER_SIGN_IN_FORM_ID = "installer-sign-in-form";
 
-type InstallerSignInFormProps = {
-  /** An installer with two-factor on gets a challenge instead of a session. */
-  onChallenge: (challenge: TwoFactorChallenge) => void;
-};
-
 /**
  * Posts to `/auth/installer/login` (TRU-FE-18), not `/auth/login`: only the
- * installer route admits installers and issues the two-factor challenge. A
+ * installer route admits installers. A
  * non-installer, suspended or unverified account is answered with a 404.
  */
-export function InstallerSignInForm({ onChallenge }: InstallerSignInFormProps) {
+export function InstallerSignInForm() {
   const login = useInstallerLogin();
   const account = useSignInAccount();
   const navigate = useNavigate();
@@ -77,19 +69,11 @@ export function InstallerSignInForm({ onChallenge }: InstallerSignInFormProps) {
         },
       },
       {
-        onSuccess: async (res) => {
-          if ("twoFactorRequired" in res.data) {
-            onChallenge(res.data);
-            return;
-          }
+        onSuccess: async () => {
           await useAuthStore.getState().bootstrapFromSession();
           navigate(
             await landingPath(returnPathFromState(location.state)),
-            {
-              replace: true,
-              // The password was enough, so neither a passkey nor an authenticator is on.
-              state: { offerSaferSignIn: account === "installer" && !isSaferSignInOfferHidden() } satisfies SaferSignInState,
-            },
+            { replace: true },
           );
         },
         onError: (error) => {

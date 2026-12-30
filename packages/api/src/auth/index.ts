@@ -210,12 +210,9 @@ import {
   submitTenantTelecomMaster,
   inviteUser,
   installerLogin,
-  installerLoginTwoFactor,
   login,
-  loginTwoFactor,
   mtnLogin,
   sendMtnSignInCode,
-  systemLoginTwoFactor,
   logout,
   refresh,
   validateInvite,
@@ -247,14 +244,10 @@ import {
   updateSubscriptionPlanPrice,
   updateSupportTicketStatus,
   updateSystemAdminStatus,
-  confirmTwoFactor,
-  disableTwoFactor,
-  enrolTwoFactor,
   exportAIRequests,
   getAIGovernance,
   getAIRequests,
   getAIUsage,
-  getTwoFactor,
   updateAIGovernance,
   updateOpenRouterCredential,
   updateSystemSettings,
@@ -515,7 +508,6 @@ import type {
   SaveInstallerJobNotesPayload,
   SetInstallerChecklistItemPayload,
   AuthSession,
-  SystemLoginResult,
 } from './types'
 
 // Every type in ./types is public — no hand-maintained list to fall out of date.
@@ -619,7 +611,6 @@ export const AUTH_QUERY_KEY = {
   aiGovernance: ['aiGovernance'],
   aiUsage: (payload?: AIUsageQuery) => payload?.params ? ['aiUsage', payload.params] : ['aiUsage'],
   aiRequests: (payload?: AIRequestsQuery) => payload?.params ? ['aiRequests', payload.params] : ['aiRequests'],
-  twoFactor: ['twoFactor'],
   installerDashboard: ['installerDashboard'],
   installerNotifications: (limit?: number) =>
     limit ? ['installerNotifications', limit] : ['installerNotifications'],
@@ -767,15 +758,8 @@ export function useRegister() {
   return useMutation({ mutationFn: register })
 }
 
-/** TRU-FE-23 — the password step answered with a two-factor challenge instead of a session. */
-export function isTwoFactorChallenge<T extends SystemLoginResult>(data: T): data is Exclude<T, AuthSession> {
-  return 'twoFactorRequired' in data
-}
-
-// A challenge carries no tokens, so only a real session is stored.
-function storeSession(res: { data: SystemLoginResult }) {
-  if (!isTwoFactorChallenge(res.data))
-    useAuthStore.getState().setSession(res.data)
+function storeSession(res: { data: AuthSession }) {
+  useAuthStore.getState().setSession(res.data)
 }
 
 export function useLogin() {
@@ -786,35 +770,18 @@ export function useSendMtnSignInCode() {
   return useMutation({ mutationFn: sendMtnSignInCode })
 }
 
-/** Finishes MTN number sign-in with the OTP; answers like `useLogin` (a session, or a two-factor challenge). */
+/** Finishes MTN number sign-in with the OTP. */
 export function useMtnLogin() {
   return useMutation({ mutationFn: mtnLogin, onSuccess: res => storeSession(res) })
-}
-
-export function useLoginTwoFactor() {
-  return useMutation({ mutationFn: loginTwoFactor, onSuccess: res => storeSession(res) })
 }
 
 export function useSystemLogin() {
   return useMutation({ mutationFn: systemLogin, onSuccess: res => storeSession(res) })
 }
 
-export function useSystemLoginTwoFactor() {
-  return useMutation({ mutationFn: systemLoginTwoFactor, onSuccess: res => storeSession(res) })
-}
-
 // TRU-FE-18
 export function useInstallerLogin() {
   return useMutation({ mutationFn: installerLogin, onSuccess: res => storeSession(res) })
-}
-
-export function useInstallerLoginTwoFactor() {
-  return useMutation({
-    mutationFn: installerLoginTwoFactor,
-    onSuccess: (res) => {
-      useAuthStore.getState().setSession(res.data)
-    },
-  })
 }
 
 export function useRefresh() {
@@ -2367,26 +2334,6 @@ export function useUpdateOpenRouterCredential() {
   return useMutation({ mutationFn: updateOpenRouterCredential })
 }
 export { exportAIRequests }
-
-// TRU-FE-7 § D — per-account 2FA.
-export function getTwoFactorQueryOptions() {
-  return queryOptions({ queryKey: AUTH_QUERY_KEY.twoFactor, queryFn: getTwoFactor })
-}
-export function useTwoFactor() {
-  return useQuery(getTwoFactorQueryOptions())
-}
-function invalidateTwoFactor() {
-  queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY.twoFactor })
-}
-export function useEnrolTwoFactor() {
-  return useMutation({ mutationFn: enrolTwoFactor, onSuccess: invalidateTwoFactor })
-}
-export function useConfirmTwoFactor() {
-  return useMutation({ mutationFn: confirmTwoFactor, onSuccess: invalidateTwoFactor })
-}
-export function useDisableTwoFactor() {
-  return useMutation({ mutationFn: disableTwoFactor, onSuccess: invalidateTwoFactor })
-}
 
 // Dashboard, reference data, and subscription plans
 

@@ -279,9 +279,8 @@ export const SIDEBAR_ENTRIES: (SidebarEntry & { hasPermission: UserRole[] })[] =
     label: "Integrations", href: "/integrations", icon: Code2, hasPermission: ["AGGREGATOR_ADMIN"],
   },
   {
-    // TRU-FE-7 § D — Settings is now visible to every tenant role so anyone can
-    // manage their own 2FA at /settings/security. Non-admin tabs stay narrow via
-    // per-tab `hasPermissions` in settingsNav.ts.
+    // Settings is visible to every tenant role so anyone can manage their own
+    // profile and password. Non-admin tabs stay narrow via per-tab `hasPermissions` in settingsNav.ts.
     label: "Organization Settings", href: "/settings", icon: Settings, manualTitle: true,
     labelByRole: {
       ENTERPRISE_ADMIN: "Settings",

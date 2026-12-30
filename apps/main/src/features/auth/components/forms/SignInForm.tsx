@@ -1,7 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  isTwoFactorChallenge, useLogin,
-} from "@truckmoov/api/auth";
+import { useLogin } from "@truckmoov/api/auth";
 import { isAccountTypeDisabled } from "@truckmoov/api/lib/http-errors";
 import { PasswordFieldControl } from "@truckmoov/reusables/components/app/PasswordFieldControl";
 import {
@@ -42,16 +40,11 @@ type SignInFormValues = z.infer<typeof signInSchema>;
 
 export const SIGN_IN_FORM_ID = "main-sign-in-form";
 
-export function SignInForm({
-  onChallenge, onAccountTypeDisabled,
-}: {
-  onChallenge: (challengeToken: string) => void;
-  onAccountTypeDisabled?: () => void;
-}) {
+export function SignInForm({ onAccountTypeDisabled }: { onAccountTypeDisabled?: () => void }) {
   const navigate = useNavigate();
   const location = useLocation();
   const login = useLogin();
-  // The mutation settles before resolvePostLoginPath (GET /auth/two-factor) returns, so track that gap too.
+  // The mutation settles before resolvePostLoginPath (GET installation status) returns, so track that gap too.
   const [
     isResolving,
     setIsResolving,
@@ -75,11 +68,6 @@ export function SignInForm({
       },
       {
         onSuccess: async (res) => {
-          // TRU-FE-23 — two-factor on: no session yet, the code step takes over.
-          if (isTwoFactorChallenge(res.data)) {
-            onChallenge(res.data.challengeToken);
-            return;
-          }
           // Resolve before syncing: once the store says "authenticated", AuthGuard redirects off /auth on its own.
           setIsResolving(true);
           const to = await resolvePostLoginPath(

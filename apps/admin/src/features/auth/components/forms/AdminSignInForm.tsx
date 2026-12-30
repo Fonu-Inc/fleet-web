@@ -1,10 +1,5 @@
-import type {
-  TwoFactorChallenge, TwoFactorEnrolmentChallenge,
-} from "@truckmoov/api/auth";
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  isTwoFactorChallenge, useSystemLogin,
-} from "@truckmoov/api/auth";
+import { useSystemLogin } from "@truckmoov/api/auth";
 import { returnPathFromState } from "@truckmoov/app-core/utils/general-utils";
 import { PasswordFieldControl } from "@truckmoov/reusables/components/app/PasswordFieldControl";
 import {
@@ -42,7 +37,7 @@ type AdminSignInFormValues = z.infer<typeof adminSignInSchema>;
 
 export const ADMIN_SIGN_IN_FORM_ID = "admin-sign-in-form";
 
-export function AdminSignInForm({ onChallenge }: { onChallenge: (challenge: TwoFactorChallenge | TwoFactorEnrolmentChallenge) => void }) {
+export function AdminSignInForm() {
   const systemLogin = useSystemLogin();
   const navigate = useNavigate();
   const location = useLocation();
@@ -64,12 +59,7 @@ export function AdminSignInForm({ onChallenge }: { onChallenge: (challenge: TwoF
         },
       },
       {
-        onSuccess: async (res) => {
-          // TRU-FE-23 — two-factor on (or required): no session yet, the code or enrolment step takes over.
-          if (isTwoFactorChallenge(res.data)) {
-            onChallenge(res.data);
-            return;
-          }
+        onSuccess: async () => {
           await useAuthStore.getState().bootstrapFromSession();
           // A persona picked from Quick Demo Access applies now and opens its own dashboard.
           useBackOfficeStore.getState().activate();

@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  isTwoFactorChallenge, useMtnLogin, useSendMtnSignInCode,
+  useMtnLogin, useSendMtnSignInCode,
 } from "@truckmoov/api/auth";
 import { isAccountTypeDisabled } from "@truckmoov/api/lib/http-errors";
 import {
@@ -58,12 +58,7 @@ export const MTN_SIGN_IN_FORM_ID = "main-mtn-sign-in-form";
 // The design's wait before "Send a new code"; the server's resendAfterSeconds wins when it sends one.
 const RESEND_SECONDS = 30;
 
-export function MtnSignInForm({
-  onChallenge, onAccountTypeDisabled,
-}: {
-  onChallenge: (challengeToken: string) => void;
-  onAccountTypeDisabled?: () => void;
-}) {
+export function MtnSignInForm({ onAccountTypeDisabled }: { onAccountTypeDisabled?: () => void }) {
   const navigate = useNavigate();
   const location = useLocation();
   const sendCode = useSendMtnSignInCode();
@@ -80,7 +75,7 @@ export function MtnSignInForm({
     resendAt,
     setResendAt,
   ] = useState(0);
-  // The mutation settles before resolvePostLoginPath (GET /auth/two-factor) returns, so track that gap too.
+  // The mutation settles before resolvePostLoginPath (GET installation status) returns, so track that gap too.
   const [
     isResolving,
     setIsResolving,
@@ -111,11 +106,6 @@ export function MtnSignInForm({
       },
     }).then(
       async (res) => {
-        if (isTwoFactorChallenge(res.data)) {
-          setOtpOpen(false);
-          onChallenge(res.data.challengeToken);
-          return;
-        }
         // Resolve before syncing: once the store says "authenticated", AuthGuard redirects off /auth on its own.
         setIsResolving(true);
         const to = await resolvePostLoginPath(

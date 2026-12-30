@@ -49,8 +49,8 @@ type InviteFormProps = {
 
 /**
  * Finishes the invite with POST /auth/register/invited, then sends the
- * installer to sign in — through /auth/installer/login, so two-factor and the
- * installer-only gate apply from the very first session.
+ * installer to sign in — through /auth/installer/login, so the installer-only
+ * gate applies from the very first session.
  */
 export function InviteForm({
   inviteToken, email, fullName,

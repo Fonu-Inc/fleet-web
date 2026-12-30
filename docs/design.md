@@ -457,7 +457,7 @@ Notifications (`/settings/notifications`), Support Preferences
 (`/settings/support`). A route can stay off the bar on purpose: Telephony
 (`/settings/telephony/*`) is reachable by URL only, and the old
 `/settings/security` redirects to Team & Access, whose Account & Security
-card holds two-factor. `/settings/platform-profile` (no longer in the design)
+card holds the password and session timeout. `/settings/platform-profile` (no longer in the design)
 redirects to My Profile.
 
 `?tab=` survives on `/fleet` and `/integrations`. Those are the next ones to

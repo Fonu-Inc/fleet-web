@@ -151,8 +151,8 @@ export const DOC_CATEGORIES: ResourceCategory[] = [
     icon: ShieldCheck,
     docs: [
       {
-        title: "SSO & 2FA setup",
-        description: "Configure SAML/OIDC single sign-on with your identity provider and enforce TOTP or WebAuthn second factor for all users.",
+        title: "SSO setup",
+        description: "Configure SAML/OIDC single sign-on with your identity provider.",
       },
       {
         title: "Audit logs",
@@ -314,7 +314,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
       },
       {
         question: "Does FleetPro Support SSO?",
-        answer: "Yes. FleetPro supports SAML and OIDC single sign-on with your identity provider, and you can enforce two-factor authentication for all users.",
+        answer: "Yes. FleetPro supports SAML and OIDC single sign-on with your identity provider.",
       },
       {
         question: "Is My Data Encrypted?",

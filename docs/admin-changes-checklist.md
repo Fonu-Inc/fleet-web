@@ -50,7 +50,7 @@ renders fleetflow's tab-list look).
 - [x] AI — already absent from admin settings
 - [x] Block IP Addresses — already absent
 - [x] Tenant Onboarding Rules — already absent from global settings
-- [x] Security tab off the bar (`/settings/security` redirects to `/settings`); personal 2FA (`TwoFactorSetupCard`) moves into My Profile
+- [x] Security tab off the bar (`/settings/security` redirects to `/settings`). Two-factor was removed from the product on 30 Dec 2026
 - [x] Outstanding (from the document): Platform Features switches persist — **already true here** for the two wired switches
 
 ## 3. Applications by Tenants table
@@ -417,9 +417,9 @@ From `FleetPro_Change_Log_11_Dec_2026.pdf`. Numbers are the change log's entry n
   as one full name: the form splits it and joins it back on save. Billing Email is hidden for
   Owner-Operators, as in the design.
 - [~] 🔌 State and City are disabled: organization settings have no state or city.
-- [x] #11 Account & Security has a Save Changes button, disabled until the two-factor switch or
-  the session timeout changes. Saving writes the timeout; a two-factor change opens the existing
-  enable / disable dialog (it needs a code). The design shows no audit-logging option.
+- [x] #11 Account & Security has a Save Changes button, disabled until the session timeout
+  changes. Saving writes the timeout. The design's two-factor switch is gone: two-factor was removed
+  from the product on 30 Dec 2026. The design shows no audit-logging option.
 
 ### Customer app (apps/main) — billing
 _Superseded by "Customer billing — final decisions (17 Dec 2026)" below where they differ._

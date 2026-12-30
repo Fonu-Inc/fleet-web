@@ -186,7 +186,7 @@ The customer sign-in (`apps/main` `/auth`) has the design's Email / MTN Number t
 (`?method=mtn` selects the second). The MTN Number flow follows the design: Continue validates the
 number (`normalizeMtnNumber` in `shared/utils/mtnNumber.ts`), opens the "Check your messages" OTP
 dialog (`features/auth/components/ui/MtnOtpDialog.tsx`) and asks for a code; Sign In sends the
-6-digit code and handles the result like the email form (two-factor step, account type disabled,
+6-digit code and handles the result like the email form (account type disabled,
 post-login redirect). The API has no phone sign-in yet, so the calls it makes are **provisional**
 (`ponytail:` in `packages/api/src/auth/requests.ts`): `POST /auth/login/mtn/send` `{ msisdn }`
 (optional `resendAfterSeconds` replaces the design's 30-second resend wait) and
@@ -279,8 +279,6 @@ Every PATCH answers with the whole record, which is written straight into the qu
   session (the old refresh token stops working) and returns a new token pair.
 - `useUpdateInstallerDisplayPreferences()` updates the `installerDisplayPreferences` cache that
   every installer page reads its time zone from.
-- Two-factor (`/auth/two-factor*`) is shared with the tenant app: `enrol` returns the secret and
-  otpauth URI once, `enrol/confirm` returns the recovery codes once.
 
 ### Installer job route
 
@@ -313,49 +311,14 @@ Every PATCH answers with the whole record, which is written straight into the qu
 Swagger documents no response bodies for these routes; the ticket shapes in `types.ts` are marked
 `ponytail:` until confirmed against dev.
 
-### Two-factor sign-in (TRU-FE-23)
+### Sign-in
 
-Every portal's password step (`useLogin`, `useSystemLogin`, `useInstallerLogin`) answers with a
-session **or** a challenge; check with `isTwoFactorChallenge(res.data)`. The hooks store a session
-only, never a challenge. The code goes to the same portal's two-factor route (`useLoginTwoFactor`,
-`useSystemLoginTwoFactor`, `useInstallerLoginTwoFactor`), which stores the session.
+Every portal's password step (`useLogin`, `useSystemLogin`, `useInstallerLogin`, and `useMtnLogin`)
+answers with a session, which the hook stores. There is no two-factor step, authenticator or passkey
+anywhere in the product (removed 30 Dec 2026). Old `mfa_failed` rows can still appear in login history.
 
-- A challenge lasts five minutes and works once, on the portal that issued it. 401 "This sign-in
-  has expired; start again" means back to the password step; 401 "That code is not valid" means retry.
-- After three wrong codes the account's code checks answer **429 with `retryAfterSeconds`**, even
-  for a correct code — count down, then retry with the same challenge. The per-IP limit is also a
-  429 but has **no** `retryAfterSeconds`; that field is how the two differ (`cooldownSeconds()`).
-- Admin only: when the platform requires two-factor, an admin without it gets `step: "enrolment"`
-  with `enrolment { secret, otpauthUri }`; the first code goes to `/auth/system/login/two-factor`,
-  which also returns `recoveryCodes`.
-
-The UI is shared from `packages/reusables/src/components/auth/`: `TwoFactorCodeForm` (sign-in code
-step, with the cooldown countdown), `TwoFactorDialog` (setup and removal, opened by the two-factor switch
-in every portal's settings: QR via `qrcode.react`, recovery codes gated behind copy or download),
-`TwoFactorSetupCard` (the customer app's `/settings/security` page, which opens the same dialog) and
-`TwoFactorEnrolmentStep` (admin first enrolment). On phones and tablets (`isTouchDevice()`) a link that opens the
-authenticator app takes the place of the QR. Each app passes its own portal's mutation as `verify`. `packages/reusables` pins `react`/`react-dom` 18 as
-devDependencies so its peers don't resolve to the landing page's React 19.
-
-### Installer passkeys
-
-`@truckmoov/api/auth/installer-passkeys`. Email and password always come first; then a passkey, an
-authenticator code or a recovery code confirms. Passkeys and the authenticator are optional, independent
-and share one set of recovery codes. Installers only: not device partners, customers or admins.
-
-- The installer challenge adds `methods` (`passkey`, `authenticator`, `recovery_code`) and, with a passkey,
-  `passkey`: the request options for the browser. `ConfirmSignIn` picks the step: only a passkey opens the
-  browser's window at once, both show the choice, only the authenticator shows the code form.
-  `recovery_code` is missing once every code is used, so its links go too.
-- `useInstallerLoginPasskey()` stores the session. 401 with code `sign_in_expired` means back to the password;
-  any other 401 can be tried again, or finished with a code, on the same challenge.
-- `useAddPasskey()` (installer app) runs the whole "add" flow: start without a password, ask for it on 422
-  `password_required`, create, save. `recoveryCodes` (also from `useConfirmTwoFactor()`) is empty when the
-  account already has codes: show the codes step only when there are some.
-- `canUsePasskeys()` hides them on phones and tablets and in browsers without the passkey JSON helpers.
-- `SaferSignInOffer` opens after a sign-in that needed only the password (`offerSaferSignIn` in the router
-  state). "Not now" hides it on that computer for 30 days.
-- A passkey belongs to the portal's own host, so against dev-api a browser refuses it on localhost.
+`packages/reusables` pins `react`/`react-dom` 18 as devDependencies so its peers don't resolve to the
+landing page's React 19.
 
 ### Jobs page (`/jobs`)
 

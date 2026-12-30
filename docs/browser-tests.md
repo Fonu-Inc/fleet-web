@@ -67,9 +67,6 @@ Credentials come from the gitignored `credential.md` at the repo root
 (`lib/config.js` parses its password line and `| ROLE | email |` table). Env vars win over the
 file. Never put credentials in a test file, and never log them.
 
-Accounts must not have 2FA enabled (or be forced into 2FA enrolment) — the login helper stops
-with a clear message if they do.
-
 ## Safety rules
 
 The apps talk to the shared dev API, which auto-blocks IPs under heavy traffic.

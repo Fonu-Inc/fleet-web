@@ -2,11 +2,9 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import type {
   InstallerProfile, SessionTimeoutMinutes,
 } from "@truckmoov/api/auth";
-import type { TwoFactorDialogMode } from "@truckmoov/reusables/components/auth/TwoFactorDialog";
 import type {
   ElementType, ReactNode,
 } from "react";
-import { useQuery } from "@tanstack/react-query";
 import {
   SESSION_TIMEOUT_MINUTES,
   useInstallerDisplayPreferences,
@@ -14,12 +12,9 @@ import {
   useInstallerProfile,
   useInstallerWorkPreferences,
   useRemoveInstallerProfilePhoto,
-  useTwoFactor,
   useUpdateInstallerDisplayPreferences,
   useUploadInstallerProfilePhoto,
 } from "@truckmoov/api/auth";
-import { installerPasskeysQueryOptions } from "@truckmoov/api/auth/installer-passkeys";
-import { TwoFactorDialog } from "@truckmoov/reusables/components/auth/TwoFactorDialog";
 import {
   Bell,
   Globe,
@@ -29,7 +24,6 @@ import {
   Wrench,
 } from "lucide-react";
 import {
-  useCallback,
   useEffect,
   useRef,
   useState,
@@ -58,14 +52,12 @@ import {
   SelectValue,
 } from "@/components/shadcn/select";
 import { Skeleton } from "@/components/shadcn/skeleton";
-import { Switch } from "@/components/shadcn/switch";
 import {
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from "@/components/shadcn/tabs";
-import { canUsePasskeys } from "@/features/auth/utils/passkey";
 import { PageTitle } from "@/shared/components/layout/PageTitle";
 import {
   Card,
@@ -82,7 +74,6 @@ import { DisplayPreferencesForm } from "../forms/DisplayPreferencesForm";
 import { NotificationPreferencesForm } from "../forms/NotificationPreferencesForm";
 import { PasswordForm } from "../forms/PasswordForm";
 import { ProfileDetailsForm } from "../forms/ProfileDetailsForm";
-import { PasskeysCard } from "../ui/PasskeysCard";
 
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 
@@ -311,25 +302,8 @@ function Row({
   );
 }
 
-/**
- * Passkeys, two-factor and password open their real flows in a dialog; the rows only
- * summarise them, as on appdemo.
- */
+/** Password opens its real flow in a dialog; the row only summarises it, as on appdemo. */
 function AccountSecurity() {
-  const twoFactor = useTwoFactor();
-  const enrolled = !!twoFactor.data?.data.enrolled;
-  const lockedOn = enrolled && !!twoFactor.data?.data.requiredByPlatform;
-  const passkeysShown = canUsePasskeys();
-  // Also on a phone, where they are not listed: turning two-factor off says what is left.
-  const hasPasskey = !!useQuery(installerPasskeysQueryOptions()).data?.length;
-  const [
-    twoFactorMode,
-    setTwoFactorMode,
-  ] = useState<TwoFactorDialogMode | null>(null);
-  const closeTwoFactor = useCallback(
-    () => setTwoFactorMode(null),
-    [],
-  );
   const [
     dialog,
     setDialog,
@@ -350,24 +324,9 @@ function AccountSecurity() {
     <Section
       icon={Shield}
       title="Account & Security"
-      description={passkeysShown && !twoFactor.data?.data.requiredByPlatform
-        ? "Passkeys and two-factor are optional. Use either one, or have both and choose when you sign in."
-        : "Manage sign-in protection and account access."}
+      description="Manage your password and how long you stay signed in."
       contentClassName="space-y-4"
     >
-      {passkeysShown && <PasskeysCard hasAuthenticator={enrolled} />}
-      <Row
-        title="Two-Factor Authentication"
-        description={passkeysShown ? "After your password, enter a code from an authenticator app." : "Asks for a code when you sign in with your password."}
-      >
-        <Switch
-          checked={enrolled}
-          disabled={!twoFactor.data || lockedOn}
-          title={lockedOn ? "The platform requires two-factor, so it can't be turned off." : undefined}
-          onCheckedChange={on => setTwoFactorMode(on ? "enable" : "disable")}
-          aria-label="Two-Factor Authentication"
-        />
-      </Row>
       <Row
         title="Portal Session Timeout"
         description="Automatically sign out after a period of inactivity."
@@ -403,12 +362,6 @@ function AccountSecurity() {
           Change Password
         </Button>
       </Row>
-
-      <TwoFactorDialog
-        mode={twoFactorMode}
-        onClose={closeTwoFactor}
-        hasPasskey={hasPasskey}
-      />
 
       <Dialog
         open={dialog === "password"}

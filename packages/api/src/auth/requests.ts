@@ -168,14 +168,11 @@ import type {
   RejectedOfferResponse,
   RejectInstallerJobPayload,
   InstallerLoginResponse,
-  InstallerLoginTwoFactorPayload,
   LoginResponse,
-  LoginTwoFactorPayload,
   MtnSignInCodePayload,
   MtnSignInCodeResponse,
   MtnSignInPayload,
   SystemLoginResponse,
-  SystemLoginTwoFactorResponse,
   SystemInstallationJobsQuery,
   SystemInstallationJobsResponse,
   SystemInstallationJobDetailResponse,
@@ -388,11 +385,6 @@ import type {
   SystemSimBulkStatusResponse,
   SystemSimDeleteResponse,
   UpdateSubscriptionPlanPricePayload,
-  ConfirmTwoFactorPayload,
-  DisableTwoFactorPayload,
-  TwoFactorEnrolmentResponse,
-  TwoFactorRecoveryCodesResponse,
-  TwoFactorStateResponse,
   UpdateAIGovernancePayload,
   UpdateOpenRouterCredentialPayload,
   UpdateSystemSettingsPayload,
@@ -540,31 +532,14 @@ export async function mtnLogin({ data }: MtnSignInPayload) {
   return res
 }
 
-// TRU-FE-23 — a challenge from a portal's password step is only accepted by that portal's two-factor route.
-export async function loginTwoFactor({ data }: LoginTwoFactorPayload) {
-  const { data: res } = await axiosInstance.post<AuthTokenResponse>('/auth/login/two-factor', data)
-  return res
-}
-
 export async function systemLogin({ data }: SystemLoginPayload) {
   const { data: res } = await axiosInstance.post<SystemLoginResponse>('/auth/system/login', data)
   return res
 }
 
-export async function systemLoginTwoFactor({ data }: LoginTwoFactorPayload) {
-  const { data: res } = await axiosInstance.post<SystemLoginTwoFactorResponse>('/auth/system/login/two-factor', data)
-  return res
-}
-
-// TRU-FE-18 — the installer portal's own sign-in: the only route that admits installers
-// and hands out the two-factor challenge.
+// TRU-FE-18 — the installer portal's own sign-in: the only route that admits installers.
 export async function installerLogin({ data }: InstallerLoginPayload) {
   const { data: res } = await axiosInstance.post<InstallerLoginResponse>('/auth/installer/login', data)
-  return res
-}
-
-export async function installerLoginTwoFactor({ data }: InstallerLoginTwoFactorPayload) {
-  const { data: res } = await axiosInstance.post<AuthTokenResponse>('/auth/installer/login/two-factor', data)
   return res
 }
 
@@ -1661,24 +1636,6 @@ export async function exportAIRequests(payload?: AIRequestsQuery) {
 // TRU-FE-7 § B — OpenRouter credential (currently 503 on dev-api, see BE bug comment).
 export async function updateOpenRouterCredential({ data }: UpdateOpenRouterCredentialPayload) {
   const { data: res } = await axiosInstance.put('/auth/system/integrations/openrouter', data)
-  return res
-}
-
-// ─── TRU-FE-7 § D — per-account TOTP two-factor ──────────────────────────────
-export async function getTwoFactor() {
-  const { data } = await axiosInstance.get<TwoFactorStateResponse>('/auth/two-factor')
-  return data
-}
-export async function enrolTwoFactor() {
-  const { data } = await axiosInstance.post<TwoFactorEnrolmentResponse>('/auth/two-factor/enrol', {})
-  return data
-}
-export async function confirmTwoFactor({ data }: ConfirmTwoFactorPayload) {
-  const { data: res } = await axiosInstance.post<TwoFactorRecoveryCodesResponse>('/auth/two-factor/enrol/confirm', data)
-  return res
-}
-export async function disableTwoFactor({ data }: DisableTwoFactorPayload) {
-  const { data: res } = await axiosInstance.post<ServerResponse<null>>('/auth/two-factor/disable', data)
   return res
 }
 
