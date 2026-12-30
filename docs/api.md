@@ -187,12 +187,19 @@ The customer sign-in (`apps/main` `/auth`) has the design's Email / MTN Number t
 number (`normalizeMtnNumber` in `shared/utils/mtnNumber.ts`), opens the "Check your messages" OTP
 dialog (`features/auth/components/ui/MtnOtpDialog.tsx`) and asks for a code; Sign In sends the
 6-digit code and handles the result like the email form (account type disabled,
-post-login redirect). The API has no phone sign-in yet, so the calls it makes are **provisional**
-(`ponytail:` in `packages/api/src/auth/requests.ts`): `POST /auth/login/mtn/send` `{ msisdn }`
-(optional `resendAfterSeconds` replaces the design's 30-second resend wait) and
-`POST /auth/login/mtn` `{ msisdn, code }` returning the same body as `POST /auth/login`. `msisdn`
-is `234XXXXXXXXXX`. Until the backend ships them, Continue opens the dialog and shows the API's
-error. When it does, fix the paths and fields in `requests.ts` / `types.ts` only.
+post-login redirect). Only owner operators can sign in this way.
+
+- `POST /auth/login/phone` `{ phone }` (`useSendMtnSignInCode`) answers `{ message, expiresInSeconds }`
+  the same whether or not the number has an account. A code lasts 10 minutes. A number can ask once a
+  minute, 5 times an hour and 10 times a day; too soon is a 429 with `retryAfterSeconds`, which the
+  dialog's resend countdown uses. Without one the wait is 60 seconds, not the design's 30, so the
+  server never refuses a resend the dialog offers. A 400 with `field: "phone"` is a bad or non-MTN
+  number, or an SMS that could not be sent.
+- `POST /auth/login/phone/verify` `{ phone, code }` (`useMtnLogin`) returns the same body as
+  `POST /auth/login` and stores the session. A 401 is a wrong or expired code; five wrong codes retire
+  it ("request a new code"). Both routes are sign-in routes in `axios-instance.ts`, so a 401 never
+  triggers a token refresh.
+- `phone` is sent as `234XXXXXXXXXX`; the API also takes `0803…` and `+234803…`.
 
 The shared auth session is managed by a zustand store persisted to `localStorage` under the key `truckmoov_auth`.
 

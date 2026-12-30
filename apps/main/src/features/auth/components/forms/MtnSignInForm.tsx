@@ -55,8 +55,8 @@ type MtnSignInFormValues = z.infer<typeof mtnSignInSchema>;
 
 export const MTN_SIGN_IN_FORM_ID = "main-mtn-sign-in-form";
 
-// The design's wait before "Send a new code"; the server's resendAfterSeconds wins when it sends one.
-const RESEND_SECONDS = 30;
+// The server allows one code a minute per number, so the design's 30-second wait would be refused.
+const RESEND_SECONDS = 60;
 
 export function MtnSignInForm({ onAccountTypeDisabled }: { onAccountTypeDisabled?: () => void }) {
   const navigate = useNavigate();
@@ -81,17 +81,16 @@ export function MtnSignInForm({ onAccountTypeDisabled }: { onAccountTypeDisabled
     setIsResolving,
   ] = useState(false);
 
-  // ponytail: /auth/login/mtn/send and /auth/login/mtn are provisional (packages/api/src/auth/requests.ts); until the API has them this fails and shows its error.
   function send(number: string) {
     setResendAt(Date.now() + RESEND_SECONDS * 1000);
     sendCode.mutate(
-      { data: { msisdn: number } },
+      { data: { phone: number } },
       {
-        onSuccess: (res) => {
-          if (res.data?.resendAfterSeconds)
-            setResendAt(Date.now() + res.data.resendAfterSeconds * 1000);
+        onError: (error) => {
+          if (error.retryAfterSeconds)
+            setResendAt(Date.now() + error.retryAfterSeconds * 1000);
+          toast.error(error.message);
         },
-        onError: error => toast.error(error.message),
       },
     );
   }
@@ -101,7 +100,7 @@ export function MtnSignInForm({ onAccountTypeDisabled }: { onAccountTypeDisabled
       return Promise.resolve();
     return login.mutateAsync({
       data: {
-        msisdn,
+        phone: msisdn,
         code,
       },
     }).then(

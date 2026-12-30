@@ -27,25 +27,23 @@ export type SystemLoginPayload = {
 /** `account` picks the identity: installers and device partners share the installer app. */
 export type InstallerLoginPayload = { data: LoginPayload['data'] & { account?: 'installer' | 'partner' } }
 
-/** MTN number sign-in (customer portal). `msisdn` is 234XXXXXXXXXX. */
+/** Owner operator MTN number sign-in. `phone` takes 0803…, 234803… or +234803…. */
 export type MtnSignInCodePayload = {
   data: {
-    msisdn: string
+    phone: string
   }
 }
 
 export type MtnSignInCodeResult = {
-  /** Seconds before another code can be sent. */
-  resendAfterSeconds?: number
-  /** Seconds the code stays valid. */
-  expiresInSeconds?: number
+  message: string
+  expiresInSeconds: number
 }
 
 export type MtnSignInCodeResponse = ServerResponse<MtnSignInCodeResult>
 
 export type MtnSignInPayload = {
   data: {
-    msisdn: string
+    phone: string
     code: string
   }
 }

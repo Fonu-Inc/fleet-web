@@ -520,15 +520,14 @@ export async function login({ data }: LoginPayload) {
   return res
 }
 
-// ponytail: phone sign-in is not in the auth OpenAPI document yet. These paths and bodies are provisional;
-// match them to the backend's routes when they ship (send a 6-digit OTP to an MTN number, then verify it for a session).
+// The send answers the same whether or not the number has an account. 429 carries retryAfterSeconds.
 export async function sendMtnSignInCode({ data }: MtnSignInCodePayload) {
-  const { data: res } = await axiosInstance.post<MtnSignInCodeResponse>('/auth/login/mtn/send', data)
+  const { data: res } = await axiosInstance.post<MtnSignInCodeResponse>('/auth/login/phone', data)
   return res
 }
 
 export async function mtnLogin({ data }: MtnSignInPayload) {
-  const { data: res } = await axiosInstance.post<LoginResponse>('/auth/login/mtn', data)
+  const { data: res } = await axiosInstance.post<LoginResponse>('/auth/login/phone/verify', data)
   return res
 }
 
